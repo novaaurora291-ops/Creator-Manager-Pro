@@ -19,6 +19,7 @@
 - Imported the latest project from Google Drive (loose folder files; they are newer than the bundled
   `Creator Manager Pro.rar` — `main_window.py` floating frame + `video_preview.py` bottom-centre anchor).
 - Added `AGENTS.md`, `PROJECT_GUIDE.md`, `HANDOFF.md`, `BACKLOG.md`, `CHANGELOG.md`.
+- Pushed to private GitHub repo as the first commit on `main`.
 - Added `tests/test_smoke.py`, `RUN_TESTS.bat`, `SYNC_FROM_GITHUB.bat`, `.gitignore`, `.gitattributes`.
 - No application code was changed.
 - Tests: syntax + data tests pass in the Linux sandbox; Qt tests are skipped there (no EGL) and must be
