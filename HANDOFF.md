@@ -22,11 +22,10 @@
 - Pushed to private GitHub repo as the first commit on `main`.
 - Added `tests/test_smoke.py`, `RUN_TESTS.bat`, `SYNC_FROM_GITHUB.bat`, `.gitignore`, `.gitattributes`.
 - No application code was changed.
-- Tests: syntax + data tests pass in the Linux sandbox; Qt tests are skipped there (no EGL) and must be
-  confirmed on the Windows PC with `RUN_TESTS.bat`.
+- Tests: all 8 pass on the owner's Windows PC. Offscreen test now points Qt at Windows fonts (no QFontDatabase warning).
 
 ## Next steps (suggested order — confirm with owner)
-1. Owner: run `SYNC_FROM_GITHUB.bat` in `Clipro`, then `RUN_TESTS.bat` — confirm all 8 tests pass on Windows.
+1. DONE 2026-11-14: owner synced (`E:\ToolProjects\Creator Manager Pro`) and all 8 tests pass on Windows (Python 3.12.1).
 2. Decide the next feature milestone from `BACKLOG.md` (likely: real local persistence, then Excel Sync).
 3. Add persistence layer (`app/storage/`, SQLite or JSON) without changing the UI behaviour.
 

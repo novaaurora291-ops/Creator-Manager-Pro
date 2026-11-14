@@ -2,6 +2,10 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.0.1] - 2026-11-14
+### Fixed
+- Tests: offscreen GUI test uses Windows fonts folder, removing the harmless QFontDatabase warning.
+
 ## [1.0.0] - 2026-11-14 — GitHub repository & handover system
 ### Added
 - Project imported to private GitHub repo `Creator-Manager-Pro` (from the latest Google Drive folder).
