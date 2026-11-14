@@ -1,0 +1,496 @@
+import sys
+
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen, QPixmap, QRegion
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QProgressBar,
+    QPushButton,
+    QSizeGrip,
+    QStackedWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.data.sample_data import DEMO, NAVIGATION
+from app.pages.assets import AssetsPageContainer
+from app.pages.creators import CreatorsPageContainer
+from app.pages.dashboard import DashboardScrollArea
+from app.pages.placeholder import PlaceholderPage
+from app.pages.settings import SettingsPageContainer
+from app.pages.videos import VideosPageContainer
+from app.resources.icons import icon
+from app.widgets.avatar import Avatar
+from app.widgets.common import Card, IconButton, IconLabel, IconTile
+
+
+class HeaderBar(QFrame):
+    settingsRequested = Signal()
+    minimizeRequested = Signal()
+    maximizeRequested = Signal()
+    closeRequested = Signal()
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("HeaderBar")
+        self.setFixedHeight(61)
+        self._drag_position = QPoint()
+        self._display_mode = ""
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 8, 9, 8)
+        layout.setSpacing(10)
+
+        self.brand = QWidget()
+        brand_layout = QHBoxLayout(self.brand)
+        brand_layout.setContentsMargins(0, 0, 0, 0)
+        brand_layout.setSpacing(9)
+        logo = IconTile("crown", 37, 22)
+        logo.setStyleSheet("background:#D7FF59;border:1px solid #E4EDCE;border-radius:9px;")
+        brand_layout.addWidget(logo)
+        self.brand_name = QLabel("Creator Manager Pro")
+        self.brand_name.setObjectName("BrandName")
+        brand_layout.addWidget(self.brand_name)
+        self.version = QLabel("v1.0.0")
+        self.version.setObjectName("VersionLabel")
+        brand_layout.addWidget(self.version, alignment=Qt.AlignmentFlag.AlignVCenter)
+        brand_layout.addStretch()
+        layout.addWidget(self.brand)
+
+        self.search = QLineEdit()
+        self.search.setObjectName("SearchField")
+        self.search.setPlaceholderText("Search creators, videos, assets...")
+        self.search.setClearButtonEnabled(True)
+        self.search.setFixedHeight(36)
+        self.search.setMaximumWidth(550)
+        search_icon = IconLabel("search", 18, "#77776F", self.search)
+        search_icon.move(12, 9)
+        layout.addWidget(self.search, stretch=1)
+        layout.addStretch()
+
+        notifications = IconButton("bell", "Notifications", 36, 20)
+        layout.addWidget(notifications)
+        settings = IconButton("settings", "Settings", 36, 21)
+        settings.setStyleSheet("background:transparent;border:none;")
+        settings.clicked.connect(self.settingsRequested)
+        layout.addWidget(settings)
+        layout.addSpacing(3)
+
+        profile = QFrame()
+        profile_layout = QHBoxLayout(profile)
+        profile_layout.setContentsMargins(3, 0, 3, 0)
+        profile_layout.setSpacing(9)
+        profile_layout.addWidget(Avatar(34, DEMO["profile"]["avatar"]))
+        self.profile_text = QWidget()
+        profile_text_layout = QVBoxLayout(self.profile_text)
+        profile_text_layout.setContentsMargins(0, 0, 0, 0)
+        profile_text_layout.setSpacing(0)
+        name = QLabel(DEMO["profile"]["name"])
+        name.setStyleSheet("font-size:12px;font-weight:700;")
+        profile_text_layout.addWidget(name)
+        role = QLabel(DEMO["profile"]["role"])
+        role.setStyleSheet("font-size:11px;color:#696960;")
+        profile_text_layout.addWidget(role)
+        profile_layout.addWidget(self.profile_text)
+        layout.addWidget(profile)
+        layout.addSpacing(5)
+
+        self.minimize_button = self._window_button("minimize", "Minimize", self.minimizeRequested)
+        self.maximize_button = self._window_button("maximize", "Maximize", self.maximizeRequested)
+        close = self._window_button("close", "Close", self.closeRequested)
+        close.setObjectName("CloseButton")
+        layout.addWidget(self.minimize_button)
+        layout.addWidget(self.maximize_button)
+        layout.addWidget(close)
+        self.set_window_width(1680)
+
+    def _window_button(self, icon_name: str, tooltip: str, signal: Signal) -> QToolButton:
+        button = QToolButton()
+        button.setObjectName("WindowControl")
+        button.setIcon(icon(icon_name, size=17))
+        button.setIconSize(QSize(17, 17))
+        button.setFixedSize(29, 29)
+        button.setToolTip(tooltip)
+        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        button.clicked.connect(signal)
+        return button
+
+    def set_window_width(self, width: int) -> None:
+        mode = "full" if width >= 1400 else "reduced" if width >= 1120 else "compact"
+        self.profile_text.setVisible(mode == "full" or mode == "reduced" and width >= 1240)
+        if mode == self._display_mode:
+            return
+        self._display_mode = mode
+        compact = mode == "compact"
+        self.brand.setFixedWidth(310 if mode == "full" else 260 if mode == "reduced" else 52)
+        self.brand_name.setVisible(not compact)
+        self.version.setVisible(mode == "full")
+        self.search.setMinimumWidth(220 if mode == "full" else 170 if mode == "reduced" else 140)
+        self.search.setMaximumWidth(550 if mode == "full" else 450 if mode == "reduced" else 400)
+
+    def set_maximized(self, maximized: bool) -> None:
+        self.maximize_button.setIcon(icon("restore" if maximized else "maximize", size=17))
+        self.maximize_button.setToolTip("Restore" if maximized else "Maximize")
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_position = event.globalPosition().toPoint() - self.window().frameGeometry().topLeft()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if event.buttons() & Qt.MouseButton.LeftButton and not self.window().isMaximized():
+            self.window().move(event.globalPosition().toPoint() - self._drag_position)
+        super().mouseMoveEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.maximizeRequested.emit()
+        super().mouseDoubleClickEvent(event)
+
+
+class StorageCard(Card):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("StorageCard")
+        storage = DEMO["storage"]
+        self.setToolTip(
+            f"Demo storage: {storage['used_gb']} GB of {storage['capacity_gb']} GB ({storage['percent']}%)"
+        )
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.full_content = QWidget()
+        full_layout = QVBoxLayout(self.full_content)
+        full_layout.setContentsMargins(13, 12, 13, 12)
+        full_layout.setSpacing(12)
+        top = QHBoxLayout()
+        top.setSpacing(11)
+        top.addWidget(IconTile("database", 39, 21))
+        labels = QVBoxLayout()
+        labels.setSpacing(3)
+        title = QLabel("Storage Usage")
+        title.setStyleSheet("font-size:13px;font-weight:700;")
+        labels.addWidget(title)
+        amount = QLabel(f"{storage['used_gb']} GB / {storage['capacity_gb']} GB")
+        amount.setStyleSheet("font-size:12px;color:#696960;")
+        labels.addWidget(amount)
+        top.addLayout(labels)
+        top.addStretch()
+        full_layout.addLayout(top)
+        bottom = QHBoxLayout()
+        bottom.setSpacing(9)
+        progress = QProgressBar()
+        progress.setObjectName("StorageProgress")
+        progress.setRange(0, 100)
+        progress.setValue(storage["percent"])
+        progress.setTextVisible(False)
+        progress.setFixedHeight(10)
+        bottom.addWidget(progress, stretch=1)
+        percent = QLabel(f"{storage['percent']}%")
+        percent.setStyleSheet("font-size:12px;font-weight:700;")
+        bottom.addWidget(percent)
+        full_layout.addLayout(bottom)
+        layout.addWidget(self.full_content)
+
+        self.compact_content = QWidget()
+        compact_layout = QVBoxLayout(self.compact_content)
+        compact_layout.setContentsMargins(4, 6, 4, 6)
+        compact_layout.setSpacing(3)
+        compact_layout.addWidget(IconTile("database", 33, 19), alignment=Qt.AlignmentFlag.AlignCenter)
+        compact_percent = QLabel(f"{storage['percent']}%")
+        compact_percent.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        compact_percent.setStyleSheet("font-size:12px;font-weight:700;")
+        compact_layout.addWidget(compact_percent)
+        layout.addWidget(self.compact_content)
+        self.set_compact(False)
+
+    def set_compact(self, compact: bool) -> None:
+        self.full_content.setVisible(not compact)
+        self.compact_content.setVisible(compact)
+        self.setFixedHeight(74 if compact else 108)
+
+
+class Sidebar(QFrame):
+    navigationRequested = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("Sidebar")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(11, 12, 11, 14)
+        layout.setSpacing(4)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons: dict[str, QPushButton] = {}
+        self.labels: dict[str, str] = {}
+        self._display_mode = ""
+
+        for key, label, icon_name in NAVIGATION:
+            if key == "settings":
+                layout.addSpacing(13)
+            button = QPushButton(label)
+            button.setObjectName("SidebarButton")
+            button.setIcon(icon(icon_name, size=23))
+            button.setIconSize(QSize(23, 23))
+            button.setCheckable(True)
+            button.setFixedHeight(44)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            button.setToolTip(label)
+            button.clicked.connect(lambda checked=False, page=key: self.navigationRequested.emit(page))
+            self.group.addButton(button)
+            self.buttons[key] = button
+            self.labels[key] = label
+            layout.addWidget(button)
+        self.buttons["dashboard"].setChecked(True)
+        layout.addStretch()
+        self.storage = StorageCard()
+        layout.addWidget(self.storage)
+        self.set_window_width(1680)
+
+    def set_window_width(self, width: int) -> None:
+        mode = "compact" if width < 1180 else "narrow" if width < 1500 else "wide"
+        if mode == self._display_mode:
+            return
+        self._display_mode = mode
+        compact = mode == "compact"
+        self.setFixedWidth(74 if compact else 218 if mode == "narrow" else 252)
+        self.layout().setContentsMargins(6 if compact else 11, 12, 6 if compact else 11, 14)
+        for key, button in self.buttons.items():
+            button.setText("" if compact else self.labels[key])
+            button.setProperty("compact", compact)
+            button.style().unpolish(button)
+            button.style().polish(button)
+        self.storage.set_compact(compact)
+
+    def set_current(self, key: str) -> None:
+        self.buttons[key].setChecked(True)
+
+
+# --------------------------------------------------------------------------- floating window frame
+
+WINDOW_RADIUS = 14     # rounded outer corners (px)
+SHADOW_MARGIN = 28     # room around the window for the soft shadow (px)
+
+
+class WindowShadow(QWidget):
+    """Soft drop shadow drawn in a separate click-through window kept right behind the app.
+
+    The main window itself stays opaque on purpose: making it translucent turns it into a
+    layered window on Windows, and native WebView2 children stop painting inside those.
+    This window also paints the anti-aliased rounded corners under the main window's mask,
+    so the corner edges look smooth instead of stair-stepped.
+    """
+
+    def __init__(self, target: QWidget):
+        super().__init__(
+            None,
+            Qt.WindowType.Tool
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowTransparentForInput
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+            | Qt.WindowType.NoDropShadowWindowHint,
+        )
+        self.target = target
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
+        self._cache: QPixmap | None = None
+        self._cache_key: tuple | None = None
+
+    def sync(self) -> None:
+        target = self.target
+        if not target.isVisible() or target.isMinimized() or target.isMaximized() or target.isFullScreen():
+            self.hide()
+            return
+        rect = target.frameGeometry().adjusted(-SHADOW_MARGIN, -SHADOW_MARGIN, SHADOW_MARGIN, SHADOW_MARGIN)
+        if self.geometry() != rect:
+            self.setGeometry(rect)
+        if not self.isVisible():
+            self.show()
+        self.stack_below_target()
+
+    def stack_below_target(self) -> None:
+        if sys.platform != "win32" or not self.isVisible():
+            return
+        try:
+            import ctypes
+
+            swp_flags = 0x0001 | 0x0002 | 0x0010  # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+            ctypes.windll.user32.SetWindowPos(int(self.winId()), int(self.target.winId()), 0, 0, 0, 0, swp_flags)
+        except Exception:
+            pass
+
+    def _render(self) -> QPixmap:
+        ratio = self.devicePixelRatioF()
+        key = (self.width(), self.height(), ratio)
+        if self._cache is not None and self._cache_key == key:
+            return self._cache
+        pixmap = QPixmap(int(self.width() * ratio), int(self.height() * ratio))
+        pixmap.setDevicePixelRatio(ratio)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pixmap)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        m = SHADOW_MARGIN
+        body = QRectF(m, m, self.width() - 2 * m, self.height() - 2 * m)
+
+        # wide, soft ambient shadow (slightly lower than the window)
+        steps = 22
+        for i in range(steps, 0, -1):
+            alpha = 6.4 * (1 - i / (steps + 1)) ** 1.7
+            p.setBrush(QColor(20, 24, 12, max(1, round(alpha))))
+            offset = 6 * i / steps
+            p.drawRoundedRect(body.adjusted(-i, -i + offset, i, i + offset), WINDOW_RADIUS + i, WINDOW_RADIUS + i)
+        # tight contact shadow
+        p.setBrush(QColor(20, 24, 12, 22))
+        p.drawRoundedRect(body.adjusted(-1, 0, 1, 2), WINDOW_RADIUS + 1, WINDOW_RADIUS + 1)
+
+        # smooth corner fill under the main window's mask (header white, body cream)
+        shape = QPainterPath()
+        shape.addRoundedRect(body, WINDOW_RADIUS, WINDOW_RADIUS)
+        p.save()
+        p.setClipPath(shape)
+        p.fillRect(body, QColor("#F7F6F0"))
+        p.fillRect(QRectF(body.left(), body.top(), body.width(), 61), QColor("#FFFFFF"))
+        p.restore()
+        # hairline edge
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(0, 0, 0, 30), 1))
+        p.drawRoundedRect(body.adjusted(-0.5, -0.5, 0.5, 0.5), WINDOW_RADIUS + 0.5, WINDOW_RADIUS + 0.5)
+        p.end()
+        self._cache, self._cache_key = pixmap, key
+        return pixmap
+
+    def paintEvent(self, event) -> None:
+        p = QPainter(self)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        p.drawPixmap(0, 0, self._render())
+        p.end()
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Creator Manager Pro")
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+        self.setMinimumSize(900, 640)
+        self.resize(1680, 960)
+
+        root = QWidget()
+        root.setObjectName("AppRoot")
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        self.header = HeaderBar()
+        outer.addWidget(self.header)
+        self.header.minimizeRequested.connect(self.showMinimized)
+        self.header.maximizeRequested.connect(self.toggle_maximized)
+        self.header.closeRequested.connect(self.close)
+        self.header.settingsRequested.connect(lambda: self.navigate("settings"))
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        self.sidebar = Sidebar()
+        body.addWidget(self.sidebar)
+        self.stack = QStackedWidget()
+        self.pages: dict[str, int] = {}
+        for key, label, icon_name in NAVIGATION:
+            if key == "dashboard":
+                page = DashboardScrollArea()
+                page.page.navigateRequested.connect(self.navigate)
+            elif key == "creators":
+                page = CreatorsPageContainer()
+                page.page.navigateRequested.connect(self.navigate)
+            elif key == "videos":
+                page = VideosPageContainer()
+            elif key == "assets":
+                page = AssetsPageContainer()
+            elif key == "settings":
+                page = SettingsPageContainer()
+            else:
+                page = PlaceholderPage(label, icon_name)
+            self.pages[key] = self.stack.addWidget(page)
+        body.addWidget(self.stack, stretch=1)
+        outer.addLayout(body, stretch=1)
+        self.sidebar.navigationRequested.connect(self.navigate)
+
+        self.resize_grip = QSizeGrip(self)
+        self.resize_grip.setFixedSize(15, 15)
+        self.resize_grip.setToolTip("Resize window")
+        self.resize_grip.raise_()
+        self.header.set_window_width(self.width())
+        self.sidebar.set_window_width(self.width())
+
+        self.window_shadow = WindowShadow(self)
+        self._apply_window_shape()
+
+    # ----- floating window frame (rounded corners + soft shadow)
+    def _apply_window_shape(self) -> None:
+        if self.isMaximized() or self.isFullScreen():
+            self.clearMask()
+            return
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), WINDOW_RADIUS, WINDOW_RADIUS)
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+
+    def _sync_frame(self) -> None:
+        self._apply_window_shape()
+        self.window_shadow.sync()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        QTimer.singleShot(0, self._sync_frame)
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self.window_shadow.hide()
+
+    def moveEvent(self, event) -> None:
+        super().moveEvent(event)
+        self.window_shadow.sync()
+
+    def closeEvent(self, event) -> None:
+        super().closeEvent(event)
+        if event.isAccepted():
+            self.window_shadow.close()
+
+    def navigate(self, key: str) -> None:
+        if key == "downloader":
+            key = "videos"
+        if key not in self.pages:
+            return
+        self.stack.setCurrentIndex(self.pages[key])
+        self.sidebar.set_current(key)
+
+    def toggle_maximized(self) -> None:
+        if self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()
+        self.header.set_maximized(self.isMaximized())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.resize_grip.move(self.width() - 15, self.height() - 15)
+        self.resize_grip.raise_()
+        self.header.set_window_width(self.width())
+        self.sidebar.set_window_width(self.width())
+        if hasattr(self, "window_shadow"):
+            self._sync_frame()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == event.Type.WindowStateChange:
+            self.header.set_maximized(self.isMaximized())
+            if hasattr(self, "window_shadow"):
+                QTimer.singleShot(0, self._sync_frame)
+        elif event.type() == event.Type.ActivationChange and hasattr(self, "window_shadow"):
+            self.window_shadow.stack_below_target()

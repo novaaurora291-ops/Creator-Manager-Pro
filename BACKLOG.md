@@ -1,0 +1,22 @@
+# BACKLOG.md — Pending Bugs & Improvements
+
+Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
+
+## Features (not built yet)
+- [ ] [P1] [data] Persistent storage for creators, videos and assets (currently in-memory demo data, lost on restart).
+- [ ] [P1] [excel] Excel Sync page — real import/export (now a placeholder; Video Manager "Import" shows a demo message).
+- [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded").
+- [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).
+- [ ] [P2] [reports] Reports page (placeholder).
+- [ ] [P2] [settings] Settings tabs: General, Download, Upload, Storage, Appearance, Notifications, Advanced (disabled).
+- [ ] [P3] [settings] "Test connection" for Facebook / YouTube / TikTok (currently capability demo messages).
+- [ ] [P3] [dashboard] Date range button and statistics wired to real data.
+
+## Technical debt / possible bugs
+- [ ] [P3] [config] `WEBVIEW2_APPLICATION = "NativeWebView2PreviewTest"` (QApplication app name) differs from the QSettings
+      name "Creator Manager Pro" — rename carefully (changing it moves the WebView2 profile/cookie folder).
+- [ ] [P3] [build] No packaged .exe yet (PyInstaller/Nuitka) — WebView2 plugin DLLs must be bundled.
+- [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
+
+## Bugs reported by owner
+- (none recorded yet)

@@ -1,0 +1,247 @@
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QCheckBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QMenu,
+    QTableWidget,
+    QTableWidgetItem,
+    QToolButton,
+    QWidget,
+)
+
+from app.data.video_data import VIDEO_CREATORS, Video
+from app.resources.artwork import video_thumbnail
+from app.resources.icons import icon
+from app.widgets.avatar import Avatar
+from app.widgets.common import ElidedLabel, Pill
+from app.widgets.niche_fields import AccentCheckBox
+
+
+NICHE_SHORT_NAMES = {
+    "Protective & Textured": "Protective",
+    "Barber & Modern Cuts": "Barber Cuts",
+    "Transformations": "Transform",
+    "Styling & Care": "Styling",
+    "Female Kids Styles": "Kids Styles",
+}
+NICHE_COLORS = {
+    "Protective & Textured": ("#F4E4FF", "#8955A0"),
+    "Barber & Modern Cuts": ("#E3F2F7", "#517D8D"),
+    "Transformations": ("#F1E6FF", "#8657A5"),
+    "Styling & Care": ("#E3F5D6", "#5C853E"),
+    "Female Kids Styles": ("#FFF0D9", "#A47635"),
+}
+STATUS_COLORS = {
+    "Pending": ("#FFF4DF", "#A77A38"),
+    "Downloading": ("#E1F4FD", "#3486A0"),
+    "Downloaded": ("#E7FBD2", "#5A7F35"),
+    "Failed": ("#FFE6E4", "#B5544E"),
+    "Scheduled": ("#E1F4FD", "#3486A0"),
+    "Uploaded": ("#E7FBD2", "#5A7F35"),
+}
+
+
+class VideoTable(QTableWidget):
+    videoSelected = Signal(int)
+    selectionChanged = Signal()
+    openRequested = Signal(int)
+    downloadRequested = Signal(int)
+    uploadRequested = Signal(int)
+    editRequested = Signal(int)
+    deleteRequested = Signal(int)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.videos: list[Video] = []
+        self.checked_ids: set[int] = set()
+        self._updating = False
+        self.setObjectName("VideoTable")
+        self.setColumnCount(12)
+        self.setHorizontalHeaderLabels(
+            ["", "#", "Thumbnail", "Caption", "Creator", "Niche", "Views", "Likes", "Source URL", "Download Status", "Upload Status", "Actions"]
+        )
+        self.verticalHeader().setVisible(False)
+        self.horizontalHeader().setMinimumHeight(34)
+        self.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.setShowGrid(False)
+        self.setWordWrap(False)
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setMinimumSize(0, 0)
+        self.cellClicked.connect(self._cell_clicked)
+
+        self.select_all = AccentCheckBox(self.horizontalHeader())
+        self.select_all.setObjectName("FilterCheckBox")
+        self.select_all.setToolTip("Select all videos on this page")
+        self.select_all.stateChanged.connect(self._toggle_page)
+        self.select_all.show()
+        self.select_all.raise_()
+
+    @staticmethod
+    def _wrapped(widget: QWidget) -> QWidget:
+        container = QWidget()
+        container.setObjectName("VideoCell")
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(5, 0, 5, 0)
+        layout.addWidget(widget, alignment=Qt.AlignmentFlag.AlignVCenter)
+        layout.addStretch()
+        return container
+
+    @staticmethod
+    def _action_button(icon_name: str, tooltip: str) -> QToolButton:
+        button = QToolButton()
+        button.setObjectName("VideoRowAction")
+        button.setIcon(icon(icon_name, size=16))
+        button.setIconSize(QSize(16, 16))
+        button.setFixedSize(25, 25)
+        button.setToolTip(tooltip)
+        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        return button
+
+    def set_videos(self, videos: list[Video], start_index: int = 0) -> None:
+        self._updating = True
+        self._start_index = start_index
+        scroll_value = self.verticalScrollBar().value()
+        self.setRowCount(0)
+        self.videos = list(videos)
+        self.setRowCount(len(self.videos))
+        for row, video in enumerate(self.videos):
+            self.setRowHeight(row, 56)
+            checkbox = AccentCheckBox()
+            checkbox.setObjectName("FilterCheckBox")
+            checkbox.setChecked(video.identifier in self.checked_ids)
+            checkbox.toggled.connect(lambda checked, identifier=video.identifier: self._set_checked(identifier, checked))
+            self.setCellWidget(row, 0, self._wrapped(checkbox))
+
+            number = QTableWidgetItem(str(start_index + row + 1))
+            number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.setItem(row, 1, number)
+
+            thumbnail = QLabel()
+            thumbnail.setPixmap(video_thumbnail(video.thumbnail, 62, 40))
+            thumbnail.setFixedSize(64, 42)
+            thumbnail.setToolTip(video.caption)
+            self.setCellWidget(row, 2, self._wrapped(thumbnail))
+
+            caption = ElidedLabel(video.caption)
+            caption.setStyleSheet("font-size:12px;font-weight:600;")
+            self.setCellWidget(row, 3, caption)
+
+            creator = VIDEO_CREATORS[video.username]
+            creator_widget = QWidget()
+            creator_widget.setObjectName("VideoCell")
+            creator_layout = QHBoxLayout(creator_widget)
+            creator_layout.setContentsMargins(4, 0, 4, 0)
+            creator_layout.setSpacing(6)
+            creator_layout.addWidget(Avatar(20, creator.avatar), alignment=Qt.AlignmentFlag.AlignVCenter)
+            creator_layout.addWidget(ElidedLabel(video.username), stretch=1, alignment=Qt.AlignmentFlag.AlignVCenter)
+            self.setCellWidget(row, 4, creator_widget)
+
+            niche = video.niche
+            pill = Pill(NICHE_SHORT_NAMES.get(niche, niche), *NICHE_COLORS.get(niche, ("#F0F0E9", "#626258")))
+            pill.setToolTip(niche)
+            self.setCellWidget(row, 5, self._wrapped(pill))
+            for column, value in ((6, video.views), (7, video.likes)):
+                label = QLabel(value)
+                label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                label.setStyleSheet("font-size:12px;")
+                self.setCellWidget(row, column, label)
+
+            url = ElidedLabel(video.url.replace("https://www.", "").replace("http://www.", ""))
+            url.setStyleSheet("font-size:11px;color:#668E39;")
+            self.setCellWidget(row, 8, url)
+            self.setCellWidget(row, 9, self._wrapped(Pill(video.download_status, *STATUS_COLORS[video.download_status])))
+            self.setCellWidget(row, 10, self._wrapped(Pill(video.upload_status, *STATUS_COLORS[video.upload_status])))
+            self.setCellWidget(row, 11, self._row_actions(video.identifier))
+        self._updating = False
+        self.update_select_all()
+        self.resize_columns()
+        self.verticalScrollBar().setValue(min(scroll_value, self.verticalScrollBar().maximum()))
+
+    def _row_actions(self, identifier: int) -> QWidget:
+        widget = QWidget()
+        widget.setObjectName("VideoCell")
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(1, 0, 1, 0)
+        layout.setSpacing(3)
+        play = self._action_button("play", "Open source URL")
+        play.clicked.connect(lambda: self.openRequested.emit(identifier))
+        layout.addWidget(play)
+        download = self._action_button("download", "Download demo video")
+        download.clicked.connect(lambda: self.downloadRequested.emit(identifier))
+        layout.addWidget(download)
+        copy = self._action_button("copy", "Copy caption")
+        copy.clicked.connect(lambda: self.copy_caption(identifier))
+        layout.addWidget(copy)
+        more = self._action_button("more", "More video actions")
+        menu = QMenu(more)
+        menu.addAction("Mark as Uploaded", lambda: self._mark_uploaded(identifier))
+        menu.addAction("Edit Video", lambda: self.editRequested.emit(identifier))
+        menu.addAction("Delete Video", lambda: self.deleteRequested.emit(identifier))
+        more.setMenu(menu)
+        more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        layout.addWidget(more)
+        return widget
+
+    def copy_caption(self, identifier: int) -> None:
+        video = next((item for item in self.videos if item.identifier == identifier), None)
+        if video is not None:
+            QApplication.clipboard().setText(video.caption)
+
+    def _mark_uploaded(self, identifier: int) -> None:
+        self.uploadRequested.emit(identifier)
+
+    def _cell_clicked(self, row: int, column: int) -> None:
+        if 0 <= row < len(self.videos):
+            self.videoSelected.emit(self.videos[row].identifier)
+
+    def _set_checked(self, identifier: int, checked: bool) -> None:
+        if checked:
+            self.checked_ids.add(identifier)
+        else:
+            self.checked_ids.discard(identifier)
+        self.update_select_all()
+        self.selectionChanged.emit()
+
+    def _toggle_page(self, state: int) -> None:
+        if self._updating:
+            return
+        checked = state == Qt.CheckState.Checked.value
+        for video in self.videos:
+            if checked:
+                self.checked_ids.add(video.identifier)
+            else:
+                self.checked_ids.discard(video.identifier)
+        self.set_videos(self.videos, self._start_index)
+        self.selectionChanged.emit()
+
+    def update_select_all(self) -> None:
+        self.select_all.blockSignals(True)
+        self.select_all.setChecked(bool(self.videos) and all(video.identifier in self.checked_ids for video in self.videos))
+        self.select_all.blockSignals(False)
+
+    def clear_checked(self) -> None:
+        self.checked_ids.clear()
+        self.set_videos(self.videos, self._start_index)
+        self.selectionChanged.emit()
+
+    def resize_columns(self) -> None:
+        fixed = {0: 28, 1: 28, 2: 66, 4: 136, 5: 92, 6: 54, 7: 54, 8: 88, 9: 102, 10: 96, 11: 112}
+        for column, width in fixed.items():
+            self.setColumnWidth(column, width)
+        self.setColumnWidth(3, max(120, self.viewport().width() - sum(fixed.values()) - 16))
+        self.select_all.move(7, (self.horizontalHeader().height() - 16) // 2)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.resize_columns()

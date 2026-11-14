@@ -1,0 +1,50 @@
+import os
+import sys
+from pathlib import Path
+
+os.environ["QT_WEBVIEW_PLUGIN"] = "webview2"
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QGuiApplication
+from PySide6.QtWebView import QtWebView
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from app.instagram_session import WEBVIEW2_APPLICATION, WEBVIEW2_ORGANIZATION, find_native_webview2_plugin
+from app.main_window import MainWindow
+from app.resources.icons import icon
+from app.webview2_mobile import configure_mobile_emulation
+
+
+def main() -> int:
+    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.RoundPreferFloor
+    )
+    QApplication.setOrganizationName(WEBVIEW2_ORGANIZATION)
+    QApplication.setApplicationName(WEBVIEW2_APPLICATION)
+    configure_mobile_emulation()
+    # Only the WebView2 container becomes a native HWND; its siblings stay
+    # alien Qt widgets, so they can never cover or reorder above it.
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_DontCreateNativeWidgetSiblings)
+    QtWebView.initialize()
+    app = QApplication(sys.argv)
+    app.setApplicationDisplayName("Creator Manager Pro")
+    app.setApplicationVersion("1.0.0")
+    app.setStyle("Fusion")
+    app.setFont(QFont("Segoe UI", 10))
+    app.setWindowIcon(icon("crown", size=32))
+
+    available, message = find_native_webview2_plugin()
+    if not available:
+        QMessageBox.critical(None, "WebView2 Unavailable", message)
+        return 2
+
+    stylesheet = Path(__file__).parent / "app" / "styles" / "theme.qss"
+    app.setStyleSheet(stylesheet.read_text(encoding="utf-8"))
+
+    window = MainWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

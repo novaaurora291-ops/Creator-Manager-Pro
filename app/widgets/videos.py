@@ -1,0 +1,123 @@
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QTableWidget,
+    QTableWidgetItem,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.data.sample_data import VIDEOS
+from app.resources.artwork import video_thumbnail
+from app.resources.icons import icon
+from app.widgets.common import Card, Pill, SectionHeader, ViewAllButton
+
+
+HEADERS = ["#", "Thumbnail", "Creator", "Caption", "Views", "Likes", "Download", "Upload", "Status", "Action"]
+COLUMN_WIDTHS = [34, 78, 136, 166, 60, 58, 104, 86, 86, 112]
+
+
+class RecentVideosCard(Card):
+    viewAllClicked = Signal()
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setFixedHeight(298)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(17, 12, 13, 11)
+        layout.setSpacing(6)
+        header = SectionHeader("Recent Videos")
+        button = ViewAllButton()
+        button.clicked.connect(self.viewAllClicked)
+        header.actions.addWidget(button)
+        layout.addWidget(header)
+
+        table = QTableWidget(len(VIDEOS), len(HEADERS))
+        table.setObjectName("RecentVideosTable")
+        table.setHorizontalHeaderLabels(HEADERS)
+        table.verticalHeader().setVisible(False)
+        table.setShowGrid(False)
+        table.setAlternatingRowColors(False)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        table.verticalHeader().setDefaultSectionSize(36)
+        table.verticalHeader().setMinimumSectionSize(36)
+        table.horizontalHeader().setFixedHeight(28)
+        table.horizontalHeader().setHighlightSections(False)
+        table.horizontalHeader().setStretchLastSection(False)
+        table.horizontalHeader().setStyleSheet("QHeaderView { background:#FFFFFF; }")
+        table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        for column, width in enumerate(COLUMN_WIDTHS):
+            table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
+            table.setColumnWidth(column, width)
+        for column in (0, 1, 4, 5, 6, 7, 8, 9):
+            alignment = Qt.AlignmentFlag.AlignRight if column in (4, 5) else Qt.AlignmentFlag.AlignCenter
+            table.horizontalHeaderItem(column).setTextAlignment(alignment | Qt.AlignmentFlag.AlignVCenter)
+
+        for row, video in enumerate(VIDEOS):
+            table.setRowHeight(row, 36)
+            number = QTableWidgetItem(str(row + 1))
+            number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            table.setItem(row, 0, number)
+
+            thumbnail = QLabel()
+            thumbnail.setPixmap(video_thumbnail(video["creator"]))
+            thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            table.setCellWidget(row, 1, thumbnail)
+
+            for column, key in ((2, "username"), (3, "caption"), (4, "views"), (5, "likes")):
+                item = QTableWidgetItem(video[key])
+                item.setToolTip(video[key])
+                if column == 2:
+                    font = item.font()
+                    font.setBold(True)
+                    item.setFont(font)
+                if column in (4, 5):
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(row, column, item)
+
+            download_colors = ("#E7FBD2", "#5A7F35") if video["download"] == "Downloaded" else ("#DFF4FF", "#3183A1")
+            table.setCellWidget(row, 6, self._pill(video["download"], *download_colors))
+            table.setCellWidget(row, 7, self._pill(video["upload"], "#FFF0DF", "#AD7A43"))
+            status_colors = ("#E1F4FD", "#3486A0") if video["status"] == "Ready" else ("#F0E6FF", "#865CB0")
+            table.setCellWidget(row, 8, self._pill(video["status"], *status_colors))
+            table.setCellWidget(row, 9, self._actions())
+        layout.addWidget(table)
+
+    @staticmethod
+    def _pill(text: str, background: str, foreground: str) -> QWidget:
+        wrapper = QWidget()
+        layout = QHBoxLayout(wrapper)
+        layout.setContentsMargins(2, 0, 2, 0)
+        layout.addStretch()
+        layout.addWidget(Pill(text, background, foreground))
+        layout.addStretch()
+        return wrapper
+
+    @staticmethod
+    def _actions() -> QWidget:
+        wrapper = QWidget()
+        layout = QHBoxLayout(wrapper)
+        layout.setContentsMargins(1, 0, 1, 0)
+        layout.setSpacing(4)
+        layout.addStretch()
+        for name, tooltip in (("play", "Preview video"), ("folder", "Open containing folder"), ("more", "More actions")):
+            button = QToolButton()
+            button.setIcon(icon(name, size=19))
+            button.setIconSize(QSize(19, 19))
+            button.setFixedSize(27, 27)
+            button.setToolTip(tooltip)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            layout.addWidget(button)
+        layout.addStretch()
+        return wrapper

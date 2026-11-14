@@ -1,0 +1,67 @@
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QPainter, QPainterPath, QPixmap
+from PySide6.QtWidgets import QLabel, QWidget
+
+from app.resources.artwork import avatar, instagram_badge
+
+
+class Avatar(QWidget):
+    def __init__(
+        self,
+        size: int = 64,
+        placeholder: int = 0,
+        source: QPixmap | str | None = None,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self._size = size
+        self._placeholder = placeholder
+        self._source = QPixmap()
+        self.setFixedSize(size, size)
+        if source is not None:
+            self.set_image(source)
+
+    def set_image(self, source: QPixmap | str) -> None:
+        image = source if isinstance(source, QPixmap) else QPixmap(source)
+        if not image.isNull():
+            self._source = image
+            self.update()
+
+    def clear_image(self) -> None:
+        self._source = QPixmap()
+        self.update()
+
+    def set_placeholder(self, index: int) -> None:
+        self._placeholder = index
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        source = self._source if not self._source.isNull() else avatar(self._placeholder, self._size)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        clip = QPainterPath()
+        clip.addEllipse(QRectF(self.rect()))
+        painter.setClipPath(clip)
+        painter.drawPixmap(self.rect(), source, source.rect())
+        painter.end()
+
+
+class CreatorAvatar(QWidget):
+    def __init__(
+        self,
+        index: int,
+        size: int = 66,
+        source: QPixmap | str | None = None,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        self.picture = Avatar(size, index, source, self)
+        badge = QLabel(self)
+        badge.setPixmap(instagram_badge(20))
+        badge.setFixedSize(22, 22)
+        badge.move(size - 22, size - 22)
+        self.setFixedSize(size + 12, size + 12)
+
+    def set_image(self, source: QPixmap | str) -> None:
+        self.picture.set_image(source)

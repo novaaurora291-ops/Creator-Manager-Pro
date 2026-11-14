@@ -1,0 +1,647 @@
+from dataclasses import replace
+from math import ceil
+
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QComboBox,
+    QDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.data.sample_data import AUDIO_TYPES, CREATOR_NICHES, HAIR_NICHES
+from app.data.video_data import DOWNLOAD_STATUSES, UPLOAD_STATUSES, VIDEO_CREATORS, VIDEO_RECORDS, Video
+from app.pages.creator_dialog import CreatorComboBox
+from app.pages.video_dialog import VideoDialog
+from app.resources.icons import icon
+from app.widgets.common import IconLabel
+from app.widgets.video_details import VideoDetailsPanel
+from app.widgets.video_preview import FocusVideoPreview
+from app.widgets.video_table import VideoTable
+
+
+class VideosPage(QWidget):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("VideosPage")
+        self.videos = [replace(video) for video in VIDEO_RECORDS]
+        self.filters = {key: "All" for key in ("creator", "niche", "sub_niche", "audio", "download", "upload")}
+        self.search_text = ""
+        self.active_tab = "All Videos"
+        self.current_page = 1
+        self.rows_per_page = 10
+        self.selected_video_id: int | None = self.videos[0].identifier
+        self.page_records: list[Video] = []
+        self._body_mode = ""
+        self._top_columns = 0
+
+        self.outer_layout = QVBoxLayout(self)
+        self.outer_layout.setContentsMargins(20, 16, 20, 18)
+        self.outer_layout.setSpacing(12)
+        self._build_header()
+        self._build_filters()
+        self._build_status_tabs()
+        self._build_bulk_bar()
+        self._build_body()
+        self.refresh_all()
+        self._apply_layout(1400)
+
+    def _build_header(self) -> None:
+        self.top_layout = QGridLayout()
+        self.top_layout.setContentsMargins(0, 0, 0, 0)
+        self.top_layout.setHorizontalSpacing(16)
+        self.heading = QWidget()
+        heading_layout = QVBoxLayout(self.heading)
+        heading_layout.setContentsMargins(0, 0, 0, 0)
+        heading_layout.setSpacing(2)
+        title = QLabel("Video Manager")
+        title.setObjectName("PageTitle")
+        heading_layout.addWidget(title)
+        subtitle = QLabel("Manage your videos, demo downloads and upload tracking in one place.")
+        subtitle.setObjectName("PageSubtitle")
+        subtitle.setWordWrap(True)
+        heading_layout.addWidget(subtitle)
+
+        self.controls = QWidget()
+        controls_layout = QHBoxLayout(self.controls)
+        controls_layout.setContentsMargins(0, 0, 0, 0)
+        controls_layout.setSpacing(9)
+        self.import_button = QPushButton("  Import Excel")
+        self.import_button.setObjectName("AddCreatorButton")
+        self.import_button.setIcon(icon("file", size=18))
+        self.import_button.setFixedHeight(40)
+        self.import_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.import_button.clicked.connect(self.show_import_demo)
+        controls_layout.addWidget(self.import_button)
+        self.add_button = QPushButton("  Add Video")
+        self.add_button.setObjectName("AddCreatorButton")
+        self.add_button.setIcon(icon("plus", size=18))
+        self.add_button.setFixedHeight(40)
+        self.add_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.add_button.clicked.connect(self.open_add_dialog)
+        controls_layout.addWidget(self.add_button)
+
+        self.search = QLineEdit()
+        self.search.setObjectName("CreatorSearch")
+        self.search.setPlaceholderText("Search videos...")
+        self.search.setClearButtonEnabled(True)
+        self.search.setFixedHeight(38)
+        self.search.setMinimumWidth(190)
+        self.search.setMaximumWidth(240)
+        search_icon = IconLabel("search", 18, "#77776F", self.search)
+        search_icon.move(12, 10)
+        self.search.textChanged.connect(self.set_search)
+        controls_layout.addWidget(self.search)
+        self.filter_button = QToolButton()
+        self.filter_button.setObjectName("FilterButton")
+        self.filter_button.setIcon(icon("filter", size=18))
+        self.filter_button.setToolTip("Show or hide video filters")
+        self.filter_button.setCheckable(True)
+        self.filter_button.setChecked(True)
+        self.filter_button.setFixedSize(40, 38)
+        self.filter_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.filter_button.toggled.connect(self.toggle_filters)
+        controls_layout.addWidget(self.filter_button)
+        self.outer_layout.addLayout(self.top_layout)
+
+    def _filter_combo(self, key: str, all_label: str, values: list[str], width: int) -> QComboBox:
+        combo = CreatorComboBox()
+        combo.setObjectName("FilterComboBox")
+        combo.addItems([all_label, *values])
+        combo.setFixedSize(width, 36)
+        combo.currentTextChanged.connect(lambda text, name=key: self.set_filter(name, text))
+        return combo
+
+    def _build_filters(self) -> None:
+        self.filter_scroll = QScrollArea()
+        self.filter_scroll.setObjectName("VideoFilterScroll")
+        self.filter_scroll.setWidgetResizable(True)
+        self.filter_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.filter_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.filter_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.filter_scroll.setFixedHeight(48)
+        content = QWidget()
+        self.filter_layout = QHBoxLayout(content)
+        self.filter_layout.setContentsMargins(0, 0, 0, 0)
+        self.filter_layout.setSpacing(8)
+        usernames = list(dict.fromkeys(video.username for video in self.videos))
+        niches = [niche for niche in CREATOR_NICHES if any(video.niche == niche for video in self.videos)]
+        sub_niches = [name for names in HAIR_NICHES.values() for name in names]
+        self.filter_combos = {
+            "creator": self._filter_combo("creator", "All Creators", usernames, 165),
+            "niche": self._filter_combo("niche", "All Niches", niches, 180),
+            "sub_niche": self._filter_combo("sub_niche", "All Sub-Niches", sub_niches, 175),
+            "audio": self._filter_combo("audio", "All Audio Types", list(AUDIO_TYPES), 205),
+            "download": self._filter_combo("download", "All Download Status", DOWNLOAD_STATUSES, 180),
+            "upload": self._filter_combo("upload", "All Upload Status", UPLOAD_STATUSES, 170),
+        }
+        for combo in self.filter_combos.values():
+            self.filter_layout.addWidget(combo)
+        clear = QPushButton("  Clear Filters")
+        clear.setObjectName("SecondaryButton")
+        clear.setIcon(icon("refresh", size=15))
+        clear.setFixedHeight(36)
+        clear.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        clear.clicked.connect(self.clear_filters)
+        self.filter_layout.addWidget(clear)
+        self.filter_layout.addStretch()
+        self.filter_scroll.setWidget(content)
+        self.outer_layout.addWidget(self.filter_scroll)
+
+    def _build_status_tabs(self) -> None:
+        self.tabs_scroll = QScrollArea()
+        self.tabs_scroll.setObjectName("CategoryScroll")
+        self.tabs_scroll.setWidgetResizable(True)
+        self.tabs_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.tabs_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tabs_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.tabs_scroll.setFixedHeight(42)
+        content = QWidget()
+        self.tabs_layout = QHBoxLayout(content)
+        self.tabs_layout.setContentsMargins(0, 0, 0, 0)
+        self.tabs_layout.setSpacing(8)
+        self.status_group = QButtonGroup(self)
+        self.status_group.setExclusive(True)
+        self.status_buttons = {}
+        labels = ("All Videos", "Pending Download", "Downloading", "Downloaded", "Failed", "Pending Upload", "Scheduled", "Uploaded", "Favorites")
+        for label in labels:
+            button = QPushButton(label)
+            button.setObjectName("FavoriteChip" if label == "Favorites" else "CategoryChip")
+            button.setCheckable(True)
+            button.setChecked(label == self.active_tab)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            button.clicked.connect(lambda checked=False, value=label: self.set_status_tab(value))
+            self.status_group.addButton(button)
+            self.status_buttons[label] = button
+            self.tabs_layout.addWidget(button)
+        self.tabs_layout.addStretch()
+        self.tabs_scroll.setWidget(content)
+        self.outer_layout.addWidget(self.tabs_scroll)
+
+    def _build_bulk_bar(self) -> None:
+        self.bulk_bar = QFrame()
+        self.bulk_bar.setObjectName("VideoBulkBar")
+        layout = QHBoxLayout(self.bulk_bar)
+        layout.setContentsMargins(11, 5, 11, 5)
+        layout.setSpacing(9)
+        self.bulk_label = QLabel("0 selected")
+        self.bulk_label.setStyleSheet("font-size:12px;font-weight:600;color:#405B1D;")
+        layout.addWidget(self.bulk_label)
+        layout.addStretch()
+        download = QPushButton("Download Selected")
+        download.setObjectName("SecondaryButton")
+        download.clicked.connect(self.bulk_download)
+        layout.addWidget(download)
+        upload = QPushButton("Mark as Uploaded")
+        upload.setObjectName("SecondaryButton")
+        upload.clicked.connect(self.bulk_upload)
+        layout.addWidget(upload)
+        clear = QPushButton("Clear Selection")
+        clear.setObjectName("ClearAdvancedFilters")
+        clear.clicked.connect(self.table_clear_checked)
+        layout.addWidget(clear)
+        self.bulk_bar.setVisible(False)
+        self.outer_layout.addWidget(self.bulk_bar)
+
+    def _build_body(self) -> None:
+        self.body_layout = QGridLayout()
+        self.body_layout.setContentsMargins(0, 0, 0, 0)
+        self.body_layout.setHorizontalSpacing(14)
+        self.body_layout.setVerticalSpacing(14)
+        self.table_panel = QWidget()
+        table_layout = QVBoxLayout(self.table_panel)
+        table_layout.setContentsMargins(0, 0, 0, 0)
+        table_layout.setSpacing(8)
+        self.table = VideoTable()
+        self.table.videoSelected.connect(self.select_video)
+        self.table.selectionChanged.connect(self.update_bulk_bar)
+        self.table.openRequested.connect(self.open_source)
+        self.table.downloadRequested.connect(self.download_video)
+        self.table.uploadRequested.connect(self.mark_uploaded)
+        self.table.editRequested.connect(self.open_edit_dialog)
+        self.table.deleteRequested.connect(self.delete_video)
+        table_layout.addWidget(self.table, stretch=1)
+
+        pagination = QWidget()
+        pagination_layout = QHBoxLayout(pagination)
+        pagination_layout.setContentsMargins(0, 0, 0, 0)
+        pagination_layout.setSpacing(8)
+        self.page_summary = QLabel()
+        self.page_summary.setObjectName("MutedText")
+        self.page_summary.setStyleSheet("font-size:11px;")
+        pagination_layout.addWidget(self.page_summary)
+        pagination_layout.addStretch()
+        self.page_buttons_layout = QHBoxLayout()
+        self.page_buttons_layout.setSpacing(5)
+        pagination_layout.addLayout(self.page_buttons_layout)
+        pagination_layout.addStretch()
+        rows_label = QLabel("Rows per page:")
+        rows_label.setStyleSheet("font-size:11px;color:#77776F;")
+        pagination_layout.addWidget(rows_label)
+        self.rows_combo = CreatorComboBox()
+        self.rows_combo.setObjectName("FilterComboBox")
+        self.rows_combo.addItems(["10", "20", "50"])
+        self.rows_combo.setFixedSize(62, 32)
+        self.rows_combo.currentTextChanged.connect(self.set_rows_per_page)
+        pagination_layout.addWidget(self.rows_combo)
+        table_layout.addWidget(pagination)
+
+        self.details_scroll = QScrollArea()
+        self.details_scroll.setObjectName("VideoDetailsScroll")
+        self.details_scroll.setWidgetResizable(True)
+        self.details_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.details_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.details_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.details_scroll.setMinimumSize(0, 0)
+        self.details = VideoDetailsPanel()
+        self.details.setMinimumWidth(0)
+        self.details_scroll.setWidget(self.details)
+        self.details.backRequested.connect(self.clear_selection)
+        self.details.playRequested.connect(self.show_focus_preview)
+        self.details.openRequested.connect(self.open_source)
+        self.details.downloadRequested.connect(self.download_video)
+        self.details.uploadRequested.connect(self.mark_uploaded)
+        self.details.editRequested.connect(self.open_edit_dialog)
+        self.details.deleteRequested.connect(self.delete_video)
+        self.focus_preview = FocusVideoPreview(self)
+        self.focus_preview.showDetailsRequested.connect(self.show_video_details)
+        self.outer_layout.addLayout(self.body_layout, stretch=1)
+
+    def _video(self, identifier: int) -> Video | None:
+        return next((video for video in self.videos if video.identifier == identifier), None)
+
+    def _filtered_videos(self, ignore_tab: bool = False) -> list[Video]:
+        query = self.search_text.lower()
+        records = []
+        for video in self.videos:
+            if self.filters["creator"] != "All" and video.username != self.filters["creator"]:
+                continue
+            if self.filters["niche"] != "All" and video.niche != self.filters["niche"]:
+                continue
+            if self.filters["sub_niche"] != "All" and self.filters["sub_niche"] not in video.sub_niches:
+                continue
+            if self.filters["audio"] != "All" and self.filters["audio"] not in video.audio_types:
+                continue
+            if self.filters["download"] != "All" and video.download_status != self.filters["download"]:
+                continue
+            if self.filters["upload"] != "All" and video.upload_status != self.filters["upload"]:
+                continue
+            if query and not any(
+                query in value.lower()
+                for value in (video.caption, video.username, video.niche, video.url, *video.sub_niches)
+            ):
+                continue
+            if not ignore_tab:
+                if self.active_tab == "Favorites" and not video.favorite:
+                    continue
+                if self.active_tab == "Pending Download" and video.download_status != "Pending":
+                    continue
+                if self.active_tab in ("Downloading", "Downloaded", "Failed") and video.download_status != self.active_tab:
+                    continue
+                if self.active_tab == "Pending Upload" and video.upload_status != "Pending":
+                    continue
+                if self.active_tab in ("Scheduled", "Uploaded") and video.upload_status != self.active_tab:
+                    continue
+            records.append(video)
+        return records
+
+    def refresh_status_counts(self) -> None:
+        records = self._filtered_videos(ignore_tab=True)
+        counts = {
+            "All Videos": len(records),
+            "Pending Download": sum(video.download_status == "Pending" for video in records),
+            "Downloading": sum(video.download_status == "Downloading" for video in records),
+            "Downloaded": sum(video.download_status == "Downloaded" for video in records),
+            "Failed": sum(video.download_status == "Failed" for video in records),
+            "Pending Upload": sum(video.upload_status == "Pending" for video in records),
+            "Scheduled": sum(video.upload_status == "Scheduled" for video in records),
+            "Uploaded": sum(video.upload_status == "Uploaded" for video in records),
+            "Favorites": sum(video.favorite for video in records),
+        }
+        for label, button in self.status_buttons.items():
+            button.setText(f"{label} ({counts[label]})")
+
+    def refresh_all(self) -> None:
+        self.refresh_status_counts()
+        filtered = self._filtered_videos()
+        total_pages = max(1, ceil(len(filtered) / self.rows_per_page))
+        self.current_page = min(self.current_page, total_pages)
+        start = (self.current_page - 1) * self.rows_per_page
+        self.page_records = filtered[start:start + self.rows_per_page]
+        self.table.set_videos(self.page_records, start)
+        self.refresh_details(filtered)
+        self.refresh_pagination(len(filtered), start, total_pages)
+        self.update_bulk_bar()
+
+    def refresh_details(self, filtered: list[Video] | None = None) -> None:
+        records = self._filtered_videos() if filtered is None else filtered
+        identifiers = {video.identifier for video in records}
+        if self.selected_video_id not in identifiers:
+            details_open = not self.details_scroll.isHidden() or not self.focus_preview.isHidden()
+            self.selected_video_id = records[0].identifier if records and details_open else None
+        self.details.set_video(self._video(self.selected_video_id) if self.selected_video_id is not None else None)
+
+    def refresh_pagination(self, total: int, start: int, total_pages: int) -> None:
+        end = min(start + self.rows_per_page, total)
+        self.page_summary.setText(f"Showing {start + 1 if total else 0}–{end} of {total} videos")
+        while self.page_buttons_layout.count():
+            item = self.page_buttons_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        previous = self._page_button("‹", self.current_page > 1)
+        previous.clicked.connect(lambda: self.go_to_page(self.current_page - 1))
+        self.page_buttons_layout.addWidget(previous)
+        for page in range(1, total_pages + 1):
+            button = self._page_button(str(page), True, page == self.current_page)
+            button.clicked.connect(lambda checked=False, value=page: self.go_to_page(value))
+            self.page_buttons_layout.addWidget(button)
+        following = self._page_button("›", self.current_page < total_pages)
+        following.clicked.connect(lambda: self.go_to_page(self.current_page + 1))
+        self.page_buttons_layout.addWidget(following)
+
+    @staticmethod
+    def _page_button(text: str, enabled: bool, checked: bool = False) -> QPushButton:
+        button = QPushButton(text)
+        button.setObjectName("VideoPageButton")
+        button.setCheckable(True)
+        button.setChecked(checked)
+        button.setEnabled(enabled)
+        button.setFixedSize(30, 30)
+        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        return button
+
+    def set_search(self, text: str) -> None:
+        self.search_text = text.strip()
+        self.current_page = 1
+        self.refresh_all()
+
+    def set_filter(self, key: str, text: str) -> None:
+        self.filters[key] = "All" if text.startswith("All ") else text
+        self.current_page = 1
+        self.refresh_all()
+
+    def set_status_tab(self, label: str) -> None:
+        self.active_tab = label
+        self.status_buttons[label].setChecked(True)
+        self.current_page = 1
+        self.refresh_all()
+
+    def clear_filters(self) -> None:
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.search_text = ""
+        for combo in self.filter_combos.values():
+            combo.blockSignals(True)
+            combo.setCurrentIndex(0)
+            combo.blockSignals(False)
+        for key in self.filters:
+            self.filters[key] = "All"
+        self.active_tab = "All Videos"
+        self.status_buttons["All Videos"].setChecked(True)
+        self.current_page = 1
+        self.refresh_all()
+
+    def toggle_filters(self, visible: bool) -> None:
+        self.filter_scroll.setVisible(visible)
+
+    def go_to_page(self, page: int) -> None:
+        total_pages = max(1, ceil(len(self._filtered_videos()) / self.rows_per_page))
+        page = max(1, min(page, total_pages))
+        if page == self.current_page:
+            return
+        self.current_page = page
+        self.refresh_all()
+        self.table.verticalScrollBar().setValue(0)
+
+    def set_rows_per_page(self, value: str) -> None:
+        self.rows_per_page = int(value)
+        self.current_page = 1
+        self.refresh_all()
+
+    def show_focus_preview(self, identifier: int) -> None:
+        video = self._video(identifier)
+        if video is None:
+            return
+        self.selected_video_id = identifier
+        self.details_scroll.hide()
+        self.focus_preview.show()
+        self.focus_preview.play(video.platform, video.url)
+        self._apply_layout(self.width())
+
+    def show_video_details(self) -> None:
+        self.focus_preview.stop()
+        self.details_scroll.show()
+        self._apply_layout(self.width())
+
+    def select_video(self, identifier: int) -> None:
+        self.show_video_details()
+        self.selected_video_id = identifier
+        self.details_scroll.setVisible(True)
+        self.refresh_details()
+        self.details_scroll.verticalScrollBar().setValue(0)
+        self._apply_layout(self.width())
+
+    def clear_selection(self) -> None:
+        self.focus_preview.stop()
+        self.selected_video_id = None
+        self.details_scroll.hide()
+        self.refresh_details()
+        self._apply_layout(self.width())
+
+    def update_bulk_bar(self) -> None:
+        count = len(self.table.checked_ids)
+        self.bulk_label.setText(f"{count} selected")
+        self.bulk_bar.setVisible(count > 0)
+
+    def table_clear_checked(self) -> None:
+        self.table.clear_checked()
+
+    def _replace_video(self, updated: Video) -> None:
+        self.videos = [updated if video.identifier == updated.identifier else video for video in self.videos]
+
+    def bulk_download(self) -> None:
+        selected = self.table.checked_ids
+        self.videos = [replace(video, download_status="Downloaded") if video.identifier in selected else video for video in self.videos]
+        self.refresh_all()
+
+    def bulk_upload(self) -> None:
+        selected = self.table.checked_ids
+        self.videos = [
+            replace(video, download_status="Downloaded", upload_status="Uploaded")
+            if video.identifier in selected else video
+            for video in self.videos
+        ]
+        self.refresh_all()
+
+    def download_video(self, identifier: int) -> None:
+        video = self._video(identifier)
+        if video:
+            self._replace_video(replace(video, download_status="Downloaded"))
+            self.refresh_all()
+
+    def mark_uploaded(self, identifier: int) -> None:
+        video = self._video(identifier)
+        if video:
+            self._replace_video(replace(video, download_status="Downloaded", upload_status="Uploaded"))
+            self.refresh_all()
+
+    def open_source(self, identifier: int) -> None:
+        video = self._video(identifier)
+        if video:
+            QMessageBox.information(self, "Demo Source URL", f"{video.url}\n\nNo external page was opened in this GUI-only demo.")
+
+    def show_import_demo(self) -> None:
+        QMessageBox.information(self, "Demo Excel Import", "Excel import is a demo placeholder. No file will be read or imported.")
+
+    def open_add_dialog(self) -> None:
+        dialog = VideoDialog(parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        values = dialog.values()
+        creator = VIDEO_CREATORS[values["username"]]
+        identifier = max((video.identifier for video in self.videos), default=0) + 1
+        video = Video(
+            identifier=identifier,
+            **values,
+            niche=creator.niche,
+            sub_niches=creator.sub_niches,
+            audio_types=creator.audio_types,
+            platform=creator.platform,
+            country=creator.country,
+            date_added="Demo session",
+            thumbnail=creator.avatar,
+            duration="0:30",
+        )
+        self.videos.append(video)
+        self.selected_video_id = identifier
+        self.details_scroll.setVisible(True)
+        self.clear_filters()
+        self.current_page = max(1, ceil(len(self.videos) / self.rows_per_page))
+        self.refresh_all()
+        self._apply_layout(self.width())
+
+    def open_edit_dialog(self, identifier: int) -> None:
+        video = self._video(identifier)
+        if not video:
+            return
+        dialog = VideoDialog(video, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        values = dialog.values()
+        creator = VIDEO_CREATORS[values["username"]]
+        updated = replace(
+            video,
+            **values,
+            niche=creator.niche,
+            sub_niches=creator.sub_niches,
+            audio_types=creator.audio_types,
+            platform=creator.platform,
+            country=creator.country,
+        )
+        self._replace_video(updated)
+        self.selected_video_id = identifier
+        self.refresh_all()
+
+    def delete_video(self, identifier: int) -> None:
+        video = self._video(identifier)
+        if not video:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Delete Video",
+            f"Remove this demo video from the current session?\n\n{video.caption}",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.videos = [item for item in self.videos if item.identifier != identifier]
+        self.table.checked_ids.discard(identifier)
+        if self.selected_video_id == identifier:
+            self.selected_video_id = None
+        self.refresh_all()
+
+    def _set_top_columns(self, columns: int) -> None:
+        if columns == self._top_columns:
+            return
+        self._top_columns = columns
+        self.top_layout.removeWidget(self.heading)
+        self.top_layout.removeWidget(self.controls)
+        self.top_layout.addWidget(self.heading, 0, 0)
+        if columns == 2:
+            self.top_layout.addWidget(self.controls, 0, 1, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        else:
+            self.top_layout.addWidget(self.controls, 1, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.top_layout.setColumnStretch(0, 1)
+        self.top_layout.setColumnStretch(1, 0)
+
+    def _set_body_mode(self, side_by_side: bool) -> None:
+        mode = "side" if side_by_side else "stacked"
+        if mode == self._body_mode:
+            return
+        self._body_mode = mode
+        self.body_layout.removeWidget(self.table_panel)
+        self.body_layout.removeWidget(self.details_scroll)
+        self.body_layout.removeWidget(self.focus_preview)
+        if side_by_side:
+            self.body_layout.addWidget(self.table_panel, 0, 0)
+            self.body_layout.addWidget(self.details_scroll, 0, 1)
+            self.body_layout.addWidget(self.focus_preview, 0, 1)
+        else:
+            self.body_layout.addWidget(self.table_panel, 0, 0)
+            self.body_layout.addWidget(self.details_scroll, 1, 0)
+            self.body_layout.addWidget(self.focus_preview, 1, 0)
+        self.body_layout.setColumnStretch(0, 1)
+        self.body_layout.setColumnStretch(1, 0)
+
+    def _apply_layout(self, width: int) -> None:
+        side_by_side = width >= 1050
+        details_open = not self.details_scroll.isHidden() or not self.focus_preview.isHidden()
+        details_width = 380 if width >= 1250 else 350
+        self._set_top_columns(2 if width >= 1180 else 1)
+        self._set_body_mode(side_by_side)
+        self.body_layout.setHorizontalSpacing(14 if side_by_side and details_open else 0)
+        self.body_layout.setVerticalSpacing(14 if not side_by_side and details_open else 0)
+        self.body_layout.setRowStretch(0, 1)
+        self.body_layout.setRowStretch(1, 1 if not side_by_side and details_open else 0)
+        if side_by_side:
+            self.details_scroll.setFixedWidth(details_width)
+            self.focus_preview.setFixedWidth(details_width)
+        else:
+            self.details_scroll.setMinimumWidth(0)
+            self.details_scroll.setMaximumWidth(16777215)
+            self.focus_preview.setMinimumWidth(0)
+            self.focus_preview.setMaximumWidth(16777215)
+        self.outer_layout.invalidate()
+        self.outer_layout.activate()
+        self.updateGeometry()
+
+    def minimumSizeHint(self):
+        return QSize(0, 0)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply_layout(self.width())
+
+
+class VideosPageContainer(QFrame):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("VideosContainer")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.page = VideosPage()
+        layout.addWidget(self.page)

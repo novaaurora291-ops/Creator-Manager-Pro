@@ -1,0 +1,72 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Virtual environments ----
+.venv/
+venv/
+env/
+ENV/
+
+# ---- Build output ----
+build/
+dist/
+*.exe
+*.msi
+
+# ---- Archives / old copies (GitHub is the source of truth) ----
+*.rar
+*.zip
+*.7z
+*.bak
+*_old/
+*_backup/
+
+# ---- Local sync backups made by SYNC_FROM_GITHUB.bat ----
+_sync_backups/
+
+# ---- Secrets & sessions (NEVER commit) ----
+.env
+.env.*
+*.pem
+*.key
+secrets*.json
+credentials*.json
+token*.json
+*cookies*.json
+*cookies*.txt
+*cookie*.json
+*cookie*.txt
+*.cookies
+sessionid*
+WebView2Data/
+*.WebView2/
+EBWebView/
+
+# ---- Logs / temp ----
+*.log
+logs/
+*.tmp
+*.temp
+
+# ---- Local user data (future persistence) ----
+*.db
+*.sqlite
+*.sqlite3
+local_data/
+downloads/
+
+# ---- IDE / OS ----
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -1,0 +1,113 @@
+# PROJECT_GUIDE.md — Creator Manager Pro: Architecture & Technical Guide
+
+## 1. What the app is
+**Creator Manager Pro** is a Windows desktop app (Python 3.12 + PySide6 6.11) for managing social-media
+creators, their videos/reels, and the owner's own monetized assets (Instagram, Facebook, YouTube, TikTok
+pages/profiles/channels/groups). The current build is a **GUI milestone**: the UI is complete and
+interactive, data is **fictional demo data held in memory** (changes are lost on restart), and the
+Instagram reel preview runs in a real embedded **Microsoft Edge WebView2** browser.
+
+## 2. Run it
+```bat
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python main.py
+```
+Tests: `RUN_TESTS.bat` (or `python -m unittest discover -s tests -v`).
+Requirements: Windows 10/11 with the Edge WebView2 Runtime (pre-installed on Win 11), PySide6 6.11.x
+**with Addons** (the `QtWebView` webview2 plugin ships in `PySide6-Addons`).
+
+## 3. Folder structure
+```
+main.py                     Entry point: env setup, WebView2 check, theme, MainWindow
+requirements.txt            PySide6>=6.11,<6.12
+app/
+  main_window.py            Frameless rounded MainWindow, HeaderBar, Sidebar, StorageCard, WindowShadow, page stack
+  instagram_session.py      Singleton InstagramSession: cookie import/parse/clear, lazy QWebView, WebView2 plugin check
+  webview2_mobile.py        WebView2 browser args: iPhone UA, device scale, anti-occlusion flags
+  data/
+    sample_data.py          Creator dataclass, niches (hair niches, audio types), demo creators, stats, NAVIGATION
+    video_data.py           Video dataclass, download/upload statuses, demo VIDEO_RECORDS
+    asset_data.py           Asset dataclass, platforms/types/monetization, demo assets, formatters
+  pages/
+    dashboard.py            Dashboard: stats, platform donut, video activity, tasks, recent activity (responsive)
+    creators.py             Creators: search, category chips, favourites, grid/list view, advanced filter, details panel
+    creator_dialog.py       Add/Edit creator dialog (+ CreatorComboBox)
+    videos.py               Video Manager: filters, status tabs, bulk bar, table, pagination, focus/details modes
+    video_dialog.py         Add/Edit video dialog
+    assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle
+    settings.py             Settings: tabs (only "Platform Accounts" enabled in this milestone)
+    placeholder.py          Placeholder pages ("Excel Sync", "Reports")
+  widgets/
+    common.py               Card, IconLabel, ElidedLabel, IconTile, IconButton, Pill, StatCard, ProgressRing, SparkBars...
+    charts.py               DonutChart, ActivityBarChart (QPainter)
+    avatar.py               Avatar / CreatorAvatar
+    creators.py, creator_cards.py, creator_details.py   Creator cards, badges, details panel
+    advanced_filter.py      Slide-in AdvancedFilterPanel + AdvancedFilterState
+    niche_fields.py         SubNicheSelector, AudioTypeSelector
+    video_table.py, videos.py, video_details.py         Video table and details
+    video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2
+    reel_thumbnail.py       Async thumbnail loader (host allow-list, 8 MB cap), poster/play button
+    assets.py               Asset cards, platform logos, earnings chart, AssetDetailsPanel
+    platform_accounts.py    Settings > Platform Accounts cards, cookie editor, CookieSecurityPanel
+  resources/
+    icons.py                Inline SVG icon set -> QIcon/QPixmap
+    artwork.py              Code-drawn avatars, thumbnails, badges (no image files)
+  styles/theme.qss          Whole app stylesheet
+screenshots/                Reference UI screenshots per milestone (documentation only)
+tests/test_smoke.py         Smoke tests (syntax, data, cookie parsing, offscreen MainWindow + all pages)
+```
+
+## 4. Navigation
+`app/data/sample_data.py::NAVIGATION` drives the sidebar and the `QStackedWidget` in `MainWindow`:
+`dashboard`, `creators`, `videos` (Video Manager), `assets` (My Assets), `excel` (placeholder),
+`reports` (placeholder), `settings`. `MainWindow.navigate(key)` switches pages (`downloader` aliases to `videos`).
+Pages emit `navigateRequested(str)` to jump between pages.
+
+## 5. Data layer
+- Plain `@dataclass` models: `Creator`, `Video`, `Asset`. Lists live in module-level constants
+  (`CREATOR_RECORDS`, `VIDEO_RECORDS`, asset list) and pages copy/modify them in memory.
+- **No database / file persistence yet.** Only QSettings (`HKCU\Software\Creator Manager Pro`) stores
+  Instagram cookie *flags* (`webview2/instagram_cookies_imported`, `..._updated`), never values.
+- Creator niches include hair niches with sub-niches and audio type (Voice-over / Non Voice-over).
+
+## 6. Instagram preview (WebView2) — critical design
+1. `main.py` sets `QT_WEBVIEW_PLUGIN=webview2`, calls `configure_mobile_emulation()` (sets
+   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`) and `QtWebView.initialize()` **before** `QApplication`.
+2. `find_native_webview2_plugin()` verifies the native plugin; otherwise the app shows an error and exits (code 2).
+3. Cookies: user pastes/imports a JSON export, `Cookie:` header or Netscape file in Settings > Platform Accounts.
+   `_parse_cookies` (5 MB cap) -> only `instagram.com`/`instagr.am` domains, no CR/LF/NUL -> handed to WebView2
+   (or held in memory until the browser exists).
+4. `FocusVideoPreview` creates the `QWebView` **lazily on first Play**, inside the visible top-level window,
+   and only loads validated `https://(www.)instagram.com/reel(s)/<id>` URLs.
+5. Session states: `not_connected`, `cookies_imported`, `login_verified`, `session_expired`.
+
+## 7. Window frame
+Frameless `QMainWindow` with rounded mask (`WINDOW_RADIUS=14`) + separate `WindowShadow` tool window
+(`SHADOW_MARGIN=28`) stacked behind it via `SetWindowPos` on Windows. Custom HeaderBar handles drag,
+double-click maximize, min/max/close; `QSizeGrip` bottom-right.
+
+## 8. Testing
+`tests/test_smoke.py` (stdlib `unittest`, no extra deps):
+- compiles every file; checks navigation + demo data; cookie parser/domain allow-list;
+- builds `MainWindow` with `QT_QPA_PLATFORM=offscreen`, visits every page, resizes to 900/1280/1680.
+Qt-dependent tests auto-skip on machines without Qt libraries (e.g. Linux CI without EGL) — on the
+Windows PC they run fully.
+
+## 9. Repository & sync workflow
+- GitHub `main` = source of truth. Docs: `AGENTS.md` (rules), `HANDOFF.md` (current state),
+  `BACKLOG.md`, `CHANGELOG.md`, this guide.
+- Owner's PC: `Clipro` folder, updated with `SYNC_FROM_GITHUB.bat` (backs up local changes before updating).
+- `RUN_TESTS.bat` runs the test suite using `.venv` if present.
+- `.gitignore` excludes caches, venvs, archives, logs, cookie exports, secrets and `_sync_backups/`.
+- `.gitattributes` forces CRLF for `.bat` files (Windows cmd needs it).
+
+## 10. Local PC setup (first time)
+1. Install **Git for Windows** (https://git-scm.com/download/win) — keep "Git Credential Manager" enabled.
+2. Install **Python 3.12** (tick "Add python.exe to PATH").
+3. Put `SYNC_FROM_GITHUB.bat` in your existing `Clipro` folder and double-click it.
+   First run: it backs up the whole folder into `Clipro\_sync_backups\<timestamp>\`, links the folder to
+   GitHub and brings it to the latest `main` (a browser window asks you to sign in to GitHub once).
+4. Create the venv once: `py -3.12 -m venv .venv` then `.venv\Scripts\python -m pip install -r requirements.txt`.
+5. Run `RUN_TESTS.bat`, then `.venv\Scripts\python main.py`.
+After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
