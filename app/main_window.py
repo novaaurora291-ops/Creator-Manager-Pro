@@ -23,6 +23,7 @@ from app.pages.assets import AssetsPageContainer
 from app.pages.creators import CreatorsPageContainer
 from app.pages.dashboard import DashboardScrollArea
 from app.pages.placeholder import PlaceholderPage
+from app.pages.reports import ReportsScrollArea
 from app.pages.settings import SettingsPageContainer
 from app.pages.videos import VideosPageContainer
 from app.resources.icons import icon
@@ -415,6 +416,9 @@ class MainWindow(QMainWindow):
                 page = AssetsPageContainer()
             elif key == "settings":
                 page = SettingsPageContainer()
+            elif key == "reports":
+                page = ReportsScrollArea()
+                page.page.navigateRequested.connect(self.navigate)
             else:
                 page = PlaceholderPage(label, icon_name)
             self.pages[key] = self.stack.addWidget(page)

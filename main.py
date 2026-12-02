@@ -38,8 +38,12 @@ def main() -> int:
         QMessageBox.critical(None, "WebView2 Unavailable", message)
         return 2
 
-    stylesheet = Path(__file__).parent / "app" / "styles" / "theme.qss"
-    app.setStyleSheet(stylesheet.read_text(encoding="utf-8"))
+    styles = Path(__file__).parent / "app" / "styles"
+    stylesheet = (styles / "theme.qss").read_text(encoding="utf-8")
+    reports_qss = styles / "reports.qss"  # Reports page styles, kept separate from theme.qss
+    if reports_qss.is_file():
+        stylesheet += "\n" + reports_qss.read_text(encoding="utf-8")
+    app.setStyleSheet(stylesheet)
 
     window = MainWindow()
     window.show()

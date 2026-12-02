@@ -1,0 +1,253 @@
+"""SQLite storage for saved videos, managed assets and sync history.
+
+Lives in the SAME database file as the creator store (``<data_dir>/creators.db``), so the
+``CMP_DATA_DIR`` override used by tests applies here too. Nothing is seeded: an empty
+database stays empty until the user (or another page) saves real rows.
+
+Other pages can use it like::
+
+    from app.storage.library_store import library_store
+    library_store().add_video(VideoRecord(creator_username="@braid.queen", platform="Instagram", title="..."))
+    library_store().log_sync("Videos", "45 videos added", "Success")
+"""
+
+import sqlite3
+from dataclasses import asdict, dataclass, fields, replace
+from datetime import datetime
+from pathlib import Path
+
+from app.storage.creator_store import data_dir
+
+MONETIZATION_STATUSES = ("Monetized", "Not Monetized", "Suspended")
+SYNC_STATUSES = ("Success", "Failed")
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS videos (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    creator_username TEXT NOT NULL DEFAULT '',
+    platform         TEXT NOT NULL DEFAULT '',
+    title            TEXT NOT NULL DEFAULT '',
+    url              TEXT NOT NULL DEFAULT '',
+    thumbnail_path   TEXT NOT NULL DEFAULT '',
+    thumbnail_url    TEXT NOT NULL DEFAULT '',
+    views            INTEGER NOT NULL DEFAULT 0,
+    likes            INTEGER NOT NULL DEFAULT 0,
+    download_status  TEXT NOT NULL DEFAULT 'Pending',
+    upload_status    TEXT NOT NULL DEFAULT 'Pending',
+    asset_id         INTEGER,
+    created_at       TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assets (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    name                TEXT NOT NULL DEFAULT '',
+    platform            TEXT NOT NULL DEFAULT '',
+    followers           INTEGER NOT NULL DEFAULT 0,
+    monetization_status TEXT NOT NULL DEFAULT 'Not Monetized',
+    monthly_earnings    REAL NOT NULL DEFAULT 0,
+    incomplete          INTEGER NOT NULL DEFAULT 0,
+    url                 TEXT NOT NULL DEFAULT '',
+    created_at          TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_history (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp TEXT NOT NULL,
+    source    TEXT NOT NULL DEFAULT '',
+    details   TEXT NOT NULL DEFAULT '',
+    status    TEXT NOT NULL DEFAULT 'Success'
+);
+"""
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+@dataclass(frozen=True)
+class VideoRecord:
+    creator_username: str = ""
+    platform: str = ""
+    title: str = ""
+    url: str = ""
+    thumbnail_path: str = ""
+    thumbnail_url: str = ""
+    views: int = 0
+    likes: int = 0
+    download_status: str = "Pending"
+    upload_status: str = "Pending"
+    asset_id: int | None = None
+    created_at: str = ""
+    id: int | None = None
+
+    @property
+    def is_downloaded(self) -> bool:
+        return self.download_status.strip().lower() == "downloaded"
+
+    @property
+    def is_uploaded(self) -> bool:
+        return self.upload_status.strip().lower() == "uploaded"
+
+    @property
+    def is_pending_upload(self) -> bool:
+        """Downloaded but not uploaded yet."""
+        return self.is_downloaded and not self.is_uploaded
+
+
+@dataclass(frozen=True)
+class AssetRecord:
+    name: str = ""
+    platform: str = ""
+    followers: int = 0
+    monetization_status: str = "Not Monetized"
+    monthly_earnings: float = 0.0
+    incomplete: bool = False
+    url: str = ""
+    created_at: str = ""
+    id: int | None = None
+
+    @property
+    def is_incomplete(self) -> bool:
+        """Flagged incomplete, or a required field (name, platform, monetization status) is missing."""
+        return bool(self.incomplete) or not self.name.strip() or not self.platform.strip() \
+            or self.monetization_status not in MONETIZATION_STATUSES
+
+
+@dataclass(frozen=True)
+class SyncRecord:
+    timestamp: str
+    source: str
+    details: str
+    status: str
+    id: int | None = None
+
+
+def _columns(record_type) -> list[str]:
+    return [f.name for f in fields(record_type) if f.name != "id"]
+
+
+class LibraryStore:
+    def __init__(self, path: Path | None = None):
+        self.path = Path(path) if path else data_dir() / "creators.db"
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.executescript(_SCHEMA)
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.path)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    # ------------------------------------------------------------------ generic helpers
+    def _insert(self, table: str, record_type, record) -> int:
+        row = {name: getattr(record, name) for name in _columns(record_type)}
+        if "created_at" in row and not row["created_at"]:
+            row["created_at"] = _now()
+        if "incomplete" in row:
+            row["incomplete"] = int(bool(row["incomplete"]))
+        names = ", ".join(row)
+        marks = ", ".join(f":{name}" for name in row)
+        with self._connect() as db:
+            return db.execute(f"INSERT INTO {table} ({names}) VALUES ({marks})", row).lastrowid
+
+    def _update(self, table: str, record_type, record_id: int, changes: dict) -> None:
+        allowed = set(_columns(record_type))
+        unknown = set(changes) - allowed
+        if unknown:
+            raise ValueError(f"Unknown {table} field(s): {', '.join(sorted(unknown))}")
+        if not changes:
+            return
+        if "incomplete" in changes:
+            changes = {**changes, "incomplete": int(bool(changes["incomplete"]))}
+        assignments = ", ".join(f"{name} = :{name}" for name in changes)
+        with self._connect() as db:
+            db.execute(f"UPDATE {table} SET {assignments} WHERE id = :id", {**changes, "id": record_id})
+
+    def _rows(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+        with self._connect() as db:
+            return db.execute(sql, params).fetchall()
+
+    # ------------------------------------------------------------------ videos
+    @staticmethod
+    def _to_video(row: sqlite3.Row) -> VideoRecord:
+        data = dict(row)
+        return VideoRecord(**{name: data[name] for name in _columns(VideoRecord)}, id=data["id"])
+
+    def add_video(self, video: VideoRecord) -> VideoRecord:
+        return self.get_video(self._insert("videos", VideoRecord, video))
+
+    def get_video(self, video_id: int) -> VideoRecord | None:
+        rows = self._rows("SELECT * FROM videos WHERE id = ?", (video_id,))
+        return self._to_video(rows[0]) if rows else None
+
+    def list_videos(self) -> list[VideoRecord]:
+        return [self._to_video(row) for row in self._rows("SELECT * FROM videos ORDER BY id")]
+
+    def update_video(self, video_id: int, **changes) -> VideoRecord | None:
+        self._update("videos", VideoRecord, video_id, changes)
+        return self.get_video(video_id)
+
+    def delete_video(self, video_id: int) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM videos WHERE id = ?", (video_id,))
+
+    # ------------------------------------------------------------------ assets
+    @staticmethod
+    def _to_asset(row: sqlite3.Row) -> AssetRecord:
+        data = dict(row)
+        values = {name: data[name] for name in _columns(AssetRecord)}
+        values["incomplete"] = bool(values["incomplete"])
+        return AssetRecord(**values, id=data["id"])
+
+    def add_asset(self, asset: AssetRecord) -> AssetRecord:
+        return self.get_asset(self._insert("assets", AssetRecord, asset))
+
+    def get_asset(self, asset_id: int) -> AssetRecord | None:
+        rows = self._rows("SELECT * FROM assets WHERE id = ?", (asset_id,))
+        return self._to_asset(rows[0]) if rows else None
+
+    def list_assets(self) -> list[AssetRecord]:
+        return [self._to_asset(row) for row in self._rows("SELECT * FROM assets ORDER BY id")]
+
+    def update_asset(self, asset_id: int, **changes) -> AssetRecord | None:
+        self._update("assets", AssetRecord, asset_id, changes)
+        return self.get_asset(asset_id)
+
+    def delete_asset(self, asset_id: int) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM assets WHERE id = ?", (asset_id,))
+            db.execute("UPDATE videos SET asset_id = NULL WHERE asset_id = ?", (asset_id,))
+
+    # ------------------------------------------------------------------ sync history
+    def log_sync(self, source: str, details: str, status: str = "Success", timestamp: str = "") -> SyncRecord:
+        status = "Success" if status.strip().lower() == "success" else "Failed"
+        record = SyncRecord(timestamp=timestamp or _now(), source=source, details=details, status=status)
+        with self._connect() as db:
+            new_id = db.execute(
+                "INSERT INTO sync_history (timestamp, source, details, status) VALUES (?, ?, ?, ?)",
+                (record.timestamp, record.source, record.details, record.status),
+            ).lastrowid
+        return replace(record, id=new_id)
+
+    def list_sync(self, limit: int | None = None) -> list[SyncRecord]:
+        sql = "SELECT * FROM sync_history ORDER BY timestamp DESC, id DESC"
+        params: tuple = ()
+        if limit:
+            sql += " LIMIT ?"
+            params = (int(limit),)
+        return [
+            SyncRecord(row["timestamp"], row["source"], row["details"], row["status"], row["id"])
+            for row in self._rows(sql, params)
+        ]
+
+
+def record_dict(record) -> dict:
+    return asdict(record)
+
+
+_store: LibraryStore | None = None
+
+
+def library_store() -> LibraryStore:
+    global _store
+    if _store is None:
+        _store = LibraryStore()
+    return _store

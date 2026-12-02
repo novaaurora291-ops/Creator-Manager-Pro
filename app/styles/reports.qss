@@ -1,0 +1,138 @@
+/* Reports page only (loaded after theme.qss by main.py). Object names start with "Rpt". */
+
+QWidget#ReportsPage, QScrollArea#ReportsScroll, QScrollArea#ReportsScroll > QWidget > QWidget { background: #F7F6F0; }
+
+QLabel#RptPageTitle { font-size: 32px; font-weight: 700; color: #111111; }
+QLabel#RptPageSubtitle { color: #55554E; font-size: 15px; }
+QLabel#RptSectionTitle { font-size: 20px; font-weight: 700; color: #111111; }
+QLabel#RptSectionSubtitle { color: #5F5F58; font-size: 14px; }
+
+QFrame#RptCard, QFrame#RptSummaryCard {
+    background: #FFFFFF;
+    border: 1px solid #E8E8E1;
+    border-radius: 12px;
+}
+QLabel#RptSummaryLabel { font-size: 15px; font-weight: 700; color: #171717; }
+QLabel#RptSummaryValue { font-size: 28px; font-weight: 700; color: #111111; }
+QLabel#RptSummaryCaption { font-size: 13px; color: #5F5F58; }
+QLabel#RptTrend { font-size: 14px; font-weight: 700; color: #2E9A3E; }
+QLabel#RptTrend[down="true"] { color: #E5383B; }
+QLabel#RptSummaryLabel[compact="true"] { font-size: 14px; }
+QLabel#RptSummaryValue[compact="true"] { font-size: 25px; }
+QLabel#RptSummaryCaption[compact="true"] { font-size: 12px; }
+QLabel#RptTrend[compact="true"] { font-size: 13px; }
+
+/* combos + header buttons */
+QComboBox#RptCombo, QComboBox#RptPresetCombo {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 8px;
+    padding: 4px 34px 4px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #171717;
+}
+QComboBox#RptPresetCombo { padding-left: 46px; font-size: 15px; }
+QComboBox#RptCombo:hover, QComboBox#RptPresetCombo:hover { border-color: #C9DE9E; }
+QComboBox#RptCombo::drop-down, QComboBox#RptPresetCombo::drop-down { border: none; width: 30px; }
+QComboBox#RptCombo::down-arrow, QComboBox#RptPresetCombo::down-arrow { width: 0px; height: 0px; image: none; }
+QPushButton#RptExportButton {
+    background: #D7FF4A;
+    border: 1px solid #CDEE45;
+    border-radius: 9px;
+    padding: 6px 22px 6px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #111111;
+    text-align: center;
+}
+QPushButton#RptExportButton:hover { background: #CBF53A; }
+QPushButton#RptExportButton::menu-indicator { width: 0px; image: none; }
+QPushButton#RptRangeField {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 8px;
+    padding: 4px 16px;
+    font-size: 14px;
+    color: #171717;
+    text-align: left;
+}
+QPushButton#RptRangeField:hover { border-color: #C9DE9E; background: #FFFFFF; }
+QPushButton#RptClearButton {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 8px;
+    padding: 4px 16px;
+    font-size: 14px;
+    font-weight: 600;
+}
+QPushButton#RptClearButton:hover { background: #F4FBE4; border-color: #C9DE9E; }
+QPushButton#RptOutlineButton {
+    background: #FFFFFF;
+    border: 1px solid #DEDED7;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+}
+QPushButton#RptOutlineButton:hover { background: #F4FBE4; border-color: #C9DE9E; }
+QMenu#RptExportMenu { background: #FFFFFF; border: 1px solid #E3E3DC; padding: 4px; }
+QMenu#RptExportMenu::item { padding: 8px 22px; border-radius: 6px; font-size: 13px; }
+QMenu#RptExportMenu::item:selected { background: #EEFFC2; color: #171717; }
+
+/* assets overview */
+QLabel#RptStatusTitle { font-size: 15px; font-weight: 700; }
+QLabel#RptStatusCount { font-size: 30px; font-weight: 700; }
+QLabel#RptStatusShare { font-size: 14px; color: #5F5F58; }
+
+/* tables */
+QFrame#RptTable { background: #FFFFFF; border: 1px solid #E6E6E0; border-radius: 8px; }
+QFrame#RptHeadCell {
+    background: #F7F7F3;
+    border: none;
+    border-bottom: 1px solid #E6E6E0;
+    border-right: 1px solid #ECECE6;
+}
+QFrame#RptCell { background: transparent; border: none; border-bottom: 1px solid #EEEEE9; border-right: 1px solid #F0F0EB; }
+QFrame#RptHeadCell[lastColumn="true"], QFrame#RptCell[lastColumn="true"] { border-right: none; }
+QFrame#RptCell[lastRow="true"] { border-bottom: none; }
+QLabel#RptTableHeading { font-size: 13px; font-weight: 600; color: #2B2B27; }
+QLabel#RptTableText { font-size: 14px; color: #1E1E1B; }
+QPushButton#RptOpenButton {
+    background: #EEF4FF;
+    color: #2563EB;
+    border: 1px solid #DCE7FC;
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 13px;
+    font-weight: 600;
+}
+QPushButton#RptOpenButton:hover { background: #E0EBFF; }
+QPushButton#RptOpenButton:disabled { background: #F3F3F0; color: #A0A098; border-color: #EAEAE4; }
+QLabel#RptStatusPill {
+    border-radius: 5px;
+    padding: 2px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    background: #FDE3E3;
+    color: #D92D2D;
+}
+QLabel#RptStatusPill[ok="true"] { background: #E6F8D2; color: #2E8B2E; }
+
+/* earnings */
+QFrame#RptEarningCard { background: #FFFFFF; border: 1px solid #E8E8E1; border-radius: 10px; }
+QLabel#RptEarningPlatform { font-size: 15px; font-weight: 700; }
+QLabel#RptEarningAmount { font-size: 26px; font-weight: 700; }
+QLabel#RptEarningShare { font-size: 14px; color: #5F5F58; }
+
+/* action required */
+QFrame#RptActionTile { background: #FFFFFF; border: 1px solid #E8E8E1; border-radius: 10px; }
+QFrame#RptActionTile:hover { background: #FBFDF5; border-color: #D3E6A8; }
+QLabel#RptActionCount { font-size: 20px; font-weight: 700; }
+QLabel#RptActionTitle { font-size: 12px; font-weight: 700; }
+QLabel#RptActionHint { font-size: 11px; color: #5F5F58; }
+
+/* empty states */
+QFrame#RptEmptyState { background: #FBFBF8; border: 1px dashed #DEDED6; border-radius: 10px; }
+QLabel#RptEmptyTitle { font-size: 15px; font-weight: 700; color: #3A3A35; }
+QLabel#RptEmptyDetail { font-size: 13px; color: #77776F; }
