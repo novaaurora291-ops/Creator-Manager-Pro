@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-03 · **Version:** 1.3.0 · **Branch:** `main`
+**Last updated:** 2026-12-03 · **Version:** 1.4.0 · **Branch:** `main`
 
 ---
 
@@ -17,12 +17,15 @@ in the GitHub repo `novaaurora291-ops/Creator-Manager-Pro`. Owner's PC path: `E:
 **Current state:** full GUI with in-memory demo data (Dashboard, Creators, Video Manager, My Assets).
 Settings > Platform Accounts & AI redesigned (v1.1.0): compact platform cards + Gemini AI card with real key
 verification (`app/gemini_config.py`). Add Creator (v1.2.0): Instagram Auto Import, Gemini analysis, manual add,
-duplicate check, creators saved in SQLite (`app/storage/creator_store.py`). Excel Sync + Reports are placeholders.
+duplicate check, creators saved in SQLite (`app/storage/creator_store.py`). Excel Sync is a placeholder.
 
 **v1.3.0:** Gemini two modes (API / Web Chat via Playwright on a separate app profile) + Preferred AI Mode;
 Instagram Auto Import through the saved cookie session (`app/services/instagram_auth.py`, GraphQL parsing).
 
-**In progress:** Reports page (real SQLite data, Excel/PDF export) and a 10-creator Auto Import E2E check.
+**v1.4.0:** Reports page from real SQLite data (`library_store` videos/assets/sync_history), Excel/PDF export.
+
+**In progress:** 10-creator Auto Import E2E check (needs an AI backend). Next P1: make Video Manager / My Assets
+save through `library_store` so Reports fills up; Excel Sync.
 
 **Next task after that (P1):** Excel Sync import/export.
 

@@ -4,12 +4,12 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-03
-**Version:** 1.3.0
+**Version:** 1.4.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
 - Complete PySide6 desktop UI: Dashboard, Creators, Video Manager, My Assets, Settings > Platform Accounts.
-- Excel Sync and Reports are placeholder pages. Other Settings tabs are disabled ("Not included in this UI milestone").
+- Excel Sync is a placeholder page. Reports (v1.4.0) is real. Other Settings tabs are disabled ("Not included in this UI milestone").
 - Creators are stored permanently in SQLite (`creator_store`); videos/assets are still in-memory demo data.
 - Instagram reel preview works through native WebView2 with imported cookies (lazy browser creation fix in place).
 - Floating window frame: rounded corners + separate soft shadow window (latest change before GitHub import).
@@ -17,14 +17,18 @@
 - `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
 
 ## In progress / queue
-- Reports page (owner asked 2026-12-03): built by a parallel worker in `app/pages/reports.py`, `app/widgets/reports.py`,
-  `app/storage/library_store.py`, `app/services/report_export.py`, `app/styles/reports.qss`, `tests/test_reports.py`.
-  Real data only (SQLite videos / assets / sync_history tables + creators); Excel + PDF export.
 - E2E check (owner asked): Auto Import 10 real barber creators with the cookie session, verify all fields, restart
   check. Waiting for an AI backend (owner signs in to Web Chat or saves an API key).
 - Queued: Excel Sync (P1) — waits for owner confirmation.
 
-## Last change — Gemini two AI modes + Instagram session Auto Import (2026-12-03, v1.3.0)
+## Last change — Reports page (2026-12-03, v1.4.0)
+- Real data only: creators from `creator_store`; videos / assets / sync history from `library_store` (new tables).
+  Video Manager and My Assets still use in-memory demo data, so those Reports sections stay empty until they save
+  through `library_store` (next P1). Pending = downloaded, not uploaded. Monthly Avg. Earnings = sum of assets'
+  `monthly_earnings` in the filter. Trends compare with the previous equal period (hidden for All Time / no data).
+- Export Report: Excel (Summary, Platforms, Top Videos, Earnings, Sync History) or PDF via a save dialog.
+
+## Earlier — Gemini two AI modes + Instagram session Auto Import (2026-12-03, v1.3.0)
 - Gemini card: Preferred AI Mode (API / Web Chat). API: model, key, Test, Save, Disconnect. Web Chat: Sign in /
   Re-login opens a separate Edge/Chrome window on `<app data>/gemini_web_profile`; Test Connection; Logout.
 - Instagram Auto Import uses the saved cookie session (headless Edge + Instagram GraphQL) — verified live:

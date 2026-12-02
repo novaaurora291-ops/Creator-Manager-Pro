@@ -3,11 +3,10 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
-- [ ] [P1] [data] Persistent storage for videos and assets (creators done in v1.2.0).
+- [ ] [P1] [data] Video Manager + My Assets: save through `library_store` (tables exist since v1.4.0) and call `log_sync()`; Reports reads them.
 - [ ] [P1] [excel] Excel Sync page — real import/export (now a placeholder; Video Manager "Import" shows a demo message).
 - [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded").
 - [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).
-- [ ] [P2] [reports] Reports page (placeholder).
 - [ ] [P2] [settings] Settings tabs: General, Download, Upload, Storage, Appearance, Notifications, Advanced (disabled).
 - [ ] [P3] [settings] "Test connection" for Facebook / YouTube / TikTok (currently capability demo messages).
 - [ ] [P3] [dashboard] Date range button and statistics wired to real data.
@@ -22,6 +21,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P2] [reports] Reports page with real data + Excel/PDF export (2026-12-03, v1.4.0).
 - [x] [P1] [gemini] Two modes: API + Web Chat, Preferred AI Mode selector (2026-12-03, v1.3.0).
 - [x] [P2] [instagram] Auto Import via the saved cookie session (2026-12-03, v1.3.0).
 - [x] [P1] [creators] Add Creator redesign, Instagram Auto Import, Gemini analysis, SQLite storage (2026-12-03).

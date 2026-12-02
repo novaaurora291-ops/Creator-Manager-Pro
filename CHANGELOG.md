@@ -2,6 +2,16 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.4.0] - 2026-12-03 — Reports page
+### Added
+- Reports page (`app/pages/reports.py`, `app/widgets/reports.py`, `app/styles/reports.qss`) matching the owner's
+  reference: 7 summary cards with period trends, Platform / Creator / Asset / Date Range filters + Clear Filters,
+  Assets Overview with monetization rings, Platform Summary, Top 5 Videos (thumbnail, views, likes, Open link),
+  Earnings Breakdown bars, Action Required tiles, Recent Sync History (Success / Failed), responsive reflow.
+- `app/storage/library_store.py`: SQLite `videos`, `assets`, `sync_history` tables in `creators.db` + `log_sync()`.
+- `app/services/report_export.py`: all statistics from saved rows only; Export Report -> Excel (5 sheets) or PDF.
+- `tests/test_reports.py` (13 tests). `requirements.txt`: + `openpyxl>=3.1`.
+
 ## [1.3.0] - 2026-12-03 — Gemini two AI modes + Instagram session Auto Import
 ### Added
 - Gemini **Web Chat** mode (`app/services/gemini_web.py`): "Sign in to Gemini" opens a plain Edge/Chrome window on a
