@@ -4,7 +4,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-03
-**Version:** 1.2.0
+**Version:** 1.3.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -17,10 +17,19 @@
 - `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
 
 ## In progress / queue
-- Next (owner asked 2026-12-03): Gemini two modes — API mode (key, model, Test, Save, Disconnect) and Web Chat
-  mode (Playwright persistent profile separate from Chrome, manual Google login, session reuse, Test / Re-login /
-  Logout), "Preferred AI Mode" selector in Settings; creator analysis uses the selected mode. Secrets stay local.
+- Reports page (owner asked 2026-12-03): built by a parallel worker in `app/pages/reports.py`, `app/widgets/reports.py`,
+  `app/storage/library_store.py`, `app/services/report_export.py`, `app/styles/reports.qss`, `tests/test_reports.py`.
+  Real data only (SQLite videos / assets / sync_history tables + creators); Excel + PDF export.
+- E2E check (owner asked): Auto Import 10 real barber creators with the cookie session, verify all fields, restart
+  check. Waiting for an AI backend (owner signs in to Web Chat or saves an API key).
 - Queued: Excel Sync (P1) — waits for owner confirmation.
+
+## Last change — Gemini two AI modes + Instagram session Auto Import (2026-12-03, v1.3.0)
+- Gemini card: Preferred AI Mode (API / Web Chat). API: model, key, Test, Save, Disconnect. Web Chat: Sign in /
+  Re-login opens a separate Edge/Chrome window on `<app data>/gemini_web_profile`; Test Connection; Logout.
+- Instagram Auto Import uses the saved cookie session (headless Edge + Instagram GraphQL) — verified live:
+  celestebarber 9,411,839 followers, safro_fades 1,123,786, with photos and reel audio types.
+- Secrets: API key + Instagram cookies DPAPI-encrypted in QSettings; Gemini web profile in app data. Nothing in git.
 
 ## Last change — Add Creator redesign + real creator storage (2026-12-03, v1.2.0)
 - Dialog: Auto Import (Instagram URL/username → real fetch → photo saved locally → Gemini analysis) and Manual Add.
@@ -58,11 +67,14 @@
 - Docs, tests, RUN_TESTS.bat, SYNC_FROM_GITHUB.bat added; all 8 tests pass on Windows (Python 3.12.1).
 
 ## Next steps (suggested order — confirm with owner)
-1. Gemini API / Web Chat modes (owner requested 2026-12-03).
+1. Finish Reports + 10-creator E2E check.
 2. P1: Excel Sync page — real import/export.
 3. Then P2 items from `BACKLOG.md`.
 
 ## Known risks / gotchas
 - Never create `QWebView` eagerly; never make the main window translucent (see `AGENTS.md` §3).
 - PySide6 must stay on 6.11.x (WebView2 plugin).
-- Gemini key: never log it; only `gemini_config` reads/writes it. Google sign-in button only opens AI Studio.
+- Gemini key: never log it; only `gemini_config` reads/writes it.
+- Gemini Web Chat drives gemini.google.com with selectors in `gemini_web.py`; if Google changes the page, update them.
+- Instagram GraphQL keys (`xdt_api__v1__feed__user_timeline_graphql_connection`, `data.user`) can change; see
+  `instagram_profile.parse_graphql_*`. Public endpoint returns 429 often.

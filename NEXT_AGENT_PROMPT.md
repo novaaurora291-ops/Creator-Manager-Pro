@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-03 · **Version:** 1.2.0 · **Branch:** `main`
+**Last updated:** 2026-12-03 · **Version:** 1.3.0 · **Branch:** `main`
 
 ---
 
@@ -19,8 +19,10 @@ Settings > Platform Accounts & AI redesigned (v1.1.0): compact platform cards + 
 verification (`app/gemini_config.py`). Add Creator (v1.2.0): Instagram Auto Import, Gemini analysis, manual add,
 duplicate check, creators saved in SQLite (`app/storage/creator_store.py`). Excel Sync + Reports are placeholders.
 
-**In progress:** Gemini two modes — API mode and Web Chat mode (Playwright, separate persistent profile, manual
-Google login, session reuse, Test / Re-login / Logout) + "Preferred AI Mode" selector. Keys/sessions local only.
+**v1.3.0:** Gemini two modes (API / Web Chat via Playwright on a separate app profile) + Preferred AI Mode;
+Instagram Auto Import through the saved cookie session (`app/services/instagram_auth.py`, GraphQL parsing).
+
+**In progress:** Reports page (real SQLite data, Excel/PDF export) and a 10-creator Auto Import E2E check.
 
 **Next task after that (P1):** Excel Sync import/export.
 

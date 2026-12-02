@@ -6,6 +6,7 @@ audio type is an inference from captions (e.g. "voiceover", talking tutorials) a
 """
 
 import json
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -43,10 +44,15 @@ class CreatorAnalysis:
         return dict(self.__dict__)
 
 
-def build_prompt(bio: str, captions: list[str], username: str = "") -> str:
+def build_prompt(bio: str, captions: list[str], username: str = "", audio_hints: list[str] | None = None) -> str:
     niche_lines = "\n".join(f"- {niche}: {', '.join(subs)}" for niche, subs in HAIR_NICHES.items())
     other = [niche for niche in CREATOR_NICHES if niche not in HAIR_NICHES]
-    caption_lines = "\n".join(f"{index}. {caption.strip()[:600]}" for index, caption in enumerate(captions, 1)) or "(no captions available)"
+    hints = list(audio_hints or [])
+    lines = []
+    for index, caption in enumerate(captions, 1):
+        hint = hints[index - 1] if index - 1 < len(hints) and hints[index - 1] else ""
+        lines.append(f"{index}. {caption.strip()[:600] or '(no caption)'}" + (f"\n   [Instagram audio label: {hint}]" if hint else ""))
+    caption_lines = "\n".join(lines) or "(no captions available)"
     return f"""You classify short-form video creators for a creator-management app.
 Use ONLY the profile text below. Do not invent facts.
 
@@ -62,8 +68,10 @@ Allowed main niches with their sub-niches:
 Other allowed main niches (no sub-niches): {", ".join(other)}
 
 Allowed audio types: "{AUDIO_VOICE_OVER}" (creator talks / narrates / tutorial voice-over) and
-"{AUDIO_NON_VOICE_OVER}" (music / aesthetic, no talking). You cannot hear audio: infer from caption wording
-only; choose both when unclear.
+"{AUDIO_NON_VOICE_OVER}" (music / aesthetic, no talking). You cannot hear audio. Use the Instagram audio
+labels when given: a licensed music track means no voice-over on that reel; the creator's original sound
+often means talking/narration but can also be ambient clipper sounds, so combine it with the caption
+wording. Choose both when the reels are mixed or it is unclear.
 
 Allowed content languages: {", ".join(CREATOR_LANGUAGES)} (the language the captions/bio are written in).
 
@@ -76,9 +84,19 @@ niche, may be empty), audio_types (list of allowed audio types), language, count
 confidence ("high", "medium" or "low")."""
 
 
+def extract_json(text: str) -> str:
+    """The JSON object inside a chat answer (handles ```json fences and surrounding prose)."""
+    text = (text or "").strip()
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if fenced:
+        return fenced.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    return text[start : end + 1] if start != -1 and end > start else text
+
+
 def parse_analysis(text: str) -> CreatorAnalysis:
     try:
-        data = json.loads(text)
+        data = json.loads(extract_json(text))
     except (ValueError, TypeError) as error:
         raise AnalysisError("Gemini returned an unreadable answer.") from error
     if not isinstance(data, dict):
@@ -105,16 +123,34 @@ def parse_analysis(text: str) -> CreatorAnalysis:
     )
 
 
-def analyze_creator(bio: str, captions: list[str], username: str = "", timeout: float = 45.0) -> CreatorAnalysis:
-    """Blocking network call — run it off the GUI thread. Requires a verified Gemini key."""
-    key = gemini_config.load_api_key()
-    if not key or not gemini_config.is_verified():
-        raise AnalysisError("Gemini isn't connected. Add and verify your API key in Settings > Platform Accounts.")
+def analyze_creator(bio: str, captions: list[str], username: str = "", timeout: float = 45.0,
+                    audio_hints: list[str] | None = None, mode: str | None = None) -> CreatorAnalysis:
+    """Blocking — run it off the GUI thread. Uses the user's Preferred AI Mode (API or Web Chat)."""
     if not bio.strip() and not any(caption.strip() for caption in captions):
         raise AnalysisError("No bio or captions were available to analyze.")
+    prompt = build_prompt(bio, captions, username, audio_hints)
+    mode = mode or gemini_config.preferred_mode()
+    if mode == gemini_config.MODE_WEB:
+        from app.services import gemini_web
+
+        try:
+            answer = gemini_web.ask(prompt + "\n\nReply with only the JSON object, no other text.")
+        except gemini_web.GeminiWebError as error:
+            raise AnalysisError(str(error)) from error
+        analysis = parse_analysis(answer)
+        analysis.reels_analyzed = len(captions)
+        analysis.model = "Gemini Web Chat"
+        return analysis
+    return _analyze_with_api(prompt, captions, timeout)
+
+
+def _analyze_with_api(prompt: str, captions: list[str], timeout: float) -> CreatorAnalysis:
+    key = gemini_config.load_api_key()
+    if not key or not gemini_config.is_verified():
+        raise AnalysisError("Gemini API isn't connected. Add and verify your API key in Settings > Platform Accounts.")
     model = gemini_config.resolve_model()
     body = {
-        "contents": [{"role": "user", "parts": [{"text": build_prompt(bio, captions, username)}]}],
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
     }
     request = urllib.request.Request(

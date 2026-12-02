@@ -362,13 +362,21 @@ class PlatformAccountCard(QFrame):
             except CookieFormatError as error:
                 QMessageBox.warning(self, "Invalid Instagram Cookies", str(error))
                 return
+            from app.services import instagram_auth
+
+            try:  # same cookies, encrypted, for Auto Import (Add Creator)
+                instagram_auth.save_cookies(text)
+                auto_import_note = " Auto Import (Add Creator) will use this session too."
+            except (CookieFormatError, OSError):
+                auto_import_note = " These cookies have no sessionid, so Auto Import keeps using the public route."
             self._discard_editor()
             self._refresh_instagram_status()
             QMessageBox.information(
                 self,
                 "Instagram Cookies Imported",
                 f"{count} cookies were submitted to the persistent WebView2 session. Login is not verified yet. "
-                "The editor and its undo history were cleared. Open a real Reel in Video Manager to verify the session and playback.",
+                "The editor and its undo history were cleared. Open a real Reel in Video Manager to verify the session and playback."
+                + auto_import_note,
             )
             return
         if self._import_format == "json":
@@ -406,6 +414,9 @@ class PlatformAccountCard(QFrame):
             if answer != QMessageBox.StandardButton.Yes:
                 return
             clear_instagram_cookies()
+            from app.services import instagram_auth
+
+            instagram_auth.clear()
             self._discard_editor()
             self._refresh_instagram_status()
             return

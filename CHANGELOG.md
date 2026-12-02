@@ -2,6 +2,29 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.3.0] - 2026-12-03 — Gemini two AI modes + Instagram session Auto Import
+### Added
+- Gemini **Web Chat** mode (`app/services/gemini_web.py`): "Sign in to Gemini" opens a plain Edge/Chrome window on a
+  dedicated app profile (`<app data>/gemini_web_profile`, separate from the personal browser); the owner logs in
+  manually. Session reused after restart; Test Connection, Re-login (on expiry), Logout (deletes the profile).
+  Analysis runs headless through Playwright on that profile — no security bypass. Fragile by nature: if Gemini
+  changes its page, Web Chat may need a fix; API mode is the stable option.
+- **Preferred AI Mode** (API / Web Chat) in the Gemini card; creator analysis uses the selected mode
+  (`gemini_config.preferred_mode`, `backend_ready`, `not_ready_message`).
+- API mode: **Disconnect** button (removes the saved key); model selector moved into the API panel.
+- `app/services/browser_runtime.py`: finds installed Edge / Chrome for Playwright.
+- `app/services/instagram_auth.py`: Instagram cookies for Auto Import, DPAPI-encrypted, saved automatically when
+  the owner saves Instagram cookies in Settings (cleared with Clear).
+- Instagram Auto Import **session route**: with saved cookies the app opens the profile headless and reads
+  Instagram's own GraphQL responses (followers, posts, bio, HD photo, recent reels with captions and audio type:
+  original sound / licensed music). Public endpoint stays as fallback without cookies.
+- Analysis prompt gets Instagram's audio labels per reel; JSON extraction tolerant of chat formatting.
+- Tests for GraphQL parsing, cookie parsing, mode helpers, web-mode routing, two-mode card (42 total incl. Reports WIP).
+### Changed
+- `requirements.txt`: + `playwright>=1.47,<2` (uses installed Edge/Chrome, no browser download). `RUN_APP.bat`
+  reinstalls requirements if Playwright is missing.
+- `gemini_config` honours `CMP_DATA_DIR` (tests use an ini file, never the owner's registry).
+
 ## [1.2.0] - 2026-12-03 — Add Creator redesign + real creator storage
 ### Added
 - `app/storage/creator_store.py`: permanent SQLite creator storage (app data dir, or `CMP_DATA_DIR`), duplicate

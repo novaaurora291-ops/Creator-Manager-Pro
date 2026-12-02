@@ -9,6 +9,7 @@
 
 import base64
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -24,6 +25,9 @@ _memory_key: str | None = None  # non-Windows fallback, never persisted
 
 
 def _settings() -> QSettings:
+    override = os.environ.get("CMP_DATA_DIR")  # tests: keep settings away from the owner's registry
+    if override:
+        return QSettings(os.path.join(override, "settings.ini"), QSettings.Format.IniFormat)
     return QSettings("Creator Manager Pro", "Creator Manager Pro")
 
 
@@ -51,6 +55,22 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
 
 def can_persist_key() -> bool:
     return sys.platform == "win32"
+
+
+def protect_text(text: str) -> str:
+    """Encrypt a secret for this Windows user (DPAPI) -> base64 text. Raises OSError off Windows."""
+    if not can_persist_key():
+        raise OSError("Secure storage is only available on Windows.")
+    return base64.b64encode(_dpapi(text.encode("utf-8"), protect=True)).decode("ascii")
+
+
+def unprotect_text(stored: str) -> str:
+    if not stored or not can_persist_key():
+        return ""
+    try:
+        return _dpapi(base64.b64decode(stored), protect=False).decode("utf-8")
+    except (OSError, ValueError, UnicodeError):
+        return ""
 
 
 # ---------------------------------------------------------------- key storage
@@ -137,9 +157,69 @@ def set_analyze_profiles(enabled: bool) -> None:
     _settings().setValue("gemini/analyze_profiles", bool(enabled))
 
 
+# ---------------------------------------------------------------- AI mode (API / Web Chat)
+MODE_API = "api"
+MODE_WEB = "web"
+MODE_LABELS = {MODE_API: "Gemini API", MODE_WEB: "Gemini Web Chat"}
+
+
+def preferred_mode() -> str:
+    mode = _settings().value("gemini/mode", MODE_API, type=str)
+    return mode if mode in MODE_LABELS else MODE_API
+
+
+def set_preferred_mode(mode: str) -> None:
+    settings = _settings()
+    settings.setValue("gemini/mode", mode if mode in MODE_LABELS else MODE_API)
+    settings.sync()
+
+
+def web_signed_in() -> bool:
+    """Last known Web Chat session state (set by Test Connection / analysis runs)."""
+    return _settings().value("gemini/web_signed_in", False, type=bool)
+
+
+def set_web_signed_in(signed_in: bool, account: str = "") -> None:
+    settings = _settings()
+    settings.setValue("gemini/web_signed_in", bool(signed_in))
+    settings.setValue("gemini/web_checked_at", QDateTime.currentDateTime().toString("dd MMM yyyy HH:mm"))
+    if account or not signed_in:
+        settings.setValue("gemini/web_account", account if signed_in else "")
+    settings.sync()
+
+
+def web_checked_at() -> str:
+    return _settings().value("gemini/web_checked_at", "", type=str)
+
+
+def web_account() -> str:
+    return _settings().value("gemini/web_account", "", type=str)
+
+
+def mode_ready(mode: str | None = None) -> bool:
+    mode = mode or preferred_mode()
+    return is_verified() if mode == MODE_API else web_signed_in()
+
+
+def backend_ready() -> bool:
+    """True when the user's preferred AI mode is connected (verified key / signed-in Web Chat session)."""
+    return mode_ready(preferred_mode())
+
+
+def backend_label() -> str:
+    mode = preferred_mode()
+    return f"Gemini API · {resolve_model()}" if mode == MODE_API else "Gemini Web Chat"
+
+
+def not_ready_message() -> str:
+    if preferred_mode() == MODE_WEB:
+        return "Gemini Web Chat isn't signed in — open Settings > Platform Accounts > Gemini AI and Sign in."
+    return "Gemini API isn't connected — add and verify your API key in Settings > Platform Accounts."
+
+
 def ai_analysis_ready() -> bool:
-    """True only when a verified key is stored AND the user enabled creator-profile analysis."""
-    return is_verified() and analyze_profiles_enabled()
+    """True only when the preferred mode is connected AND the user enabled creator-profile analysis."""
+    return backend_ready() and analyze_profiles_enabled()
 
 
 # ---------------------------------------------------------------- verification

@@ -56,7 +56,10 @@ logs/
 *.tmp
 *.temp
 
-# ---- Local user data (future persistence) ----
+# ---- Local user data (lives in %LOCALAPPDATA%, never in the repo; listed here as a safety net) ----
+gemini_web_profile/
+creator_photos/
+settings.ini
 *.db
 *.sqlite
 *.sqlite3

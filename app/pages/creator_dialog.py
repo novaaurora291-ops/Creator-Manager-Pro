@@ -104,39 +104,55 @@ class ImportWorker(QThread):
             self.fetchFailed.emit(str(error), error.kind)
             return
         self.profileFetched.emit(profile)
-        if profile.profile_pic_url:
+        if profile.picture_bytes or profile.profile_pic_url:
             target = photos_dir() / f"instagram_{profile.username}_{datetime.now():%Y%m%d%H%M%S}.jpg"
             try:
-                download_image(profile.profile_pic_url, target)
+                if profile.picture_bytes:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(profile.picture_bytes)
+                else:
+                    download_image(profile.profile_pic_url, target)
                 self.photoSaved.emit(str(target))
-            except InstagramFetchError as error:
+            except (InstagramFetchError, OSError) as error:
                 self.photoFailed.emit(str(error))
         else:
             self.photoFailed.emit("This profile has no picture.")
         if not self.analyze:
-            self.analysisSkipped.emit("Gemini not connected — fill niche & audio manually or connect Gemini in Settings.")
+            self.analysisSkipped.emit(gemini_config.not_ready_message() + " Fill niche & audio manually meanwhile.")
             return
-        captions = [post.caption for post in profile.recent_reels(5)]
+        reels = profile.recent_reels(5)
+        captions = [post.caption for post in reels]
+        audio_hints = [_audio_hint(post) for post in reels]
         if profile.is_private and not captions:
             self.analysisSkipped.emit("Private account — no reels visible. Analyzed nothing; fill the fields manually.")
             return
         try:
-            self.analysisDone.emit(analyze_creator(profile.biography, captions, profile.username))
+            self.analysisDone.emit(analyze_creator(profile.biography, captions, profile.username, audio_hints=audio_hints))
         except AnalysisError as error:
             self.analysisFailed.emit(str(error))
+
+
+def _audio_hint(post) -> str:
+    """Instagram's own audio label for a reel: the creator's original sound or a licensed music track."""
+    if post.audio_kind == "music":
+        return f"licensed music track{(': ' + post.audio_title) if post.audio_title else ''}"
+    if post.audio_kind == "original":
+        return f"creator's original sound{(' (' + post.audio_title + ')') if post.audio_title else ''}"
+    return ""
 
 
 class AnalyzeWorker(QThread):
     analysisDone = Signal(object)
     analysisFailed = Signal(str)
 
-    def __init__(self, bio: str, captions: list[str], username: str, parent=None):
+    def __init__(self, bio: str, captions: list[str], username: str, parent=None, audio_hints: list[str] | None = None):
         super().__init__(parent)
         self.bio, self.captions, self.username = bio, captions, username
+        self.audio_hints = audio_hints or []
 
     def run(self) -> None:
         try:
-            self.analysisDone.emit(analyze_creator(self.bio, self.captions, self.username))
+            self.analysisDone.emit(analyze_creator(self.bio, self.captions, self.username, audio_hints=self.audio_hints))
         except AnalysisError as error:
             self.analysisFailed.emit(str(error))
 
@@ -756,13 +772,13 @@ class CreatorDialog(QDialog):
         return message
 
     def _refresh_ai_bar(self, text: str | None = None) -> None:
-        ready = gemini_config.is_verified()
+        ready = gemini_config.backend_ready()
         if text is not None:
             self.ai_status.setText(text)
         elif self.ai_analysis.get("reels_analyzed") is not None and self.ai_analysis:
             self.ai_status.setText(f"Analyzed {self.ai_analysis.get('reels_analyzed', 0)} recent reels · {self.ai_analysis.get('model', '')}")
         elif not ready:
-            self.ai_status.setText("Gemini not connected — add your API key in Settings > Platform Accounts.")
+            self.ai_status.setText(gemini_config.not_ready_message())
         else:
             self.ai_status.setText("Fetch a profile or add a bio, then Reanalyze.")
         busy = self._worker is not None and self._worker.isRunning()
@@ -799,7 +815,7 @@ class CreatorDialog(QDialog):
                 return
         self.step_profile.set_state("working", "Fetching profile…")
         self.step_photo.set_state("idle", "Photo not saved")
-        analyze = gemini_config.is_verified()
+        analyze = gemini_config.backend_ready()
         self.step_ai.set_state("idle" if analyze else "skipped", "AI analysis pending" if analyze else "Gemini not connected")
         worker = ImportWorker(username, analyze, self)
         worker.profileFetched.connect(self._on_profile)
@@ -831,7 +847,7 @@ class CreatorDialog(QDialog):
         self._source = "auto_import"
         self.step_profile.set_state("done", "Profile fetched")
         self.step_photo.set_state("working", "Saving photo…")
-        if gemini_config.is_verified():
+        if gemini_config.backend_ready():
             self.step_ai.set_state("working", "Analyzing with Gemini…")
         self._applying = True
         if "username" not in self._manual_fields or not self.keep_manual.isChecked():
@@ -909,17 +925,19 @@ class CreatorDialog(QDialog):
     def reanalyze(self) -> None:
         if self._worker is not None and self._worker.isRunning():
             return
-        if not gemini_config.is_verified():
-            QMessageBox.information(self, "Gemini Not Connected", "Add and verify your Gemini API key in Settings > Platform Accounts first.")
+        if not gemini_config.backend_ready():
+            QMessageBox.information(self, "Gemini Not Connected", gemini_config.not_ready_message())
             return
         bio = self._profile.biography if self._profile else self.bio_edit.toPlainText()
-        captions = [post.caption for post in self._profile.recent_reels(5)] if self._profile else []
+        reels = self._profile.recent_reels(5) if self._profile else []
+        captions = [post.caption for post in reels]
+        audio_hints = [_audio_hint(post) for post in reels]
         if not bio.strip() and not any(caption.strip() for caption in captions):
             QMessageBox.information(self, "Nothing to Analyze", "Fetch the profile (Auto Import) or type a bio first.")
             return
         self.step_ai.set_state("working", "Analyzing with Gemini…")
         self._refresh_ai_bar("Analyzing with Gemini…")
-        worker = AnalyzeWorker(bio, captions, self.username_input.text().strip().lstrip("@"), self)
+        worker = AnalyzeWorker(bio, captions, self.username_input.text().strip().lstrip("@"), self, audio_hints=audio_hints)
         worker.analysisDone.connect(self._on_analysis)
         worker.analysisFailed.connect(self._on_analysis_failed)
         worker.finished.connect(self._on_worker_finished)

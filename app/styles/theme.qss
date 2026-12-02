@@ -799,3 +799,6 @@ QListWidget#AssetCreatorPicker {
     font-size: 12px;
 }
 QListWidget#AssetCreatorPicker::item:selected { background: #E8FFB0; color: #171717; }
+
+/* ---- Gemini AI card: Web Chat mode ---- */
+QLabel#GeminiWebState { font-size: 12px; color: #2B2B26; font-weight: 600; }
