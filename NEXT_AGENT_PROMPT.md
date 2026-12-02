@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-03 · **Version:** 1.0.3 · **Branch:** `main`
+**Last updated:** 2026-12-03 · **Version:** 1.1.0 · **Branch:** `main`
 
 ---
 
@@ -14,13 +14,14 @@ in the GitHub repo `novaaurora291-ops/Creator-Manager-Pro`. Owner's PC path: `E:
 3. Run `RUN_TESTS.bat` (or `python -m unittest discover -s tests -v`) and confirm everything passes before changing code.
 4. Run the app with `RUN_APP.bat` (or `python main.py`).
 
-**Current state:** full GUI done with in-memory demo data (Dashboard, Creators, Video Manager, My Assets,
-Settings > Platform Accounts). Excel Sync + Reports are placeholders. No persistence yet.
+**Current state:** full GUI with in-memory demo data (Dashboard, Creators, Video Manager, My Assets).
+Settings > Platform Accounts & AI redesigned (v1.1.0): compact platform cards + Gemini AI card with real key
+verification (`app/gemini_config.py`). Excel Sync + Reports are placeholders. No persistence for creators yet.
 
-**In progress:** nothing half-done.
+**In progress:** Add Creator dialog redesign + real creator management — SQLite storage, Instagram Auto Import,
+profile photo download, Gemini niche/audio/language analysis, manual add, duplicate detection.
 
-**Next task (P1, confirm with owner first):** add a persistence layer in `app/storage/` (SQLite) for creators,
-videos and assets, keeping UI behaviour identical; then real Excel Sync import/export.
+**Next task after that (P1):** Excel Sync import/export.
 
 **Known bugs:** none reported. Gotchas: never create `QWebView` eagerly, never make the main window
 translucent, keep PySide6 `>=6.11,<6.12` (see AGENTS.md §3).

@@ -1,5 +1,5 @@
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, QFontMetrics
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -15,7 +15,49 @@ from PySide6.QtWidgets import (
 
 from app.resources.icons import icon
 from app.widgets.common import Card
+from app.widgets.gemini_card import GeminiCard
 from app.widgets.platform_accounts import PLATFORMS, CookieSecurityPanel, PlatformAccountCard
+
+
+class PlatformSection(Card):
+    """Left container: header, 2x2 platform cards, Gemini AI card. Cards drop to one column when narrow."""
+
+    TWO_COLUMN_WIDTH = 760
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent=parent)
+        self._columns = 0
+        self.cards: list[QWidget] = []
+        self.gemini_card: QWidget | None = None
+        self.cards_grid = QGridLayout()
+        self.cards_grid.setContentsMargins(0, 0, 0, 0)
+        self.cards_grid.setHorizontalSpacing(12)
+        self.cards_grid.setVerticalSpacing(12)
+
+    def set_cards(self, cards: list[QWidget], gemini_card: QWidget) -> None:
+        self.cards = cards
+        self.gemini_card = gemini_card
+        self._columns = 0
+        self.reflow(self.width())
+
+    def reflow(self, width: int) -> None:
+        columns = 2 if width >= self.TWO_COLUMN_WIDTH else 1
+        if columns == self._columns or not self.cards:
+            return
+        self._columns = columns
+        for widget in [*self.cards, self.gemini_card]:
+            self.cards_grid.removeWidget(widget)
+        for index, card in enumerate(self.cards):
+            row, column = divmod(index, columns)
+            self.cards_grid.addWidget(card, row, column, alignment=Qt.AlignmentFlag.AlignTop)
+        gemini_row = (len(self.cards) + columns - 1) // columns
+        self.cards_grid.addWidget(self.gemini_card, gemini_row, 0, 1, columns)
+        for column in range(2):
+            self.cards_grid.setColumnStretch(column, 1 if column < columns else 0)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.reflow(self.width())
 
 
 class SettingsPage(QWidget):
@@ -42,6 +84,7 @@ class SettingsPage(QWidget):
         self.platform_section = self._build_platform_section()
         self.security_panel = CookieSecurityPanel()
         self.outer_layout.addLayout(self.body_layout)
+        self.outer_layout.addStretch(1)  # body keeps its natural height; help panel matches the left container
         self._apply_layout(self.width())
 
     def _build_tabs(self) -> None:
@@ -61,8 +104,8 @@ class SettingsPage(QWidget):
         tabs = (
             ("General", "settings"),
             ("Platform Accounts", "database"),
-            ("Download Settings", "download"),
-            ("Upload Settings", "upload-cloud"),
+            ("Download", "download"),
+            ("Upload", "upload"),
             ("Storage", "database"),
             ("Appearance", "image"),
             ("Notifications", "bell"),
@@ -78,6 +121,10 @@ class SettingsPage(QWidget):
             button.setEnabled(label == "Platform Accounts")
             button.setToolTip("Platform Accounts is available in this UI demo" if label == "Platform Accounts" else "Not included in this UI milestone")
             button.setFixedHeight(36)
+            button.ensurePolished()  # pick up the theme.qss font before measuring
+            bold = button.font()
+            bold.setBold(True)
+            button.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(button.text()) + 52)  # checked tab is bold
             group.addButton(button)
             layout.addWidget(button)
             self.settings_tabs[label] = button
@@ -86,21 +133,21 @@ class SettingsPage(QWidget):
         self.outer_layout.addWidget(scroll)
 
     def _build_platform_section(self) -> Card:
-        section = Card()
+        section = PlatformSection()
         section.setMinimumWidth(0)
         layout = QVBoxLayout(section)
         layout.setContentsMargins(16, 15, 16, 16)
-        layout.setSpacing(13)
+        layout.setSpacing(14)
         header = QHBoxLayout()
         header.setSpacing(12)
         text = QVBoxLayout()
         text.setSpacing(3)
-        title = QLabel("Platform Accounts & Cookies")
-        title.setStyleSheet("font-size:20px;font-weight:700;")
+        title = QLabel("Platform Accounts & AI")
+        title.setObjectName("SettingsSectionTitle")
         text.addWidget(title)
-        subtitle = QLabel("Add your own Instagram cookies for embedded Reel previews. Other platform account fields remain demo-only.")
+        subtitle = QLabel("Connect your platform accounts and Gemini AI for previews, downloads, uploads, and AI analysis.")
+        subtitle.setObjectName("SettingsSectionSubtitle")
         subtitle.setWordWrap(True)
-        subtitle.setStyleSheet("font-size:11px;color:#77776F;")
         text.addWidget(subtitle)
         header.addLayout(text, stretch=1)
         self.test_all_button = QPushButton("  Test All Connections")
@@ -108,7 +155,7 @@ class SettingsPage(QWidget):
         self.test_all_button.setIcon(icon("play", size=16))
         self.test_all_button.setFixedHeight(34)
         self.test_all_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.test_all_button.setToolTip("Open a real Instagram Reel to verify its session; other platform tests are demo-only")
+        self.test_all_button.setToolTip("Verify the Gemini key and explain how to verify the Instagram session; other platform tests are demo-only")
         self.test_all_button.clicked.connect(self.test_all_connections)
         header.addWidget(self.test_all_button, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(header)
@@ -119,14 +166,20 @@ class SettingsPage(QWidget):
             card.downloadRequested.connect(lambda key: self.show_capability_demo("Download", key))
             card.uploadRequested.connect(lambda key: self.show_capability_demo("Upload", key))
             self.platform_cards[spec.key] = card
-            layout.addWidget(card)
+        self.gemini_card = GeminiCard()
+        layout.addLayout(section.cards_grid)
+        section.set_cards(list(self.platform_cards.values()), self.gemini_card)
+        layout.addStretch()
         return section
 
     def test_all_connections(self) -> None:
+        self.gemini_card.verify_saved_key()
         QMessageBox.information(
             self,
             "Connection Tests",
-            "Open a real Instagram Reel in Video Manager to verify its saved session and playback. Other platform connection tests remain demo-only.",
+            "Gemini: the saved API key is being verified (see the Gemini AI card).\n\n"
+            "Instagram: open a real Instagram Reel in Video Manager to verify its saved session and playback.\n\n"
+            "TikTok, YouTube and Facebook connection tests remain demo-only.",
         )
 
     def show_capability_demo(self, action: str, platform_key: str) -> None:
@@ -151,7 +204,8 @@ class SettingsPage(QWidget):
         if side_by_side:
             self.security_panel.setFixedWidth(310)
             self.body_layout.addWidget(self.platform_section, 0, 0)
-            self.body_layout.addWidget(self.security_panel, 0, 1, alignment=Qt.AlignmentFlag.AlignTop)
+            # no AlignTop: the help panel stretches to the full height of the left container
+            self.body_layout.addWidget(self.security_panel, 0, 1)
         else:
             self.security_panel.setMinimumWidth(0)
             self.security_panel.setMaximumWidth(16777215)

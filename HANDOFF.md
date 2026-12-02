@@ -4,7 +4,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-03
-**Version:** 1.0.3
+**Version:** 1.1.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -17,12 +17,25 @@
 - `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
 
 ## In progress / queue
-- Running: nothing.
-- Queued: P1 persistence (awaiting owner OK).
+- Running: Add Creator dialog redesign + real creator management (Auto Import, Gemini analysis, SQLite) — next.
+- Queued: Excel Sync (P1).
 
-## Last change — Parallel-work rule (2026-12-03)
-- `AGENTS.md` §8: owner can send tasks mid-run; lead agent splits work across parallel workers, one file per worker,
-  feature branches, lead integrates + tests + pushes. No application code changed.
+## Last change — Settings > Platform Accounts & AI redesign (2026-12-03, v1.1.0)
+- `app/widgets/platform_accounts.py`: compact `PlatformAccountCard` (header + status pill + description +
+  expandable **Credential Setup**: Paste Cookies, Import File, Test, Save on the card face; editor, account status
+  and **Clear** inside the expandable area). Preview/Download/Upload buttons removed from the face; the same
+  signals are still emitted from the card's right-click menu (functionality kept).
+- Cards in a 2x2 grid (`PlatformSection` in `app/pages/settings.py`), 1 column below 760 px section width.
+- New `app/widgets/gemini_card.py` (Gemini AI card under YouTube/Facebook, same container): Model combo
+  (Auto + models returned by the API), Analyze creator profiles toggle (only turns on with a verified key),
+  Sign in to Gemini (opens Google AI Studio — no in-app OAuth), API key field with show/hide, Test, Save.
+- New `app/gemini_config.py`: key verified with a real request (`GET v1beta/models`, header `x-goog-api-key`),
+  stored DPAPI-encrypted in QSettings on Windows (memory-only elsewhere); `ai_analysis_ready()` gate for AI features.
+- Right panel = "Security & Connection Help", stretches to the left container's height.
+- Settings tabs renamed Download / Upload; checked tab no longer clips its bold text.
+- Instagram session / WebView2 code untouched (`app/instagram_session.py` unchanged).
+- Tests: 13 pass on the owner's PC (new Gemini config tests + Platform Accounts redesign GUI test).
+  App launched with `python main.py` without errors. Screens checked at 900 / 1280 / 1600 px.
 
 ## Earlier milestone — Launcher + workflow rules (2026-12-02)
 - Added `RUN_APP.bat` (tested on the owner's PC: fresh `.venv` created, PySide6 installed, app launched).
@@ -35,10 +48,11 @@
 - Docs, tests, RUN_TESTS.bat, SYNC_FROM_GITHUB.bat added; all 8 tests pass on Windows (Python 3.12.1).
 
 ## Next steps (suggested order — confirm with owner)
-1. P1: persistence layer (`app/storage/`, SQLite) without changing UI behaviour — proposed on a new branch, awaiting owner OK.
+1. Add Creator redesign + SQLite creator storage + Instagram Auto Import + Gemini analysis (owner requested 2026-12-03).
 2. P1: Excel Sync page — real import/export.
 3. Then P2 items from `BACKLOG.md`.
 
 ## Known risks / gotchas
 - Never create `QWebView` eagerly; never make the main window translucent (see `AGENTS.md` §3).
 - PySide6 must stay on 6.11.x (WebView2 plugin).
+- Gemini key: never log it; only `gemini_config` reads/writes it. Google sign-in button only opens AI Studio.

@@ -12,6 +12,9 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [settings] "Test connection" for Facebook / YouTube / TikTok (currently capability demo messages).
 - [ ] [P3] [dashboard] Date range button and statistics wired to real data.
 
+- [ ] [P3] [gemini] In-app Google OAuth sign-in for Gemini (needs a registered Google OAuth client); today the button opens AI Studio.
+- [ ] [P3] [settings] Real connection tests for TikTok / YouTube / Facebook cookies.
+
 ## Technical debt / possible bugs
 - [ ] [P3] [config] `WEBVIEW2_APPLICATION = "NativeWebView2PreviewTest"` (QApplication app name) differs from the QSettings
       name "Creator Manager Pro" — rename carefully (changing it moves the WebView2 profile/cookie folder).
@@ -19,6 +22,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P1] [settings] Platform Accounts & AI redesign + Gemini key setup (2026-12-03).
 - [x] [P3] [process] Parallel-work / mid-run task rule in AGENTS.md §8 (2026-12-03).
 - [x] [P3] [run] One-click launcher `RUN_APP.bat` (2026-12-02).
 

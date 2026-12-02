@@ -577,6 +577,84 @@ QFrame#CookieSecurityNotice {
     border-radius: 8px;
 }
 
+/* ---- Settings > Platform Accounts & AI (2026-12-03 redesign) ---- */
+QLabel#SettingsSectionTitle { font-size: 20px; font-weight: 700; }
+QLabel#SettingsSectionSubtitle { font-size: 12px; color: #66665E; }
+QLabel#PlatformCardName { font-size: 18px; font-weight: 700; }
+QLabel#PlatformCardDescription { font-size: 12px; color: #55554E; }
+QToolButton#CredentialToggle {
+    background: transparent;
+    border: none;
+    padding: 4px 4px;
+    font-size: 12px;
+    font-weight: 600;
+}
+QToolButton#CredentialToggle:hover { background: #F4F5EE; border-radius: 6px; }
+QPushButton#CardButton {
+    background: #FFFFFF;
+    border: 1px solid #E0E0D8;
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 500;
+}
+QPushButton#CardButton:hover { background: #F4F5EE; }
+QPushButton#CardButton:disabled { color: #A0A098; }
+QPushButton#CardPrimaryButton {
+    background: #D7FF59;
+    border: 1px solid #C7EC76;
+    border-radius: 7px;
+    padding: 5px 14px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#CardPrimaryButton:hover { background: #C7F23F; }
+QPushButton#CardPrimaryButton:disabled { background: #EAF5C8; color: #8A8A80; }
+QFrame#GeminiCard {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #F6F3FF, stop:1 #FBF8FF);
+    border: 1px solid #DCD3F5;
+    border-radius: 10px;
+}
+QFrame#GeminiInner {
+    background: rgba(255, 255, 255, 170);
+    border: 1px solid #ECE7FA;
+    border-radius: 8px;
+}
+QFrame#GeminiDivider { background: #E3DEF2; border: none; }
+QLabel#GeminiFieldLabel { font-size: 12px; font-weight: 500; }
+QLabel#GeminiInfo { font-size: 11px; color: #55554E; }
+QPushButton#GeminiLink {
+    background: transparent;
+    border: none;
+    color: #2F6FD6;
+    font-size: 11px;
+    text-decoration: underline;
+    padding: 0;
+}
+QPushButton#GoogleSignInButton {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD4;
+    border-radius: 7px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+QPushButton#GoogleSignInButton:hover { background: #F7F7F2; }
+QLineEdit#GeminiKeyField {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD4;
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 12px;
+    selection-background-color: #D7FF59;
+}
+QLineEdit#GeminiKeyField:focus { border-color: #B6D878; }
+QComboBox#GeminiModelCombo { padding: 5px 10px; font-size: 12px; }
+QLabel#HelpPanelTitle { font-size: 17px; font-weight: 700; }
+QLabel#HelpItemTitle { font-size: 13px; font-weight: 700; }
+QLabel#HelpItemText { font-size: 11px; color: #55554E; }
+QFrame#HelpDivider { background: #EFEFE8; border: none; }
+
 /* ---------------- My Assets ---------------- */
 QWidget#AssetsPage, QFrame#AssetsContainer, QWidget#AssetsMain,
 QScrollArea#AssetCardsScroll, QWidget#AssetCardsHost, QFrame#AssetFilterBar { background: #F7F6F0; }

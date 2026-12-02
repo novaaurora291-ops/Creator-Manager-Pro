@@ -2,6 +2,18 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.1.0] - 2026-12-03 — Platform Accounts & AI redesign
+### Added
+- Gemini AI card (`app/widgets/gemini_card.py`) + `app/gemini_config.py` (real key verification, DPAPI-encrypted storage,
+  model list from API, Analyze creator profiles toggle gated on a verified key).
+- Icons: shield, lock, sparkle, eye, eye-off, info.
+- Tests: Gemini config tests, Platform Accounts redesign GUI test (13 total).
+### Changed
+- Settings > Platform Accounts redesigned to match the owner's reference: compact 2x2 platform cards with expandable
+  Credential Setup, Gemini card in the same container, "Security & Connection Help" panel matching left height.
+- Preview/Download/Upload moved from card buttons to the card right-click menu (signals unchanged).
+- Settings tab labels: Download, Upload.
+
 ## [1.0.3] - 2026-12-03
 ### Changed
 - `AGENTS.md` §8: mid-run tasks & parallel work rule (split into independent pieces, one worker per file, feature branches,

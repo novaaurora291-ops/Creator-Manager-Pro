@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QDate, Qt, Signal
+from PySide6.QtCore import QDate, QSize, Qt, Signal
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -10,9 +10,11 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -61,9 +63,18 @@ class PlatformBadge(QFrame):
 
 
 class PlatformAccountCard(QFrame):
+    """Compact platform card: header, status, description and an expandable Credential Setup.
+
+    Preview / Download / Upload buttons were removed from the card face (2026-12-03 redesign);
+    the actions are still available from the card's right-click menu and the signals are unchanged.
+    """
+
     previewRequested = Signal(str)
     downloadRequested = Signal(str)
     uploadRequested = Signal(str)
+    expandedChanged = Signal(bool)
+
+    WIDE_ROW_WIDTH = 450
 
     def __init__(self, spec: PlatformSpec, parent: QWidget | None = None):
         super().__init__(parent)
@@ -72,97 +83,123 @@ class PlatformAccountCard(QFrame):
         self._import_format = "json"
         self.setObjectName("PlatformAccountCard")
         self.setMinimumWidth(0)
-        self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(14, 12, 14, 12)
-        self.grid.setHorizontalSpacing(12)
-        self.grid.setVerticalSpacing(12)
-        self.platform_info = self._build_platform_info()
-        self.cookie_editor = self._build_cookie_editor()
-        self.account_area = self._build_account_area()
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_actions_menu)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(9)
+        layout.addLayout(self._build_header())
+        description = QLabel(
+            f"Add {self.spec.name} cookies for authorized previews, downloads, and uploads."
+        )
+        description.setObjectName("PlatformCardDescription")
+        description.setWordWrap(True)
+        layout.addWidget(description)
+        self.controls = QWidget()
+        self.controls_grid = QGridLayout(self.controls)
+        self.controls_grid.setContentsMargins(0, 2, 0, 0)
+        self.controls_grid.setHorizontalSpacing(8)
+        self.controls_grid.setVerticalSpacing(8)
+        self.credential_toggle = self._build_credential_toggle()
+        self.action_buttons = self._build_action_buttons()
+        layout.addWidget(self.controls)
+        self.details = self._build_details()
+        self.details.setVisible(False)
+        layout.addWidget(self.details)
         self._refresh_instagram_status()
         if self.spec.key == "instagram":
             instagram_session().sessionChanged.connect(self._refresh_instagram_status)
         self._reflow(self.width())
 
-    def _build_platform_info(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(9)
+    # ------------------------------------------------------------------ build
+    def _build_header(self) -> QHBoxLayout:
         header = QHBoxLayout()
         header.setSpacing(10)
         header.addWidget(PlatformBadge(self.spec))
         name = QLabel(self.spec.name)
-        name.setStyleSheet("font-size:17px;font-weight:700;")
+        name.setObjectName("PlatformCardName")
         header.addWidget(name)
         header.addStretch()
-        layout.addLayout(header)
-        description_text = (
-            "Add your own Instagram session cookies for authorized embedded Reel previews. Downloads and uploads remain demo actions."
-            if self.spec.key == "instagram"
-            else f"Add {self.spec.name} cookies to enable future authorized video previews and downloading."
-        )
-        description = QLabel(description_text)
-        description.setWordWrap(True)
-        description.setStyleSheet("font-size:11px;color:#77776F;")
-        layout.addWidget(description)
-        capabilities = QHBoxLayout()
-        capabilities.setSpacing(6)
-        for text, icon_name, signal in (
-            ("Preview", "play", self.previewRequested),
-            ("Download", "download", self.downloadRequested),
-            ("Upload", "upload", self.uploadRequested),
-        ):
-            button = QPushButton(text)
-            button.setObjectName("PlatformCapabilityButton")
-            button.setIcon(icon(icon_name, size=13))
-            button.setFixedHeight(28)
-            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            tooltip = (
-                "Select a real Instagram Reel in Video Manager to use the embedded preview"
-                if self.spec.key == "instagram" and text == "Preview"
-                else f"Demo-only {text.lower()} action for {self.spec.name}"
-            )
-            button.setToolTip(tooltip)
-            button.clicked.connect(lambda checked=False, emitter=signal: emitter.emit(self.spec.key))
-            capabilities.addWidget(button)
-        capabilities.addStretch()
-        layout.addLayout(capabilities)
-        layout.addStretch()
-        return widget
+        self.status = Pill("● Not connected", "#F0EFE8", "#55554E")
+        header.addWidget(self.status, alignment=Qt.AlignmentFlag.AlignVCenter)
+        return header
 
-    def _build_cookie_editor(self) -> QWidget:
-        widget = QWidget()
-        widget.setMinimumWidth(0)
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
+    def _build_credential_toggle(self) -> QToolButton:
+        toggle = QToolButton()
+        toggle.setObjectName("CredentialToggle")
+        toggle.setText("Credential Setup")
+        toggle.setCheckable(True)
+        toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        toggle.setIcon(icon("chevron-right", size=14))
+        toggle.setIconSize(QSize(14, 14))
+        toggle.setFixedHeight(30)
+        toggle.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        toggle.setToolTip("Show or hide the cookie editor, account status and Clear")
+        toggle.toggled.connect(self.set_expanded)
+        return toggle
+
+    def _small_button(self, text: str, object_name: str, tooltip: str, slot) -> QPushButton:
+        button = QPushButton(text)
+        button.setObjectName(object_name)
+        button.setFixedHeight(30)
+        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        button.setToolTip(tooltip)
+        button.clicked.connect(slot)
+        return button
+
+    def _build_action_buttons(self) -> QWidget:
+        real = self.spec.key == "instagram"
+        box = QWidget()
+        row = QHBoxLayout(box)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        self.paste_button = self._small_button(
+            "Paste Cookies", "CardButton",
+            "Open the cookie editor and focus it; nothing is pasted automatically", self.focus_editor,
+        )
+        self.import_button = self._small_button(
+            "Import File", "CardButton",
+            "Import your own Instagram JSON or Netscape TXT cookies" if real else "Demo-only local JSON or Netscape TXT preview",
+            self.import_cookies,
+        )
+        self.test_button = self._small_button(
+            "Test", "CardButton",
+            "Open a real Reel in Video Manager to verify the Instagram session" if real else "Demo only — no network request is made",
+            self.test_connection,
+        )
+        self.save_button = self._small_button(
+            "Save", "CardPrimaryButton",
+            "Import cookies into the persistent WebView2 session" if real else "Demo only — input is discarded and never stored",
+            self.save_cookies,
+        )
+        for button in (self.paste_button, self.import_button, self.test_button, self.save_button):
+            row.addWidget(button)
+        return box
+
+    def _build_details(self) -> QFrame:
+        area = QFrame()
+        area.setObjectName("AccountInfoArea")
+        layout = QVBoxLayout(area)
+        layout.setContentsMargins(10, 9, 10, 10)
         layout.setSpacing(7)
-        buttons = QHBoxLayout()
-        buttons.setSpacing(7)
-        paste = QPushButton("  Paste Cookies (JSON)")
-        paste.setObjectName("PasteCookiesButton")
-        paste.setFixedHeight(30)
-        paste.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        paste.setToolTip(
-            "Focus the Instagram cookie editor; nothing is pasted automatically"
-            if self.spec.key == "instagram"
-            else "Focus the transient demo editor; nothing is pasted automatically"
-        )
-        paste.clicked.connect(self.focus_editor)
-        buttons.addWidget(paste)
-        import_button = QPushButton("  Import from File")
-        import_button.setObjectName("SecondaryButton")
-        import_button.setFixedHeight(30)
-        import_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        import_button.setToolTip(
-            "Import your own Instagram JSON or Netscape TXT cookies"
-            if self.spec.key == "instagram"
-            else "Demo-only local JSON or Netscape TXT preview"
-        )
-        import_button.clicked.connect(self.import_cookies)
-        buttons.addWidget(import_button)
-        buttons.addStretch()
-        layout.addLayout(buttons)
+        account_row = QHBoxLayout()
+        account_row.setSpacing(8)
+        account_row.addWidget(IconLabel("user", 24, "#77776F"), alignment=Qt.AlignmentFlag.AlignTop)
+        labels = QVBoxLayout()
+        labels.setSpacing(2)
+        self.account_name = QLabel("No account connected")
+        self.account_name.setStyleSheet("font-size:12px;font-weight:700;")
+        labels.addWidget(self.account_name)
+        self.account_details = QLabel("Account details are unavailable in demo mode.")
+        self.account_details.setWordWrap(True)
+        self.account_details.setStyleSheet("font-size:10px;color:#77776F;")
+        labels.addWidget(self.account_details)
+        self.last_updated = QLabel("Last updated: Never (demo)")
+        self.last_updated.setWordWrap(True)
+        self.last_updated.setStyleSheet("font-size:10px;color:#77776F;")
+        labels.addWidget(self.last_updated)
+        account_row.addLayout(labels, stretch=1)
+        layout.addLayout(account_row)
 
         self.editor = QPlainTextEdit()
         self.editor.setObjectName("CookieEditor")
@@ -180,76 +217,47 @@ class PlatformAccountCard(QFrame):
         self.file_label.setStyleSheet("font-size:10px;color:#77776F;")
         self.file_label.setVisible(False)
         layout.addWidget(self.file_label)
+        bottom = QHBoxLayout()
+        bottom.setSpacing(6)
         guide = QPushButton(f"How to get {self.spec.name} cookies?")
         guide.setObjectName("CookieGuideLink")
         guide.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         guide.clicked.connect(self.show_guide)
-        layout.addWidget(guide, alignment=Qt.AlignmentFlag.AlignLeft)
-        return widget
-
-    def _build_account_area(self) -> QFrame:
-        area = QFrame()
-        area.setObjectName("AccountInfoArea")
-        area.setMinimumWidth(0)
-        layout = QVBoxLayout(area)
-        layout.setContentsMargins(10, 9, 10, 9)
-        layout.setSpacing(7)
-        status_row = QHBoxLayout()
-        caption = QLabel("Connection Status")
-        caption.setStyleSheet("font-size:10px;color:#66665E;")
-        status_row.addWidget(caption)
-        status_row.addStretch()
-        self.status = Pill("● Not Connected", "#F0EFE8", "#8B5A50")
-        status_row.addWidget(self.status)
-        layout.addLayout(status_row)
-        account_row = QHBoxLayout()
-        account_row.setSpacing(8)
-        account_row.addWidget(IconLabel("user", 28, "#77776F"))
-        labels = QVBoxLayout()
-        labels.setSpacing(2)
-        self.account_name = QLabel("No account connected")
-        self.account_name.setStyleSheet("font-size:12px;font-weight:700;")
-        labels.addWidget(self.account_name)
-        self.account_details = QLabel("Account details are unavailable in demo mode.")
-        self.account_details.setWordWrap(True)
-        self.account_details.setStyleSheet("font-size:10px;color:#77776F;")
-        labels.addWidget(self.account_details)
-        account_row.addLayout(labels, stretch=1)
-        layout.addLayout(account_row)
-        self.last_updated = QLabel("Last updated: Never (demo)")
-        self.last_updated.setWordWrap(True)
-        self.last_updated.setStyleSheet("font-size:10px;color:#77776F;")
-        layout.addWidget(self.last_updated)
-        layout.addStretch()
-        buttons = QHBoxLayout()
-        buttons.setSpacing(7)
-        self.test_button = QPushButton(" Test")
-        self.test_button.setObjectName("SecondaryButton")
-        self.test_button.setFixedHeight(30)
-        self.test_button.setToolTip(
-            "Open a real Reel in Video Manager to verify the Instagram session"
-            if self.spec.key == "instagram"
-            else "Demo only — no network request is made"
+        bottom.addWidget(guide)
+        bottom.addStretch()
+        self.clear_button = self._small_button(
+            "Clear", "CardButton",
+            "Clear this app's Instagram WebView2 session and the editor" if self.spec.key == "instagram" else "Clear the demo editor",
+            self.clear_cookies,
         )
-        self.test_button.clicked.connect(self.test_connection)
-        buttons.addWidget(self.test_button)
-        clear = QPushButton(" Clear")
-        clear.setObjectName("SecondaryButton")
-        clear.setFixedHeight(30)
-        clear.clicked.connect(self.clear_cookies)
-        buttons.addWidget(clear)
-        save = QPushButton(" Save")
-        save.setObjectName("PrimaryButton")
-        save.setFixedHeight(30)
-        save.setToolTip(
-            "Import cookies into the persistent WebView2 session"
-            if self.spec.key == "instagram"
-            else "Demo only — input is discarded and never stored"
-        )
-        save.clicked.connect(self.save_cookies)
-        buttons.addWidget(save)
-        layout.addLayout(buttons)
+        bottom.addWidget(self.clear_button)
+        layout.addLayout(bottom)
         return area
+
+    # ------------------------------------------------------------------ behaviour
+    @property
+    def is_expanded(self) -> bool:
+        return self.details.isVisible() or self.credential_toggle.isChecked()
+
+    def set_expanded(self, expanded: bool) -> None:
+        if self.credential_toggle.isChecked() != expanded:
+            self.credential_toggle.blockSignals(True)
+            self.credential_toggle.setChecked(expanded)
+            self.credential_toggle.blockSignals(False)
+        self.credential_toggle.setIcon(icon("chevron-down" if expanded else "chevron-right", size=14))
+        self.details.setVisible(expanded)
+        self.expandedChanged.emit(expanded)
+
+    def _show_actions_menu(self, position) -> None:
+        menu = QMenu(self)
+        for text, signal in (
+            ("Preview", self.previewRequested),
+            ("Download", self.downloadRequested),
+            ("Upload", self.uploadRequested),
+        ):
+            action = menu.addAction(text)
+            action.triggered.connect(lambda checked=False, emitter=signal: emitter.emit(self.spec.key))
+        menu.exec(self.mapToGlobal(position))
 
     def _refresh_instagram_status(self, _state: str = "") -> None:
         if self.spec.key != "instagram":
@@ -257,28 +265,28 @@ class PlatformAccountCard(QFrame):
         state = instagram_session().state
         presentation = {
             "cookies_imported": (
-                "● Cookies Imported",
+                "● Cookies imported",
                 "Cookies imported — login not verified",
                 "Open a real Reel to verify this WebView2 session. No cookie values are shown.",
                 "#EFF6DC",
                 "#587A28",
             ),
             "login_verified": (
-                "● Login Verified",
+                "● Connected",
                 "Instagram login verified",
                 "WebView2 accepted the saved session in the current preview.",
                 "#E5F4D5",
                 "#3E6E1C",
             ),
             "session_expired": (
-                "● Session Expired",
+                "● Session expired",
                 "Instagram session expired",
                 "Import fresh authorized cookies, then refresh the Reel.",
                 "#F8E8E2",
                 "#A34D42",
             ),
             "not_connected": (
-                "● Not Connected",
+                "● Not connected",
                 "No Instagram cookies imported",
                 "Import your own cookies or open a Reel to check the existing WebView2 session.",
                 "#F0EFE8",
@@ -287,7 +295,7 @@ class PlatformAccountCard(QFrame):
         }
         status, name, details, background, foreground = presentation[state]
         self.status.setText(status)
-        self.status.setStyleSheet(f"background:{background};color:{foreground};border-radius:7px;padding:3px 8px;font-size:10px;font-weight:600;")
+        self.status.setStyleSheet(f"background:{background};color:{foreground};border-radius:9px;padding:3px 10px;font-size:11px;font-weight:600;")
         self.account_name.setText(name)
         self.account_details.setText(details)
         updated = instagram_cookies_updated()
@@ -295,6 +303,7 @@ class PlatformAccountCard(QFrame):
 
     def focus_editor(self) -> None:
         self._import_format = "json"
+        self.set_expanded(True)
         self.editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _editor_changed(self) -> None:
@@ -319,6 +328,7 @@ class PlatformAccountCard(QFrame):
         except (OSError, UnicodeError):
             QMessageBox.warning(self, "Import Failed", "The selected file could not be read as UTF-8 text. No data was imported.")
             return
+        self.set_expanded(True)
         self.editor.blockSignals(True)
         self.editor.setPlainText(text)
         self.editor.document().clearUndoRedoStacks()
@@ -343,6 +353,7 @@ class PlatformAccountCard(QFrame):
         text = self.editor.toPlainText().strip()
         if not text:
             message = "Paste or import your own Instagram cookies first." if self.spec.key == "instagram" else "Paste or import non-sensitive demo cookies first."
+            self.set_expanded(True)
             QMessageBox.warning(self, "Nothing to Save", message)
             return
         if self.spec.key == "instagram":
@@ -436,31 +447,22 @@ class PlatformAccountCard(QFrame):
         )
 
     def _reflow(self, width: int) -> None:
-        mode = "wide" if width >= 940 else "compact"
+        mode = "row" if width >= self.WIDE_ROW_WIDTH else "stacked"
         if mode == self._layout_mode:
             return
         self._layout_mode = mode
-        for widget in (self.platform_info, self.cookie_editor, self.account_area):
-            self.grid.removeWidget(widget)
-        if mode == "wide":
-            self.platform_info.setFixedWidth(240)
-            self.account_area.setFixedWidth(250)
-            self.grid.addWidget(self.platform_info, 0, 0)
-            self.grid.addWidget(self.cookie_editor, 0, 1)
-            self.grid.addWidget(self.account_area, 0, 2)
-            self.grid.setColumnStretch(0, 0)
-            self.grid.setColumnStretch(1, 1)
-            self.grid.setColumnStretch(2, 0)
+        self.controls_grid.removeWidget(self.credential_toggle)
+        self.controls_grid.removeWidget(self.action_buttons)
+        if mode == "row":
+            self.controls_grid.addWidget(self.credential_toggle, 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.controls_grid.addWidget(self.action_buttons, 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
+            self.controls_grid.setColumnStretch(0, 1)
+            self.controls_grid.setColumnStretch(1, 0)
         else:
-            for widget in (self.platform_info, self.account_area):
-                widget.setMinimumWidth(0)
-                widget.setMaximumWidth(16777215)
-            self.grid.addWidget(self.platform_info, 0, 0)
-            self.grid.addWidget(self.account_area, 0, 1)
-            self.grid.addWidget(self.cookie_editor, 1, 0, 1, 2)
-            self.grid.setColumnStretch(0, 1)
-            self.grid.setColumnStretch(1, 1)
-            self.grid.setColumnStretch(2, 0)
+            self.controls_grid.addWidget(self.credential_toggle, 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.controls_grid.addWidget(self.action_buttons, 1, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.controls_grid.setColumnStretch(0, 1)
+            self.controls_grid.setColumnStretch(1, 0)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -468,83 +470,61 @@ class PlatformAccountCard(QFrame):
 
 
 class CookieSecurityPanel(QFrame):
+    """Right-side "Security & Connection Help" panel. Its height follows the left container (see SettingsPage)."""
+
+    HELP_ITEMS = (
+        ("user", "Use authorized accounts only", "Connect your own official platform accounts and cookies."),
+        ("lock", "Credentials stay protected",
+         "Cookies and keys are stored locally and never shared. Cookie values are never logged."),
+        ("file", "JSON / TXT supported", "Import cookies from a JSON file or Netscape TXT format."),
+        ("sparkle", "AI analysis requires API access",
+         "Connect Gemini AI with a Google account or API key for analysis features."),
+    )
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("SectionCard")
         self.setMinimumWidth(0)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(13)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(16)
         header = QHBoxLayout()
-        header.setSpacing(9)
-        header.addWidget(IconTile("check-circle", 36, 20))
-        title = QLabel("Cookie Security & Information")
+        header.setSpacing(10)
+        header.addWidget(IconTile("shield", 36, 20))
+        title = QLabel("Security & Connection Help")
+        title.setObjectName("HelpPanelTitle")
         title.setWordWrap(True)
-        title.setStyleSheet("font-size:17px;font-weight:700;")
-        header.addWidget(title)
+        header.addWidget(title, stretch=1)
         layout.addLayout(header)
-        description = QLabel("Instagram cookies authorize embedded Reel previews. Other platform account fields remain demo-only.")
-        description.setWordWrap(True)
-        description.setStyleSheet("font-size:11px;color:#66665E;")
-        layout.addWidget(description)
-        notice = QFrame()
-        notice.setObjectName("CookieSecurityNotice")
-        notice_layout = QHBoxLayout(notice)
-        notice_layout.setContentsMargins(11, 10, 11, 10)
-        notice_layout.setSpacing(9)
-        notice_layout.addWidget(IconLabel("check-circle", 20, "#3486A0"), alignment=Qt.AlignmentFlag.AlignTop)
-        warning = QLabel(
-            "Import cookies only for your own account. Edge WebView2 stores the session in its local persistent profile; "
-            "the app never logs cookie values. Protect cookie exports, the WebView2 profile, and screenshots."
-        )
-        warning.setWordWrap(True)
-        warning.setStyleSheet("font-size:11px;color:#36677B;")
-        notice_layout.addWidget(warning, stretch=1)
-        layout.addWidget(notice)
-        self._section(layout, "Supported Cookie Formats")
-        for text in ("JSON format (recommended)", "Netscape format (.txt)"):
+        for index, (icon_name, heading, text) in enumerate(self.HELP_ITEMS):
             row = QHBoxLayout()
-            row.setSpacing(7)
-            row.addWidget(IconLabel("check-circle", 16, "#7AA432"))
-            label = QLabel(text)
-            label.setStyleSheet("font-size:11px;")
-            row.addWidget(label)
-            row.addStretch()
+            row.setSpacing(12)
+            row.addWidget(IconLabel(icon_name, 22, "#171717"), alignment=Qt.AlignmentFlag.AlignTop)
+            texts = QVBoxLayout()
+            texts.setSpacing(3)
+            head = QLabel(heading)
+            head.setObjectName("HelpItemTitle")
+            head.setWordWrap(True)
+            texts.addWidget(head)
+            body = QLabel(text)
+            body.setObjectName("HelpItemText")
+            body.setWordWrap(True)
+            texts.addWidget(body)
+            row.addLayout(texts, stretch=1)
             layout.addLayout(row)
-        self._section(layout, "How to Use Instagram Preview")
-        steps = (
-            "Use only your own authorized Instagram account.",
-            "Export instagram.com cookies as JSON or Netscape TXT.",
-            "Import the local file or paste its contents, then Save.",
-            "Select a video with a real Instagram Reel URL in Video Manager.",
-            "Use Clear in Platform Accounts to remove the saved session.",
-        )
-        for index, text in enumerate(steps, start=1):
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            number = QLabel(str(index))
-            number.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            number.setFixedSize(20, 20)
-            number.setStyleSheet("background:#D7FF59;border-radius:10px;font-size:10px;font-weight:700;")
-            row.addWidget(number, alignment=Qt.AlignmentFlag.AlignTop)
-            label = QLabel(text)
-            label.setWordWrap(True)
-            label.setStyleSheet("font-size:11px;")
-            row.addWidget(label, stretch=1)
-            layout.addLayout(row)
+            if index < len(self.HELP_ITEMS) - 1:
+                line = QFrame()
+                line.setObjectName("HelpDivider")
+                line.setFixedHeight(1)
+                layout.addWidget(line)
+        layout.addStretch()
         guide = QPushButton("  View Detailed Guide")
         guide.setObjectName("SecondaryButton")
+        guide.setIcon(icon("info", size=15))
         guide.setFixedHeight(34)
         guide.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         guide.clicked.connect(self.show_detailed_guide)
         layout.addWidget(guide)
-        layout.addStretch()
-
-    @staticmethod
-    def _section(layout: QVBoxLayout, title: str) -> None:
-        label = QLabel(title)
-        label.setStyleSheet("font-size:13px;font-weight:700;")
-        layout.addWidget(label)
 
     def show_detailed_guide(self) -> None:
         QMessageBox.information(
@@ -556,3 +536,6 @@ class CookieSecurityPanel(QFrame):
             "Protect the WebView2 profile and your operating-system account. Clear removes this app's WebView2 cookies after confirmation. "
             "Expired or private content still requires Instagram authorization; no access restriction is bypassed.",
         )
+
+
+SecurityHelpPanel = CookieSecurityPanel

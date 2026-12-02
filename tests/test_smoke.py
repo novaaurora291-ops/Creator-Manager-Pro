@@ -88,6 +88,43 @@ class CookieParsingTests(unittest.TestCase):
 
 
 @requires_qt
+class GeminiConfigTests(unittest.TestCase):
+    def test_key_shape_check(self):
+        from app.gemini_config import looks_like_api_key
+
+        self.assertFalse(looks_like_api_key(""))
+        self.assertFalse(looks_like_api_key("short"))
+        self.assertFalse(looks_like_api_key("AIza" + "x" * 20 + " " + "y" * 14))
+        self.assertTrue(looks_like_api_key("AIza" + "x" * 35))
+
+    def test_parse_models_response(self):
+        from app.gemini_config import parse_models_response
+
+        payload = {
+            "models": [
+                {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+                {"name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent", "countTokens"]},
+            ]
+        }
+        self.assertEqual(parse_models_response(payload), ["gemini-2.5-flash", "gemini-2.5-pro"])
+        self.assertEqual(parse_models_response({}), [])
+
+    def test_invalid_key_rejected_without_network(self):
+        from app.gemini_config import verify_api_key
+
+        ok, _message, models = verify_api_key("not a key")
+        self.assertFalse(ok)
+        self.assertEqual(models, [])
+
+    def test_auto_model_resolves(self):
+        from app.gemini_config import AUTO_MODEL, DEFAULT_MODELS, resolve_model
+
+        self.assertEqual(resolve_model(AUTO_MODEL), DEFAULT_MODELS[0])
+        self.assertEqual(resolve_model("gemini-2.5-pro"), "gemini-2.5-pro")
+
+
+@requires_qt
 class GuiSmokeTests(unittest.TestCase):
     """Builds the main window offscreen and visits every page."""
 
@@ -115,6 +152,40 @@ class GuiSmokeTests(unittest.TestCase):
         finally:
             window.close()
             window.deleteLater()
+            self.app.processEvents()
+
+    def test_platform_accounts_redesign(self):
+        from PySide6.QtWidgets import QPushButton
+
+        from app.pages.settings import SettingsPageContainer
+        from app.widgets.gemini_card import GeminiCard
+
+        container = SettingsPageContainer()
+        container.show()  # offscreen: needed so resize events reach the page
+        try:
+            page = container.page
+            self.assertEqual(set(page.platform_cards), {"instagram", "tiktok", "youtube", "facebook"})
+            self.assertIsInstance(page.gemini_card, GeminiCard)
+            for card in page.platform_cards.values():
+                texts = {button.text().strip() for button in card.findChildren(QPushButton)}
+                for removed in ("Preview", "Download", "Upload"):
+                    self.assertNotIn(removed, texts)
+                for required in ("Paste Cookies", "Import File", "Test", "Save", "Clear"):
+                    self.assertIn(required, texts)
+                self.assertFalse(card.details.isVisibleTo(card))
+                card.set_expanded(True)
+                self.assertTrue(card.details.isVisibleTo(card))
+                card.set_expanded(False)
+            for width in (900, 1280, 1680):
+                container.resize(width, 900)
+                self.app.processEvents()
+            container.resize(1680, 900)
+            self.app.processEvents()
+            section = page.platform_section.cards_grid
+            self.assertEqual(section.getItemPosition(section.indexOf(page.platform_cards["facebook"]))[:2], (1, 1))
+        finally:
+            container.close()
+            container.deleteLater()
             self.app.processEvents()
 
 
