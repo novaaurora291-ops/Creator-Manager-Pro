@@ -1,6 +1,6 @@
 # AGENTS.md — Permanent Instructions for Every AI Agent / Developer
 
-> Read this file FIRST, then `HANDOFF.md`, then `PROJECT_GUIDE.md`, before touching any code.
+> Read this file FIRST, then `HANDOFF.md`, `NEXT_AGENT_PROMPT.md`, then `PROJECT_GUIDE.md`, before touching any code.
 > These rules are permanent. They override any default habit of the agent.
 
 ## 1. Source of truth
@@ -41,9 +41,30 @@
    - `HANDOFF.md` — always rewrite "Current state", "Last milestone" and "Next steps" so it is 100% current.
    - `CHANGELOG.md` — add an entry under a new version/date.
    - `BACKLOG.md` — tick off fixed items, add newly found bugs/ideas.
+   - `NEXT_AGENT_PROMPT.md` — rewrite so the next agent can continue with zero re-discovery.
    - `PROJECT_GUIDE.md` — update if architecture, files or flows changed.
 5. **Commit & push** to `main` with a clear message: `type: short summary` (types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`).
 6. Tell the owner: "Milestone pushed — run SYNC_FROM_GITHUB.bat".
 
-## 6. Language
+## 6. After EVERY change (permanent rule, owner request 2026-12-02)
+Not only at milestones: after **every** change, however small:
+1. Run the tests (`RUN_TESTS.bat` or `python -m unittest discover -s tests -v`).
+2. Update **all four** handover files so they are 100% current:
+   `HANDOFF.md`, `NEXT_AGENT_PROMPT.md`, `CHANGELOG.md`, `BACKLOG.md`.
+3. `git status` (no secrets), then **commit and push to GitHub** (`main`, or the feature branch the owner approved).
+Work that is not pushed does not exist for the owner or the next agent.
+
+## 7. Low-usage wrap-up rule (permanent, owner request 2026-12-02)
+When the agent's remaining daily usage / quota / context budget drops to about **15% or less**:
+1. **Do not start any new task.**
+2. Bring the current task to a safe, runnable stopping point (no half-written files, app still starts).
+   If it can't be finished safely, revert or stash the unfinished part and describe it instead.
+3. Run the tests and record the result.
+4. Document in `HANDOFF.md` and `NEXT_AGENT_PROMPT.md`: what was completed, what is pending
+   (with exact files/functions), known bugs, test status, and the exact next steps.
+   Also update `CHANGELOG.md` and `BACKLOG.md`.
+5. Commit and push, then tell the owner the work is wrapped up and pushed.
+Goal: the next agent continues from exactly where this one stopped, without re-reading everything.
+
+## 8. Language
 - Code, comments and docs: English. Communication with the owner: Roman Urdu / English, as the owner writes.

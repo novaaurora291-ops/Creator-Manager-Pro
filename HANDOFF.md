@@ -1,10 +1,10 @@
 # HANDOFF.md — Latest State & Next Steps
 
 > Keep this file 100% current. Rewrite it at the end of every milestone.
-> Any AI agent: read `AGENTS.md` → this file → `PROJECT_GUIDE.md`.
+> Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-11-14
-**Version:** 1.0.0 (GUI milestone)
+**Last updated:** 2026-12-02
+**Version:** 1.0.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -14,20 +14,22 @@
 - Instagram reel preview works through native WebView2 with imported cookies (lazy browser creation fix in place).
 - Floating window frame: rounded corners + separate soft shadow window (latest change before GitHub import).
 - Download / upload / Excel import buttons only change in-memory status or show demo messages.
+- `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
 
-## Last milestone — Repository & handover setup (2026-11-14)
-- Imported the latest project from Google Drive (loose folder files; they are newer than the bundled
-  `Creator Manager Pro.rar` — `main_window.py` floating frame + `video_preview.py` bottom-centre anchor).
-- Added `AGENTS.md`, `PROJECT_GUIDE.md`, `HANDOFF.md`, `BACKLOG.md`, `CHANGELOG.md`.
-- Pushed to private GitHub repo as the first commit on `main`.
-- Added `tests/test_smoke.py`, `RUN_TESTS.bat`, `SYNC_FROM_GITHUB.bat`, `.gitignore`, `.gitattributes`.
-- No application code was changed.
-- Tests: all 8 pass on the owner's Windows PC. Offscreen test now points Qt at Windows fonts (no QFontDatabase warning).
+## Last milestone — Launcher + workflow rules (2026-12-02)
+- Added `RUN_APP.bat` (tested on the owner's PC: fresh `.venv` created, PySide6 installed, app launched).
+- Added `NEXT_AGENT_PROMPT.md` (ready-to-paste prompt for the next agent).
+- `AGENTS.md`: new permanent rules §6 (update 4 handover files + commit/push after every change) and
+  §7 (stop new work at ~15% remaining usage, wrap up, test, document, push).
+- No application code changed. Tests: 8 tests in `tests/test_smoke.py` (run result recorded in CHANGELOG).
+
+## Previous milestone — Repository & handover setup (2026-11-14)
+- Docs, tests, RUN_TESTS.bat, SYNC_FROM_GITHUB.bat added; all 8 tests pass on Windows (Python 3.12.1).
 
 ## Next steps (suggested order — confirm with owner)
-1. DONE 2026-11-14: owner synced (`E:\ToolProjects\Creator Manager Pro`) and all 8 tests pass on Windows (Python 3.12.1).
-2. Decide the next feature milestone from `BACKLOG.md` (likely: real local persistence, then Excel Sync).
-3. Add persistence layer (`app/storage/`, SQLite or JSON) without changing the UI behaviour.
+1. P1: persistence layer (`app/storage/`, SQLite) without changing UI behaviour — proposed on a new branch, awaiting owner OK.
+2. P1: Excel Sync page — real import/export.
+3. Then P2 items from `BACKLOG.md`.
 
 ## Known risks / gotchas
 - Never create `QWebView` eagerly; never make the main window translucent (see `AGENTS.md` §3).

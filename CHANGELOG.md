@@ -2,6 +2,14 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.0.2] - 2026-12-02
+### Added
+- `RUN_APP.bat` — double-click launcher (auto `.venv`, auto `pip install -r requirements.txt`, starts with `pythonw`).
+- `NEXT_AGENT_PROMPT.md` — copy-paste prompt for the next AI agent.
+### Changed
+- `AGENTS.md`: permanent rules — update HANDOFF / NEXT_AGENT_PROMPT / CHANGELOG / BACKLOG and commit+push after every
+  change (§6); low-usage (~15%) wrap-up rule (§7).
+
 ## [1.0.1] - 2026-11-14
 ### Fixed
 - Tests: offscreen GUI test uses Windows fonts folder, removing the harmless QFontDatabase warning.
