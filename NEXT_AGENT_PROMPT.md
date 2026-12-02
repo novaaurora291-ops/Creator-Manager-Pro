@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-03 · **Version:** 1.1.0 · **Branch:** `main`
+**Last updated:** 2026-12-03 · **Version:** 1.2.0 · **Branch:** `main`
 
 ---
 
@@ -16,10 +16,11 @@ in the GitHub repo `novaaurora291-ops/Creator-Manager-Pro`. Owner's PC path: `E:
 
 **Current state:** full GUI with in-memory demo data (Dashboard, Creators, Video Manager, My Assets).
 Settings > Platform Accounts & AI redesigned (v1.1.0): compact platform cards + Gemini AI card with real key
-verification (`app/gemini_config.py`). Excel Sync + Reports are placeholders. No persistence for creators yet.
+verification (`app/gemini_config.py`). Add Creator (v1.2.0): Instagram Auto Import, Gemini analysis, manual add,
+duplicate check, creators saved in SQLite (`app/storage/creator_store.py`). Excel Sync + Reports are placeholders.
 
-**In progress:** Add Creator dialog redesign + real creator management — SQLite storage, Instagram Auto Import,
-profile photo download, Gemini niche/audio/language analysis, manual add, duplicate detection.
+**In progress:** Gemini two modes — API mode and Web Chat mode (Playwright, separate persistent profile, manual
+Google login, session reuse, Test / Re-login / Logout) + "Preferred AI Mode" selector. Keys/sessions local only.
 
 **Next task after that (P1):** Excel Sync import/export.
 

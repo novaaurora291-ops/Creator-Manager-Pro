@@ -18,6 +18,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Never touch the owner's real creator database / photos from tests.
+import tempfile  # noqa: E402
+
+os.environ["CMP_DATA_DIR"] = tempfile.mkdtemp(prefix="cmp_tests_")
 if sys.platform == "win32":  # offscreen Qt has no font dir; use Windows fonts (silences QFontDatabase warning)
     os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"C:\\Windows"), "Fonts"))
 
@@ -124,6 +128,103 @@ class GeminiConfigTests(unittest.TestCase):
         self.assertEqual(resolve_model("gemini-2.5-pro"), "gemini-2.5-pro")
 
 
+class InstagramParsingTests(unittest.TestCase):
+    def test_username_from_url_and_handle(self):
+        from app.services.instagram_profile import parse_instagram_username
+
+        self.assertEqual(parse_instagram_username("https://www.instagram.com/Braid.Studio/"), "braid.studio")
+        self.assertEqual(parse_instagram_username("instagram.com/braid_studio?igsh=x"), "braid_studio")
+        self.assertEqual(parse_instagram_username("@braid.studio"), "braid.studio")
+
+    def test_rejects_bad_input(self):
+        from app.services.instagram_profile import InstagramFetchError, parse_instagram_username
+
+        for bad in ("", "https://www.instagram.com/p/ABC123/", "https://example.com/user", "bad name!"):
+            with self.assertRaises(InstagramFetchError):
+                parse_instagram_username(bad)
+
+    def test_parse_payload(self):
+        from app.services.instagram_profile import format_count, parse_profile_payload
+
+        payload = {"data": {"user": {
+            "username": "braid.studio", "full_name": "Braid Studio", "biography": "Braids • London",
+            "edge_followed_by": {"count": 48200}, "profile_pic_url_hd": "https://x/y.jpg", "is_private": False,
+            "edge_owner_to_timeline_media": {"count": 286, "edges": [
+                {"node": {"is_video": True, "product_type": "clips", "video_view_count": 10,
+                          "edge_media_to_caption": {"edges": [{"node": {"text": "Box braids tutorial"}}]}}},
+                {"node": {"is_video": False, "edge_media_to_caption": {"edges": []}}},
+            ]},
+        }}}
+        profile = parse_profile_payload(payload)
+        self.assertEqual(profile.followers, 48200)
+        self.assertEqual(profile.posts_count, 286)
+        self.assertEqual([post.caption for post in profile.recent_reels()], ["Box braids tutorial"])
+        self.assertEqual(format_count(48200), "48.2K")
+        self.assertEqual(format_count(1_000_000), "1M")
+
+
+class AnalysisParsingTests(unittest.TestCase):
+    def test_country_unknown_without_evidence(self):
+        from app.services.creator_analysis import parse_analysis
+
+        result = parse_analysis('{"main_niche": "protective & textured", "sub_niches": ["Box Braids", "Fade"], '
+                                '"audio_types": ["Voice-over"], "language": "english", "country": "United States", '
+                                '"country_evidence": ""}')
+        self.assertEqual(result.main_niche, "Protective & Textured")
+        self.assertEqual(result.sub_niches, ["Box Braids"])
+        self.assertEqual(result.language, "English")
+        self.assertEqual(result.country, "Unknown")
+
+    def test_country_kept_with_evidence(self):
+        from app.services.creator_analysis import parse_analysis
+
+        result = parse_analysis('{"main_niche": "Fitness", "country": "United Kingdom", "country_evidence": "London"}')
+        self.assertEqual(result.country, "United Kingdom")
+        self.assertEqual(result.sub_niches, [])
+
+
+@requires_qt
+class CreatorStoreTests(unittest.TestCase):
+    def setUp(self):
+        from app.storage.creator_store import CreatorStore
+
+        self.directory = tempfile.mkdtemp(prefix="cmp_store_")
+        self.store = CreatorStore(Path(self.directory) / "test.db")
+
+    def _creator(self, username="@braid.studio", platform="Instagram"):
+        from app.data.sample_data import Creator
+
+        return Creator(username=username, niche="Protective & Textured", followers="48.2K", views="0", videos=0,
+                       pending=0, avatar=0, platform=platform, sub_niches=("Box Braids",), audio_types=("Voice-over",),
+                       language="English", source="manual")
+
+    def test_add_list_update_delete_persist(self):
+        from dataclasses import replace
+
+        from app.storage.creator_store import CreatorStore
+
+        saved = self.store.add(self._creator(), {"main_niche": "Protective & Textured"})
+        self.assertIsNotNone(saved.id)
+        reopened = CreatorStore(self.store.path)  # simulates app restart
+        self.assertEqual([c.username for c in reopened.list_creators()], ["@braid.studio"])
+        self.assertEqual(reopened.list_creators()[0].sub_niches, ("Box Braids",))
+        updated = reopened.update(replace(saved, status="Paused", favorite=True))
+        self.assertEqual((updated.status, updated.favorite), ("Paused", True))
+        self.assertEqual(reopened.ai_analysis(saved.id)["main_niche"], "Protective & Textured")
+        reopened.delete(saved.id)
+        self.assertEqual(reopened.count(), 0)
+
+    def test_duplicates_blocked_case_insensitive(self):
+        from app.storage.creator_store import DuplicateCreatorError
+
+        self.store.add(self._creator())
+        self.assertIsNotNone(self.store.find_duplicate("Instagram", "BRAID.STUDIO"))
+        self.assertIsNone(self.store.find_duplicate("TikTok", "braid.studio"))
+        with self.assertRaises(DuplicateCreatorError):
+            self.store.add(self._creator("braid.studio"))
+        self.store.add(self._creator(platform="TikTok"))  # same name on another platform is allowed
+
+
 @requires_qt
 class GuiSmokeTests(unittest.TestCase):
     """Builds the main window offscreen and visits every page."""
@@ -187,6 +288,43 @@ class GuiSmokeTests(unittest.TestCase):
             container.close()
             container.deleteLater()
             self.app.processEvents()
+
+    def test_creator_dialog_manual_and_ai_merge(self):
+        from app.pages.creator_dialog import CreatorDialog
+        from app.services.creator_analysis import CreatorAnalysis
+
+        dialog = CreatorDialog(duplicate_check=lambda platform, name: None)
+        try:
+            dialog.set_mode("manual")
+            dialog.username_input.setText("@new.creator")
+            dialog.followers_input.setText("12K")
+            dialog._mark_manual("country")
+            dialog.country_input.setCurrentText("Pakistan")
+            dialog.apply_analysis(CreatorAnalysis("Protective & Textured", ["Twists"], ["Voice-over"], "Urdu", "United Kingdom", "London"))
+            values = dialog.values()
+            self.assertEqual(values["username"], "@new.creator")
+            self.assertEqual(values["niche"], "Protective & Textured")
+            self.assertEqual(values["sub_niches"], ("Twists",))
+            self.assertEqual(values["audio_types"], ("Voice-over",))
+            self.assertEqual(values["country"], "Pakistan")  # manual edit kept
+            self.assertEqual(values["language"], "Urdu")
+            dialog.keep_manual.setChecked(False)
+            dialog.apply_analysis(CreatorAnalysis("Protective & Textured", [], ["Voice-over"], "Urdu", "Unknown", ""))
+            self.assertEqual(dialog.values()["country"], "Unknown")
+        finally:
+            dialog.deleteLater()
+
+    def test_duplicate_blocks_dialog(self):
+        from app.pages.creator_dialog import CreatorDialog
+
+        dialog = CreatorDialog(duplicate_check=lambda platform, name: "exists" if name.lstrip("@") == "dup" else None)
+        try:
+            dialog.username_input.setText("dup")
+            self.assertTrue(dialog.duplicate_banner.isVisibleTo(dialog))
+            dialog.username_input.setText("fresh")
+            self.assertFalse(dialog.duplicate_banner.isVisibleTo(dialog))
+        finally:
+            dialog.deleteLater()
 
 
 if __name__ == "__main__":

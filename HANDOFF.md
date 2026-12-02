@@ -4,23 +4,33 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-03
-**Version:** 1.1.0
+**Version:** 1.2.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
 - Complete PySide6 desktop UI: Dashboard, Creators, Video Manager, My Assets, Settings > Platform Accounts.
 - Excel Sync and Reports are placeholder pages. Other Settings tabs are disabled ("Not included in this UI milestone").
-- All data is fictional demo data in memory (lost on restart). No database yet.
+- Creators are stored permanently in SQLite (`creator_store`); videos/assets are still in-memory demo data.
 - Instagram reel preview works through native WebView2 with imported cookies (lazy browser creation fix in place).
 - Floating window frame: rounded corners + separate soft shadow window (latest change before GitHub import).
 - Download / upload / Excel import buttons only change in-memory status or show demo messages.
 - `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
 
 ## In progress / queue
-- Running: Add Creator dialog redesign + real creator management (Auto Import, Gemini analysis, SQLite) — next.
-- Queued: Excel Sync (P1).
+- Next (owner asked 2026-12-03): Gemini two modes — API mode (key, model, Test, Save, Disconnect) and Web Chat
+  mode (Playwright persistent profile separate from Chrome, manual Google login, session reuse, Test / Re-login /
+  Logout), "Preferred AI Mode" selector in Settings; creator analysis uses the selected mode. Secrets stay local.
+- Queued: Excel Sync (P1) — waits for owner confirmation.
 
-## Last change — Settings > Platform Accounts & AI redesign (2026-12-03, v1.1.0)
+## Last change — Add Creator redesign + real creator storage (2026-12-03, v1.2.0)
+- Dialog: Auto Import (Instagram URL/username → real fetch → photo saved locally → Gemini analysis) and Manual Add.
+  All AI fields stay editable; Reanalyze; "Keep manually edited fields"; duplicate banner blocks saving.
+- Storage: `creators.db` + `photos/` in the app data folder (`QStandardPaths.AppDataLocation`), never in the repo.
+- Instagram endpoint is unofficial: it can rate-limit (verified 429 on 2026-12-03) or ask for login. The dialog shows
+  the error and the owner can switch to Manual Add. Gemini analysis needs a verified key (Settings).
+- Tests: 22 pass. Screens checked at 880 and 660 px.
+
+## Earlier — Settings > Platform Accounts & AI redesign (2026-12-03, v1.1.0)
 - `app/widgets/platform_accounts.py`: compact `PlatformAccountCard` (header + status pill + description +
   expandable **Credential Setup**: Paste Cookies, Import File, Test, Save on the card face; editor, account status
   and **Clear** inside the expandable area). Preview/Download/Upload buttons removed from the face; the same
@@ -48,7 +58,7 @@
 - Docs, tests, RUN_TESTS.bat, SYNC_FROM_GITHUB.bat added; all 8 tests pass on Windows (Python 3.12.1).
 
 ## Next steps (suggested order — confirm with owner)
-1. Add Creator redesign + SQLite creator storage + Instagram Auto Import + Gemini analysis (owner requested 2026-12-03).
+1. Gemini API / Web Chat modes (owner requested 2026-12-03).
 2. P1: Excel Sync page — real import/export.
 3. Then P2 items from `BACKLOG.md`.
 

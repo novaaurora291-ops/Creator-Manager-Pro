@@ -30,6 +30,14 @@ class Creator:
     total_views: str | None = None
     sub_niches: tuple[str, ...] = ()
     audio_types: tuple[str, ...] = ()
+    # Real-creator fields (SQLite, app/storage/creator_store.py). Demo records keep the defaults.
+    id: int | None = None
+    display_name: str = ""
+    bio: str = ""
+    posts: str = ""
+    language: str = ""
+    profile_url: str = ""
+    source: str = "demo"  # "demo" | "auto_import" | "manual"
 
 
 HAIR_NICHES = {
@@ -85,6 +93,8 @@ CREATOR_NICHES = CREATOR_CATEGORIES + ["Lifestyle", "Education", "Health", "Auto
 CREATOR_PLATFORMS = ["Instagram", "Facebook", "YouTube", "TikTok"]
 CREATOR_STATUSES = ["Active", "Paused", "Pending"]
 CREATOR_COUNTRIES = ["United States", "United Kingdom", "Pakistan", "Canada", "United Arab Emirates", "Other"]
+COUNTRY_UNKNOWN = "Unknown"
+CREATOR_LANGUAGES = ["English", "Urdu", "Hindi", "Arabic", "Spanish", "French", "Portuguese", "German", "Other", "Unknown"]
 
 CREATOR_VIDEO_LIBRARY = {
     "@ali.reels": [

@@ -26,6 +26,13 @@ from app.data.sample_data import (
     Creator,
 )
 from app.pages.creator_dialog import CreatorDialog
+from app.storage.creator_store import (
+    DuplicateCreatorError,
+    creator_store,
+    display_username,
+    normalize_username,
+    store_local_photo,
+)
 from app.resources.icons import icon
 from app.widgets.advanced_filter import AdvancedFilterPanel, AdvancedFilterState
 from app.widgets.common import IconLabel
@@ -45,12 +52,14 @@ class CreatorsPage(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("CreatorsPage")
-        self.creators = [replace(creator) for creator in CREATOR_RECORDS]
+        self.store = creator_store()
         self.video_library = {
             username: [dict(video) for video in videos]
             for username, videos in CREATOR_VIDEO_LIBRARY.items()
         }
-        self.selected_username: str | None = self.creators[0].username
+        self.using_demo = False
+        self._load_creators()
+        self.selected_username: str | None = self.creators[0].username if self.creators else None
         self.search_text = ""
         self.category = "All"
         self.favorites_only = False
@@ -258,6 +267,47 @@ class CreatorsPage(QWidget):
         self.details.backRequested.connect(self.clear_selection)
         self.details.viewVideosRequested.connect(lambda username: self.navigateRequested.emit("videos"))
         self.outer_layout.addLayout(self.body_layout, stretch=1)
+
+    def _load_creators(self) -> None:
+        """Real creators come from SQLite. Demo records are shown only until the first real creator is saved."""
+        real = self.store.list_creators()
+        self.using_demo = not real
+        if real:
+            self.creators = real
+            for creator in real:
+                self.video_library.setdefault(creator.username, [])
+        else:
+            self.creators = [replace(creator) for creator in CREATOR_RECORDS]
+
+    def reload_creators(self, select: str | None = None) -> None:
+        self._load_creators()
+        usernames = [creator.username for creator in self.creators]
+        if select in usernames:
+            self.selected_username = select
+        elif self.selected_username not in usernames:
+            self.selected_username = usernames[0] if usernames else None
+        self.refresh_all()
+
+    def duplicate_message(self, platform: str, username: str, exclude_id: int | None = None, exclude_username: str | None = None) -> str | None:
+        key = normalize_username(username)
+        if not key:
+            return None
+        existing = self.store.find_duplicate(platform, username, exclude_id)
+        if existing is None:
+            existing = next(
+                (
+                    creator
+                    for creator in self.creators
+                    if creator.id is None
+                    and creator.platform == platform
+                    and normalize_username(creator.username) == key
+                    and creator.username != exclude_username
+                ),
+                None,
+            )
+        if existing is None:
+            return None
+        return f"{display_username(username)} already exists on {platform} ({existing.followers or '—'} followers). Open it from the list instead of adding it again."
 
     def _creator(self, username: str) -> Creator | None:
         return next((creator for creator in self.creators if creator.username == username), None)
@@ -474,31 +524,45 @@ class CreatorsPage(QWidget):
         self.refresh_gallery()
         self._apply_layout(self.width())
 
+    def _save_change(self, updated: Creator) -> None:
+        if updated.id is not None:
+            self.store.update(updated)
+        self._replace_creator(updated)
+        self.refresh_all()
+
     def toggle_favorite(self, username: str) -> None:
         creator = self._creator(username)
         if creator:
-            self._replace_creator(replace(creator, favorite=not creator.favorite))
-            self.refresh_all()
+            self._save_change(replace(creator, favorite=not creator.favorite))
 
     def pause_creator(self, username: str) -> None:
         creator = self._creator(username)
         if creator:
             status = "Paused" if creator.status == "Active" else "Active"
-            self._replace_creator(replace(creator, status=status))
-            self.refresh_all()
+            self._save_change(replace(creator, status=status))
 
     def delete_creator(self, username: str) -> None:
         creator = self._creator(username)
         if not creator:
             return
+        text = (
+            f"Permanently delete {username}? Its saved profile photo is removed too."
+            if creator.id is not None
+            else f"Remove {username} from this demo session?\n\nThis only removes the in-memory sample profile."
+        )
         answer = QMessageBox.question(
             self,
             "Delete Creator",
-            f"Remove {username} from this demo session?\n\nThis only removes the in-memory sample profile.",
+            text,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
+            return
+        if creator.id is not None:
+            self.store.delete(creator.id)
+            self.video_library.pop(username, None)
+            self.reload_creators()
             return
         self.creators = [item for item in self.creators if item.username != username]
         self.video_library.pop(username, None)
@@ -508,54 +572,70 @@ class CreatorsPage(QWidget):
         self.refresh_all()
 
     def open_add_dialog(self) -> None:
-        dialog = CreatorDialog(parent=self)
+        dialog = CreatorDialog(parent=self, duplicate_check=lambda platform, name: self.duplicate_message(platform, name))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()
-        if self._creator(values["username"]):
-            QMessageBox.warning(self, "Creator Exists", "A creator with this username already exists.")
+        if values["photo_path"]:
+            values["photo_path"] = store_local_photo(values["photo_path"], values["platform"], values["username"])
+        creator = Creator(**values, views="0", videos=0, pending=0, avatar=self.store.count() % 6, joined="")
+        try:
+            saved = self.store.add(creator, dialog.ai_analysis or None)
+        except DuplicateCreatorError as error:
+            QMessageBox.warning(self, "Creator Already Exists", str(error))
             return
-        creator = Creator(
-            **values,
-            views="0",
-            videos=0,
-            pending=0,
-            avatar=len(self.creators) % 6,
-            joined="Demo session",
-        )
-        self.creators.append(creator)
-        self.video_library[creator.username] = []
-        self.selected_username = creator.username
+        self.video_library[saved.username] = []
         self.details_scroll.setVisible(True)
         self.clear_filters()
-        self.refresh_all()
+        self.reload_creators(select=saved.username)
         self._apply_layout(self.width())
 
     def open_edit_dialog(self, username: str) -> None:
         creator = self._creator(username)
         if not creator:
             return
-        dialog = CreatorDialog(creator, self)
+        dialog = CreatorDialog(
+            creator,
+            self,
+            duplicate_check=lambda platform, name: self.duplicate_message(platform, name, creator.id, creator.username),
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()
-        duplicate = self._creator(values["username"])
-        if duplicate and duplicate.username != username:
-            QMessageBox.warning(self, "Creator Exists", "A creator with this username already exists.")
+        if creator.id is None:  # demo record: in-memory only (as before)
+            values = {key: value for key, value in values.items() if key in ("username", "niche", "sub_niches", "audio_types", "platform", "country", "followers", "status", "photo_path")}
+            updated = replace(creator, **values)
+            self._replace_creator(updated, username)
+            if username != updated.username:
+                self.video_library[updated.username] = self.video_library.pop(username, [])
+                if self.selected_username == username:
+                    self.selected_username = updated.username
+            self.refresh_all()
             return
+        if values["photo_path"] and values["photo_path"] != creator.photo_path:
+            values["photo_path"] = store_local_photo(values["photo_path"], values["platform"], values["username"])
         updated = replace(creator, **values)
-        self._replace_creator(updated, username)
-        if username != updated.username:
-            self.video_library[updated.username] = self.video_library.pop(username, [])
-            if self.selected_username == username:
-                self.selected_username = updated.username
-        self.refresh_all()
+        try:
+            saved = self.store.update(updated, dialog.ai_analysis or None)
+        except DuplicateCreatorError as error:
+            QMessageBox.warning(self, "Creator Already Exists", str(error))
+            return
+        if username != saved.username:
+            self.video_library[saved.username] = self.video_library.pop(username, [])
+        self.reload_creators(select=saved.username)
 
     def _replace_creator(self, updated: Creator, previous_username: str | None = None) -> None:
         previous = previous_username or updated.username
         self.creators = [updated if creator.username == previous else creator for creator in self.creators]
 
     def open_creator_page(self, username: str) -> None:
+        creator = self._creator(username)
+        if creator and creator.profile_url:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+
+            QDesktopServices.openUrl(QUrl(creator.profile_url))
+            return
         QMessageBox.information(
             self,
             "Demo Action",

@@ -2,6 +2,25 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.2.0] - 2026-12-03 — Add Creator redesign + real creator storage
+### Added
+- `app/storage/creator_store.py`: permanent SQLite creator storage (app data dir, or `CMP_DATA_DIR`), duplicate
+  detection per platform (case-insensitive, `@` ignored), local profile photo copies, saved AI analysis per creator.
+- `app/services/instagram_profile.py`: real Instagram Auto Import (public `web_profile_info` endpoint): username,
+  name, followers, posts, bio, recent reels + captions, profile photo download. Clear errors for not found /
+  private / login wall / rate limit (HTTP 429) / network, with manual fallback. No simulated data.
+- `app/services/creator_analysis.py`: Gemini analysis of bio + 5 recent reel captions → main niche, sub-niches,
+  audio type, content language; country stays "Unknown" unless the model quotes explicit evidence.
+- Tests: Instagram parsing, analysis parsing, store CRUD/persistence/duplicates, dialog manual + AI merge,
+  duplicate banner (22 total, all pass on the owner's PC).
+### Changed
+- `app/pages/creator_dialog.py` rewritten: Auto Import / Manual Add tabs, step indicators (profile fetched, photo
+  saved, AI analysis), editable AI-suggested fields with badges, sub-niche chips, Reanalyze, "Keep manually edited
+  fields", PC photo picker, duplicate banner, background workers (UI never freezes), responsive below 820 px.
+- `app/pages/creators.py`: loads from SQLite (demo records only while the DB is empty); add / edit / favorite /
+  pause / delete persist; "Open creator page" opens the real profile URL.
+- `Creator` model: `id, display_name, bio, posts, language, profile_url, source`.
+
 ## [1.1.0] - 2026-12-03 — Platform Accounts & AI redesign
 ### Added
 - Gemini AI card (`app/widgets/gemini_card.py`) + `app/gemini_config.py` (real key verification, DPAPI-encrypted storage,

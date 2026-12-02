@@ -655,6 +655,76 @@ QLabel#HelpItemTitle { font-size: 13px; font-weight: 700; }
 QLabel#HelpItemText { font-size: 11px; color: #55554E; }
 QFrame#HelpDivider { background: #EFEFE8; border: none; }
 
+/* ---- Add / Edit Creator dialog (2026-12-03 redesign) ---- */
+QScrollArea#CreatorDialogScroll, QWidget#CreatorDialogHost { background: #FFFFFF; }
+QDialog#CreatorDialog { background: #FFFFFF; }
+QFrame#DialogFooter { background: #FFFFFF; border-top: 1px solid #EFEFE8; }
+QLabel#DialogTitle { font-size: 24px; font-weight: 700; }
+QLabel#DialogSubtitle { font-size: 13px; color: #66665E; }
+QFrame#ModeTabs { background: #F4F4EE; border: 1px solid #E5E5DE; border-radius: 10px; }
+QPushButton#ModeTab {
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+QPushButton#ModeTab:hover { background: #EDEDE6; }
+QPushButton#ModeTab:checked { background: #D7FF59; }
+QFrame#ImportPanel, QFrame#ProfilePreviewCard, QFrame#CreatorFormCard {
+    background: #FFFFFF;
+    border: 1px solid #E5E5DE;
+    border-radius: 10px;
+}
+QFrame#StepsRow { background: #F5FBE6; border: none; border-radius: 8px; }
+QFrame#VDivider { background: #E0E0D8; border: none; }
+QLabel#FieldCaption { font-size: 11px; color: #44443E; }
+QLabel#ImportError {
+    background: #FDF1EE;
+    border: 1px solid #F3D7D0;
+    border-radius: 7px;
+    color: #9A4034;
+    font-size: 11px;
+    padding: 6px 9px;
+}
+QLabel#DuplicateBanner {
+    background: #FFF6DA;
+    border: 1px solid #F1DFA6;
+    border-radius: 7px;
+    color: #7A5B0C;
+    font-size: 12px;
+    padding: 7px 10px;
+}
+QLabel#PreviewName { font-size: 19px; font-weight: 700; }
+QLabel#PreviewHandle { font-size: 13px; color: #44443E; }
+QLabel#PreviewStat { font-size: 17px; font-weight: 700; }
+QLabel#PreviewStatCaption { font-size: 11px; color: #66665E; }
+QLabel#PreviewBio { font-size: 12px; color: #33332E; }
+QLabel#FormLabel { font-size: 12px; font-weight: 500; }
+QLabel#FieldNote { font-size: 11px; color: #77776F; font-style: italic; }
+QLabel#AiBadge {
+    background: #F1EEFF;
+    color: #5B4FD6;
+    border-radius: 7px;
+    padding: 3px 8px;
+    font-size: 10px;
+    font-weight: 600;
+}
+QFrame#ChipsField { background: #FFFFFF; border: 1px solid #DDDDD4; border-radius: 8px; }
+QLabel#ChipsPlaceholder { color: #85857C; font-size: 12px; }
+QFrame#Chip { background: #F0FFCC; border: 1px solid #D9EFA6; border-radius: 6px; }
+QLabel#ChipText { font-size: 11px; font-weight: 600; }
+QToolButton#ChipRemove { background: transparent; border: none; font-size: 13px; padding: 0 3px; }
+QToolButton#ChipRemove:hover { color: #B44A3E; }
+QToolButton#ChipsMenuButton { background: transparent; border: none; padding: 2px; }
+QFrame#GeminiAnalysisBar {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6F3FF, stop:1 #FBF8FF);
+    border: 1px solid #DCD3F5;
+    border-radius: 10px;
+}
+QLabel#AiBarTitle { font-size: 13px; font-weight: 700; }
+QLabel#AiBarStatus { font-size: 12px; color: #55554E; }
+
 /* ---------------- My Assets ---------------- */
 QWidget#AssetsPage, QFrame#AssetsContainer, QWidget#AssetsMain,
 QScrollArea#AssetCardsScroll, QWidget#AssetCardsHost, QFrame#AssetFilterBar { background: #F7F6F0; }
