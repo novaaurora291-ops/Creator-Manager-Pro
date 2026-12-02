@@ -2,6 +2,11 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.0.3] - 2026-12-03
+### Changed
+- `AGENTS.md` §8: mid-run tasks & parallel work rule (split into independent pieces, one worker per file, feature branches,
+  lead integrates, tests, pushes). HANDOFF now has an "In progress / queue" section.
+
 ## [1.0.2] - 2026-12-02
 ### Added
 - `RUN_APP.bat` — double-click launcher (auto `.venv`, auto `pip install -r requirements.txt`, starts with `pythonw`).

@@ -19,6 +19,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P3] [process] Parallel-work / mid-run task rule in AGENTS.md §8 (2026-12-03).
 - [x] [P3] [run] One-click launcher `RUN_APP.bat` (2026-12-02).
 
 ## Bugs reported by owner

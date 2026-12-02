@@ -3,8 +3,8 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-02
-**Version:** 1.0.2
+**Last updated:** 2026-12-03
+**Version:** 1.0.3
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -16,7 +16,15 @@
 - Download / upload / Excel import buttons only change in-memory status or show demo messages.
 - `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
 
-## Last milestone — Launcher + workflow rules (2026-12-02)
+## In progress / queue
+- Running: nothing.
+- Queued: P1 persistence (awaiting owner OK).
+
+## Last change — Parallel-work rule (2026-12-03)
+- `AGENTS.md` §8: owner can send tasks mid-run; lead agent splits work across parallel workers, one file per worker,
+  feature branches, lead integrates + tests + pushes. No application code changed.
+
+## Earlier milestone — Launcher + workflow rules (2026-12-02)
 - Added `RUN_APP.bat` (tested on the owner's PC: fresh `.venv` created, PySide6 installed, app launched).
 - Added `NEXT_AGENT_PROMPT.md` (ready-to-paste prompt for the next agent).
 - `AGENTS.md`: new permanent rules §6 (update 4 handover files + commit/push after every change) and

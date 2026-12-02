@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-02 · **Version:** 1.0.2 · **Branch:** `main`
+**Last updated:** 2026-12-03 · **Version:** 1.0.3 · **Branch:** `main`
 
 ---
 
@@ -28,3 +28,5 @@ translucent, keep PySide6 `>=6.11,<6.12` (see AGENTS.md §3).
 **Rules you must follow:** after every change run tests, update `HANDOFF.md`, `NEXT_AGENT_PROMPT.md`,
 `CHANGELOG.md`, `BACKLOG.md`, then commit + push (AGENTS.md §6). At ~15% remaining usage, start nothing new:
 wrap up safely, test, document, push (AGENTS.md §7).
+The owner may send new tasks while you work: don't drop them; split independent work across parallel workers,
+one worker per file, lead agent integrates and tests (AGENTS.md §8).

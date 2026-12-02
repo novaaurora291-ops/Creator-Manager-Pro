@@ -66,5 +66,19 @@ When the agent's remaining daily usage / quota / context budget drops to about *
 5. Commit and push, then tell the owner the work is wrapped up and pushed.
 Goal: the next agent continues from exactly where this one stopped, without re-reading everything.
 
-## 8. Language
+## 8. Mid-run tasks & parallel work (permanent, owner request 2026-12-03)
+Goal: finish the tool as fast as possible without breaking it.
+1. **The owner may send new tasks while you are still working.** Never ignore or drop them, and never make the owner wait
+   until the current job ends. For each new message decide:
+   - a correction to the current task → apply it to the running work;
+   - a separate task → queue it, or start it in parallel if it is independent.
+2. **Split work into independent pieces** and, if your tooling supports sub-agents / parallel workers, run them in
+   parallel (e.g. one on `app/storage/`, one on the Excel Sync page, one on tests). One lead agent owns the plan.
+3. **Never let two workers edit the same file at the same time.** Give each worker its own files/area; if they must
+   touch a shared file (`main_window.py`, `theme.qss`, docs), the lead agent makes that edit after they finish.
+4. Bigger parallel features go on their own branch (`feat/<name>`); the lead merges into `main` only after tests pass.
+5. The lead agent integrates the results, runs all tests, then applies §6 (update the 4 handover files, commit, push).
+6. Track the queue in `HANDOFF.md` → "In progress / queue" so the owner and the next agent see what is running and pending.
+
+## 9. Language
 - Code, comments and docs: English. Communication with the owner: Roman Urdu / English, as the owner writes.
