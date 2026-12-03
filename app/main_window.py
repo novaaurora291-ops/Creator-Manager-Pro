@@ -22,6 +22,7 @@ from app.data.sample_data import DEMO, NAVIGATION
 from app.pages.assets import AssetsPageContainer
 from app.pages.creators import CreatorsPageContainer
 from app.pages.dashboard import DashboardScrollArea
+from app.pages.excel_sync import ExcelSyncScrollArea
 from app.pages.placeholder import PlaceholderPage
 from app.pages.reports import ReportsScrollArea
 from app.pages.settings import SettingsPageContainer
@@ -416,6 +417,8 @@ class MainWindow(QMainWindow):
                 page = AssetsPageContainer()
             elif key == "settings":
                 page = SettingsPageContainer()
+            elif key == "excel":
+                page = ExcelSyncScrollArea()
             elif key == "reports":
                 page = ReportsScrollArea()
                 page.page.navigateRequested.connect(self.navigate)

@@ -37,7 +37,8 @@ app/
     video_dialog.py         Add/Edit video dialog
     assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle
     settings.py             Settings: tabs (only "Platform Accounts" enabled in this milestone)
-    placeholder.py          Placeholder pages ("Excel Sync", "Reports")
+    excel_sync.py           Excel Sync page (connect workbook, Validate Template, preview/conflicts, Sync Now, Auto Update, history)
+    placeholder.py          Placeholder pages (legacy)
   widgets/
     common.py               Card, IconLabel, ElidedLabel, IconTile, IconButton, Pill, StatCard, ProgressRing, SparkBars...
     charts.py               DonutChart, ActivityBarChart (QPainter)
@@ -50,25 +51,32 @@ app/
     reel_thumbnail.py       Async thumbnail loader (host allow-list, 8 MB cap), poster/play button
     assets.py               Asset cards, platform logos, earnings chart, AssetDetailsPanel
     platform_accounts.py    Settings > Platform Accounts cards, cookie editor, CookieSecurityPanel
+    excel_sync.py           Excel Sync widgets: status cards, change preview / conflict table (Keep Excel / Keep Tool / Skip)
     bulk_import.py          Add Creator > Auto Import: Import Creators / Import Settings cards, live Import Queue table, footer
   services/
     import_links.py         Bulk import link parsing: platform detection, handle normalisation, duplicates, xlsx/csv/txt
     platform_profiles.py    Real profile fetchers: Instagram (session), TikTok (headless browser), YouTube (public), Facebook (session)
+    excel_template.py       Workbook layout: 4 sheets, headers, validation, conditional formatting, autofilter; create_template()
+    excel_sync.py           Two-way sync engine: preview(), apply(), snapshots, backups, Sync History
     import_queue.py         ImportQueue state machine + QThreadPool workers (fetch -> photo -> Gemini -> save), service limits
   storage/
+    library_store.py        Videos / assets / sync_history + creator_extras (YT Status, Notes)
     import_queue_store.py   Persistent queue: tables import_queue / import_queue_meta in creators.db (resume after restart)
   resources/
     icons.py                Inline SVG icon set -> QIcon/QPixmap
     artwork.py              Code-drawn avatars, thumbnails, badges (no image files)
   styles/theme.qss          Whole app stylesheet
+  styles/excel_sync.qss     Excel Sync page styles
+templates/Creator_Manager_Pro.xlsx   Bundled empty Excel Sync template
 screenshots/                Reference UI screenshots per milestone (documentation only)
 tests/test_smoke.py         Smoke tests (syntax, data, cookie parsing, offscreen MainWindow + all pages)
+tests/test_excel_sync.py    Excel Sync: template, preview/apply, conflicts, backups, locked/invalid workbook
 tests/test_bulk_import.py   Bulk import: link detection, duplicates, files, parsers, queue state machine (fake fetchers)
 ```
 
 ## 4. Navigation
 `app/data/sample_data.py::NAVIGATION` drives the sidebar and the `QStackedWidget` in `MainWindow`:
-`dashboard`, `creators`, `videos` (Video Manager), `assets` (My Assets), `excel` (placeholder),
+`dashboard`, `creators`, `videos` (Video Manager), `assets` (My Assets), `excel` (Excel Sync),
 `reports` (placeholder), `settings`. `MainWindow.navigate(key)` switches pages (`downloader` aliases to `videos`).
 Pages emit `navigateRequested(str)` to jump between pages.
 
@@ -92,6 +100,16 @@ through `save_creator_values` (same CreatorStore + creator_photos path as Manual
 Cancelled, in-flight rows stop at the next step (Resume re-queues them); Retry Failed re-queues failed rows; Close =
 Pause. Every change is written to `import_queue`; on the next start in-flight rows go back to Queued and the dialog
 offers Resume.
+
+### 5.2 Excel Sync (v1.7.0)
+Workbook = `templates/Creator_Manager_Pro.xlsx` layout (Videos, Creators, My Assets, Sync History). Rows match the tool
+by stable ID (`CRE-001`, `VID-001`, `AST-001` = DB id). `excel_sync_snapshot` keeps a hash of the last-synced value of
+every field on each side: Excel-only change -> tool, tool-only change -> Excel, both changed (or no snapshot and
+different) -> conflict shown in the preview with Keep Excel / Keep Tool / Skip. New rows are added both ways; rows
+missing on one side are reported (Missing in Excel / Missing in Tool) and never deleted automatically. Apply re-checks
+the workbook, refuses a locked file, backs up workbook + DB to `excel_backups/`, edits cells in place, saves atomically
+(DB restored if the save fails) and appends Sync History to the workbook and `library_store`. Auto Update applies safe
+changes only. Limits: Video Manager / My Assets pages still show in-memory demo data (videos/assets that come from Excel are visible in Reports only); Creator YT Status / Notes are stored in the `library_store` `creator_extras` table; followers come back from the tool in short form (e.g. "9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
 
 ## 6. Instagram preview (WebView2) — critical design
 1. `main.py` sets `QT_WEBVIEW_PLUGIN=webview2`, calls `configure_mobile_emulation()` (sets

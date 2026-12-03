@@ -40,9 +40,10 @@ def main() -> int:
 
     styles = Path(__file__).parent / "app" / "styles"
     stylesheet = (styles / "theme.qss").read_text(encoding="utf-8")
-    reports_qss = styles / "reports.qss"  # Reports page styles, kept separate from theme.qss
-    if reports_qss.is_file():
-        stylesheet += "\n" + reports_qss.read_text(encoding="utf-8")
+    for page_qss in ("reports.qss", "excel_sync.qss"):  # page styles, kept separate from theme.qss
+        page_file = styles / page_qss
+        if page_file.is_file():
+            stylesheet += "\n" + page_file.read_text(encoding="utf-8")
     app.setStyleSheet(stylesheet)
 
     window = MainWindow()

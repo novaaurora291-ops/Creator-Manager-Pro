@@ -48,6 +48,12 @@ CREATE TABLE IF NOT EXISTS assets (
     url                 TEXT NOT NULL DEFAULT '',
     created_at          TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS creator_extras (
+    creator_id INTEGER PRIMARY KEY,
+    yt_status  TEXT NOT NULL DEFAULT 'Unknown',
+    notes      TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS sync_history (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp TEXT NOT NULL,
@@ -56,6 +62,15 @@ CREATE TABLE IF NOT EXISTS sync_history (
     status    TEXT NOT NULL DEFAULT 'Success'
 );
 """
+
+# Columns added after v1.4.0 (Excel Sync, v1.7.0). Added to old databases with ALTER TABLE on open.
+_MIGRATIONS = {
+    "videos": (("niche", "TEXT NOT NULL DEFAULT ''"), ("published_date", "TEXT NOT NULL DEFAULT ''"),
+               ("notes", "TEXT NOT NULL DEFAULT ''")),
+    "assets": (("asset_type", "TEXT NOT NULL DEFAULT ''"), ("linked_creators", "TEXT NOT NULL DEFAULT ''"),
+               ("notes", "TEXT NOT NULL DEFAULT ''")),
+}
+YT_STATUSES = ("Yes", "No", "Unknown")
 
 
 def _now() -> str:
@@ -76,6 +91,9 @@ class VideoRecord:
     upload_status: str = "Pending"
     asset_id: int | None = None
     created_at: str = ""
+    niche: str = ""
+    published_date: str = ""   # ISO date (yyyy-mm-dd) or ""
+    notes: str = ""
     id: int | None = None
 
     @property
@@ -102,6 +120,9 @@ class AssetRecord:
     incomplete: bool = False
     url: str = ""
     created_at: str = ""
+    asset_type: str = ""        # e.g. "YouTube Channel", "Facebook Page" (Excel Sync)
+    linked_creators: str = ""   # comma-separated handles
+    notes: str = ""
     id: int | None = None
 
     @property
@@ -130,6 +151,11 @@ class LibraryStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(_SCHEMA)
+            for table, columns in _MIGRATIONS.items():
+                existing = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+                for name, definition in columns:
+                    if name not in existing:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path)
@@ -215,6 +241,30 @@ class LibraryStore:
         with self._connect() as db:
             db.execute("DELETE FROM assets WHERE id = ?", (asset_id,))
             db.execute("UPDATE videos SET asset_id = NULL WHERE asset_id = ?", (asset_id,))
+
+    # ------------------------------------------------------------------ creator extras (Excel Sync)
+    def creator_extras(self) -> dict[int, dict]:
+        """creator_id -> {"yt_status", "notes"} for creators that have extra Excel fields."""
+        return {row["creator_id"]: {"yt_status": row["yt_status"], "notes": row["notes"]}
+                for row in self._rows("SELECT * FROM creator_extras")}
+
+    def set_creator_extras(self, creator_id: int, **changes) -> None:
+        unknown = set(changes) - {"yt_status", "notes"}
+        if unknown:
+            raise ValueError(f"Unknown creator extra field(s): {', '.join(sorted(unknown))}")
+        current = self.creator_extras().get(creator_id, {"yt_status": "Unknown", "notes": ""})
+        current.update(changes)
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO creator_extras (creator_id, yt_status, notes, updated_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(creator_id) DO UPDATE SET yt_status = excluded.yt_status, notes = excluded.notes, "
+                "updated_at = excluded.updated_at",
+                (creator_id, current["yt_status"] or "Unknown", current["notes"] or "", _now()),
+            )
+
+    def delete_creator_extras(self, creator_id: int) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM creator_extras WHERE creator_id = ?", (creator_id,))
 
     # ------------------------------------------------------------------ sync history
     def log_sync(self, source: str, details: str, status: str = "Success", timestamp: str = "") -> SyncRecord:

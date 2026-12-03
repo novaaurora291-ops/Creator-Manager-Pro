@@ -1,0 +1,102 @@
+/* Excel Sync page only (loaded after theme.qss by main.py). Object names start with "Xs". */
+
+QWidget#ExcelSyncPage, QScrollArea#ExcelSyncScroll, QScrollArea#ExcelSyncScroll > QWidget > QWidget { background: #F7F6F0; }
+
+QLabel#XsPageTitle { font-size: 30px; font-weight: 700; color: #111111; }
+QLabel#XsPageSubtitle { color: #55554E; font-size: 14px; }
+
+QFrame#XsCard, QFrame#XsStatCard {
+    background: #FFFFFF;
+    border: 1px solid #E8E8E1;
+    border-radius: 12px;
+}
+QLabel#XsCardTitle { font-size: 19px; font-weight: 700; color: #111111; }
+QLabel#XsCardSubtitle { font-size: 13px; color: #5F5F58; }
+QLabel#XsStatCaption { font-size: 13px; font-weight: 600; color: #2A2A26; }
+QLabel#XsStatValue { font-size: 24px; font-weight: 700; color: #111111; }
+QLabel#XsStatDetail { font-size: 12px; color: #5F5F58; }
+QFrame#XsIconTile { background: #F0FFCC; border: 1px solid #E5F5C2; border-radius: 10px; }
+
+/* buttons */
+QPushButton#XsButton {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 9px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #171717;
+}
+QPushButton#XsButton:hover { background: #F5F8EC; border-color: #C9DE9E; }
+QPushButton#XsButton:disabled { color: #A3A39B; }
+QPushButton#XsButton::menu-indicator { width: 0px; image: none; }
+QPushButton#XsPrimaryButton, QPushButton#XsRunButton, QPushButton#XsSmallPrimary {
+    background: #D7FF4A;
+    border: 1px solid #CDEE45;
+    border-radius: 9px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #111111;
+}
+QPushButton#XsRunButton { font-size: 15px; padding: 6px 26px; }
+QPushButton#XsSmallPrimary { padding: 5px 14px; }
+QPushButton#XsPrimaryButton:hover, QPushButton#XsRunButton:hover, QPushButton#XsSmallPrimary:hover { background: #CBF53A; }
+QPushButton#XsRunButton:disabled { background: #EEF5D6; color: #9A9A90; border-color: #E2EBC6; }
+QToolButton#XsRowAction {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 7px;
+}
+QToolButton#XsRowAction:hover { background: #F0FFCC; border-color: #C9DE9E; }
+QToolButton#XsRowAction:disabled { background: #F7F6F0; }
+
+/* tables */
+QFrame#XsTable { background: #FFFFFF; border: 1px solid #EEEEE8; border-radius: 9px; }
+QFrame#XsTableHeader { background: #F7F7F2; border: none; border-bottom: 1px solid #EEEEE8;
+                       border-top-left-radius: 9px; border-top-right-radius: 9px; }
+QLabel#XsHeadCell { font-size: 13px; font-weight: 600; color: #3A3A35; background: transparent; }
+QFrame#XsTableRow { background: #FFFFFF; border: none; border-bottom: 1px solid #F1F1EC; }
+QFrame#XsTableRow:hover { background: #FBFDF4; }
+QLabel#XsCell { font-size: 13px; color: #1D1D1A; background: transparent; }
+QLabel#XsCellStrong { font-size: 14px; font-weight: 700; color: #111111; background: transparent; }
+QLabel#XsCellMuted { font-size: 13px; color: #6A6A62; background: transparent; }
+QLabel#XsEmpty { font-size: 13px; color: #6A6A62; }
+QComboBox#XsDecision {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 7px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 22px;
+}
+QComboBox#XsDecision[undecided="true"] { background: #FFF1EE; border-color: #F0B7AC; color: #B8432F; }
+QComboBox#XsDecision::drop-down { border: none; width: 18px; }
+
+/* rules */
+QFrame#XsRuleTile { background: #FFFFFF; border: 1px solid #E8E8E1; border-radius: 9px; }
+QFrame#XsRuleTile:hover { border-color: #C9DE9E; background: #FBFDF4; }
+QLabel#XsRuleText { font-size: 13px; color: #1D1D1A; }
+QCheckBox#XsRuleCheck::indicator, QCheckBox#XsCheck::indicator {
+    width: 17px; height: 17px; border: 1px solid #CFCFC6; border-radius: 4px; background: #FFFFFF;
+}
+QCheckBox#XsRuleCheck::indicator:checked { background: #8BC34A; border-color: #7DB23F; image: none; }
+QCheckBox#XsCheck::indicator:checked { background: #A7E526; border-color: #9CCB2E; }
+
+/* details / health / activity */
+QLabel#XsDetailLabel { font-size: 13px; color: #2A2A26; }
+QLabel#XsDetailValue { font-size: 13px; color: #1D1D1A; }
+QLabel#XsHealthText { font-size: 13px; color: #1D1D1A; }
+QLabel#XsIssues { font-size: 12px; color: #B8432F; background: #FFF6F4; border-radius: 7px; padding: 6px 9px; }
+QLabel#XsActivityText { font-size: 13px; color: #1D1D1A; }
+QLabel#XsActivityTime { font-size: 12px; color: #6A6A62; }
+
+/* banner */
+QFrame#XsBanner { background: #EEF6FD; border: 1px solid #C9E0F5; border-radius: 9px; }
+QFrame#XsBanner[kind="success"] { background: #F0FFCC; border-color: #CDEE45; }
+QFrame#XsBanner[kind="warning"] { background: #FFF6E2; border-color: #F2D49A; }
+QFrame#XsBanner[kind="error"] { background: #FFF1EE; border-color: #F0B7AC; }
+QLabel#XsBannerText { font-size: 13px; color: #171717; }
+
+QTableWidget#XsChangesTable { background: #FFFFFF; border: 1px solid #E8E8E1; gridline-color: #F0F0EA; font-size: 12px; }

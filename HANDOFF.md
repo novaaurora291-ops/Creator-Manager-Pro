@@ -3,13 +3,13 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-03
-**Version:** 1.6.0
+**Last updated:** 2026-12-04
+**Version:** 1.7.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
 - Complete PySide6 desktop UI: Dashboard, Creators, Video Manager, My Assets, Settings > Platform Accounts.
-- Excel Sync is a placeholder page. Reports (v1.4.0) is real. Other Settings tabs are disabled ("Not included in this UI milestone").
+- Excel Sync (v1.7.0) and Reports (v1.4.0) are real. Other Settings tabs are disabled ("Not included in this UI milestone").
 - Creators are stored permanently in SQLite (`creator_store`); videos/assets are still in-memory demo data.
 - Add Creator has a bulk **Auto Import** tab (v1.6.0): many Instagram / TikTok / YouTube / Facebook links or an
   .xlsx/.csv/.txt file -> persisted queue with parallel workers, Pause / Resume / Stop / Retry Failed, restart resume.
@@ -23,9 +23,23 @@
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
   for Retry Failed once Gemini works again (owner: Re-login in Settings or add a Gemini API key).
-- Queued: Excel Sync (P1) — waits for owner confirmation.
+- Next P1: wire Video Manager + My Assets pages to `library_store` (Excel videos/assets then show there, not only in Reports).
 
-## Last change — Bulk Add Creator / Auto Import queue (2026-12-03, v1.6.0)
+## Last change — Excel Sync (2026-12-04, v1.7.0)
+- Files: `app/services/excel_template.py` (4 sheets Videos / Creators / My Assets / Sync History, validation, CF,
+  autofilter), template `templates/Creator_Manager_Pro.xlsx`, `app/services/excel_sync.py` (preview / apply engine),
+  `app/widgets/excel_sync.py` + `app/pages/excel_sync.py` + `app/styles/excel_sync.qss` (page UI),
+  `app/storage/library_store.py` (`creator_extras` table), `app/main_window.py`, `main.py` (page wiring).
+- Design: stable IDs `CRE-001…`/`VID-001…`/`AST-001…` (= DB id); per-field snapshot hashes on each side decide who
+  changed; conflicts (and unsnapshotted differences) go to the preview: Keep Excel / Keep Tool / Skip. Missing rows on
+  one side are reported and never deleted automatically. Before apply: workbook re-checked, locked file refused,
+  workbook + DB backed up to `excel_backups/`; cells edited in place; atomic save, DB restored on failure; Sync History
+  appended to the workbook and DB. Auto Update applies safe changes only (conflicts wait). Locked / invalid template
+  give clear errors (Validate Template).
+- Tests: 106 pass (29 in `tests/test_excel_sync.py`). Live E2E on a temp copy of real data: 15/15.
+- Known limits: Video Manager / My Assets pages still show in-memory demo data (videos/assets that come from Excel are visible in Reports only); Creator YT Status / Notes are stored in the `library_store` `creator_extras` table; followers come back from the tool in short form (e.g. "9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
+
+## Earlier — Bulk Add Creator / Auto Import queue (2026-12-03, v1.6.0)
 - Architecture: `app/pages/creator_dialog.py` has tabs Auto Import (bulk, `app/widgets/bulk_import.py`) and Manual Add
   (unchanged form). `app/services/import_links.py` detects platform + normalises handles, flags invalid links and
   duplicates (in the list and in creators.db), reads URLs from .xlsx/.csv/.txt. `app/services/platform_profiles.py`
@@ -116,7 +130,7 @@
 
 ## Next steps (suggested order — confirm with owner)
 1. Retry Failed bulk rows once Gemini works; investigate Gemini Web Chat errors (`gemini_web.ask`).
-2. P1: Excel Sync page — real import/export.
+2. P1: wire Video Manager + My Assets pages to `library_store`.
 3. Then P2 items from `BACKLOG.md`.
 
 ## Known risks / gotchas
@@ -128,5 +142,6 @@
 - Gemini Web Chat drives gemini.google.com with selectors in `gemini_web.py`; if Google changes the page, update them.
 - Instagram GraphQL keys (`xdt_api__v1__feed__user_timeline_graphql_connection`, `data.user`) can change; see
   `instagram_profile.parse_graphql_*`. Public endpoint returns 429 often.
+- Excel Sync: never bypass the snapshot/conflict logic or delete rows automatically; keep backups before apply.
 - Bulk import parsers depend on page JSON (TikTok `__UNIVERSAL_DATA_FOR_REHYDRATION__`, YouTube `ytInitialData`,
   Facebook `profile_social_context`); see `platform_profiles.parse_*` when a platform changes.

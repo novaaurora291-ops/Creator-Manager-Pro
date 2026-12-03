@@ -3,8 +3,7 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
-- [ ] [P1] [data] Video Manager + My Assets: save through `library_store` (tables exist since v1.4.0) and call `log_sync()`; Reports reads them.
-- [ ] [P1] [excel] Excel Sync page — real import/export (now a placeholder; Video Manager "Import" shows a demo message).
+- [ ] [P1] [data] Wire Video Manager + My Assets pages to `library_store` (tables exist since v1.4.0); Excel Sync already writes videos/assets there but the pages still show demo data (visible in Reports only).
 - [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded").
 - [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).
 - [ ] [P2] [settings] Settings tabs: General, Download, Upload, Storage, Appearance, Notifications, Advanced (disabled).
@@ -21,6 +20,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       (About panel) is not fetched. YouTube A/B-tests the header: fetch retries up to 3x when subscribers are missing.
 - [ ] [P3] [facebook] Facebook followers are the rounded "51M followers" text from the page; Facebook can change the
       page JSON (`profile_social_context`, `best_description`, `profilePicLarge`) — see `platform_profiles.parse_facebook_page`.
+- [ ] [P3] [excel] Followers come back from the tool in short form ("9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
+- [ ] [P3] [excel] Creator YT Status / Notes live in `library_store.creator_extras`, not in creators.db.
 - [ ] [P3] [bulk] Import settings are queue-wide: changing Minimum followers while rows are queued applies to them too.
 - [ ] [P3] [config] `WEBVIEW2_APPLICATION = "NativeWebView2PreviewTest"` (QApplication app name) differs from the QSettings
       name "Creator Manager Pro" — rename carefully (changing it moves the WebView2 profile/cookie folder).
@@ -35,6 +36,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P1] [excel] Excel Sync: template, bidirectional sync, conflict preview, backups, Sync History, Auto Update (2026-12-04, v1.7.0).
 - [x] [P1] [creators] Bulk Add Creator: Auto Import for Instagram / TikTok / YouTube / Facebook links + Excel/CSV/TXT,
       persisted queue with Pause / Resume / Stop / Retry Failed / restart resume, Review before saving (2026-12-03, v1.6.0).
 - [x] [P2] [settings] Real cookie Test / Save / Clear + Test All for Instagram, TikTok, YouTube, Facebook; demo texts removed (2026-12-03, v1.5.0).

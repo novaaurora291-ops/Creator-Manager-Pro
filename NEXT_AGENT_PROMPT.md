@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-03 · **Version:** 1.6.0 · **Branch:** `main`
+**Last updated:** 2026-12-04 · **Version:** 1.7.0 · **Branch:** `main`
 
 ---
 
@@ -17,7 +17,7 @@ in the GitHub repo `novaaurora291-ops/Creator-Manager-Pro`. Owner's PC path: `E:
 **Current state:** full GUI with in-memory demo data (Dashboard, Creators, Video Manager, My Assets).
 Settings > Platform Accounts & AI redesigned (v1.1.0): compact platform cards + Gemini AI card with real key
 verification (`app/gemini_config.py`). Add Creator (v1.2.0): Instagram Auto Import, Gemini analysis, manual add,
-duplicate check, creators saved in SQLite (`app/storage/creator_store.py`). Excel Sync is a placeholder.
+duplicate check, creators saved in SQLite (`app/storage/creator_store.py`).
 
 **v1.3.0:** Gemini two modes (API / Web Chat via Playwright on a separate app profile) + Preferred AI Mode;
 Instagram Auto Import through the saved cookie session (`app/services/instagram_auth.py`, GraphQL parsing).
@@ -40,10 +40,16 @@ Chat currently returns "Sorry, something went wrong" for most prompts (owner: Re
 API key; 3 live rows wait for Retry Failed); TikTok analysis bio-only; YouTube / Facebook follower counts rounded;
 YouTube country not fetched; queue settings apply queue-wide.
 
-**In progress:** Retry the failed bulk rows once Gemini works. Next P1: make Video Manager / My Assets
-save through `library_store` so Reports fills up; Excel Sync.
+**v1.7.0:** Excel Sync (`app/services/excel_template.py`, `app/services/excel_sync.py`, `app/widgets/excel_sync.py`,
+`app/pages/excel_sync.py`, template `templates/Creator_Manager_Pro.xlsx`): bidirectional sync with stable IDs (CRE-001…),
+snapshot hashes, conflict preview (Keep Excel / Keep Tool / Skip), missing rows never deleted, backups before apply,
+Sync History in workbook + DB, Auto Update = safe changes only. 106 tests pass (29 in `tests/test_excel_sync.py`).
+Limits: Video Manager / My Assets pages still show in-memory demo data (videos/assets that come from Excel are visible in Reports only); Creator YT Status / Notes are stored in the `library_store` `creator_extras` table; followers come back from the tool in short form (e.g. "9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
 
-**Next task after that (P1):** Excel Sync import/export.
+**In progress:** Retry the failed bulk rows once Gemini works. Next P1: wire Video Manager / My Assets
+pages to `library_store` (Excel videos/assets then show there, not only in Reports).
+
+**Next task after that:** P2 items from `BACKLOG.md`.
 
 **Known bugs:** none reported. Gotchas: never create `QWebView` eagerly, never make the main window
 translucent, keep PySide6 `>=6.11,<6.12` (see AGENTS.md §3).

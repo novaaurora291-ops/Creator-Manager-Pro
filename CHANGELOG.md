@@ -2,7 +2,29 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
-## [1.6.0] - 2026-12-03 — Bulk Add Creator (Auto Import for Instagram, TikTok, YouTube, Facebook)
+## [1.7.0] - 2026-12-04 — Excel Sync (template, bidirectional sync, conflict preview, backups, history)
+### Added
+- Real **Excel Sync** page (`app/pages/excel_sync.py`, `app/widgets/excel_sync.py`, `app/styles/excel_sync.qss`) replacing the placeholder.
+- `app/services/excel_template.py`: the 4-sheet workbook (Videos, Creators, My Assets, Sync History) with styled headers,
+  data validation, conditional formatting and autofilter; bundled template `templates/Creator_Manager_Pro.xlsx`.
+- `app/services/excel_sync.py`: two-way sync between the workbook and the tool (creators.db + library_store).
+  Stable IDs (`CRE-001`, `VID-001`, `AST-001` = database id); per-field snapshot hashes (`excel_sync_snapshot`) decide
+  which side changed; conflicts (both changed / no snapshot and different) go to a preview with Keep Excel / Keep Tool /
+  Skip; new rows are added both ways; rows missing on one side are reported (Missing in Excel / Missing in Tool) and
+  never deleted automatically; workbook + database are backed up (`excel_backups/`) before every apply; cells edited in
+  place so styles / validations / CF / hyperlinks stay; atomic save, database restored if the workbook save fails;
+  Sync History rows written to the workbook and to `library_store`; Auto Update applies safe (non-conflict) changes only;
+  clear errors for a locked (open in Excel) or invalid template.
+- `tests/test_excel_sync.py` (29 tests).
+### Changed
+- `app/storage/library_store.py`: `creator_extras` table (Creator YT Status / Notes) + sync history helpers.
+- `app/main_window.py`, `main.py`: Excel Sync page wired into navigation.
+### Verified
+- 106 tests pass on the owner's PC (2026-12-04). Live E2E on a temp COPY of the owner's data: 15/15 steps (rerun 2026-12-04).
+### Known limits
+- Video Manager / My Assets pages still show in-memory demo data (videos/assets that come from Excel are visible in Reports only); Creator YT Status / Notes are stored in the `library_store` `creator_extras` table; followers come back from the tool in short form (e.g. "9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
+
+ - 2026-12-03 — Bulk Add Creator (Auto Import for Instagram, TikTok, YouTube, Facebook)
 ### Added
 - Add Creator dialog redesigned like the owner's reference ("Bulk Import - Creator Manager Pro"): tabs **Auto Import**
   (bulk) and **Manual Add** (unchanged form + save path). Auto Import = "Import Creators" card (platform counters,
