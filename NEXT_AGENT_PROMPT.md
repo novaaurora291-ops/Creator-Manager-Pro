@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-03 · **Version:** 1.4.0 · **Branch:** `main`
+**Last updated:** 2026-12-03 · **Version:** 1.4.1 · **Branch:** `main`
 
 ---
 
@@ -23,6 +23,8 @@ duplicate check, creators saved in SQLite (`app/storage/creator_store.py`). Exce
 Instagram Auto Import through the saved cookie session (`app/services/instagram_auth.py`, GraphQL parsing).
 
 **v1.4.0:** Reports page from real SQLite data (`library_store` videos/assets/sync_history), Excel/PDF export.
+
+**v1.4.1:** Gemini Web Chat uses Google Chrome only, dedicated profile `gemini_chrome_profile`.
 
 **In progress:** 10-creator Auto Import E2E check (needs an AI backend). Next P1: make Video Manager / My Assets
 save through `library_store` so Reports fills up; Excel Sync.

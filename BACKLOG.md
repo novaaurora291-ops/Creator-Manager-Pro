@@ -21,6 +21,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P1] [gemini] Web Chat sign-in opened Edge -> Google Chrome only, dedicated profile (2026-12-03, v1.4.1).
 - [x] [P2] [reports] Reports page with real data + Excel/PDF export (2026-12-03, v1.4.0).
 - [x] [P1] [gemini] Two modes: API + Web Chat, Preferred AI Mode selector (2026-12-03, v1.3.0).
 - [x] [P2] [instagram] Auto Import via the saved cookie session (2026-12-03, v1.3.0).

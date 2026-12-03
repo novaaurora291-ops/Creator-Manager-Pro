@@ -2,6 +2,15 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.4.1] - 2026-12-03 — Gemini Web Chat uses Google Chrome only
+### Fixed
+- "Sign in to Gemini" opened Microsoft Edge. Gemini Web Chat now uses Google Chrome only (`browser_runtime.find_chrome`,
+  `chrome_status`, `require_chrome`; other Chromium browsers that register chrome.exe, e.g. Cent Browser, are ignored).
+  No Edge fallback: a clear "Google Chrome is not installed" error instead.
+- Dedicated Chrome profile `<app data>/gemini_chrome_profile`, independent of personal Chrome and Edge; login window
+  and Playwright (Test Connection, analysis) both use it. The old `gemini_web_profile` folder is removed.
+- Instagram Auto Import (Edge first) and API mode unchanged. Test added (43 total).
+
 ## [1.4.0] - 2026-12-03 — Reports page
 ### Added
 - Reports page (`app/pages/reports.py`, `app/widgets/reports.py`, `app/styles/reports.qss`) matching the owner's

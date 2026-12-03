@@ -4,7 +4,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-03
-**Version:** 1.4.0
+**Version:** 1.4.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -21,7 +21,11 @@
   check. Waiting for an AI backend (owner signs in to Web Chat or saves an API key).
 - Queued: Excel Sync (P1) — waits for owner confirmation.
 
-## Last change — Reports page (2026-12-03, v1.4.0)
+## Last change — Gemini Web Chat on Google Chrome only (2026-12-03, v1.4.1)
+- Sign in opens Google Chrome (never Edge) with `--user-data-dir=<app data>/gemini_chrome_profile`; Playwright reuses
+  that profile via `executable_path`. Chrome missing -> clear error. Instagram import still prefers Edge.
+
+## Earlier — Reports page (2026-12-03, v1.4.0)
 - Real data only: creators from `creator_store`; videos / assets / sync history from `library_store` (new tables).
   Video Manager and My Assets still use in-memory demo data, so those Reports sections stay empty until they save
   through `library_store` (next P1). Pending = downloaded, not uploaded. Monthly Avg. Earnings = sum of assets'
