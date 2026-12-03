@@ -380,7 +380,7 @@ class GeminiCard(QFrame):
         self.web_state_label.setObjectName("GeminiWebState")
         self.web_state_label.setWordWrap(True)
         texts.addWidget(self.web_state_label)
-        note = QLabel("Opens a separate browser window with its own profile (your personal Chrome/Edge is not used). "
+        note = QLabel("Opens Google Chrome with a separate app-only profile (your personal Chrome profile and Edge are not used). "
                       "Log in yourself; the app never sees your password.")
         note.setObjectName("GeminiInfo")
         note.setWordWrap(True)
@@ -474,9 +474,9 @@ class GeminiCard(QFrame):
 
     def _refresh_web_state(self, message: str = "") -> None:
         from app.services import gemini_web
-        from app.services.browser_runtime import browser_status
+        from app.services.browser_runtime import chrome_status
 
-        ready, browser = browser_status()
+        ready, browser = chrome_status()
         signed_in = gemini_config.web_signed_in()
         account = gemini_config.web_account()
         checked = gemini_config.web_checked_at()
@@ -647,7 +647,7 @@ class GeminiCard(QFrame):
             QMessageBox.warning(self, "Gemini Web Chat", str(error))
             return
         self._set_status("web_waiting")
-        self.web_state_label.setText("A Gemini window opened. Log in with your Google account, then close that window.")
+        self.web_state_label.setText("A Google Chrome window opened. Log in with your Google account there, then close that window.")
         self.info_label.setText("Waiting for you to finish signing in and close the Gemini window…")
         self._start_web("login")
 

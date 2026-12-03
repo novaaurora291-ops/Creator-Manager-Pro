@@ -263,6 +263,28 @@ class GeminiModeTests(unittest.TestCase):
         self.assertEqual(gemini_config.preferred_mode(), "api")
         self.assertTrue(gemini_config._settings().fileName().endswith("settings.ini"))  # isolated from the registry
 
+    def test_gemini_web_chrome_only(self):
+        from unittest import mock
+
+        from app.services import browser_runtime, gemini_web
+
+        with mock.patch.object(browser_runtime, "find_chrome", return_value=""), \
+                mock.patch.object(gemini_web.subprocess, "Popen") as popen:
+            with self.assertRaises(gemini_web.GeminiWebError) as raised:
+                gemini_web.open_login_window()
+            popen.assert_not_called()  # no Edge fallback
+        self.assertEqual(raised.exception.kind, "unavailable")
+        self.assertIn("Google Chrome", str(raised.exception))
+        with mock.patch.object(browser_runtime, "find_chrome", return_value=r"C:\\Chrome\\chrome.exe"), \
+                mock.patch.object(gemini_web, "login_window_open", return_value=False), \
+                mock.patch.object(gemini_web.subprocess, "Popen") as popen:
+            gemini_web.open_login_window()
+            args = popen.call_args[0][0]
+        self.assertEqual(args[0], r"C:\\Chrome\\chrome.exe")
+        self.assertIn(f"--user-data-dir={gemini_web.profile_dir()}", args)
+        self.assertEqual(gemini_web.profile_dir().name, "gemini_chrome_profile")
+        gemini_web._login_process = None
+
     def test_web_profile_outside_repo(self):
         from app.services import gemini_web
 

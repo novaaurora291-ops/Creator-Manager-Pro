@@ -1,7 +1,8 @@
 """Shared Playwright helpers (Instagram Auto Import with the user's session, Gemini Web Chat).
 
-Playwright drives the Microsoft Edge (or Google Chrome) already installed on Windows, so no extra browser
-download is needed. Everything here is optional: when Playwright or a browser is missing, callers get a
+Playwright drives a browser already installed on Windows, so no extra browser download is needed.
+- Instagram Auto Import: Microsoft Edge first, then Google Chrome (`find_browser`).
+- Gemini Web Chat: Google Chrome ONLY (`find_chrome` / `require_chrome`), never Edge or other Chromium forks. Everything here is optional: when Playwright or a browser is missing, callers get a
 clear BrowserUnavailable error and the UI falls back (manual entry / API mode).
 """
 
@@ -34,6 +35,57 @@ def playwright_installed() -> bool:
 def _local_chrome_paths() -> list[str]:
     local = os.environ.get("LOCALAPPDATA", "")
     return [os.path.join(local, "Google", "Chrome", "Application", "chrome.exe")] if local else []
+
+
+def _registry_chrome_paths() -> list[str]:
+    """Chrome's App Paths registration. Other Chromium browsers (e.g. Cent Browser) also register "chrome.exe",
+    so only paths inside a Google\\Chrome\\Application folder are accepted."""
+    if sys.platform != "win32":
+        return []
+    import winreg
+
+    found = []
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe") as key:
+                value = str(winreg.QueryValue(key, None) or "").strip('"')
+        except OSError:
+            continue
+        if value and r"google\chrome\application" in value.lower():
+            found.append(value)
+    return found
+
+
+def find_chrome() -> str:
+    """Path of the installed Google Chrome, or "" when it is not installed. Never returns Edge or a Chromium fork."""
+    if sys.platform != "win32":
+        return ""
+    for path in (*CHROME_PATHS, *_local_chrome_paths(), *_registry_chrome_paths()):
+        if path and Path(path).is_file():
+            return path
+    return ""
+
+
+CHROME_MISSING = (
+    "Google Chrome is not installed on this PC. Gemini Web Chat needs Google Chrome — install it from "
+    "https://www.google.com/chrome/ and try again (Microsoft Edge is not used for Gemini). Or switch to API mode."
+)
+
+
+def chrome_status() -> tuple[bool, str]:
+    """(ready, message) for Gemini Web Chat."""
+    if not playwright_installed():
+        return False, "Playwright is not installed. Run RUN_APP.bat once (it installs requirements) or: pip install playwright"
+    if not find_chrome():
+        return False, CHROME_MISSING
+    return True, "Google Chrome"
+
+
+def require_chrome() -> str:
+    ready, message = chrome_status()
+    if not ready:
+        raise BrowserUnavailable(message)
+    return find_chrome()
 
 
 def find_browser() -> tuple[str, str]:
