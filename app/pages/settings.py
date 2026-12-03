@@ -6,7 +6,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -119,7 +118,7 @@ class SettingsPage(QWidget):
             button.setCheckable(True)
             button.setChecked(label == "Platform Accounts")
             button.setEnabled(label == "Platform Accounts")
-            button.setToolTip("Platform Accounts is available in this UI demo" if label == "Platform Accounts" else "Not included in this UI milestone")
+            button.setToolTip("Platform accounts, cookies and Gemini AI" if label == "Platform Accounts" else "Not included in this UI milestone")
             button.setFixedHeight(36)
             button.ensurePolished()  # pick up the theme.qss font before measuring
             bold = button.font()
@@ -155,17 +154,18 @@ class SettingsPage(QWidget):
         self.test_all_button.setIcon(icon("play", size=16))
         self.test_all_button.setFixedHeight(34)
         self.test_all_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.test_all_button.setToolTip("Verify the Gemini key and explain how to verify the Instagram session; other platform tests are demo-only")
+        self.test_all_button.setToolTip(
+            "Test the saved Instagram, TikTok, YouTube and Facebook sessions and the Gemini connection (in the background)"
+        )
         self.test_all_button.clicked.connect(self.test_all_connections)
         header.addWidget(self.test_all_button, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(header)
         self.platform_cards = {}
         for spec in PLATFORMS:
             card = PlatformAccountCard(spec)
-            card.previewRequested.connect(lambda key: self.show_capability_demo("Preview", key))
-            card.downloadRequested.connect(lambda key: self.show_capability_demo("Download", key))
-            card.uploadRequested.connect(lambda key: self.show_capability_demo("Upload", key))
+            card.testFinished.connect(self._platform_test_finished)
             self.platform_cards[spec.key] = card
+        self._pending_tests: set[str] = set()
         self.gemini_card = GeminiCard()
         layout.addLayout(section.cards_grid)
         section.set_cards(list(self.platform_cards.values()), self.gemini_card)
@@ -173,29 +173,21 @@ class SettingsPage(QWidget):
         return section
 
     def test_all_connections(self) -> None:
+        """Real checks for every platform with saved cookies (background threads) + the Gemini test. Non-blocking."""
         self.gemini_card.verify_saved_key()
-        QMessageBox.information(
-            self,
-            "Connection Tests",
-            "Gemini: the saved API key is being verified (see the Gemini AI card).\n\n"
-            "Instagram: open a real Instagram Reel in Video Manager to verify its saved session and playback.\n\n"
-            "TikTok, YouTube and Facebook connection tests remain demo-only.",
-        )
+        self._pending_tests = set()
+        for key, card in self.platform_cards.items():
+            if card.is_testing or card.test_connection():
+                self._pending_tests.add(key)
+        if self._pending_tests:
+            self.test_all_button.setEnabled(False)
+            self.test_all_button.setText("  Testing…")
 
-    def show_capability_demo(self, action: str, platform_key: str) -> None:
-        name = next(spec.name for spec in PLATFORMS if spec.key == platform_key)
-        if action == "Preview" and platform_key == "instagram":
-            QMessageBox.information(
-                self,
-                "Instagram Reel Preview",
-                "Select a video with a real Instagram Reel URL in Video Manager. The preview uses the cookies saved here.",
-            )
-            return
-        QMessageBox.information(
-            self,
-            f"Demo {action}",
-            f"No {action.lower()} was started for {name}. This platform-only action is reserved for a future authorized integration.",
-        )
+    def _platform_test_finished(self, key: str, _result) -> None:
+        self._pending_tests.discard(key)
+        if not self._pending_tests:
+            self.test_all_button.setEnabled(True)
+            self.test_all_button.setText("  Test All Connections")
 
     def _apply_layout(self, width: int) -> None:
         side_by_side = width >= 1200

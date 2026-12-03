@@ -2,6 +2,34 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.5.0] - 2026-12-03 — Real cookie session tests for Instagram, TikTok, YouTube, Facebook
+### Added
+- `app/services/platform_sessions.py` (pure Python): per-platform cookie parsing (JSON / Netscape TXT / "a=b; c=d"),
+  domain filter (instagram.com / tiktok.com / youtube.com + google.com / facebook.com), required-cookie check
+  (Instagram `sessionid`; TikTok `sessionid`/`sessionid_ss`/`sid_tt`; YouTube `SID`/`__Secure-1PSID`/`__Secure-3PSID`;
+  Facebook `c_user` + `xs`), DPAPI-encrypted storage (Instagram via `instagram_auth`, shared with Auto Import),
+  real HTTPS session checks and persisted last status / verified username / test time (never cookie values).
+- Checks: Instagram `GET /api/v1/accounts/edit/web_form_data/` (X-IG-App-ID); TikTok
+  `GET /passport/web/account/info/?aid=1459`; YouTube `GET /account` (redirect to Google sign-in = Expired, logged-in
+  page -> handle via ytInitialData / `youtubei/v1/account/account_menu`); Facebook `GET /settings` with browser
+  navigation headers (redirect to login = Expired, checkpoint = Verification Required, `"NAME"` = account name).
+- Statuses on every card: Connected, Expired, Invalid Cookies, Verification Required, Not Connected, Testing…, Not Tested.
+  Network errors, timeouts, HTTP 429 / 5xx / unexpected answers keep the previous status and show
+  "Couldn't reach X (…) — try again" (never Expired).
+- Cards show "Account: <username> · Last tested: dd MMM yyyy HH:mm" on the face; details show the message, a masked
+  summary (cookie names + count only) and the last test time. Save validates, encrypts, clears the editor and tests.
+- Test runs in a QThread; "Test All Connections" tests all four platforms + Gemini without blocking or popups.
+- `tests/test_platform_sessions.py` (17 tests): parsing, required cookie -> Invalid, masking, status mapping from fake
+  HTTP answers incl. 429 / 5xx / network error -> not Expired, encrypted storage, card + Test All GUI flows.
+### Removed
+- All demo texts and popups on the Platform Accounts cards ("Demo only…", demo import/save/test/guide messages,
+  "Open a real Reel in Video Manager to verify…"), `SettingsPage.show_capability_demo` and the card's right-click
+  Preview / Download / Upload demo menu (signals kept for compatibility, nothing connected).
+### Verified live on the owner's PC (2026-12-03 12:50 PKT, authorized test accounts)
+- Instagram Connected (mireyaa270), TikTok Connected (danish19314), Facebook Connected (David Son),
+  YouTube Expired (the provided cookies are logged out: Google redirects to sign-in, also in a real headless Edge).
+  Instagram Auto Import still has its session (`instagram_auth.has_session()` = True). Tests: 60 pass.
+
 ## [1.4.1] - 2026-12-03 — Gemini Web Chat uses Google Chrome only
 ### Fixed
 - "Sign in to Gemini" opened Microsoft Edge. Gemini Web Chat now uses Google Chrome only (`browser_runtime.find_chrome`,

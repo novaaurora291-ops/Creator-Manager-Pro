@@ -1,8 +1,7 @@
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QSize, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QSize, Qt, QThread, Signal
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -10,7 +9,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -19,14 +17,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.instagram_session import (
-    CookieFormatError,
-    clear_instagram_cookies,
-    instagram_cookies_updated,
-    instagram_session,
-    save_instagram_cookies,
-)
+from app.instagram_session import CookieFormatError, clear_instagram_cookies, save_instagram_cookies
 from app.resources.icons import icon
+from app.services import platform_sessions
 from app.widgets.common import ElidedLabel, IconLabel, IconTile, Pill
 
 
@@ -62,17 +55,80 @@ class PlatformBadge(QFrame):
             layout.addWidget(IconLabel(spec.icon, 25, "#FFFFFF"), alignment=Qt.AlignmentFlag.AlignCenter)
 
 
-class PlatformAccountCard(QFrame):
-    """Compact platform card: header, status, description and an expandable Credential Setup.
+GUIDES = {
+    "instagram": (
+        "Sign in to instagram.com in your own browser, then use a trusted cookie exporter to export the instagram.com "
+        "cookies as JSON or Netscape TXT (the 'sessionid' cookie is required). Import the file here and choose Save. "
+        "The same session is used by the Instagram Reel preview and by Auto Import (Add Creator)."
+    ),
+    "tiktok": (
+        "Sign in to tiktok.com in your own browser, then export the tiktok.com cookies as JSON or Netscape TXT "
+        "('sessionid' or 'sid_tt' is required). Import the file here and choose Save."
+    ),
+    "youtube": (
+        "Sign in to youtube.com in your own browser, then export the youtube.com cookies (google.com cookies are "
+        "accepted too) as JSON or Netscape TXT. 'SID' or '__Secure-3PSID' is required. Google rotates these cookies; "
+        "if the test says Expired, export fresh cookies from a browser window that stays signed in."
+    ),
+    "facebook": (
+        "Sign in to facebook.com in your own browser, then export the facebook.com cookies as JSON or Netscape TXT "
+        "('c_user' and 'xs' are required). Import the file here and choose Save."
+    ),
+}
 
-    Preview / Download / Upload buttons were removed from the card face (2026-12-03 redesign);
-    the actions are still available from the card's right-click menu and the signals are unchanged.
+# status -> (pill text, background, foreground)
+STATUS_STYLES = {
+    platform_sessions.ALIVE: ("● Connected", "#E5F4D5", "#3E6E1C"),
+    platform_sessions.EXPIRED: ("● Expired", "#F8E2DE", "#B0392B"),
+    platform_sessions.INVALID: ("● Invalid Cookies", "#FCEBD7", "#B4650F"),
+    platform_sessions.VERIFICATION: ("● Verification Required", "#FFF4C2", "#8A6D00"),
+    platform_sessions.NOT_CONNECTED: ("● Not Connected", "#F0EFE8", "#6E6E66"),
+    platform_sessions.TESTING: ("● Testing…", "#E3EDFA", "#2D5FA8"),
+    platform_sessions.SAVED: ("● Not Tested", "#F0EFE8", "#55554E"),
+}
+
+
+_RUNNING_THREADS: set = set()  # strong refs so a running check is never destroyed with its card
+_QUIT_HOOKED = False
+
+
+def _wait_for_running_tests() -> None:
+    for thread in list(_RUNNING_THREADS):
+        thread.wait(25000)
+
+
+class SessionTestThread(QThread):
+    """Runs one platform's real session check off the GUI thread."""
+
+    tested = Signal(object)
+
+    def __init__(self, platform: str, parent=None):
+        super().__init__(parent)
+        self.platform = platform
+
+    def run(self) -> None:
+        try:
+            result = platform_sessions.test_saved(self.platform)
+        except Exception as error:  # never let a worker crash the app; no cookie values in the message
+            result = platform_sessions.CheckResult(
+                platform_sessions.UNREACHABLE, f"The test could not run ({type(error).__name__}) — try again."
+            )
+        self.tested.emit(result)
+
+
+class PlatformAccountCard(QFrame):
+    """Platform card: header + status pill, verified account + last test, expandable Credential Setup.
+
+    Save validates and stores the cookies encrypted (DPAPI), then tests them. Test runs a real HTTPS check in a
+    QThread. Cookie values are never shown again after Save (names and count only).
     """
 
-    previewRequested = Signal(str)
+    previewRequested = Signal(str)   # kept for API compatibility; no demo actions are wired to them
     downloadRequested = Signal(str)
     uploadRequested = Signal(str)
     expandedChanged = Signal(bool)
+    testStarted = Signal(str)
+    testFinished = Signal(str, object)
 
     WIDE_ROW_WIDTH = 450
 
@@ -81,20 +137,18 @@ class PlatformAccountCard(QFrame):
         self.spec = spec
         self._layout_mode = ""
         self._import_format = "json"
+        self._thread: SessionTestThread | None = None
+        self._notice = ""
         self.setObjectName("PlatformAccountCard")
         self.setMinimumWidth(0)
-        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.customContextMenuRequested.connect(self._show_actions_menu)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(9)
         layout.addLayout(self._build_header())
-        description = QLabel(
-            f"Add {self.spec.name} cookies for authorized previews, downloads, and uploads."
-        )
-        description.setObjectName("PlatformCardDescription")
-        description.setWordWrap(True)
-        layout.addWidget(description)
+        self.face_meta = QLabel()
+        self.face_meta.setObjectName("PlatformCardDescription")
+        self.face_meta.setWordWrap(True)
+        layout.addWidget(self.face_meta)
         self.controls = QWidget()
         self.controls_grid = QGridLayout(self.controls)
         self.controls_grid.setContentsMargins(0, 2, 0, 0)
@@ -106,9 +160,7 @@ class PlatformAccountCard(QFrame):
         self.details = self._build_details()
         self.details.setVisible(False)
         layout.addWidget(self.details)
-        self._refresh_instagram_status()
-        if self.spec.key == "instagram":
-            instagram_session().sessionChanged.connect(self._refresh_instagram_status)
+        self.refresh_status()
         self._reflow(self.width())
 
     # ------------------------------------------------------------------ build
@@ -120,7 +172,7 @@ class PlatformAccountCard(QFrame):
         name.setObjectName("PlatformCardName")
         header.addWidget(name)
         header.addStretch()
-        self.status = Pill("● Not connected", "#F0EFE8", "#55554E")
+        self.status = Pill("● Not Connected", "#F0EFE8", "#55554E")
         header.addWidget(self.status, alignment=Qt.AlignmentFlag.AlignVCenter)
         return header
 
@@ -148,7 +200,7 @@ class PlatformAccountCard(QFrame):
         return button
 
     def _build_action_buttons(self) -> QWidget:
-        real = self.spec.key == "instagram"
+        name = self.spec.name
         box = QWidget()
         row = QHBoxLayout(box)
         row.setContentsMargins(0, 0, 0, 0)
@@ -158,18 +210,15 @@ class PlatformAccountCard(QFrame):
             "Open the cookie editor and focus it; nothing is pasted automatically", self.focus_editor,
         )
         self.import_button = self._small_button(
-            "Import File", "CardButton",
-            "Import your own Instagram JSON or Netscape TXT cookies" if real else "Demo-only local JSON or Netscape TXT preview",
+            "Import File", "CardButton", f"Load your own {name} cookies (JSON or Netscape TXT) into the editor",
             self.import_cookies,
         )
         self.test_button = self._small_button(
-            "Test", "CardButton",
-            "Open a real Reel in Video Manager to verify the Instagram session" if real else "Demo only — no network request is made",
+            "Test", "CardButton", f"Check the saved {name} session with a real request (runs in the background)",
             self.test_connection,
         )
         self.save_button = self._small_button(
-            "Save", "CardPrimaryButton",
-            "Import cookies into the persistent WebView2 session" if real else "Demo only — input is discarded and never stored",
+            "Save", "CardPrimaryButton", f"Validate and save the {name} cookies encrypted on this PC, then test them",
             self.save_cookies,
         )
         for button in (self.paste_button, self.import_button, self.test_button, self.save_button):
@@ -190,11 +239,15 @@ class PlatformAccountCard(QFrame):
         self.account_name = QLabel("No account connected")
         self.account_name.setStyleSheet("font-size:12px;font-weight:700;")
         labels.addWidget(self.account_name)
-        self.account_details = QLabel("Account details are unavailable in demo mode.")
+        self.account_details = QLabel()
         self.account_details.setWordWrap(True)
         self.account_details.setStyleSheet("font-size:10px;color:#77776F;")
         labels.addWidget(self.account_details)
-        self.last_updated = QLabel("Last updated: Never (demo)")
+        self.cookie_summary = QLabel()
+        self.cookie_summary.setWordWrap(True)
+        self.cookie_summary.setStyleSheet("font-size:10px;color:#77776F;")
+        labels.addWidget(self.cookie_summary)
+        self.last_updated = QLabel()
         self.last_updated.setWordWrap(True)
         self.last_updated.setStyleSheet("font-size:10px;color:#77776F;")
         labels.addWidget(self.last_updated)
@@ -204,16 +257,15 @@ class PlatformAccountCard(QFrame):
         self.editor = QPlainTextEdit()
         self.editor.setObjectName("CookieEditor")
         self.editor.setPlaceholderText(
-            "Paste your own Instagram cookies (JSON or Netscape TXT). Never share this session data."
-            if self.spec.key == "instagram"
-            else f"Demo only — paste non-sensitive {self.spec.name} sample cookies (JSON). Never use real credentials."
+            f"Paste your own {self.spec.name} cookies (JSON, Netscape TXT or name=value; pairs). "
+            "They are encrypted on Save and never shown again."
         )
         self.editor.setFixedHeight(76)
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.editor.setTabChangesFocus(True)
         self.editor.textChanged.connect(self._editor_changed)
         layout.addWidget(self.editor)
-        self.file_label = ElidedLabel("No file imported" if self.spec.key == "instagram" else "No file imported (demo preview)")
+        self.file_label = ElidedLabel("No file imported")
         self.file_label.setStyleSheet("font-size:10px;color:#77776F;")
         self.file_label.setVisible(False)
         layout.addWidget(self.file_label)
@@ -226,13 +278,54 @@ class PlatformAccountCard(QFrame):
         bottom.addWidget(guide)
         bottom.addStretch()
         self.clear_button = self._small_button(
-            "Clear", "CardButton",
-            "Clear this app's Instagram WebView2 session and the editor" if self.spec.key == "instagram" else "Clear the demo editor",
+            "Clear", "CardButton", f"Remove the saved {self.spec.name} cookies from this app and clear the editor",
             self.clear_cookies,
         )
         bottom.addWidget(self.clear_button)
         layout.addLayout(bottom)
         return area
+
+    # ------------------------------------------------------------------ status
+    @property
+    def is_testing(self) -> bool:
+        return self._thread is not None  # cleared in _on_tested (the worker always emits `tested`)
+
+    def _set_pill(self, status: str) -> None:
+        text, background, foreground = STATUS_STYLES.get(status, STATUS_STYLES[platform_sessions.NOT_CONNECTED])
+        self.status.setText(text)
+        self.status.setStyleSheet(
+            f"background:{background};color:{foreground};border-radius:9px;padding:3px 10px;font-size:11px;font-weight:600;"
+        )
+
+    def refresh_status(self, notice: str | None = None) -> None:
+        """Show the stored status (+ an optional one-off notice such as a network error)."""
+        if notice is not None:
+            self._notice = notice
+        result = platform_sessions.stored_result(self.spec.key)
+        self._set_pill(platform_sessions.TESTING if self.is_testing else result.status)
+        cookies = platform_sessions.load_cookies(self.spec.key)
+        self.cookie_summary.setText(platform_sessions.masked_summary(cookies) if cookies else "No cookies saved")
+        tested = platform_sessions.format_time(result.checked_at)
+        self.last_updated.setText(f"Last tested: {tested}" if tested else "Last tested: Never")
+        if result.status == platform_sessions.ALIVE:
+            account = result.username or "Account verified"
+            self.account_name.setText(account)
+        elif result.status == platform_sessions.NOT_CONNECTED:
+            self.account_name.setText("No account connected")
+        else:
+            self.account_name.setText(platform_sessions.STATUS_LABELS.get(result.status, ""))
+        message = self._notice or result.message
+        if self.is_testing:
+            message = f"Testing the {self.spec.name} session…"
+        self.account_details.setText(message)
+        face = []
+        if result.status == platform_sessions.ALIVE and result.username:
+            face.append(f"Account: {result.username}")
+        face.append(f"Last tested: {tested}" if tested else
+                     ("Cookies saved — not tested yet" if cookies else f"Add your {self.spec.name} cookies to connect."))
+        if self._notice:
+            face.append(self._notice)
+        self.face_meta.setText("  ·  ".join(face))
 
     # ------------------------------------------------------------------ behaviour
     @property
@@ -248,59 +341,6 @@ class PlatformAccountCard(QFrame):
         self.details.setVisible(expanded)
         self.expandedChanged.emit(expanded)
 
-    def _show_actions_menu(self, position) -> None:
-        menu = QMenu(self)
-        for text, signal in (
-            ("Preview", self.previewRequested),
-            ("Download", self.downloadRequested),
-            ("Upload", self.uploadRequested),
-        ):
-            action = menu.addAction(text)
-            action.triggered.connect(lambda checked=False, emitter=signal: emitter.emit(self.spec.key))
-        menu.exec(self.mapToGlobal(position))
-
-    def _refresh_instagram_status(self, _state: str = "") -> None:
-        if self.spec.key != "instagram":
-            return
-        state = instagram_session().state
-        presentation = {
-            "cookies_imported": (
-                "● Cookies imported",
-                "Cookies imported — login not verified",
-                "Open a real Reel to verify this WebView2 session. No cookie values are shown.",
-                "#EFF6DC",
-                "#587A28",
-            ),
-            "login_verified": (
-                "● Connected",
-                "Instagram login verified",
-                "WebView2 accepted the saved session in the current preview.",
-                "#E5F4D5",
-                "#3E6E1C",
-            ),
-            "session_expired": (
-                "● Session expired",
-                "Instagram session expired",
-                "Import fresh authorized cookies, then refresh the Reel.",
-                "#F8E8E2",
-                "#A34D42",
-            ),
-            "not_connected": (
-                "● Not connected",
-                "No Instagram cookies imported",
-                "Import your own cookies or open a Reel to check the existing WebView2 session.",
-                "#F0EFE8",
-                "#8B5A50",
-            ),
-        }
-        status, name, details, background, foreground = presentation[state]
-        self.status.setText(status)
-        self.status.setStyleSheet(f"background:{background};color:{foreground};border-radius:9px;padding:3px 10px;font-size:11px;font-weight:600;")
-        self.account_name.setText(name)
-        self.account_details.setText(details)
-        updated = instagram_cookies_updated()
-        self.last_updated.setText(f"Cookies imported: {updated}" if updated else "Cookies imported: Never")
-
     def focus_editor(self) -> None:
         self._import_format = "json"
         self.set_expanded(True)
@@ -310,10 +350,9 @@ class PlatformAccountCard(QFrame):
         self._import_format = "json" if self.editor.toPlainText().lstrip().startswith(("[", "{")) else "netscape"
 
     def import_cookies(self) -> None:
-        real_session = self.spec.key == "instagram"
         path, _ = QFileDialog.getOpenFileName(
             self,
-            f"Import {self.spec.name} Cookies" if real_session else f"Demo Import {self.spec.name} Cookies",
+            f"Import {self.spec.name} Cookies",
             "",
             "Cookie Files (*.json *.txt);;JSON Files (*.json);;Netscape TXT Files (*.txt)",
         )
@@ -328,70 +367,48 @@ class PlatformAccountCard(QFrame):
         except (OSError, UnicodeError):
             QMessageBox.warning(self, "Import Failed", "The selected file could not be read as UTF-8 text. No data was imported.")
             return
+        self.load_cookie_text(text, file_path.name)
+
+    def load_cookie_text(self, text: str, file_name: str = "") -> None:
+        """Put cookie text into the editor (not saved until Save)."""
         self.set_expanded(True)
         self.editor.blockSignals(True)
         self.editor.setPlainText(text)
         self.editor.document().clearUndoRedoStacks()
         self.editor.blockSignals(False)
-        self._import_format = "netscape" if file_path.suffix.lower() == ".txt" else "json"
-        self.file_label.setText(f"{file_path.name} — ready to save" if real_session else f"Demo preview: {file_path.name} — not saved")
-        self.file_label.setVisible(True)
-        if real_session:
-            QMessageBox.information(
-                self,
-                "Instagram Cookies Imported",
-                f"{file_path.name} was loaded into the editor. Review it locally, then choose Save to add the cookies to the Instagram preview profile.",
-            )
-        else:
-            QMessageBox.information(
-                self,
-                "Demo Import Preview",
-                f"{file_path.name} was loaded into the transient demo editor. No data was uploaded, saved, or used for authentication.",
-            )
+        self._editor_changed()
+        if file_name:
+            self.file_label.setText(f"{file_name} — loaded, choose Save to store it encrypted")
+            self.file_label.setVisible(True)
 
     def save_cookies(self) -> None:
         text = self.editor.toPlainText().strip()
         if not text:
-            message = "Paste or import your own Instagram cookies first." if self.spec.key == "instagram" else "Paste or import non-sensitive demo cookies first."
             self.set_expanded(True)
-            QMessageBox.warning(self, "Nothing to Save", message)
+            QMessageBox.warning(self, "Nothing to Save", f"Paste or import your own {self.spec.name} cookies first.")
+            return
+        try:
+            platform_sessions.parse_cookies(self.spec.key, text)
+        except platform_sessions.CookieParseError as error:
+            self._set_pill(platform_sessions.INVALID)
+            self.account_name.setText("Invalid Cookies")
+            kept = " Your previously saved cookies were kept." if platform_sessions.has_cookies(self.spec.key) else ""
+            self.account_details.setText(f"{error}{kept}")
+            QMessageBox.warning(self, f"Invalid {self.spec.name} Cookies", f"{error}\n\nNothing was saved.{kept}")
             return
         if self.spec.key == "instagram":
-            try:
-                count = save_instagram_cookies(text, self._import_format)
-            except CookieFormatError as error:
-                QMessageBox.warning(self, "Invalid Instagram Cookies", str(error))
-                return
-            from app.services import instagram_auth
-
-            try:  # same cookies, encrypted, for Auto Import (Add Creator)
-                instagram_auth.save_cookies(text)
-                auto_import_note = " Auto Import (Add Creator) will use this session too."
-            except (CookieFormatError, OSError):
-                auto_import_note = " These cookies have no sessionid, so Auto Import keeps using the public route."
-            self._discard_editor()
-            self._refresh_instagram_status()
-            QMessageBox.information(
-                self,
-                "Instagram Cookies Imported",
-                f"{count} cookies were submitted to the persistent WebView2 session. Login is not verified yet. "
-                "The editor and its undo history were cleared. Open a real Reel in Video Manager to verify the session and playback."
-                + auto_import_note,
-            )
+            try:  # the Reel preview's WebView2 session gets the same cookies (in memory until the browser exists)
+                save_instagram_cookies(text, self._import_format)
+            except CookieFormatError:
+                pass
+        try:
+            cookies = platform_sessions.save_cookies(self.spec.key, text)
+        except (platform_sessions.CookieParseError, CookieFormatError, OSError) as error:
+            QMessageBox.warning(self, f"{self.spec.name} Cookies Not Saved", str(error))
             return
-        if self._import_format == "json":
-            try:
-                json.loads(text)
-            except (json.JSONDecodeError, ValueError):
-                QMessageBox.warning(self, "Invalid Demo JSON", "The JSON preview is invalid. No data was saved; you can correct it and try again.")
-                return
         self._discard_editor()
-        self.last_updated.setText(f"Last updated: {QDate.currentDate().toString('dd MMM yyyy')} (demo)")
-        QMessageBox.information(
-            self,
-            "Demo Save",
-            "Demo only: no cookies or account credentials were saved or transmitted. The input was discarded and the connection remains Not Connected.",
-        )
+        self.refresh_status(f"Saved {len(cookies)} cookies (encrypted).")
+        self.test_connection()
 
     def _discard_editor(self) -> None:
         self.editor.blockSignals(True)
@@ -402,59 +419,68 @@ class PlatformAccountCard(QFrame):
         self.file_label.setVisible(False)
 
     def clear_cookies(self) -> None:
-        if self.spec.key == "instagram":
-            answer = QMessageBox.question(
-                self,
-                "Clear Instagram Session",
-                "Clear all cookies in Creator Manager Pro's WebView2 session and clear the editor? "
-                "This signs the embedded preview out of Instagram. It does not affect Microsoft Edge, saved videos, or other application records.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-            clear_instagram_cookies()
-            from app.services import instagram_auth
-
-            instagram_auth.clear()
-            self._discard_editor()
-            self._refresh_instagram_status()
-            return
-        self._discard_editor()
-        self.last_updated.setText("Last updated: Never (demo)")
-
-    def test_connection(self) -> None:
-        if self.spec.key == "instagram":
-            QMessageBox.information(
-                self,
-                "Verify Instagram Session",
-                "Open a video with a real Instagram Reel URL in Video Manager. "
-                "The embedded preview will show whether Instagram accepts the saved session and permits playback.",
-            )
-            return
-        QMessageBox.information(
+        extra = (" This also signs the embedded Reel preview and Auto Import out of Instagram."
+                 if self.spec.key == "instagram" else "")
+        answer = QMessageBox.question(
             self,
-            f"Demo {self.spec.name} Connection Test",
-            "Demo only: no network request was made and no connection was established. The status remains Not Connected.",
+            f"Clear {self.spec.name} Cookies",
+            f"Remove the saved {self.spec.name} cookies from Creator Manager Pro and clear the editor?{extra} "
+            "Your browser and other app data are not affected.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
         )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if self.spec.key == "instagram":
+            clear_instagram_cookies()
+        platform_sessions.clear_cookies(self.spec.key)
+        self._discard_editor()
+        self.refresh_status("")
+
+    def test_connection(self) -> bool:
+        """Start a background session check. Returns False when nothing was started."""
+        if self.is_testing:
+            return False
+        if not platform_sessions.has_cookies(self.spec.key):
+            self.refresh_status(f"Save your {self.spec.name} cookies first.")
+            self.testFinished.emit(self.spec.key, platform_sessions.CheckResult(platform_sessions.NOT_CONNECTED))
+            return False
+        self._notice = ""
+        thread = SessionTestThread(self.spec.key)
+        global _QUIT_HOOKED
+        app = QCoreApplication.instance()
+        if app is not None and not _QUIT_HOOKED:
+            app.aboutToQuit.connect(_wait_for_running_tests)
+            _QUIT_HOOKED = True
+        _RUNNING_THREADS.add(thread)
+        thread.tested.connect(self._on_tested)
+        thread.finished.connect(lambda t=thread: _RUNNING_THREADS.discard(t))
+        thread.finished.connect(thread.deleteLater)
+        self._thread = thread
+        self.test_button.setEnabled(False)
+        self._thread.start()
+        self.refresh_status()
+        self.testStarted.emit(self.spec.key)
+        return True
+
+    def _on_tested(self, result) -> None:
+        if self._thread is not None:
+            self._thread.wait(2000)
+        self._thread = None
+        self.test_button.setEnabled(True)
+        if result.status == platform_sessions.UNREACHABLE:
+            self.refresh_status(result.message)  # previous status stays; never marked Expired
+        else:
+            self.refresh_status("")
+        self.testFinished.emit(self.spec.key, result)
 
     def show_guide(self) -> None:
-        if self.spec.key == "instagram":
-            QMessageBox.information(
-                self,
-                "Instagram Cookie Guide",
-                "Sign in to Instagram in your own browser, then use a trusted cookie exporter to export only instagram.com cookies as JSON or Netscape TXT. Import the file here and choose Save.\n\n"
-                "Cookies grant access to your account. Never share an export, and use Clear when finished. "
-                "Qt WebView imports only domain, name and value; expiry, path, HttpOnly, Secure and SameSite attributes are not preserved. "
-                "If the session expires, export fresh cookies. This app does not bypass Instagram login or access restrictions.",
-            )
-            return
         QMessageBox.information(
             self,
-            f"{self.spec.name} Cookie Guide — Demo",
-            "For this UI phase, use only non-sensitive sample JSON or Netscape TXT data.\n\n"
-            "Future integrations will be limited to accounts you own and are authorized to access. "
-            "Do not paste real authentication cookies into this demo. Save discards the editor contents; Clear removes them immediately.",
+            f"{self.spec.name} Cookie Guide",
+            GUIDES[self.spec.key] + "\n\nCookies grant access to your account: use only your own accounts, never share "
+            "an export, and delete the exported file after saving. Saved cookies are encrypted for your Windows user "
+            "and are never shown again; use Clear to remove them.",
         )
 
     def _reflow(self, width: int) -> None:
@@ -540,12 +566,15 @@ class CookieSecurityPanel(QFrame):
     def show_detailed_guide(self) -> None:
         QMessageBox.information(
             self,
-            "Instagram Cookie Security Guide",
-            "The Instagram preview and Settings share one persistent native Edge WebView2 session. Only instagram.com cookies are accepted by the importer. "
-            "Save clears the editor and its undo history; cookie values are never written to application logs or settings.\n\n"
-            "Qt WebView imports only domain, name and value, so some exported sessions require fresh verification. "
-            "Protect the WebView2 profile and your operating-system account. Clear removes this app's WebView2 cookies after confirmation. "
-            "Expired or private content still requires Instagram authorization; no access restriction is bypassed.",
+            "Cookie Security Guide",
+            "Each card accepts only its own platform's cookies (JSON, Netscape TXT or name=value; pairs). Save checks the "
+            "required login cookies, encrypts the cookies with Windows DPAPI for your Windows user and clears the editor; "
+            "cookie values are never shown again, logged, or written in plain text.\n\n"
+            "Test sends one real request to the platform with your cookies and shows Connected, Expired, Invalid Cookies "
+            "or Verification Required plus the verified account name. Network errors and rate limits keep the previous "
+            "status. The Instagram cookies are also used by the Reel preview (WebView2) and Auto Import.\n\n"
+            "Use only your own accounts. Clear removes a platform's saved cookies after confirmation; no access "
+            "restriction is bypassed.",
         )
 
 

@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-03 · **Version:** 1.4.1 · **Branch:** `main`
+**Last updated:** 2026-12-03 · **Version:** 1.5.0 · **Branch:** `main`
 
 ---
 
@@ -25,6 +25,12 @@ Instagram Auto Import through the saved cookie session (`app/services/instagram_
 **v1.4.0:** Reports page from real SQLite data (`library_store` videos/assets/sync_history), Excel/PDF export.
 
 **v1.4.1:** Gemini Web Chat uses Google Chrome only, dedicated profile `gemini_chrome_profile`.
+
+**v1.5.0:** real cookie sessions for Instagram / TikTok / YouTube / Facebook (`app/services/platform_sessions.py`,
+`app/widgets/platform_accounts.py`): Save (validate + DPAPI), Clear, Test in a QThread, Test All Connections.
+Statuses Connected / Expired / Invalid Cookies / Verification Required / Not Connected / Testing…; network / 429 /
+5xx never mark Expired. Tests in `tests/test_platform_sessions.py` (fake HTTP only). 60 tests pass. YouTube's live
+Connected path still needs fresh cookies to verify (provided ones were logged out).
 
 **In progress:** 10-creator Auto Import E2E check (needs an AI backend). Next P1: make Video Manager / My Assets
 save through `library_store` so Reports fills up; Excel Sync.

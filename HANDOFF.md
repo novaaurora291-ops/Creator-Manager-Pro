@@ -4,7 +4,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-03
-**Version:** 1.4.1
+**Version:** 1.5.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -12,6 +12,8 @@
 - Excel Sync is a placeholder page. Reports (v1.4.0) is real. Other Settings tabs are disabled ("Not included in this UI milestone").
 - Creators are stored permanently in SQLite (`creator_store`); videos/assets are still in-memory demo data.
 - Instagram reel preview works through native WebView2 with imported cookies (lazy browser creation fix in place).
+- Settings > Platform Accounts: all four platforms really save (DPAPI-encrypted), clear and test cookie sessions
+  (`app/services/platform_sessions.py`); Test All Connections tests the four platforms + Gemini in the background.
 - Floating window frame: rounded corners + separate soft shadow window (latest change before GitHub import).
 - Download / upload / Excel import buttons only change in-memory status or show demo messages.
 - `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
@@ -21,7 +23,20 @@
   check. Waiting for an AI backend (owner signs in to Web Chat or saves an API key).
 - Queued: Excel Sync (P1) — waits for owner confirmation.
 
-## Last change — Gemini Web Chat on Google Chrome only (2026-12-03, v1.4.1)
+## Last change — Real cookie session tests (2026-12-03, v1.5.0)
+- New `app/services/platform_sessions.py`: parse (JSON / Netscape / header) + domain filter + required cookies,
+  encrypted storage (Instagram through `instagram_auth`, so Auto Import shares it), real HTTPS checks, persisted
+  status / username / last-tested time in QSettings keys `platform_sessions/<platform>/…` (no cookie values).
+- `PlatformAccountCard`: status pill (Connected / Expired / Invalid Cookies / Verification Required / Not Connected /
+  Testing… / Not Tested), "Account · Last tested" line, masked cookie summary (names + count). Save = validate ->
+  encrypt -> clear editor -> test. Test runs in `SessionTestThread` (QThread). Network / 429 / 5xx keep the previous
+  status with "Couldn't reach X — try again". Invalid input is not saved and previous cookies are kept.
+- Settings: Test All Connections = four platform tests + Gemini, no popups; all demo texts/popups removed.
+- Live on the owner's PC 2026-12-03 12:50 PKT: Instagram Connected (mireyaa270), TikTok Connected (danish19314),
+  Facebook Connected (David Son), YouTube Expired (provided cookies are logged out, confirmed in headless Edge too).
+  The test cookies stay imported in the real app data; the source cookie files were deleted. Tests: 60 pass.
+
+## Earlier — Gemini Web Chat on Google Chrome only (2026-12-03, v1.4.1)
 - Sign in opens Google Chrome (never Edge) with `--user-data-dir=<app data>/gemini_chrome_profile`; Playwright reuses
   that profile via `executable_path`. Chrome missing -> clear error. Instagram import still prefers Edge.
 - Verified on the owner's PC 2026-12-03: login, persistence across restart, check_session and ask() all OK.
@@ -84,6 +99,8 @@
 - Never create `QWebView` eagerly; never make the main window translucent (see `AGENTS.md` §3).
 - PySide6 must stay on 6.11.x (WebView2 plugin).
 - Gemini key: never log it; only `gemini_config` reads/writes it.
+- Cookie tests use unofficial web endpoints (see `platform_sessions._check_*`); YouTube's Connected branch is only
+  unit-tested (test cookies were logged out). Never log/print cookie values; tests use fake fetchers only.
 - Gemini Web Chat drives gemini.google.com with selectors in `gemini_web.py`; if Google changes the page, update them.
 - Instagram GraphQL keys (`xdt_api__v1__feed__user_timeline_graphql_connection`, `data.user`) can change; see
   `instagram_profile.parse_graphql_*`. Public endpoint returns 429 often.

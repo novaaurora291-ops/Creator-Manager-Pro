@@ -8,19 +8,23 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded").
 - [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).
 - [ ] [P2] [settings] Settings tabs: General, Download, Upload, Storage, Appearance, Notifications, Advanced (disabled).
-- [ ] [P3] [settings] "Test connection" for Facebook / YouTube / TikTok (currently capability demo messages).
 - [ ] [P3] [dashboard] Date range button and statistics wired to real data.
-
-- [ ] [P3] [settings] Real connection tests for TikTok / YouTube / Facebook cookies.
 
 ## Technical debt / possible bugs
 - [ ] [P3] [config] `WEBVIEW2_APPLICATION = "NativeWebView2PreviewTest"` (QApplication app name) differs from the QSettings
       name "Creator Manager Pro" — rename carefully (changing it moves the WebView2 profile/cookie folder).
 - [ ] [P3] [build] No packaged .exe yet (PyInstaller/Nuitka) — WebView2 plugin DLLs must be bundled.
 - [ ] [P3] [gemini] Web Chat selectors may break when gemini.google.com changes — keep `gemini_web.py` tests current.
+- [ ] [P3] [settings] Cookie checks use unofficial web endpoints (Instagram web_form_data, TikTok passport account
+      info, YouTube /account, Facebook /settings); if a platform changes them, update `platform_sessions._check_*`.
+- [ ] [P3] [settings] YouTube "Connected" branch (handle extraction) is unit-tested only: the provided test cookies were
+      logged out. Re-verify live with fresh YouTube cookies.
+- [ ] [P3] [settings] Imported Instagram cookies reach WebView2 only in memory until the preview browser is created
+      (unchanged behaviour); the session test uses HTTPS, not WebView2.
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P2] [settings] Real cookie Test / Save / Clear + Test All for Instagram, TikTok, YouTube, Facebook; demo texts removed (2026-12-03, v1.5.0).
 - [x] [P1] [gemini] Web Chat sign-in opened Edge -> Google Chrome only, dedicated profile (2026-12-03, v1.4.1).
 - [x] [P2] [reports] Reports page with real data + Excel/PDF export (2026-12-03, v1.4.0).
 - [x] [P1] [gemini] Two modes: API + Web Chat, Preferred AI Mode selector (2026-12-03, v1.3.0).
