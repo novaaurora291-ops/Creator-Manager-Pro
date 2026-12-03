@@ -9,6 +9,8 @@ All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Adde
   No Edge fallback: a clear "Google Chrome is not installed" error instead.
 - Dedicated Chrome profile `<app data>/gemini_chrome_profile`, independent of personal Chrome and Edge; login window
   and Playwright (Test Connection, analysis) both use it. The old `gemini_web_profile` folder is removed.
+- Signed-in account label cleaned to "NAME (email)". Verified live on the PC: manual Gmail login in the Chrome window,
+  session persists after closing and in a new process, Test Connection and a Gemini prompt both work.
 - Instagram Auto Import (Edge first) and API mode unchanged. Test added (43 total).
 
 ## [1.4.0] - 2026-12-03 — Reports page

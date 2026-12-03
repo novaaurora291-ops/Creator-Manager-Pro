@@ -123,6 +123,12 @@ def _launch(playwright, headless: bool = True):
         raise GeminiWebError(f"Could not start the Gemini browser profile ({first}). Close other Gemini windows and retry.", "busy") from error
 
 
+def _clean_account(label: str) -> str:
+    """'Google Account: NAME\n(email), Google membership' -> 'NAME (email)'."""
+    text = " ".join(label.replace("Google Account:", "").split())
+    return text.split(", Google")[0].strip()
+
+
 def _account_on_page(page, timeout_ms: int = 15000) -> tuple[bool, str]:
     """(signed_in, account label) once the page shows either the Google account button or a Sign in link."""
     waited = 0
@@ -130,7 +136,7 @@ def _account_on_page(page, timeout_ms: int = 15000) -> tuple[bool, str]:
         account = page.locator(_ACCOUNT_SELECTOR).first
         if account.count():
             label = account.get_attribute("aria-label") or ""
-            return True, label.replace("Google Account:", "").strip()
+            return True, _clean_account(label)
         if page.locator(_SIGN_IN_SELECTOR).first.count():
             return False, ""
         page.wait_for_timeout(500)

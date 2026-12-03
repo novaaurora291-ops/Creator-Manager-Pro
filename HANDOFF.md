@@ -24,6 +24,7 @@
 ## Last change — Gemini Web Chat on Google Chrome only (2026-12-03, v1.4.1)
 - Sign in opens Google Chrome (never Edge) with `--user-data-dir=<app data>/gemini_chrome_profile`; Playwright reuses
   that profile via `executable_path`. Chrome missing -> clear error. Instagram import still prefers Edge.
+- Verified on the owner's PC 2026-12-03: login, persistence across restart, check_session and ask() all OK.
 
 ## Earlier — Reports page (2026-12-03, v1.4.0)
 - Real data only: creators from `creator_store`; videos / assets / sync history from `library_store` (new tables).

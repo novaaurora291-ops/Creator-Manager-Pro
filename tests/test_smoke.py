@@ -284,6 +284,7 @@ class GeminiModeTests(unittest.TestCase):
         self.assertIn(f"--user-data-dir={gemini_web.profile_dir()}", args)
         self.assertEqual(gemini_web.profile_dir().name, "gemini_chrome_profile")
         gemini_web._login_process = None
+        self.assertEqual(gemini_web._clean_account("Google Account: AZ T  \n(a@b.com), Google membership"), "AZ T (a@b.com)")
 
     def test_web_profile_outside_repo(self):
         from app.services import gemini_web
