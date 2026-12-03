@@ -462,6 +462,7 @@ class GuiSmokeTests(unittest.TestCase):
 
         dialog = CreatorDialog(duplicate_check=lambda platform, name: "exists" if name.lstrip("@") == "dup" else None)
         try:
+            dialog.set_mode("manual")  # v1.6.0: Auto Import is the bulk importer; the form lives in Manual Add
             dialog.username_input.setText("dup")
             self.assertTrue(dialog.duplicate_banner.isVisibleTo(dialog))
             dialog.username_input.setText("fresh")

@@ -2,6 +2,55 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.6.0] - 2026-12-03 — Bulk Add Creator (Auto Import for Instagram, TikTok, YouTube, Facebook)
+### Added
+- Add Creator dialog redesigned like the owner's reference ("Bulk Import - Creator Manager Pro"): tabs **Auto Import**
+  (bulk) and **Manual Add** (unchanged form + save path). Auto Import = "Import Creators" card (platform counters,
+  multi-line link box, Paste List, Import Excel / CSV / TXT, Clear, validation line "N valid links • N duplicates •
+  N invalid"), "Import Settings" card (Minimum followers, Parallel workers 1-10 default 3, Download profile photos,
+  Detect audio type, Gemini AI analysis, Skip duplicates, Detect niche & sub-niches, Auto-save verified creators,
+  Detect country & language, Review before saving - off by default), "Import Queue" card (Total / Added /
+  Processing / Queued / Failed pills, progress bar, "x of y completed", table #, Creator (photo + platform icon +
+  handle), Followers, Niche / Sub-niche, AI Analysis, Status, "…" row menu) and footer "Progress saved • Resume any
+  time" + Retry Failed, Stop, Pause, Start Import / Resume, Close. Real rows only, never demo rows.
+- `app/services/import_links.py`: platform detection + handle normalisation from URLs (instagram.com/x,
+  tiktok.com/@x, youtube.com/@x | /channel/UC… | /c/x | /user/x, facebook.com/x | profile.php?id=), split by
+  lines / commas / spaces, duplicates inside the list and already in creators.db, URL extraction from any .xlsx cell
+  (openpyxl, incl. hyperlinks), any CSV cell or TXT line, follower-text parsing ("51M", "1,234", "12.5K").
+- `app/services/platform_profiles.py`: real fetchers. Instagram = existing session fetch; TikTok = headless
+  Edge/Chrome with only the login cookies of the saved TikTok session (a full cookie export gets HTTP 403) reading
+  `__UNIVERSAL_DATA_FOR_REHYDRATION__` (exact followers / videos, nickname, bio, avatar); YouTube = public channel
+  page `ytInitialData` (title, description, avatar, subscriber + video count as YouTube rounds them, recent video
+  titles; retried when YouTube's A/B header hides the subscriber line); Facebook = page with the saved Facebook
+  session (name, "51M followers" as shown, intro text, profile picture, recent post texts). Missing values stay empty.
+- `app/services/import_queue.py`: `ImportQueue` state machine (idle / running / paused / stopping / stopped /
+  finished) on a private QThreadPool; per row: duplicate check -> fetch (3 attempts, backoff + jitter on 429 /
+  network) -> Minimum followers ("Skipped (below min)", not saved) -> photo into creator_photos -> Gemini analysis
+  (Web Chat strictly one at a time, API 2; "something went wrong" answers retried after 12 / 30 / 60 s) -> save via
+  the same CreatorStore path as Manual Add, or "Ready to review" (Review & edit with the existing form, Save, Skip,
+  Save All). Headless-browser fetches (Instagram / TikTok) max 2 at once. Skip duplicates off = refetch + update.
+- `app/storage/import_queue_store.py`: tables `import_queue` + `import_queue_meta` in creators.db. Every row change
+  is saved; after a restart / crash in-flight rows go back to Queued and the dialog offers Resume; failed rows stay
+  for Retry Failed; orphan photos of rows killed mid-way are removed on restore.
+- Icons: tiktok, youtube, facebook, stop, x-circle, zap, clipboard, loader, list-ordered, chevron-up.
+- `tests/test_bulk_import.py` (17 tests): URL detection / normalisation, invalid links, duplicates, xlsx / csv / txt
+  parsing, TikTok / YouTube / Facebook parsers, min followers, pause / resume / stop / retry state machine, Gemini
+  hiccup retry, persistence + crash resume, orphan photo cleanup, review flow, settings bounds, dialog at 1100/1600 px.
+### Changed
+- `CreatorsPage.open_add_dialog` reloads the list after the bulk dialog closes and when a row finishes after Close.
+- Close in Auto Import = Pause (in-flight rows finish and save; the rest waits for Resume).
+- Edit Creator keeps the previous single-creator layout (Instagram refetch + Manual); new "Review Creator" mode for
+  queue rows waiting for review.
+### Verified live (owner's PC, 2026-12-03)
+- 14-link mixed list (Instagram / TikTok / YouTube / Facebook + junk): 4 added — Instagram vicblends 4.5M,
+  Instagram bradmondonyc 2.2M, TikTok khaby.lame 162.9M, YouTube MrBeast 529M (photos + niche saved).
+- Duplicates celestebarber and safro_fades detected (already in creators.db); Instagram braid.studio not found.
+- TikTok vicblends, YouTube BradMondo and Facebook natgeo fetched but failed on Gemini Web Chat errors ("Sorry,
+  something went wrong" after all retries); they stay in the queue for Retry Failed.
+- Invalid link and an in-list duplicate detected. Minimum followers filter, Pause / Resume, Stop, Retry Failed and
+  resume after a killed app (crash-restart) verified. Queue screenshots checked at 1100 and 1600 px (no clipped text).
+- Tests: 77 pass (all modules except the in-progress `tests/test_excel_sync.py`, which belongs to the Excel Sync work).
+
 ## [1.5.0] - 2026-12-03 — Real cookie session tests for Instagram, TikTok, YouTube, Facebook
 ### Added
 - `app/services/platform_sessions.py` (pure Python): per-platform cookie parsing (JSON / Netscape TXT / "a=b; c=d"),

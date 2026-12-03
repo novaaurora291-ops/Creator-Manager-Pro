@@ -11,6 +11,17 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [dashboard] Date range button and statistics wired to real data.
 
 ## Technical debt / possible bugs
+- [ ] [P2] [gemini] Gemini Web Chat often answers "Sorry, something went wrong" / "I encountered an error" or times out
+      (seen live 2026-12-03 for most prompts, even "2+2"; only very short echo prompts always work). Bulk import retries
+      (12/30/60 s) and marks the row Failed with the reason; Retry Failed works later. Owner: Re-login Gemini Web Chat
+      in Settings or add a Gemini API key; next agent: investigate `gemini_web.ask` (model / headless) — file is frozen.
+- [ ] [P2] [tiktok] TikTok shows no video grid to headless browsers (item_list blocked) -> no captions / audio hints;
+      Gemini analyses the TikTok bio only. A full TikTok cookie export gets HTTP 403, only login cookies are sent.
+- [ ] [P3] [youtube] Subscriber / video counts are YouTube's rounded text ("8.89M", "1K videos"); channel country
+      (About panel) is not fetched. YouTube A/B-tests the header: fetch retries up to 3x when subscribers are missing.
+- [ ] [P3] [facebook] Facebook followers are the rounded "51M followers" text from the page; Facebook can change the
+      page JSON (`profile_social_context`, `best_description`, `profilePicLarge`) — see `platform_profiles.parse_facebook_page`.
+- [ ] [P3] [bulk] Import settings are queue-wide: changing Minimum followers while rows are queued applies to them too.
 - [ ] [P3] [config] `WEBVIEW2_APPLICATION = "NativeWebView2PreviewTest"` (QApplication app name) differs from the QSettings
       name "Creator Manager Pro" — rename carefully (changing it moves the WebView2 profile/cookie folder).
 - [ ] [P3] [build] No packaged .exe yet (PyInstaller/Nuitka) — WebView2 plugin DLLs must be bundled.
@@ -24,6 +35,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P1] [creators] Bulk Add Creator: Auto Import for Instagram / TikTok / YouTube / Facebook links + Excel/CSV/TXT,
+      persisted queue with Pause / Resume / Stop / Retry Failed / restart resume, Review before saving (2026-12-03, v1.6.0).
 - [x] [P2] [settings] Real cookie Test / Save / Clear + Test All for Instagram, TikTok, YouTube, Facebook; demo texts removed (2026-12-03, v1.5.0).
 - [x] [P1] [gemini] Web Chat sign-in opened Edge -> Google Chrome only, dedicated profile (2026-12-03, v1.4.1).
 - [x] [P2] [reports] Reports page with real data + Excel/PDF export (2026-12-03, v1.4.0).

@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-03 · **Version:** 1.5.0 · **Branch:** `main`
+**Last updated:** 2026-12-03 · **Version:** 1.6.0 · **Branch:** `main`
 
 ---
 
@@ -32,7 +32,15 @@ Statuses Connected / Expired / Invalid Cookies / Verification Required / Not Con
 5xx never mark Expired. Tests in `tests/test_platform_sessions.py` (fake HTTP only). 60 tests pass. YouTube's live
 Connected path still needs fresh cookies to verify (provided ones were logged out).
 
-**In progress:** 10-creator Auto Import E2E check (needs an AI backend). Next P1: make Video Manager / My Assets
+**v1.6.0:** bulk Add Creator > Auto Import (`app/widgets/bulk_import.py`, `app/services/import_links.py`,
+`platform_profiles.py`, `import_queue.py`, `app/storage/import_queue_store.py`): links / .xlsx / .csv / .txt for
+Instagram, TikTok, YouTube, Facebook -> persisted queue (parallel workers, Pause / Resume / Stop / Retry Failed,
+restart resume, Review before saving). 77 tests pass (17 in `tests/test_bulk_import.py`). Known limits: Gemini Web
+Chat currently returns "Sorry, something went wrong" for most prompts (owner: Re-login in Settings or add a Gemini
+API key; 3 live rows wait for Retry Failed); TikTok analysis bio-only; YouTube / Facebook follower counts rounded;
+YouTube country not fetched; queue settings apply queue-wide.
+
+**In progress:** Retry the failed bulk rows once Gemini works. Next P1: make Video Manager / My Assets
 save through `library_store` so Reports fills up; Excel Sync.
 
 **Next task after that (P1):** Excel Sync import/export.

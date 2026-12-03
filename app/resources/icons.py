@@ -22,6 +22,7 @@ _PATHS = {
     "search": '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
     "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>',
     "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+    "chevron-up": '<path d="m6 15 6-6 6 6"/>',
     "chevron-right": '<path d="m9 18 6-6-6-6"/>',
     "more": '<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
@@ -60,6 +61,13 @@ _PATHS = {
     "eye": '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     "eye-off": '<path d="M2 12s3.6-7 10-7c2 0 3.8.7 5.2 1.6M22 12s-3.6 7-10 7c-2 0-3.8-.7-5.2-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/>',
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+    "tiktok": '<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.7 2.3 4.4 5 4.6"/>',
+    "stop": '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    "x-circle": '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+    "zap": '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+    "clipboard": '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+    "loader": '<path d="M12 3a9 9 0 1 0 9 9"/>',
+    "list-ordered": '<path d="M10 6h11M10 12h11M10 18h11M4 6h1M4 12h1M4 18h1"/>',
 }
 
 
@@ -71,6 +79,13 @@ def _svg(name: str, color: str) -> QByteArray:
             '<path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18l-6-4-6 4Z" fill="' + color + '"/>'
             '<path d="m12 6 1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width=".7"/>'
         )
+    elif name == "youtube":
+        body = ('<rect x="2" y="5" width="20" height="14" rx="4" fill="' + color + '" stroke="none"/>'
+                '<path d="m10 9 5 3-5 3Z" fill="#FFFFFF" stroke="none"/>')
+    elif name == "facebook":
+        body = ('<circle cx="12" cy="12" r="10" fill="' + color + '" stroke="none"/>'
+                '<path d="M13.2 21v-7h2.4l.4-2.8h-2.8V9.5c0-.8.3-1.4 1.4-1.4H16V5.6c-.3 0-1.1-.1-2-.1-2 0-3.4 1.2-3.4 3.5v2.2H8.3V14h2.3v7"'
+                ' fill="#FFFFFF" stroke="none"/>')
     else:
         body = _PATHS.get(name, _PATHS["image"])
     markup = (

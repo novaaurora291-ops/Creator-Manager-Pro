@@ -32,7 +32,7 @@ app/
   pages/
     dashboard.py            Dashboard: stats, platform donut, video activity, tasks, recent activity (responsive)
     creators.py             Creators: search, category chips, favourites, grid/list view, advanced filter, details panel
-    creator_dialog.py       Add/Edit creator dialog (+ CreatorComboBox)
+    creator_dialog.py       Add/Edit creator dialog: Auto Import (bulk) + Manual Add tabs; edit/review form (+ CreatorComboBox)
     videos.py               Video Manager: filters, status tabs, bulk bar, table, pagination, focus/details modes
     video_dialog.py         Add/Edit video dialog
     assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle
@@ -50,12 +50,20 @@ app/
     reel_thumbnail.py       Async thumbnail loader (host allow-list, 8 MB cap), poster/play button
     assets.py               Asset cards, platform logos, earnings chart, AssetDetailsPanel
     platform_accounts.py    Settings > Platform Accounts cards, cookie editor, CookieSecurityPanel
+    bulk_import.py          Add Creator > Auto Import: Import Creators / Import Settings cards, live Import Queue table, footer
+  services/
+    import_links.py         Bulk import link parsing: platform detection, handle normalisation, duplicates, xlsx/csv/txt
+    platform_profiles.py    Real profile fetchers: Instagram (session), TikTok (headless browser), YouTube (public), Facebook (session)
+    import_queue.py         ImportQueue state machine + QThreadPool workers (fetch -> photo -> Gemini -> save), service limits
+  storage/
+    import_queue_store.py   Persistent queue: tables import_queue / import_queue_meta in creators.db (resume after restart)
   resources/
     icons.py                Inline SVG icon set -> QIcon/QPixmap
     artwork.py              Code-drawn avatars, thumbnails, badges (no image files)
   styles/theme.qss          Whole app stylesheet
 screenshots/                Reference UI screenshots per milestone (documentation only)
 tests/test_smoke.py         Smoke tests (syntax, data, cookie parsing, offscreen MainWindow + all pages)
+tests/test_bulk_import.py   Bulk import: link detection, duplicates, files, parsers, queue state machine (fake fetchers)
 ```
 
 ## 4. Navigation
@@ -70,6 +78,20 @@ Pages emit `navigateRequested(str)` to jump between pages.
 - **No database / file persistence yet.** Only QSettings (`HKCU\Software\Creator Manager Pro`) stores
   Instagram cookie *flags* (`webview2/instagram_cookies_imported`, `..._updated`), never values.
 - Creator niches include hair niches with sub-niches and audio type (Voice-over / Non Voice-over).
+
+### 5.1 Bulk Auto Import (v1.6.0)
+Add Creator > Auto Import takes many links (one per line / comma / space, or an .xlsx/.csv/.txt file).
+`import_links.detect_link` detects the platform and normalises the handle; duplicates inside the list and creators
+already in `creators.db` are flagged (and skipped when "Skip duplicates" is on; off = refetch + update the saved one).
+`import_queue.ImportQueue` (app-wide singleton `import_queue()`) runs rows in a QThreadPool with "Parallel workers"
+(1-10). Limits: headless-browser fetches (Instagram, TikTok) max 2 at once; Gemini Web Chat analysis strictly one at
+a time (API mode 2); rate limits / network errors retried with backoff + jitter; Gemini Web "something went wrong"
+answers retried after 12/30/60 s. Minimum followers -> "Skipped (below min)", never saved. Verified rows are saved
+through `save_creator_values` (same CreatorStore + creator_photos path as Manual Add) or wait as "Ready to review"
+(Review before saving / Auto-save off). Pause = in-flight rows finish, nothing new starts; Stop = queued rows ->
+Cancelled, in-flight rows stop at the next step (Resume re-queues them); Retry Failed re-queues failed rows; Close =
+Pause. Every change is written to `import_queue`; on the next start in-flight rows go back to Queued and the dialog
+offers Resume.
 
 ## 6. Instagram preview (WebView2) — critical design
 1. `main.py` sets `QT_WEBVIEW_PLUGIN=webview2`, calls `configure_mobile_emulation()` (sets

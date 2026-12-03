@@ -1,4 +1,8 @@
-"""Add / Edit Creator dialog (2026-12-03 redesign).
+"""Add / Edit Creator dialog (2026-12-03 redesign; v1.6.0 bulk Auto Import).
+
+v1.6.0: in Add mode the "Auto Import" tab is the bulk importer (`app/widgets/bulk_import.py`): many links,
+any platform, persisted queue, background workers. The text below describes the single-creator form that is
+still used by Manual Add, Edit (incl. the Instagram refetch panel) and Review before saving.
 
 Auto Import: Instagram profile URL/username -> real fetch (app/services/instagram_profile.py) -> profile photo
 saved locally -> Gemini analysis of bio + 5 recent reel captions (app/services/creator_analysis.py).
@@ -29,6 +33,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -300,10 +305,16 @@ class SubNicheChips(QFrame):
 
 # ---------------------------------------------------------------------- dialog
 class CreatorDialog(QDialog):
-    def __init__(self, creator: Creator | None = None, parent: QWidget | None = None, duplicate_check=None):
+    """Add mode: "Auto Import" = bulk import (BulkImportPanel + persisted queue), "Manual Add" = the form.
+    Edit / review mode: the single-creator form with the Instagram refetch panel (unchanged behaviour)."""
+
+    def __init__(self, creator: Creator | None = None, parent: QWidget | None = None, duplicate_check=None,
+                 queue=None, review: bool = False):
         super().__init__(parent)
         self.creator = creator
         self.editing = creator is not None
+        self.review = review and creator is not None
+        self.bulk_mode = not self.editing
         self.duplicate_check = duplicate_check  # callable(platform, username) -> str | None
         self.ai_analysis: dict = {}
         self._profile: InstagramProfile | None = None
@@ -315,36 +326,57 @@ class CreatorDialog(QDialog):
         self._applying = False
         self._worker: QThread | None = None
         self._body_mode = ""
+        self.mode = ""
 
         self.setObjectName("CreatorDialog")
         self.setModal(True)
-        self.setWindowTitle(("Edit Creator" if self.editing else "Add Creator") + " - Creator Manager Pro")
+        if self.review:
+            self.setWindowTitle("Review Creator - Creator Manager Pro")
+        else:
+            self.setWindowTitle(("Edit Creator" if self.editing else "Bulk Import") + " - Creator Manager Pro")
         self.setMinimumSize(640, 600)
-        self.resize(880, 860)
+        self.resize(1000 if self.bulk_mode else 880, 880 if self.bulk_mode else 860)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        header = QWidget()
+        header.setObjectName("CreatorDialogHost")
+        head = QVBoxLayout(header)
+        head.setContentsMargins(26, 18, 26, 10)
+        head.setSpacing(4)
+        if self.review:
+            heading = "Review Creator"
+            sub = "Check the imported details, edit anything, then save."
+        elif self.editing:
+            heading, sub = "Edit Creator", "Update details, refetch the profile or reanalyze with Gemini."
+        else:
+            heading, sub = "Add New Creator", "Import multiple creators and automatically analyze their profiles."
+        title = QLabel(heading)
+        title.setObjectName("DialogTitle")
+        head.addWidget(title)
+        subtitle = QLabel(sub)
+        subtitle.setObjectName("DialogSubtitle")
+        head.addWidget(subtitle)
+        head.addSpacing(10)
+        self.mode_tabs = self._build_mode_tabs()
+        head.addWidget(self.mode_tabs)
+        self.mode_tabs.setVisible(not self.review)
+        outer.addWidget(header)
+
+        # ---- manual / edit form (scrolls)
         scroll = QScrollArea()
         scroll.setObjectName("CreatorDialogScroll")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        outer.addWidget(scroll, stretch=1)
+        self.manual_scroll = scroll
         host = QWidget()
         host.setObjectName("CreatorDialogHost")
         scroll.setWidget(host)
         layout = QVBoxLayout(host)
-        layout.setContentsMargins(26, 20, 26, 12)
+        layout.setContentsMargins(26, 6, 26, 12)
         layout.setSpacing(14)
-
-        title = QLabel("Edit Creator" if self.editing else "Add New Creator")
-        title.setObjectName("DialogTitle")
-        layout.addWidget(title)
-        subtitle = QLabel("Update details, refetch the profile or reanalyze with Gemini." if self.editing else "Import a creator automatically or enter details manually.")
-        subtitle.setObjectName("DialogSubtitle")
-        layout.addWidget(subtitle)
-
-        layout.addWidget(self._build_mode_tabs())
         self.import_panel = self._build_import_panel()
         layout.addWidget(self.import_panel)
         self.duplicate_banner = QLabel()
@@ -375,14 +407,51 @@ class CreatorDialog(QDialog):
         cancel.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         cancel.clicked.connect(self.reject)
         buttons.addWidget(cancel)
-        self.submit_button = QPushButton("Save Changes" if self.editing else "Add Creator")
+        submit_text = "Save Creator" if self.review else "Save Changes" if self.editing else "Add Creator"
+        self.submit_button = QPushButton(submit_text)
         self.submit_button.setObjectName("PrimaryButton")
         self.submit_button.setFixedHeight(40)
         self.submit_button.setMinimumWidth(130)
         self.submit_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.submit_button.clicked.connect(self.accept)
         buttons.addWidget(self.submit_button)
-        outer.addWidget(footer)
+        self.manual_footer = footer
+
+        self.bulk = None
+        if self.bulk_mode:
+            from app.services.import_queue import import_queue
+            from app.widgets.bulk_import import BulkImportPanel
+
+            self.queue = queue if queue is not None else import_queue()
+            exists = (lambda platform, name: bool(duplicate_check(platform, name))) if duplicate_check else None
+            self.bulk = BulkImportPanel(self.queue, exists, self)
+            self.bulk.closeRequested.connect(self.reject)
+            for button in self.bulk.footer.findChildren(QPushButton) + self.bulk.findChildren(QPushButton):
+                button.setAutoDefault(False)
+            bulk_scroll = QScrollArea()
+            bulk_scroll.setObjectName("CreatorDialogScroll")
+            bulk_scroll.setWidgetResizable(True)
+            bulk_scroll.setFrameShape(QFrame.Shape.NoFrame)
+            bulk_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            bulk_host = QWidget()
+            bulk_host.setObjectName("CreatorDialogHost")
+            bulk_layout = QVBoxLayout(bulk_host)
+            bulk_layout.setContentsMargins(26, 6, 26, 6)
+            bulk_layout.addWidget(self.bulk)
+            bulk_scroll.setWidget(bulk_host)
+            self.bulk_scroll = bulk_scroll
+            self.pages = QStackedWidget()
+            self.pages.addWidget(bulk_scroll)
+            self.pages.addWidget(scroll)
+            outer.addWidget(self.pages, stretch=1)
+            self.footers = QStackedWidget()
+            self.footers.addWidget(self.bulk.footer)
+            self.footers.addWidget(footer)
+            self.footers.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            outer.addWidget(self.footers)
+        else:
+            outer.addWidget(scroll, stretch=1)
+            outer.addWidget(footer)
 
         self._load_creator(creator)
         self.set_mode("manual" if self.editing else "auto")
@@ -687,6 +756,18 @@ class CreatorDialog(QDialog):
         self.mode = mode
         self.auto_tab.setChecked(mode == "auto")
         self.manual_tab.setChecked(mode == "manual")
+        if self.bulk_mode:
+            self.pages.setCurrentIndex(0 if mode == "auto" else 1)
+            self.footers.setCurrentIndex(0 if mode == "auto" else 1)
+            self.footers.setFixedHeight(self.footers.currentWidget().sizeHint().height())
+            self.import_panel.setVisible(False)
+            for widget in self.platform_row_widgets:
+                widget.setVisible(True)
+            self.bio_label.setVisible(False)
+            self.bio_edit.setVisible(True)
+            self.setWindowTitle(("Bulk Import" if mode == "auto" else "Add Creator") + " - Creator Manager Pro")
+            self._update_handle_preview()
+            return
         self.import_panel.setVisible(mode == "auto")
         for widget in self.platform_row_widgets:
             widget.setVisible(mode == "manual")
@@ -695,6 +776,12 @@ class CreatorDialog(QDialog):
         self.bio_edit.setVisible(not has_fetched_bio)
         if mode == "auto":
             self.import_platform.setCurrentText(self.platform_input.currentText())
+
+    def _form_platform(self) -> str:
+        """Platform of the creator in the form: the Platform field, or the refetch combo in edit > Auto Import."""
+        if self.bulk_mode or getattr(self, "mode", "manual") != "auto":
+            return self.platform_input.currentText()
+        return self.import_platform.currentText()
 
     def _load_creator(self, creator: Creator | None) -> None:
         self._applying = True
@@ -746,15 +833,14 @@ class CreatorDialog(QDialog):
         return (value,) if value else ()
 
     def _current_platform(self) -> str:
-        return self.import_platform.currentText() if self.mode == "auto" else self.platform_input.currentText()
+        return self._form_platform()
 
     def _update_handle_preview(self, *_args) -> None:
         name = self.username_input.text().strip().lstrip("@")
         self.preview_handle.setText(f"@{name}" if name else "@username")
         if not self._profile and not (self.creator and self.creator.display_name):
             self.preview_name.setText(f"@{name}" if name else "New creator")
-        platform = self.platform_input.currentText() if hasattr(self, "mode") and self.mode == "manual" else self.import_platform.currentText()
-        self.preview_badge.setVisible(platform == "Instagram")
+        self.preview_badge.setVisible(self._form_platform() == "Instagram")
         self._check_duplicate()
 
     def _bio_changed(self) -> None:
@@ -765,8 +851,7 @@ class CreatorDialog(QDialog):
         username = self.username_input.text().strip()
         message = None
         if username and self.duplicate_check:
-            platform = self.platform_input.currentText() if getattr(self, "mode", "auto") == "manual" else self.import_platform.currentText()
-            message = self.duplicate_check(platform, username)
+            message = self.duplicate_check(self._form_platform(), username)
         self.duplicate_banner.setText(message or "")
         self.duplicate_banner.setVisible(bool(message))
         return message
@@ -980,6 +1065,8 @@ class CreatorDialog(QDialog):
         }
 
     def accept(self) -> None:
+        if self.bulk_mode and self.mode == "auto":
+            return  # bulk import saves row by row; Enter must not close the dialog
         values = self.values()
         missing = [name for name, key in (("Username", "username"), ("Followers", "followers"), ("Main niche", "niche")) if not values[key]]
         if missing:
@@ -995,6 +1082,8 @@ class CreatorDialog(QDialog):
         super().accept()
 
     def reject(self) -> None:
+        if self.bulk is not None:
+            self.bulk.queue.shutdown()  # Close = pause: in-flight rows finish and save, the rest waits for Resume
         if self._worker is not None and self._worker.isRunning():
             self._worker.requestInterruption()
             self._worker.wait(3000)
@@ -1011,6 +1100,8 @@ class CreatorDialog(QDialog):
 
     # ------------------------------------------------------------------ layout
     def _reflow(self, width: int) -> None:
+        if getattr(self, "bulk", None) is not None:
+            self.bulk.reflow(width)
         mode = "side" if width >= 820 else "stacked"
         if mode == self._body_mode:
             return

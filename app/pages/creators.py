@@ -3,6 +3,7 @@ from dataclasses import replace
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QDialog,
     QFrame,
@@ -573,7 +574,17 @@ class CreatorsPage(QWidget):
 
     def open_add_dialog(self) -> None:
         dialog = CreatorDialog(parent=self, duplicate_check=lambda platform, name: self.duplicate_message(platform, name))
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if dialog.bulk is not None:
+            queue = dialog.bulk.queue
+            if not getattr(self, "_bulk_connected", False):  # rows that finish after Close still refresh the list
+                queue.creatorSaved.connect(self._bulk_creator_saved)
+                self._bulk_connected = True
+        result = dialog.exec()
+        if result != QDialog.DialogCode.Accepted or dialog.mode == "auto":
+            if dialog.bulk is not None:
+                self.details_scroll.setVisible(True)
+                self.reload_creators(select=self.selected_username)
+                self._apply_layout(self.width())
             return
         values = dialog.values()
         if values["photo_path"]:
@@ -589,6 +600,10 @@ class CreatorsPage(QWidget):
         self.clear_filters()
         self.reload_creators(select=saved.username)
         self._apply_layout(self.width())
+
+    def _bulk_creator_saved(self, _creator_id) -> None:
+        if self.isVisible() and not any(isinstance(w, CreatorDialog) and w.isVisible() for w in QApplication.topLevelWidgets()):
+            self.reload_creators(select=self.selected_username)
 
     def open_edit_dialog(self, username: str) -> None:
         creator = self._creator(username)
