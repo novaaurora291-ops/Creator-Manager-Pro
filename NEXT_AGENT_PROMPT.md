@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-06 · **Version:** 1.8.0 · **Branch:** `main`
+**Last updated:** 2026-12-06 · **Version:** 1.8.1 · **Branch:** `main`
 
 ---
 
@@ -55,6 +55,11 @@ Manual Add tab (original form = `AssetForm`). Save Assets (N) saves only Ready r
 now lists saved assets (newest first) above the demo assets; add / edit / delete / monetization persist for saved
 ones. 119 tests pass (13 in `tests/test_asset_import.py`). Live 2026-12-06: TikTok + YouTube OK with Gemini niche;
 Instagram session cookies are expired (owner must paste fresh ones).
+
+**v1.8.1:** Add Creator > Auto Import > Import Queue footer (bottom-left line, `app/widgets/bulk_import.py`): while
+a Failed row exists it shows the latest failed row's short reason (`short_failure_reason()`, e.g. "Instagram session
+expired") with a red alert icon and the full error as tooltip; latest = newest stored `updated_at` (works after a
+restart). No Failed rows -> normal "Progress saved" line. 124 tests pass (5 new `FooterFailureReasonTests`).
 
 **In progress:** Retry the failed bulk rows once Gemini works. Next P1: wire the Video Manager page to
 `library_store`. Ask the owner whether to remove the demo assets from My Assets.

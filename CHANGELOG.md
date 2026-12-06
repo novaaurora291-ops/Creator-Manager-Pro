@@ -2,6 +2,25 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.8.1] - 2026-12-06 — Creators Auto Import: latest failure reason in the queue footer
+### Changed
+- Add Creator > Auto Import > Import Queue footer (bottom-left line only, `app/widgets/bulk_import.py`): while a
+  Failed row exists it shows the short reason of the LATEST failed row (newest `updated_at`, i.e. the stored failure
+  time; same-second ties use the order the failures were seen) with a red alert icon (circle with "!", same stroke
+  style as the icon set, colour = Failed pill red `#C24040`), e.g. "Instagram session expired". Long errors are
+  mapped to short text by `short_failure_reason()` (session expired / profile not found / rate limited / login
+  required / not connected / network error / Gemini error, quota, key, not connected / unexpected error), anything
+  else is cut to 48 chars with an ellipsis; the full reason (`@handle: error`) is the tooltip. When no Failed row is
+  left (Retry Failed succeeded, rows removed, queue cleared) the normal green "Progress saved • Resume any time" /
+  "Importing in the background • Progress saved" / "Stopping…" line comes back. Works after a restart: the reason
+  and time come from the persisted `import_queue.error` / `updated_at` columns. No other UI / layout change;
+  `theme.qss` and `icons.py` untouched (the `alert-circle` path is registered from `bulk_import.py`).
+### Verified
+- 124 tests pass on the owner's PC (5 new in `tests/test_bulk_import.py` › `FooterFailureReasonTests`: reason
+  mapping + truncation, failure -> short reason + red icon, two failures -> latest, Retry Failed success / removing
+  rows -> normal message, restart from the same store -> queue restored + latest reason by stored time).
+  Screenshot at 1280 px (fake fetcher, temp data dir): footer "Instagram session expired" with red icon, no clipping.
+
 ## [1.8.0] - 2026-12-06 — My Assets: Add Asset dialog (Auto Import + Manual Add), saved assets on the page
 ### Added
 - **Add Asset** dialog (`AddAssetDialog`, `app/pages/assets.py`) per the owner's mockup: tabs **Auto Import** (lime,

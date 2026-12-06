@@ -4,7 +4,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-06
-**Version:** 1.8.0
+**Version:** 1.8.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -28,9 +28,19 @@
   for Retry Failed once Gemini works again (owner: Re-login in Settings or add a Gemini API key).
 - Instagram cookie session is EXPIRED (seen live 2026-12-06): Instagram fetches fail until the owner pastes fresh cookies.
 - Next P1: wire the Video Manager page to `library_store` (My Assets done in v1.8.0).
-- A parallel worker is adding a failed-reason footer line to the Creators Auto Import queue (v1.8.1, bulk_import.py).
+- Creators Auto Import queue footer shows the latest failure reason (v1.8.1, done).
 
-## Last change — Add Asset dialog: Auto Import + Manual Add (2026-12-06, v1.8.0)
+## Last change — Import Queue footer shows the latest failure reason (2026-12-06, v1.8.1)
+- Files: `app/widgets/bulk_import.py` (`short_failure_reason()`, `BulkImportPanel.latest_failed_row()`,
+  `_refresh_footer_status()`; `alert-circle` icon path registered there), `tests/test_bulk_import.py`
+  (`FailingWorld`, `FooterFailureReasonTests`, 5 tests). No change to `import_queue.py`, `import_queue_store.py`,
+  `theme.qss`, `icons.py`.
+- Behaviour: bottom-left footer line = short reason of the most recently failed row (stored `updated_at`; ties ->
+  order seen) + red alert icon, full `@handle: error` as tooltip; long text mapped / cut to 48 chars + "…". No Failed
+  rows -> the old green progress line. Restored queues (restart) show the latest reason from creators.db.
+- Tests: 124 pass (RUN_TESTS.bat). Screenshot (1280 px, fake fetcher, temp data): "Instagram session expired" + red icon.
+
+## Earlier — Add Asset dialog: Auto Import + Manual Add (2026-12-06, v1.8.0)
 - Files: `app/pages/assets.py` (AssetForm, AssetDialog, AddAssetDialog, page reads/writes library_store),
   `app/widgets/asset_import.py` (Auto Import tab UI), `app/services/asset_import.py` (parsing, jobs, runner, bridge),
   `app/widgets/assets.py` (round photo avatars), `app/data/asset_data.py` (Asset.store_id / avatar_path),

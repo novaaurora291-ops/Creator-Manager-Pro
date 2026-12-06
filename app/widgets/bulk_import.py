@@ -4,6 +4,7 @@ All data shown is real: the queue rows come from `app.services.import_queue.Impo
 creators.db); the table never contains demo rows. The heavy work runs in the queue's thread pool.
 """
 
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
@@ -30,7 +31,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.resources.icons import icon
+from app.resources import icons as _icons
+from app.resources.icons import icon, pixmap
 from app.services import import_queue as iq
 from app.services.import_links import LinkError, LinkReport, analyze_links, extract_links_from_file
 from app.storage import import_queue_store as qs
@@ -68,6 +70,12 @@ PILL_COLORS = {
     "skipped": ("#F2F2EC", "#6B6B63"),
     "total": ("#F4F4EE", "#171717"),
 }
+# Footer failure icon: a circle with "!" in the same stroke style as the shared icon set (registered here so this
+# change stays inside the bulk import widget).
+_icons._PATHS.setdefault("alert-circle", '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>')
+FAILED_RED = PILL_COLORS["failed"][1]
+REASON_MAX_CHARS = 48
+PLATFORM_NAMES = {"instagram": "Instagram", "tiktok": "TikTok", "youtube": "YouTube", "facebook": "Facebook"}
 AI_LABELS = {
     "analyzed": ("Analyzed", "sparkle", "ai"),
     "analyzing": ("Analyzing…", "loader", "processing"),
@@ -86,6 +94,52 @@ OPTION_LABELS = (
     ("detect_country", "Detect country && language", 3, 0),
     ("review_before_saving", "Review before saving", 4, 0),
 )
+
+
+def _ellipsize(text: str, limit: int = REASON_MAX_CHARS) -> str:
+    return text if len(text) <= limit else text[:limit - 1].rstrip(" ,.;:—-") + "…"
+
+
+def short_failure_reason(error: str, platform: str = "") -> str:
+    """Short footer text for a Failed row's error, e.g. "Instagram session expired" (full text goes in the tooltip)."""
+    text = " ".join((error or "").split())
+    lowered = text.lower()
+    name = PLATFORM_NAMES.get(platform, "")
+
+    def with_platform(reason: str) -> str:
+        return f"{name} {reason}" if name else reason[:1].upper() + reason[1:]
+
+    if not text:
+        return "Import failed"
+    if lowered.startswith("ai analysis failed") or "gemini" in lowered:
+        if "quota" in lowered:
+            return "Gemini quota exceeded"
+        if "api key" in lowered:
+            return "Gemini API key rejected"
+        if "not connected" in lowered or "isn't connected" in lowered:
+            return "Gemini not connected"
+        if "could not reach" in lowered or "network" in lowered or "internet" in lowered:
+            return "Gemini network error"
+        return "Gemini error"
+    if "expired" in lowered:
+        return with_platform("session expired")
+    if "not found" in lowered or "404" in lowered or "didn't return this profile" in lowered:
+        return with_platform("profile not found")
+    if "private" in lowered:
+        return "Private profile"
+    if any(word in lowered for word in ("rate limit", "rate-limit", "429", "verification", "limited")):
+        return with_platform("rate limited")
+    if "isn't connected" in lowered or "not connected" in lowered:
+        return with_platform("not connected")
+    if "login" in lowered or "cookies" in lowered:
+        return with_platform("login required")
+    if any(word in lowered for word in ("could not reach", "network", "internet", "could not open", "server error",
+                                        "timed out", "timeout")):
+        return "Network error"
+    if lowered.startswith("unexpected error"):
+        return "Unexpected error"
+    first = re.split(r"(?<=[.!?])\s|\s[—–]\s|\s\(", text, maxsplit=1)[0].rstrip(" .!?:;")
+    return _ellipsize(first or text)
 
 
 def _button(text: str, icon_name: str, name: str = "BulkButton", primary: bool = False) -> QPushButton:
@@ -248,6 +302,9 @@ class BulkImportPanel(QWidget):
         self.report = LinkReport()
         self._row_widgets: dict[int, tuple] = {}
         self._layout_mode = ""
+        self._fail_order: dict[int, int] = {}  # row id -> order its failure was seen (tie-break for same-second failures)
+        self._fail_seq = 0
+        self._footer_failed: bool | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
@@ -793,14 +850,48 @@ class BulkImportPanel(QWidget):
             self.restore_banner.setText(f"{counts['ready']} verified creator{'s' if counts['ready'] != 1 else ''} waiting for "
                                         "review — use “…” › Review & edit, or Save All.")
         self.restore_banner.setVisible(restored or counts["ready"] > 0)
+        self._refresh_footer_status(state)
+        for box in (self.min_spin, self.workers_spin):
+            box.setEnabled(state not in (iq.RUNNING, iq.STOPPING))
+
+    def latest_failed_row(self) -> qs.ImportRow | None:
+        """The Failed row that failed most recently (updated_at is stamped when the failure is saved, also persisted)."""
+        failed = [row for row in self.queue.rows if row.status == qs.FAILED]
+        live = {row.id for row in failed}
+        for row_id in [row_id for row_id in self._fail_order if row_id not in live]:
+            del self._fail_order[row_id]
+        for row in failed:
+            if row.id not in self._fail_order:
+                self._fail_seq += 1
+                self._fail_order[row.id] = self._fail_seq
+        if not failed:
+            return None
+        return max(failed, key=lambda row: (row.updated_at or "", self._fail_order[row.id], row.id))
+
+    def _refresh_footer_status(self, state: str) -> None:
+        """Bottom-left footer line: latest failure reason (red alert icon) while a Failed row exists, else progress."""
+        failed_row = self.latest_failed_row()
+        if failed_row is not None:
+            if self._footer_failed is not True:
+                self.saved_icon.setPixmap(pixmap("alert-circle", FAILED_RED, 20))
+                self._footer_failed = True
+            self.saved_label.setText(short_failure_reason(failed_row.error, failed_row.platform))
+            full = failed_row.error or "Import failed"
+            tip = f"{self._display_handle(failed_row)}: {full}"
+            self.saved_label.setToolTip(tip)
+            self.saved_icon.setToolTip(tip)
+            return
+        if self._footer_failed is not False:
+            self.saved_icon.setPixmap(pixmap("check-circle", "#3E8E1C", 20))
+            self.saved_label.setToolTip("")
+            self.saved_icon.setToolTip("")
+            self._footer_failed = False
         if state == iq.STOPPING:
             self.saved_label.setText("Stopping… in-flight creators finish safely")
-        elif running:
+        elif state == iq.RUNNING:
             self.saved_label.setText("Importing in the background • Progress saved")
         else:
             self.saved_label.setText("Progress saved • Resume any time")
-        for box in (self.min_spin, self.workers_spin):
-            box.setEnabled(state not in (iq.RUNNING, iq.STOPPING))
 
     # ------------------------------------------------------------------ layout
     def reflow(self, width: int) -> None:

@@ -476,5 +476,177 @@ class DialogTests(unittest.TestCase):
                 dialog.deleteLater()
 
 
+class FailingWorld(FakeWorld):
+    """FakeWorld whose failing handles raise a specific (non-retryable) error text."""
+
+    def __init__(self, errors: dict[str, tuple[str, str]], **kwargs):
+        super().__init__(**kwargs)
+        self.errors = dict(errors)
+
+    def fetch(self, link):
+        from app.services.platform_profiles import ProfileFetchError
+
+        if link.store_username in self.errors:
+            message, kind = self.errors[link.store_username]
+            raise ProfileFetchError(message, kind)
+        return super().fetch(link)
+
+
+SESSION_EXPIRED = ("Your Instagram session has expired. Paste fresh cookies in Settings > Platform Accounts > Instagram.",
+                   "login_required")
+YT_NOT_FOUND = ("@fourd was not found on YouTube.", "not_found")
+
+
+@requires_qt
+class FooterFailureReasonTests(unittest.TestCase):
+    """Import Queue footer (bottom-left): latest Failed row's short reason + red alert icon, else progress text."""
+
+    def setUp(self):
+        _app()
+        from unittest import mock
+
+        from app.storage.import_queue_store import ImportQueueStore
+
+        self.db = Path(tempfile.mkdtemp(prefix="cmp_bulk_footer_")) / "creators.db"
+        self.store = ImportQueueStore(self.db)
+        patcher = mock.patch("app.widgets.bulk_import.QMessageBox")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.panels = []
+
+    def tearDown(self):
+        for panel in self.panels:
+            panel.deleteLater()
+        _app().processEvents()
+
+    def _panel(self, queue):
+        from app.widgets.bulk_import import BulkImportPanel
+
+        panel = BulkImportPanel(queue)
+        self.panels.append(panel)
+        return panel
+
+    def _run(self, world, **settings):
+        from app.services.import_links import analyze_links
+        from app.services.import_queue import ImportQueue
+        from app.storage.import_queue_store import ImportSettings
+
+        queue = ImportQueue(self.store, world.services())
+        panel = self._panel(queue)
+        queue.set_settings(ImportSettings(**{"workers": 1, **settings}))
+        queue.add_links(analyze_links(LINKS, world.find))
+        queue.start()
+        self.assertTrue(_wait(lambda: queue.state == "finished"))
+        _app().processEvents()
+        return queue, panel
+
+    @staticmethod
+    def _icon_is_red(panel) -> bool:
+        image = panel.saved_icon.pixmap().toImage()
+        for x in range(image.width()):
+            for y in range(image.height()):
+                color = image.pixelColor(x, y)
+                if color.alpha() > 128 and color.red() > 150 and color.green() < 110 and color.blue() < 110:
+                    return True
+        return False
+
+    @staticmethod
+    def _icon_is_green(panel) -> bool:
+        image = panel.saved_icon.pixmap().toImage()
+        for x in range(image.width()):
+            for y in range(image.height()):
+                color = image.pixelColor(x, y)
+                if color.alpha() > 128 and color.green() > 100 and color.red() < 110 and color.blue() < 80:
+                    return True
+        return False
+
+    def test_short_reason_mapping_and_truncation(self):
+        from app.widgets.bulk_import import REASON_MAX_CHARS, short_failure_reason
+
+        cases = {
+            (SESSION_EXPIRED[0], "instagram"): "Instagram session expired",
+            ("@x was not found on Instagram.", "instagram"): "Instagram profile not found",
+            ("TikTok is rate limiting (HTTP 429).", "tiktok"): "TikTok rate limited",
+            ("Facebook asked for a login — refresh the Facebook cookies in Settings.", "facebook"): "Facebook login required",
+            ("Facebook isn't connected — save Facebook cookies in Settings > Platform Accounts.", "facebook"):
+                "Facebook not connected",
+            ("Could not reach Instagram. Check your internet connection.", "instagram"): "Network error",
+            ("AI analysis failed: Gemini returned an unreadable answer.", "youtube"): "Gemini error",
+            ("AI analysis failed: Gemini quota exceeded. Try Reanalyze later.", "tiktok"): "Gemini quota exceeded",
+            ("Unexpected error: boom", "instagram"): "Unexpected error",
+            ("", ""): "Import failed",
+        }
+        for (error, platform), expected in cases.items():
+            with self.subTest(error=error):
+                self.assertEqual(short_failure_reason(error, platform), expected)
+        long_text = "A very long unusual failure message that nobody mapped to anything at all, really"
+        short = short_failure_reason(long_text, "instagram")
+        self.assertTrue(short.endswith("…"))
+        self.assertLessEqual(len(short), REASON_MAX_CHARS)
+
+    def test_failure_shows_short_reason_and_red_icon(self):
+        queue, panel = self._run(FailingWorld({"one.a": SESSION_EXPIRED}))
+        self.assertEqual(queue.counts()["failed"], 1)
+        self.assertEqual(panel.saved_label.text(), "Instagram session expired")
+        self.assertIn(SESSION_EXPIRED[0], panel.saved_label.toolTip())
+        self.assertTrue(self._icon_is_red(panel))
+        self.assertFalse(self._icon_is_green(panel))
+
+    def test_two_failures_show_latest_then_retry_restores_progress(self):
+        world = FailingWorld({"one.a": SESSION_EXPIRED, "fourd": YT_NOT_FOUND})
+        queue, panel = self._run(world)
+        self.assertEqual(queue.counts()["failed"], 2)
+        self.assertEqual(panel.saved_label.text(), "YouTube profile not found")  # fourd failed after one.a
+        world.errors.clear()
+        panel.retry_failed()
+        self.assertTrue(_wait(lambda: queue.state == "finished" and queue.counts()["failed"] == 0))
+        _app().processEvents()
+        self.assertEqual(panel.saved_label.text(), "Progress saved • Resume any time")
+        self.assertEqual(panel.saved_label.toolTip(), "")
+        self.assertTrue(self._icon_is_green(panel))
+        self.assertFalse(self._icon_is_red(panel))
+
+    def test_removing_failed_rows_restores_progress(self):
+        world = FailingWorld({"one.a": SESSION_EXPIRED, "fourd": YT_NOT_FOUND})
+        queue, panel = self._run(world)
+        from app.storage import import_queue_store as qs
+
+        latest = next(row for row in queue.rows if row.handle == "fourd")
+        queue.remove_row(latest.id)
+        _app().processEvents()
+        self.assertEqual(panel.saved_label.text(), "Instagram session expired")  # the remaining failure
+        other = next(row for row in queue.rows if row.status == qs.FAILED)
+        queue.remove_row(other.id)
+        _app().processEvents()
+        self.assertEqual(panel.saved_label.text(), "Progress saved • Resume any time")
+        self.assertTrue(self._icon_is_green(panel))
+
+    def test_restart_restores_queue_and_latest_failed_reason(self):
+        import sqlite3
+
+        from app.services.import_queue import ImportQueue
+        from app.storage import import_queue_store as qs
+        from app.storage.import_queue_store import ImportQueueStore
+
+        world = FailingWorld({"one.a": SESSION_EXPIRED, "fourd": YT_NOT_FOUND})
+        queue, _panel = self._run(world)
+        rows = {row.handle: row for row in queue.rows}
+        # the earlier-positioned row failed LAST: the restored footer must follow the stored failure time
+        with sqlite3.connect(self.db) as db:
+            db.execute("UPDATE import_queue SET updated_at = ? WHERE id = ?", ("2026-12-06T10:00:05", rows["one.a"].id))
+            db.execute("UPDATE import_queue SET updated_at = ? WHERE id = ?", ("2026-12-06T10:00:01", rows["fourd"].id))
+        restarted = ImportQueue(ImportQueueStore(self.db), world.services())
+        self.assertTrue(restarted.restore())
+        self.assertEqual(restarted.counts()["failed"], 2)
+        self.assertEqual([row.error for row in restarted.rows if row.status == qs.FAILED],
+                         [SESSION_EXPIRED[0], YT_NOT_FOUND[0]])
+        panel = self._panel(restarted)
+        _app().processEvents()
+        self.assertEqual(panel.queue_table.rowCount(), len(restarted.rows))
+        self.assertEqual(panel.saved_label.text(), "Instagram session expired")
+        self.assertIn(SESSION_EXPIRED[0], panel.saved_label.toolTip())
+        self.assertTrue(self._icon_is_red(panel))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

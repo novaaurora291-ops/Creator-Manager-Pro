@@ -38,6 +38,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P3] [creators] Import Queue footer shows the latest failed row's short reason with a red alert icon (tooltip = full error), restored after restart; normal progress line when no failures (2026-12-06, v1.8.1).
 - [x] [P1] [assets] My Assets > Add Asset dialog: Auto Import (links -> fetch -> Gemini niche/country, Detected Assets table, Edit / Remove, Save only Ready rows) + Manual Add; saved assets in library_store and shown on the page (2026-12-06, v1.8.0).
 - [x] [P1] [excel] Excel Sync: template, bidirectional sync, conflict preview, backups, Sync History, Auto Update (2026-12-04, v1.7.0).
 - [x] [P1] [creators] Bulk Add Creator: Auto Import for Instagram / TikTok / YouTube / Facebook links + Excel/CSV/TXT,
