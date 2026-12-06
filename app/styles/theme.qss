@@ -890,3 +890,102 @@ QLabel#QueueEmpty { font-size: 12px; color: #85857C; padding: 26px; background: 
 QLabel#SavedNote { font-size: 12px; color: #33332E; background: transparent; }
 QToolButton#RowMenuButton { background: #FFFFFF; border: 1px solid #E8E8E1; border-radius: 7px; }
 QToolButton#RowMenuButton:hover { background: #F4F5EE; }
+
+/* ---- My Assets > Add Asset dialog (v1.8.0: Auto Import + Manual Add) ---- */
+QDialog#AddAssetDialog, QWidget#AddAssetHost, QScrollArea#AddAssetScroll { background: #FFFFFF; }
+QFrame#AddAssetFooter { background: #FFFFFF; border: none; }
+QLabel#AddAssetTitle { font-size: 24px; font-weight: 700; color: #171717; background: transparent; }
+QPushButton#AssetModeTab {
+    background: #FFFFFF;
+    border: 1px solid #DEDED6;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #171717;
+    padding: 0 14px;
+}
+QPushButton#AssetModeTab:hover { background: #F6F7F0; }
+QPushButton#AssetModeTab:checked { background: #D7FF59; border: 1px solid #C9EE4A; }
+QLabel#AssetFieldTitle { font-size: 13px; font-weight: 700; color: #171717; background: transparent; }
+QPlainTextEdit#AssetLinksEditor {
+    background: #FFFFFF;
+    border: 1px solid #DEDED6;
+    border-radius: 8px;
+    padding: 6px 8px;
+    color: #171717;
+    font-size: 13px;
+    selection-background-color: #D7FF59;
+    selection-color: #171717;
+}
+QPlainTextEdit#AssetLinksEditor:focus { border: 1px solid #B6D878; }
+QPushButton#AssetFetchButton {
+    background: #D7FF59;
+    border: 1px solid #C9EE4A;
+    border-radius: 8px;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #171717;
+}
+QPushButton#AssetFetchButton:hover { background: #C9F348; }
+QLabel#AssetLinkStatus { font-size: 12px; font-weight: 600; color: #2B2B26; background: transparent; }
+QLabel#AssetLinkStatus[state="warn"] { color: #A15C07; }
+QLabel#AssetLinkStatus[state="empty"] { color: #77776F; font-weight: 500; }
+QPushButton#AssetTextLink {
+    background: transparent;
+    border: none;
+    color: #2B2B26;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: underline;
+    padding: 2px 0;
+}
+QPushButton#AssetTextLink:hover { color: #4C8520; }
+QFrame#GeminiAutoCard { background: #F8F8F5; border: 1px solid #E5E5DE; border-radius: 9px; }
+QLabel#GeminiAutoTitle { font-size: 15px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#GeminiAutoSubtitle { font-size: 12px; color: #44443E; background: transparent; }
+QLabel#AssetSectionTitle { font-size: 17px; font-weight: 700; color: #171717; background: transparent; }
+QFrame#DetectedTableFrame { background: #FFFFFF; border: 1px solid #E5E5DE; border-radius: 9px; }
+QTableWidget#DetectedAssetsTable { background: #FFFFFF; border: none; font-size: 12px; }
+QTableWidget#DetectedAssetsTable QHeaderView::section {
+    background: #F7F7F3;
+    color: #171717;
+    border: none;
+    border-bottom: 1px solid #ECECE5;
+    padding: 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+}
+QWidget#DetectedAssetCell { background: transparent; }
+QLabel#DetectedAssetName { font-size: 12px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#DetectedAssetHandle { font-size: 11px; color: #55554E; background: transparent; }
+QLabel#DetectedText { font-size: 12px; color: #171717; background: transparent; }
+QLabel#DetectedText[unknown="true"] { color: #8A8A80; }
+QLabel#DetectedEmpty { font-size: 12px; color: #85857C; padding: 26px; background: transparent; }
+QToolButton#DetectedRowButton { background: transparent; border: none; border-radius: 6px; }
+QToolButton#DetectedRowButton:hover { background: #F1F2EA; }
+QToolButton#DetectedRowButton:disabled { background: transparent; }
+QLabel#AssetFooterNote { font-size: 12px; color: #66665E; background: transparent; }
+QPushButton#AssetFooterSecondary {
+    background: #FFFFFF;
+    border: 1px solid #DEDED6;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #171717;
+    padding: 0 16px;
+}
+QPushButton#AssetFooterSecondary:hover { background: #F4F5EE; }
+QPushButton#AssetFooterPrimary {
+    background: #D7FF59;
+    border: 1px solid #C9EE4A;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #171717;
+    padding: 0 18px;
+}
+QPushButton#AssetFooterPrimary:hover { background: #C9F348; }
+QPushButton#AssetFooterPrimary:disabled { background: #EEF8CF; border-color: #E2F0BA; color: #8A8A80; }
+QDialog#AssetEditDialog { background: #FFFFFF; }
+QLabel#AssetEditTitle { font-size: 18px; font-weight: 700; background: transparent; }

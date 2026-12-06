@@ -68,7 +68,12 @@ _MIGRATIONS = {
     "videos": (("niche", "TEXT NOT NULL DEFAULT ''"), ("published_date", "TEXT NOT NULL DEFAULT ''"),
                ("notes", "TEXT NOT NULL DEFAULT ''")),
     "assets": (("asset_type", "TEXT NOT NULL DEFAULT ''"), ("linked_creators", "TEXT NOT NULL DEFAULT ''"),
-               ("notes", "TEXT NOT NULL DEFAULT ''")),
+               ("notes", "TEXT NOT NULL DEFAULT ''"),
+               # v1.8.0: My Assets page fields (Add Asset dialog: Auto Import + Manual Add)
+               ("handle", "TEXT NOT NULL DEFAULT ''"), ("niche", "TEXT NOT NULL DEFAULT ''"),
+               ("country", "TEXT NOT NULL DEFAULT ''"), ("email", "TEXT NOT NULL DEFAULT ''"),
+               ("status", "TEXT NOT NULL DEFAULT ''"), ("avatar_path", "TEXT NOT NULL DEFAULT ''"),
+               ("page_type", "TEXT NOT NULL DEFAULT ''"), ("page_monetization", "TEXT NOT NULL DEFAULT ''")),
 }
 YT_STATUSES = ("Yes", "No", "Unknown")
 
@@ -123,6 +128,15 @@ class AssetRecord:
     asset_type: str = ""        # e.g. "YouTube Channel", "Facebook Page" (Excel Sync)
     linked_creators: str = ""   # comma-separated handles
     notes: str = ""
+    # v1.8.0 — fields the My Assets page shows (not part of the Excel template)
+    handle: str = ""            # "@handle" or page name
+    niche: str = ""
+    country: str = ""
+    email: str = ""
+    status: str = ""            # Active / Paused / Under Review (page status)
+    avatar_path: str = ""       # local profile picture (<data dir>/asset_photos/...)
+    page_type: str = ""         # Page / Profile / Channel / Group (page asset type)
+    page_monetization: str = ""  # Monetized / Non-Monetized / Pending (page label; "Pending" has no store status)
     id: int | None = None
 
     @property

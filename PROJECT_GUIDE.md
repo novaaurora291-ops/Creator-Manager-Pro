@@ -28,14 +28,16 @@ app/
   data/
     sample_data.py          Creator dataclass, niches (hair niches, audio types), demo creators, stats, NAVIGATION
     video_data.py           Video dataclass, download/upload statuses, demo VIDEO_RECORDS
-    asset_data.py           Asset dataclass, platforms/types/monetization, demo assets, formatters
+    asset_data.py           Asset dataclass (+ store_id / avatar_path for saved assets), platforms/types, demo assets, formatters
   pages/
     dashboard.py            Dashboard: stats, platform donut, video activity, tasks, recent activity (responsive)
     creators.py             Creators: search, category chips, favourites, grid/list view, advanced filter, details panel
     creator_dialog.py       Add/Edit creator dialog: Auto Import (bulk) + Manual Add tabs; edit/review form (+ CreatorComboBox)
     videos.py               Video Manager: filters, status tabs, bulk bar, table, pagination, focus/details modes
     video_dialog.py         Add/Edit video dialog
-    assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle
+    assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle;
+                            AssetForm (Manual Add / Edit form), AssetDialog (edit), AddAssetDialog (Auto Import + Manual Add tabs).
+                            Saved assets = library_store rows (listed first), demo assets stay in memory
     settings.py             Settings: tabs (only "Platform Accounts" enabled in this milestone)
     excel_sync.py           Excel Sync page (connect workbook, Validate Template, preview/conflicts, Sync Now, Auto Update, history)
     placeholder.py          Placeholder pages (legacy)
@@ -53,14 +55,18 @@ app/
     platform_accounts.py    Settings > Platform Accounts cards, cookie editor, CookieSecurityPanel
     excel_sync.py           Excel Sync widgets: status cards, change preview / conflict table (Keep Excel / Keep Tool / Skip)
     bulk_import.py          Add Creator > Auto Import: Import Creators / Import Settings cards, live Import Queue table, footer
+    asset_import.py         Add Asset > Auto Import tab: URLs box, Gemini Auto-Analyze toggle, Detected Assets table, Edit dialog
   services/
     import_links.py         Bulk import link parsing: platform detection, handle normalisation, duplicates, xlsx/csv/txt
     platform_profiles.py    Real profile fetchers: Instagram (session), TikTok (headless browser), YouTube (public), Facebook (session)
     excel_template.py       Workbook layout: 4 sheets, headers, validation, conditional formatting, autofilter; create_template()
     excel_sync.py           Two-way sync engine: preview(), apply(), snapshots, backups, Sync History
     import_queue.py         ImportQueue state machine + QThreadPool workers (fetch -> photo -> Gemini -> save), service limits
+    asset_import.py         Add Asset Auto Import: per-line link parsing + duplicates, AssetFetchJob (fetch -> avatar -> Gemini
+                            niche/country), AssetImportRunner (shared QThreadPool), AssetRecord <-> Asset bridge, save_ready_rows
   storage/
-    library_store.py        Videos / assets / sync_history + creator_extras (YT Status, Notes)
+    library_store.py        Videos / assets / sync_history + creator_extras (YT Status, Notes); assets has page columns since
+                            v1.8.0 (handle, niche, country, email, status, avatar_path, page_type, page_monetization)
     import_queue_store.py   Persistent queue: tables import_queue / import_queue_meta in creators.db (resume after restart)
   resources/
     icons.py                Inline SVG icon set -> QIcon/QPixmap
@@ -72,6 +78,7 @@ screenshots/                Reference UI screenshots per milestone (documentatio
 tests/test_smoke.py         Smoke tests (syntax, data, cookie parsing, offscreen MainWindow + all pages)
 tests/test_excel_sync.py    Excel Sync: template, preview/apply, conflicts, backups, locked/invalid workbook
 tests/test_bulk_import.py   Bulk import: link detection, duplicates, files, parsers, queue state machine (fake fetchers)
+tests/test_asset_import.py  Add Asset Auto Import: parsing, fetch/Gemini jobs, dialog rows + statuses, edit, save, page refresh
 ```
 
 ## 4. Navigation
@@ -109,7 +116,7 @@ different) -> conflict shown in the preview with Keep Excel / Keep Tool / Skip. 
 missing on one side are reported (Missing in Excel / Missing in Tool) and never deleted automatically. Apply re-checks
 the workbook, refuses a locked file, backs up workbook + DB to `excel_backups/`, edits cells in place, saves atomically
 (DB restored if the save fails) and appends Sync History to the workbook and `library_store`. Auto Update applies safe
-changes only. Limits: Video Manager / My Assets pages still show in-memory demo data (videos/assets that come from Excel are visible in Reports only); Creator YT Status / Notes are stored in the `library_store` `creator_extras` table; followers come back from the tool in short form (e.g. "9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
+changes only. Limits: Video Manager still shows in-memory demo data (videos from Excel are visible in Reports only); My Assets lists library_store assets since v1.8.0; Creator YT Status / Notes are stored in the `library_store` `creator_extras` table; followers come back from the tool in short form (e.g. "9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
 
 ## 6. Instagram preview (WebView2) — critical design
 1. `main.py` sets `QT_WEBVIEW_PLUGIN=webview2`, calls `configure_mobile_emulation()` (sets
@@ -151,3 +158,17 @@ Windows PC they run fully.
 4. Create the venv once: `py -3.12 -m venv .venv` then `.venv\Scripts\python -m pip install -r requirements.txt`.
 5. Run `RUN_TESTS.bat`, then `.venv\Scripts\python main.py`.
 After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
+
+## My Assets > Add Asset (v1.8.0)
+- `AddAssetDialog` (`app/pages/assets.py`): tabs **Auto Import** (lime when active) and **Manual Add** (the unchanged
+  asset form, `AssetForm`). Footer: Cancel + "Save Assets (N)" (N = Ready rows) / "Save Asset" in Manual Add.
+- Auto Import: one URL per line -> `asset_import.parse_asset_lines` (platform auto-detect via `import_links.detect_link`,
+  duplicates in the list and already on the page, invalid lines). Gemini Auto-Analyze ON = rows start fetching 800 ms
+  after typing/paste stops; OFF = only Fetch Details fetches and niche/country stay Unknown. Jobs run on a shared
+  QThreadPool (3 workers; Instagram/TikTok still max 2 browsers via `platform_profiles.BROWSER_SLOTS`; Gemini shares the
+  bulk import locks). Avatars go to `<data dir>/asset_photos/` (unsaved ones are deleted when the dialog closes).
+- Statuses: Waiting, Fetching, Analyzing, Ready, Duplicate, Failed (tooltip = reason), Invalid. Pencil = edit name /
+  handle / followers / niche / country -> Ready. X = remove the row and its line.
+- Save stores only Ready rows in `library_store.assets` (monetization "Not Monetized", page type by platform, url,
+  handle, niche, country, avatar_path); the page reloads (`AssetsPage.reload_saved`). Manual Add / Edit / Delete /
+  monetization toggle of saved assets also write to library_store; demo assets remain in-memory.

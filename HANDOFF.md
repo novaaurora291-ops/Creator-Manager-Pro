@@ -3,14 +3,17 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-04
-**Version:** 1.7.0
+**Last updated:** 2026-12-06
+**Version:** 1.8.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
 - Complete PySide6 desktop UI: Dashboard, Creators, Video Manager, My Assets, Settings > Platform Accounts.
 - Excel Sync (v1.7.0) and Reports (v1.4.0) are real. Other Settings tabs are disabled ("Not included in this UI milestone").
-- Creators are stored permanently in SQLite (`creator_store`); videos/assets are still in-memory demo data.
+- Creators are stored permanently in SQLite (`creator_store`); My Assets shows saved assets from `library_store` (v1.8.0)
+  above the in-memory demo assets; Video Manager still shows in-memory demo data.
+- My Assets > Add Asset (v1.8.0): Auto Import (links -> real fetch -> Gemini niche/country -> Detected Assets table ->
+  Save only Ready rows) + Manual Add (original form).
 - Add Creator has a bulk **Auto Import** tab (v1.6.0): many Instagram / TikTok / YouTube / Facebook links or an
   .xlsx/.csv/.txt file -> persisted queue with parallel workers, Pause / Resume / Stop / Retry Failed, restart resume.
 - Instagram reel preview works through native WebView2 with imported cookies (lazy browser creation fix in place).
@@ -23,9 +26,23 @@
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
   for Retry Failed once Gemini works again (owner: Re-login in Settings or add a Gemini API key).
-- Next P1: wire Video Manager + My Assets pages to `library_store` (Excel videos/assets then show there, not only in Reports).
+- Instagram cookie session is EXPIRED (seen live 2026-12-06): Instagram fetches fail until the owner pastes fresh cookies.
+- Next P1: wire the Video Manager page to `library_store` (My Assets done in v1.8.0).
+- A parallel worker is adding a failed-reason footer line to the Creators Auto Import queue (v1.8.1, bulk_import.py).
 
-## Last change — Excel Sync (2026-12-04, v1.7.0)
+## Last change — Add Asset dialog: Auto Import + Manual Add (2026-12-06, v1.8.0)
+- Files: `app/pages/assets.py` (AssetForm, AssetDialog, AddAssetDialog, page reads/writes library_store),
+  `app/widgets/asset_import.py` (Auto Import tab UI), `app/services/asset_import.py` (parsing, jobs, runner, bridge),
+  `app/widgets/assets.py` (round photo avatars), `app/data/asset_data.py` (Asset.store_id / avatar_path),
+  `app/storage/library_store.py` (8 new asset columns), `app/styles/theme.qss`, `tests/test_asset_import.py`.
+- Behaviour: one URL per line; auto platform detect; duplicates (list / already on page) and invalid lines flagged;
+  Gemini Auto-Analyze ON = auto fetch + analyze 800 ms after typing stops, OFF = Fetch Details only (Unknown niche /
+  country); Failed rows show the reason on hover; pencil edits a row -> Ready; Save stores only Ready rows and the page
+  reloads. Avatars in `<data dir>/asset_photos/`.
+- Tests: 119 pass. Live on temp data copy: TikTok + YouTube Ready with Gemini niche, duplicate flagged, both Instagram
+  links Failed (expired Instagram session). Screenshot checked at 1440 px (no clipping).
+
+## Earlier — Excel Sync (2026-12-04, v1.7.0)
 - Files: `app/services/excel_template.py` (4 sheets Videos / Creators / My Assets / Sync History, validation, CF,
   autofilter), template `templates/Creator_Manager_Pro.xlsx`, `app/services/excel_sync.py` (preview / apply engine),
   `app/widgets/excel_sync.py` + `app/pages/excel_sync.py` + `app/styles/excel_sync.qss` (page UI),
@@ -130,8 +147,9 @@
 
 ## Next steps (suggested order — confirm with owner)
 1. Retry Failed bulk rows once Gemini works; investigate Gemini Web Chat errors (`gemini_web.ask`).
-2. P1: wire Video Manager + My Assets pages to `library_store`.
-3. Then P2 items from `BACKLOG.md`.
+2. Owner: refresh Instagram cookies (expired), then re-check Add Asset with an Instagram link.
+3. P1: wire the Video Manager page to `library_store`; decide whether to drop the demo assets on My Assets.
+4. Then P2 items from `BACKLOG.md`.
 
 ## Known risks / gotchas
 - Never create `QWebView` eagerly; never make the main window translucent (see `AGENTS.md` §3).

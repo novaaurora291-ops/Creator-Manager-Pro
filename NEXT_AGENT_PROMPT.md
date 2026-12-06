@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-04 · **Version:** 1.7.0 · **Branch:** `main`
+**Last updated:** 2026-12-06 · **Version:** 1.8.0 · **Branch:** `main`
 
 ---
 
@@ -46,8 +46,18 @@ snapshot hashes, conflict preview (Keep Excel / Keep Tool / Skip), missing rows 
 Sync History in workbook + DB, Auto Update = safe changes only. 106 tests pass (29 in `tests/test_excel_sync.py`).
 Limits: Video Manager / My Assets pages still show in-memory demo data (videos/assets that come from Excel are visible in Reports only); Creator YT Status / Notes are stored in the `library_store` `creator_extras` table; followers come back from the tool in short form (e.g. "9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
 
-**In progress:** Retry the failed bulk rows once Gemini works. Next P1: wire Video Manager / My Assets
-pages to `library_store` (Excel videos/assets then show there, not only in Reports).
+**v1.8.0:** My Assets > Add Asset dialog (`AddAssetDialog` in `app/pages/assets.py`, `app/widgets/asset_import.py`,
+`app/services/asset_import.py`): Auto Import tab (URLs one per line, Fetch Details / Paste / Clear, auto platform
+detect, Gemini Auto-Analyze toggle with debounced auto-fetch, Detected Assets table with avatar/initials, statuses
+Waiting / Fetching / Analyzing / Ready / Duplicate / Failed (tooltip) / Invalid, Edit pencil -> Ready, Remove x) and
+Manual Add tab (original form = `AssetForm`). Save Assets (N) saves only Ready rows into `library_store.assets`
+(new columns handle, niche, country, email, status, avatar_path, page_type, page_monetization). The My Assets page
+now lists saved assets (newest first) above the demo assets; add / edit / delete / monetization persist for saved
+ones. 119 tests pass (13 in `tests/test_asset_import.py`). Live 2026-12-06: TikTok + YouTube OK with Gemini niche;
+Instagram session cookies are expired (owner must paste fresh ones).
+
+**In progress:** Retry the failed bulk rows once Gemini works. Next P1: wire the Video Manager page to
+`library_store`. Ask the owner whether to remove the demo assets from My Assets.
 
 **Next task after that:** P2 items from `BACKLOG.md`.
 

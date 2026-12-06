@@ -1,4 +1,4 @@
-"""Fictional demo data for the My Assets page (GUI-only, in-memory)."""
+"""Fictional demo data for the My Assets page (in-memory) + the Asset model the page also uses for saved assets."""
 
 from dataclasses import dataclass, field
 
@@ -49,6 +49,8 @@ class Asset:
     reach: str = "—"
     engagement: str = "—"
     color: int = 0                 # logo palette index
+    store_id: int | None = None    # library_store assets.id when the asset is saved (None = demo row)
+    avatar_path: str = ""          # local profile picture, "" = initials avatar
 
 
 def format_count(value: int) -> str:

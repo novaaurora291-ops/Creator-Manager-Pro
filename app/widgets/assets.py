@@ -1,6 +1,7 @@
-"""Widgets for the My Assets page (GUI-only, demo data)."""
+"""Widgets for the My Assets page (demo + saved assets)."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
@@ -130,6 +131,42 @@ def asset_avatar(name: str, palette: int, size: int = 72) -> QPixmap:
     return image
 
 
+@lru_cache(maxsize=256)
+def round_photo(path: str, size: int, mtime: float = 0.0) -> QPixmap:
+    """Circular crop of a local picture (null pixmap when the file can't be read)."""
+    source = QPixmap(path)
+    if source.isNull():
+        return QPixmap()
+    scale = 2
+    image = QPixmap(size * scale, size * scale)
+    image.setDevicePixelRatio(scale)
+    image.fill(Qt.GlobalColor.transparent)
+    side = min(source.width(), source.height())
+    crop = source.copy((source.width() - side) // 2, (source.height() - side) // 2, side, side)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    clip = QPainterPath()
+    clip.addEllipse(QRectF(0, 0, size, size))
+    painter.setClipPath(clip)
+    painter.drawPixmap(QRectF(0, 0, size, size), crop, QRectF(crop.rect()))
+    painter.end()
+    return image
+
+
+def avatar_pixmap(name: str, path: str, size: int, palette: int = 0) -> tuple[QPixmap, bool]:
+    """(pixmap, is_photo): the round local photo when the file exists, else the initials circle."""
+    if path and Path(path).is_file():
+        photo = round_photo(path, size, Path(path).stat().st_mtime)
+        if not photo.isNull():
+            return photo, True
+    return asset_avatar(name or "?", palette, size), False
+
+
+def asset_picture(asset: Asset, size: int) -> QPixmap:
+    return avatar_pixmap(asset.name, asset.avatar_path, size, asset.color)[0]
+
+
 def platform_label(asset: Asset) -> str:
     return f"{asset.platform} {asset.asset_type}"
 
@@ -226,7 +263,7 @@ class AssetCard(QFrame):
         top = QHBoxLayout()
         top.setSpacing(12)
         picture = QLabel()
-        picture.setPixmap(asset_avatar(asset.name, asset.color, 64))
+        picture.setPixmap(asset_picture(asset, 64))
         picture.setFixedSize(64, 64)
         top.addWidget(picture, alignment=Qt.AlignmentFlag.AlignTop)
 
@@ -641,7 +678,7 @@ class AssetDetailsPanel(QFrame):
             self.stack.setCurrentIndex(0)
             return
         self.stack.setCurrentIndex(1)
-        self.picture.setPixmap(asset_avatar(asset.name, asset.color, 86))
+        self.picture.setPixmap(asset_picture(asset, 86))
         self.name.setText(asset.name)
         self._clear(self.badges)
         self.badges.addWidget(badge(asset.monetization, MONETIZATION_COLORS[asset.monetization]))

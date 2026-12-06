@@ -2,6 +2,39 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.8.0] - 2026-12-06 — My Assets: Add Asset dialog (Auto Import + Manual Add), saved assets on the page
+### Added
+- **Add Asset** dialog (`AddAssetDialog`, `app/pages/assets.py`) per the owner's mockup: tabs **Auto Import** (lime,
+  default) and **Manual Add** (the existing asset form, now `AssetForm`, fields unchanged). Footer Cancel +
+  "Save Assets (N)" (N = Ready rows).
+- Auto Import tab (`app/widgets/asset_import.py`): "Profile, page, or channel URLs" box (one URL per line) with Fetch
+  Details, Paste, Clear and the line "N valid links detected • Auto-detect platform" (+ duplicates / invalid);
+  "Gemini Auto-Analyze" card with toggle (ON: valid links fetch + analyze automatically 800 ms after paste/typing;
+  OFF: only Fetch Details, niche / country stay Unknown); "Detected Assets" table (28 px round avatar or initials,
+  bold name over @handle, Platform, Followers, Niche (Gemini), Country, Status pill, Edit pencil, Remove x).
+  Statuses: Waiting, Fetching, Analyzing, Ready, Duplicate (in the list / already in My Assets), Failed (tooltip =
+  reason), Invalid. Edit fixes name / handle / followers / niche / country and marks the row Ready.
+- `app/services/asset_import.py`: per-line parsing (reuses `import_links.detect_link`), `AssetFetchJob` (reuses
+  `platform_profiles.fetch_profile` + the bulk-import Gemini path `creator_analysis.analyze_creator` and its locks;
+  Gemini errors never fail a row), `AssetImportRunner` (shared QThreadPool, 3 workers, never blocks the UI; closing
+  the dialog cancels and deletes unsaved avatars), AssetRecord <-> Asset bridge, `save_ready_rows`.
+- `tests/test_asset_import.py` (13 tests, fake fetcher + fake Gemini).
+### Changed
+- `library_store.assets`: new columns handle, niche, country, email, status, avatar_path, page_type,
+  page_monetization (ALTER TABLE migration; Excel Sync / Reports unchanged).
+- My Assets page lists saved assets from `library_store` (newest first) above the in-memory demo assets; Add (both
+  tabs), Edit, Delete, monetization toggle and Link Creator of saved assets write to `library_store`. Asset cards and
+  the details panel show the saved profile photo (initials circle when there is none).
+### Verified
+- 119 tests pass on the owner's PC (106 + 13 new). Live on a temp COPY of the owner's data (2026-12-06): TikTok
+  khaby.lame -> Khabane lame, 163M, Comedy, Ready; YouTube MrBeast -> 529M, Lifestyle, Ready; repeated vicblends URL ->
+  Duplicate; Instagram vicblends and braid.studio -> Failed "Your Instagram session has expired" (the saved Instagram
+  cookies are expired). Gemini answered (niche filled; country Unknown — no explicit evidence). Saved 2 assets, page
+  went from 12 to 14 assets.
+### Known limits
+- Unknown followers are saved as 0; Gemini country is "Unknown" unless the bio states it; demo assets are still shown
+  next to saved ones; the header "Import Assets" button is still a placeholder.
+
 ## [1.7.0] - 2026-12-04 — Excel Sync (template, bidirectional sync, conflict preview, backups, history)
 ### Added
 - Real **Excel Sync** page (`app/pages/excel_sync.py`, `app/widgets/excel_sync.py`, `app/styles/excel_sync.qss`) replacing the placeholder.

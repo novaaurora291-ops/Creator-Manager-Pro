@@ -1,4 +1,9 @@
-"""My Assets page: pages, profiles and channels the team owns (GUI-only demo)."""
+"""My Assets page: pages, profiles and channels the team owns.
+
+Saved assets come from `library_store` (the same `assets` table Reports and Excel Sync use) and are listed first;
+the fictional demo assets stay in memory below them. Add Asset = Auto Import (links -> fetch -> Gemini) or
+Manual Add (the original form); both save to library_store.
+"""
 
 from dataclasses import replace
 
@@ -23,6 +28,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -46,33 +52,16 @@ from app.widgets.assets import AssetCard, AssetDetailsPanel, open_asset_url
 from app.widgets.common import ElidedLabel, IconLabel, IconTile, ProgressRing
 
 
-# --------------------------------------------------------------------------- dialog
+# --------------------------------------------------------------------------- form + dialogs
 
-class AssetDialog(QDialog):
-    def __init__(self, asset: Asset | None = None, parent: QWidget | None = None):
+class AssetForm(QScrollArea):
+    """The Manual Add / Edit Asset form (fields unchanged since v1.0). Used by AssetDialog and AddAssetDialog."""
+
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.asset = asset
-        self.setObjectName("VideoDialog")
-        self.setModal(True)
-        self.setWindowTitle("Edit Asset" if asset else "Add Asset")
-        self.setMinimumWidth(520)
-        self.resize(560, 720)
-
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(18, 18, 18, 18)
-        card = QFrame()
-        card.setObjectName("DialogCard")
-        outer.addWidget(card)
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(12)
-        title = QLabel("Edit Asset" if asset else "Add Asset")
-        title.setStyleSheet("font-size:20px;font-weight:700;")
-        layout.addWidget(title)
-        subtitle = QLabel("Demo only: changes stay in this session.")
-        subtitle.setObjectName("MutedText")
-        layout.addWidget(subtitle)
-
+        self.setObjectName("CreatorFormScroll")
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
         form = QFormLayout()
         form.setHorizontalSpacing(14)
         form.setVerticalSpacing(9)
@@ -110,30 +99,9 @@ class AssetDialog(QDialog):
             caption = QLabel(label)
             caption.setStyleSheet("font-size:12px;color:#55554E;")
             form.addRow(caption, widget)
-        scroll = QScrollArea()
-        scroll.setObjectName("CreatorFormScroll")
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
         holder = QWidget()
         holder.setLayout(form)
-        scroll.setWidget(holder)
-        layout.addWidget(scroll, stretch=1)
-
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        cancel = QPushButton("Cancel")
-        cancel.setObjectName("SecondaryButton")
-        cancel.setFixedHeight(36)
-        cancel.clicked.connect(self.reject)
-        buttons.addWidget(cancel)
-        save = QPushButton("Save Asset")
-        save.setObjectName("AddCreatorButton")
-        save.setFixedHeight(36)
-        save.clicked.connect(self._accept)
-        buttons.addWidget(save)
-        layout.addLayout(buttons)
-        if asset:
-            self._load(asset)
+        self.setWidget(holder)
 
     @staticmethod
     def _line(placeholder: str) -> QLineEdit:
@@ -162,7 +130,7 @@ class AssetDialog(QDialog):
         spin.setFixedHeight(36)
         return spin
 
-    def _load(self, asset: Asset) -> None:
+    def load(self, asset: Asset) -> None:
         self.name.setText(asset.name)
         self.handle.setText(asset.handle)
         for combo, value in ((self.platform, asset.platform), (self.asset_type, asset.asset_type),
@@ -179,11 +147,11 @@ class AssetDialog(QDialog):
             item = self.creators.item(row)
             item.setCheckState(Qt.CheckState.Checked if item.text() in asset.creators else Qt.CheckState.Unchecked)
 
-    def _accept(self) -> None:
+    def validate(self, parent: QWidget) -> bool:
         if not self.name.text().strip() or not self.handle.text().strip():
-            QMessageBox.warning(self, "Missing details", "Asset name and handle are required.")
-            return
-        self.accept()
+            QMessageBox.warning(parent, "Missing details", "Asset name and handle are required.")
+            return False
+        return True
 
     def values(self) -> dict:
         creators = tuple(
@@ -208,6 +176,215 @@ class AssetDialog(QDialog):
             "notes": self.notes.toPlainText().strip(),
             "creators": creators,
         }
+
+
+class AssetDialog(QDialog):
+    """Edit Asset (and the pre-v1.8 single Add form): the AssetForm in a card."""
+
+    def __init__(self, asset: Asset | None = None, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.asset = asset
+        self.setObjectName("VideoDialog")
+        self.setModal(True)
+        self.setWindowTitle("Edit Asset" if asset else "Add Asset")
+        self.setMinimumWidth(520)
+        self.resize(560, 720)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(18, 18, 18, 18)
+        card = QFrame()
+        card.setObjectName("DialogCard")
+        outer.addWidget(card)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(12)
+        title = QLabel("Edit Asset" if asset else "Add Asset")
+        title.setStyleSheet("font-size:20px;font-weight:700;")
+        layout.addWidget(title)
+        saved = asset is None or asset.store_id is not None
+        subtitle = QLabel("Saved to your asset library." if saved else "Demo only: changes stay in this session.")
+        subtitle.setObjectName("MutedText")
+        layout.addWidget(subtitle)
+        self.form = AssetForm()
+        layout.addWidget(self.form, stretch=1)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        cancel = QPushButton("Cancel")
+        cancel.setObjectName("SecondaryButton")
+        cancel.setFixedHeight(36)
+        cancel.clicked.connect(self.reject)
+        buttons.addWidget(cancel)
+        save = QPushButton("Save Asset")
+        save.setObjectName("AddCreatorButton")
+        save.setFixedHeight(36)
+        save.clicked.connect(self._accept)
+        buttons.addWidget(save)
+        layout.addLayout(buttons)
+        if asset:
+            self.form.load(asset)
+
+    def _accept(self) -> None:
+        if self.form.validate(self):
+            self.accept()
+
+    def values(self) -> dict:
+        return self.form.values()
+
+
+class AddAssetDialog(QDialog):
+    """Add Asset: "Auto Import" (links -> fetch -> Gemini -> Detected Assets table) and "Manual Add" (AssetForm).
+
+    Auto Import saves only Ready rows straight to library_store (`saved_records`); Manual Add returns its values
+    (`manual_values()`) and the page saves them. `mode` tells the page which one closed the dialog.
+    """
+
+    def __init__(self, parent: QWidget | None = None, exists=None, runner=None, store=None):
+        super().__init__(parent)
+        from app.services.asset_import import AssetImportRunner
+        from app.widgets.asset_import import AutoImportPanel
+
+        self.exists = exists
+        self.store = store
+        self.saved_records: list = []
+        self.mode = "auto"
+        self.setObjectName("AddAssetDialog")
+        self.setModal(True)
+        self.setWindowTitle("Add Asset - Creator Manager Pro")
+        self.setMinimumSize(640, 620)
+        self.resize(760, 880)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        head = QWidget()
+        head.setObjectName("AddAssetHost")
+        head_layout = QVBoxLayout(head)
+        head_layout.setContentsMargins(28, 20, 28, 14)
+        head_layout.setSpacing(16)
+        title = QLabel("Add Asset")
+        title.setObjectName("AddAssetTitle")
+        head_layout.addWidget(title)
+        tabs = QHBoxLayout()
+        tabs.setSpacing(10)
+        self.tab_group = QButtonGroup(self)
+        self.tab_group.setExclusive(True)
+        self.auto_tab = QPushButton("  Auto Import")
+        self.auto_tab.setIcon(icon("download", size=20))
+        self.manual_tab = QPushButton("  Manual Add")
+        self.manual_tab.setIcon(icon("pencil", size=20))
+        for button, mode in ((self.auto_tab, "auto"), (self.manual_tab, "manual")):
+            button.setObjectName("AssetModeTab")
+            button.setCheckable(True)
+            button.setFixedHeight(46)
+            button.setIconSize(QSize(20, 20))
+            button.setAutoDefault(False)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            button.clicked.connect(lambda _checked=False, value=mode: self.set_mode(value))
+            self.tab_group.addButton(button)
+            tabs.addWidget(button, stretch=1)
+        head_layout.addLayout(tabs)
+        outer.addWidget(head)
+
+        self.runner = runner or AssetImportRunner(parent=self)
+        self.panel = AutoImportPanel(self.runner, exists, self)
+        self.panel.readyCountChanged.connect(self._on_ready_count)
+        auto_host = QWidget()
+        auto_host.setObjectName("AddAssetHost")
+        auto_layout = QVBoxLayout(auto_host)
+        auto_layout.setContentsMargins(28, 2, 28, 8)
+        auto_layout.addWidget(self.panel)
+        self.auto_scroll = QScrollArea()
+        self.auto_scroll.setObjectName("AddAssetScroll")
+        self.auto_scroll.setWidgetResizable(True)
+        self.auto_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.auto_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.auto_scroll.setWidget(auto_host)
+        auto_host.setMinimumHeight(560)
+
+        manual_host = QWidget()
+        manual_host.setObjectName("AddAssetHost")
+        manual_layout = QVBoxLayout(manual_host)
+        manual_layout.setContentsMargins(28, 2, 28, 8)
+        self.form = AssetForm()
+        manual_layout.addWidget(self.form)
+
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.auto_scroll)
+        self.pages.addWidget(manual_host)
+        outer.addWidget(self.pages, stretch=1)
+
+        footer = QFrame()
+        footer.setObjectName("AddAssetFooter")
+        buttons = QHBoxLayout(footer)
+        buttons.setContentsMargins(28, 12, 28, 20)
+        buttons.setSpacing(12)
+        self.footer_note = QLabel()
+        self.footer_note.setObjectName("AssetFooterNote")
+        buttons.addWidget(self.footer_note, stretch=1)
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setObjectName("AssetFooterSecondary")
+        self.cancel_button.setFixedSize(100, 44)
+        self.cancel_button.setAutoDefault(False)
+        self.cancel_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.cancel_button.clicked.connect(self.reject)
+        buttons.addWidget(self.cancel_button)
+        self.save_button = QPushButton("Save Assets (0)")
+        self.save_button.setObjectName("AssetFooterPrimary")
+        self.save_button.setFixedHeight(44)
+        self.save_button.setMinimumWidth(150)
+        self.save_button.setAutoDefault(False)
+        self.save_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.save_button.clicked.connect(self.save)
+        buttons.addWidget(self.save_button)
+        outer.addWidget(footer)
+        self.set_mode("auto")
+
+    def set_mode(self, mode: str) -> None:
+        self.mode = mode
+        self.auto_tab.setChecked(mode == "auto")
+        self.manual_tab.setChecked(mode == "manual")
+        self.pages.setCurrentIndex(0 if mode == "auto" else 1)
+        self._on_ready_count(len(self.runner.ready_rows()))
+
+    def _on_ready_count(self, count: int) -> None:
+        if self.mode == "manual":
+            self.save_button.setText("Save Asset")
+            self.save_button.setEnabled(True)
+            self.footer_note.setText("")
+            return
+        self.save_button.setText(f"Save Assets ({count})")
+        self.save_button.setEnabled(count > 0)
+        busy = sum(1 for row in self.runner.rows if row.status in ("fetching", "analyzing"))
+        self.footer_note.setText(f"{busy} still fetching…" if busy else "")
+
+    def manual_values(self) -> dict:
+        return self.form.values()
+
+    def save(self) -> None:
+        if self.mode == "manual":
+            if self.form.validate(self):
+                self.accept()
+            return
+        from app.services.asset_import import save_ready_rows
+
+        self.panel.flush()
+        ready = self.runner.ready_rows()
+        if not ready:
+            return
+        try:
+            saved, _skipped = save_ready_rows(ready, self.store, self.exists)
+        except Exception as error:  # sqlite / disk errors: keep the dialog open, nothing half-done is hidden
+            QMessageBox.warning(self, "Assets Not Saved", f"Could not save the assets: {error}")
+            return
+        for record in saved:
+            self.runner.keep_photo(record.avatar_path)
+        self.saved_records = saved
+        self.accept()
+
+    def done(self, result: int) -> None:
+        self.runner.shutdown()
+        super().done(result)
 
 
 # --------------------------------------------------------------------------- summary card
@@ -249,10 +426,12 @@ class AssetsPage(QWidget):
     DETAILS_WIDTH = 380
     CARD_SPACING = 12
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, store=None):
         super().__init__(parent)
         self.setObjectName("AssetsPage")
-        self.assets: list[Asset] = [replace(asset) for asset in ASSET_RECORDS]
+        self._store = store
+        self.import_services = None  # AssetServices for Add Asset > Auto Import (None = real fetchers + Gemini)
+        self.assets: list[Asset] = self._saved_assets() + [replace(asset) for asset in ASSET_RECORDS]
         self.active_tab = "All Assets"
         self.platform_filter = "All"
         self.type_filter = "All"
@@ -585,22 +764,63 @@ class AssetsPage(QWidget):
         for card in self.cards:
             card.set_selected(card.asset.identifier == identifier)
 
+    # ----- saved assets (library_store)
+    def store(self):
+        if self._store is None:
+            from app.storage.library_store import library_store
+
+            self._store = library_store()
+        return self._store
+
+    def _saved_assets(self) -> list[Asset]:
+        from app.services.asset_import import asset_from_record
+
+        try:
+            records = self.store().list_assets()
+        except Exception:  # an unreadable database must not break the page
+            return []
+        return [asset_from_record(record) for record in reversed(records)]  # newest first
+
+    def reload_saved(self) -> None:
+        """Re-read saved assets (after Add Asset / Excel Sync); demo rows stay as they are."""
+        demo = [a for a in self.assets if a.store_id is None]
+        self.assets = self._saved_assets() + demo
+        self.refresh_all()
+
+    def asset_exists(self, link) -> bool:
+        """Duplicate check for Auto Import: same platform + handle (or URL) as an asset on this page."""
+        from app.services.asset_import import link_matches
+        from app.widgets.assets import asset_url
+
+        for asset in self.assets:
+            try:
+                url = asset_url(asset)
+            except KeyError:
+                url = ""
+            if link_matches(link, asset.platform, asset.handle, url):
+                return True
+        return False
+
     # ----- actions
     def _next_id(self) -> int:
-        return max((a.identifier for a in self.assets), default=0) + 1
+        return max((a.identifier for a in self.assets if a.store_id is None), default=0) + 1
 
     def add_asset(self) -> None:
-        dialog = AssetDialog(parent=self)
+        from app.services.asset_import import AssetImportRunner
+
+        runner = AssetImportRunner(self.import_services) if self.import_services is not None else None
+        dialog = AddAssetDialog(parent=self, exists=self.asset_exists, runner=runner, store=self.store())
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        values = dialog.values()
-        identifier = self._next_id()
-        self.assets.insert(0, Asset(
-            identifier=identifier, created="30 Oct 2026", performance=(0, 0, 0, 0, 0, 0),
-            color=identifier % 6, **values,
-        ))
-        self.selected_id = identifier
-        self.refresh_all()
+        from app.services.asset_import import STORE_ID_OFFSET, record_from_values
+
+        if dialog.mode == "manual":
+            saved_ids = [self.store().add_asset(record_from_values(dialog.manual_values())).id]
+        else:
+            saved_ids = [record.id for record in dialog.saved_records]
+        if saved_ids:
+            self.selected_id = STORE_ID_OFFSET + max(saved_ids)  # newest saved asset (first card)
+        self.reload_saved()
 
     def edit_asset(self, identifier: int) -> None:
         asset = self._asset(identifier)
@@ -608,6 +828,20 @@ class AssetsPage(QWidget):
             return
         dialog = AssetDialog(asset, parent=self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        if asset.store_id is not None:
+            from app.services.asset_import import record_from_values
+
+            existing = self.store().get_asset(asset.store_id)
+            if existing is not None:
+                updated = record_from_values(dialog.values(), existing)
+                self.store().update_asset(asset.store_id, **{
+                    key: getattr(updated, key) for key in (
+                        "name", "platform", "followers", "monetization_status", "monthly_earnings", "asset_type",
+                        "linked_creators", "notes", "handle", "niche", "country", "email", "status", "page_type",
+                        "page_monetization")})
+            self.selected_id = identifier
+            self.reload_saved()
             return
         updated = replace(asset, **dialog.values())
         self.assets = [updated if a.identifier == identifier else a for a in self.assets]
@@ -618,12 +852,25 @@ class AssetsPage(QWidget):
         asset = self._asset(identifier)
         if asset is None:
             return
+        if asset.store_id is not None:
+            question = f"Delete this asset from your library?\n\n{asset.name} ({asset.platform})"
+        else:
+            question = f"Remove this demo asset from the current session?\n\n{asset.name} ({asset.platform})"
         answer = QMessageBox.question(
-            self, "Delete Asset", f"Remove this demo asset from the current session?\n\n{asset.name} ({asset.platform})",
+            self, "Delete Asset", question,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        if asset.store_id is not None:
+            self.store().delete_asset(asset.store_id)
+            if asset.avatar_path:
+                try:
+                    from pathlib import Path
+
+                    Path(asset.avatar_path).unlink(missing_ok=True)
+                except OSError:
+                    pass
         self.assets = [a for a in self.assets if a.identifier != identifier]
         if self.selected_id == identifier:
             self.selected_id = None
@@ -633,6 +880,15 @@ class AssetsPage(QWidget):
         asset = self._asset(identifier)
         if asset is not None:
             open_asset_url(asset)
+
+    def _persist_monetization(self, asset: Asset) -> None:
+        if asset.store_id is None:
+            return
+        from app.services.asset_import import PAGE_TO_STORE_MONETIZATION
+
+        self.store().update_asset(
+            asset.store_id, monetization_status=PAGE_TO_STORE_MONETIZATION.get(asset.monetization, "Not Monetized"),
+            page_monetization=asset.monetization, monthly_earnings=float(asset.avg_earnings))
 
     def toggle_monetization(self, identifier: int) -> None:
         asset = self._asset(identifier)
@@ -645,6 +901,7 @@ class AssetsPage(QWidget):
             if not ok:
                 return
             updated = replace(asset, monetization="Monetized", avg_earnings=amount)
+        self._persist_monetization(updated)
         self.assets = [updated if a.identifier == identifier else a for a in self.assets]
         self.refresh_all()
 
@@ -660,6 +917,8 @@ class AssetsPage(QWidget):
         if not ok or not username:
             return
         updated = replace(asset, creators=(*asset.creators, username))
+        if updated.store_id is not None:
+            self.store().update_asset(updated.store_id, linked_creators=", ".join(updated.creators))
         self.assets = [updated if a.identifier == identifier else a for a in self.assets]
         self.refresh_table()
 

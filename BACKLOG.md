@@ -3,7 +3,9 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
-- [ ] [P1] [data] Wire Video Manager + My Assets pages to `library_store` (tables exist since v1.4.0); Excel Sync already writes videos/assets there but the pages still show demo data (visible in Reports only).
+- [ ] [P1] [data] Wire the Video Manager page to `library_store` (Excel Sync writes videos there; page still shows demo data). My Assets is wired since v1.8.0.
+- [ ] [P3] [assets] My Assets still mixes the fictional demo assets (in memory) with saved assets — remove the demo rows once the owner confirms.
+- [ ] [P3] [assets] Add Asset Auto Import: unknown followers are saved as 0 (column is INTEGER NOT NULL); the 'Import Assets' header button is still a demo placeholder.
 - [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded").
 - [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).
 - [ ] [P2] [settings] Settings tabs: General, Download, Upload, Storage, Appearance, Notifications, Advanced (disabled).
@@ -36,6 +38,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P1] [assets] My Assets > Add Asset dialog: Auto Import (links -> fetch -> Gemini niche/country, Detected Assets table, Edit / Remove, Save only Ready rows) + Manual Add; saved assets in library_store and shown on the page (2026-12-06, v1.8.0).
 - [x] [P1] [excel] Excel Sync: template, bidirectional sync, conflict preview, backups, Sync History, Auto Update (2026-12-04, v1.7.0).
 - [x] [P1] [creators] Bulk Add Creator: Auto Import for Instagram / TikTok / YouTube / Facebook links + Excel/CSV/TXT,
       persisted queue with Pause / Resume / Stop / Retry Failed / restart resume, Review before saving (2026-12-03, v1.6.0).
