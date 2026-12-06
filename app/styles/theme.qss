@@ -989,3 +989,69 @@ QPushButton#AssetFooterPrimary:hover { background: #C9F348; }
 QPushButton#AssetFooterPrimary:disabled { background: #EEF8CF; border-color: #E2F0BA; color: #8A8A80; }
 QDialog#AssetEditDialog { background: #FFFFFF; }
 QLabel#AssetEditTitle { font-size: 18px; font-weight: 700; background: transparent; }
+
+/* ---- Settings > Platform Accounts & AI (v1.9.0 mockup layout) ---- */
+QLabel#SettingsSectionTitle { font-size: 22px; font-weight: 700; }
+QPushButton#SettingsHeaderButton {
+    background: #FFFFFF;
+    border: 1px solid #DDDDD4;
+    border-radius: 8px;
+    padding: 0 16px;
+    font-size: 13px;
+    font-weight: 500;
+}
+QPushButton#SettingsHeaderButton:hover { background: #F4F5EE; }
+QPushButton#SettingsHeaderButton:disabled { color: #8A8A80; }
+QFrame#PlatformAccountCard { border-radius: 12px; }
+QFrame#PlatformCardDivider { background: #EFEFE8; border: none; }
+QLabel#PlatformCardStatusLine { font-size: 13px; color: #55554E; }
+QLabel#CredentialSetupTitle { font-size: 15px; font-weight: 700; }
+QLabel#CredentialFormats { font-size: 12px; color: #55554E; }
+QPlainTextEdit#CookieEditor { font-size: 12px; padding: 8px 12px; border-radius: 8px; }
+QFrame#PlatformAccountCard QPushButton#CardButton,
+QFrame#PlatformAccountCard QPushButton#CardPrimaryButton {
+    font-size: 12px;
+    padding: 0 12px;
+    border-radius: 8px;
+}
+QFrame#PlatformAccountCard QPushButton#CardPrimaryButton { padding: 0 16px; }
+QFrame#GeminiBar {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #F5F2FF, stop:1 #FAF8FF);
+    border: 1px solid #E2DCF6;
+    border-radius: 12px;
+}
+QLabel#GeminiBarTitle { font-size: 20px; font-weight: 700; }
+QLabel#GeminiBarInfo { font-size: 11px; color: #66665E; }
+QFrame#GeminiBarDivider { background: #E0DAF0; border: none; }
+QFrame#GeminiModeTabs { background: #FFFFFF; border: 1px solid #E5E5DE; border-radius: 8px; }
+QPushButton#GeminiModeTab {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton#GeminiModeTab:hover { background: #F2F2EC; }
+QPushButton#GeminiModeTab:checked { background: #D7FF59; font-weight: 600; }
+QPushButton#GeminiBarButton {
+    background: #FFFFFF;
+    border: 1px solid #DDDDD4;
+    border-radius: 8px;
+    padding: 0 16px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton#GeminiBarButton:hover { background: #F7F7F2; }
+QPushButton#GeminiBarButton:disabled { color: #A0A098; }
+QDialog#CookieHelpDialog, QDialog#GeminiKeyDialog { background: #FFFFFF; }
+QLabel#CookieHelpTitle { font-size: 18px; font-weight: 700; }
+QLabel#CookieHelpSubtitle { font-size: 13px; font-weight: 700; margin-top: 6px; }
+QLabel#CookieHelpText { font-size: 12px; color: #33332E; }
+QLabel#CookieHelpNote { font-size: 11px; color: #66665E; }
+QLabel#CookieHelpStepNumber {
+    background: #D7FF59;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 700;
+}

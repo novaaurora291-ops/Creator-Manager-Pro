@@ -2,6 +2,40 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.9.0] - 2026-12-06 — Settings > Platform Accounts & AI redesign (mockup) + full wiring
+### Changed
+- Settings > Platform Accounts follows the owner's mockup: header "Platform Accounts & AI" with Cookie Help and Test All
+  Connections; 2x2 cards (Instagram, TikTok, YouTube, Facebook) with real colour brand logos
+  (`app/resources/brand_logos.py`, inline SVG), name, status line ("Last tested 06 Dec 2026 · account", "Couldn't verify
+  connection", "Not set up", "Cookies saved · not tested yet") and status pill (Connected green, Expired / Invalid red,
+  Not Tested / Not Set Up grey, Testing… blue). "Credential Setup" + "JSON / TXT" always visible (no collapse); editor
+  "Paste cookies here…" (saved values never shown: "Saved cookies (encrypted) — paste new to replace"); one button row
+  Paste Cookies, Import File | Clear, Test, Save (lime). Narrow cards drop button icons, then wrap to two rows.
+- The right "Security & Connection Help" panel and the per-card helper texts are gone; the step-by-step export guide
+  opens from Cookie Help (`CookieHelpDialog`).
+- Gemini AI is a bar under the section (`app/widgets/gemini_bar.py`): status pill (Web Chat signed in / API key set /
+  Not connected…), Preferred AI Mode API | Web Chat, Analyze creator profiles toggle, Sign in to Gemini (existing Chrome
+  flow) or Set API Key (dialog: verified, DPAPI-encrypted, never shown again), Test Connection (background), Logout (Web
+  Chat profile, asks first) or Remove Key. Mode + toggle persist (gemini_config). One row when wide enough, else two.
+### Added
+- Paste Cookies reads the clipboard; Import File validates the format (Netscape cookies.txt or JSON array /
+  EditThisCookie / {"cookies": [...]}) with `platform_sessions.detect_format`; errors and results show inline.
+- Unreachable tests are persisted (`attempt_at` / `attempt_message`, `platform_sessions.last_attempt`) so "Couldn't verify
+  connection" survives a restart; the status itself is still never changed by network / 429 / 5xx.
+### Fixed
+- Instagram session check: Instagram's `web_form_data` no longer returns the username, so valid sessions showed
+  "Couldn't reach (unexpected answer)". `status: ok` + `form_data` now = Connected; username best-effort from the user
+  info endpoint.
+- Gemini bar treats Web Chat as signed in only when the app's Chrome profile exists.
+### Verified
+- 135 tests pass on the owner's PC (RUN_TESTS.bat, was 124): 11 new in `tests/test_platform_accounts.py`, 3 new Instagram cases,
+  updated card / Settings smoke tests.
+- Live 2026-12-06 with the owner's fresh cookie exports (Import File -> Save into the real encrypted storage -> Test All):
+  Instagram Connected, TikTok Connected (danish19314), YouTube Connected (@BsnsjajaBsnsja), Facebook Connected (David
+  Son); Gemini Web Chat signed in. Temp data copy: Save -> restart shows Connected + last test, invalid file rejected with
+  editor unchanged, Clear TikTok removed only TikTok; real storage untouched. Cookie files deleted from the PC.
+- Screenshots at 1440 / 1280 px: no clipping, no secret values.
+
 ## [1.8.1] - 2026-12-06 — Creators Auto Import: latest failure reason in the queue footer
 ### Changed
 - Add Creator > Auto Import > Import Queue footer (bottom-left line only, `app/widgets/bulk_import.py`): while a

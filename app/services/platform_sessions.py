@@ -156,6 +156,25 @@ def _parse_entries(raw: str) -> list[dict]:
     return entries
 
 
+def detect_format(raw: str, allow_header: bool = True) -> str:
+    """'json' (cookie array / EditThisCookie / {"cookies": [...]}), 'netscape' (cookies.txt) or 'header' (a=b; c=d).
+
+    Raises CookieParseError when the text is none of these (or has no cookie entries). Values are not checked here;
+    `parse_cookies` checks the platform's required login cookies.
+    """
+    entries = _parse_entries(raw)
+    text = raw.strip().lstrip("\ufeff")
+    if text.startswith(("[", "{")):
+        if not any(entry.get("name") for entry in entries):
+            raise CookieParseError("The JSON file has no cookie entries (expected objects with name and value).")
+        return "json"
+    if any(entry.get("domain") for entry in entries) and "\t" in text:
+        return "netscape"
+    if not allow_header:
+        raise CookieParseError("Unsupported cookie file: use a JSON cookie export or a Netscape cookies.txt file.")
+    return "header"
+
+
 def missing_required(platform: str, names) -> list[str]:
     """Readable list of the required cookie groups that are missing (empty when all are present)."""
     names = set(names)
@@ -230,7 +249,7 @@ def save_cookies(platform: str, raw: str) -> list[dict]:
         _memory_cookies[platform] = cookies
     settings = gemini_config._settings()
     settings.setValue(_key(platform, "saved_at"), _now())
-    for field in ("status", "username", "checked_at", "message"):
+    for field in ("status", "username", "checked_at", "message", "attempt_at", "attempt_message"):
         settings.remove(_key(platform, field))
     settings.sync()
     return cookies
@@ -263,7 +282,8 @@ def clear_cookies(platform: str) -> None:
         instagram_auth.clear()
     _memory_cookies.pop(platform, None)
     settings = gemini_config._settings()
-    for field in ("cookies_dpapi", "saved_at", "status", "username", "checked_at", "message"):
+    for field in ("cookies_dpapi", "saved_at", "status", "username", "checked_at", "message", "attempt_at",
+                  "attempt_message"):
         settings.remove(_key(platform, field))
     settings.sync()
 
@@ -275,6 +295,11 @@ def saved_at(platform: str) -> str:
 # ---------------------------------------------------------------- status persistence
 def _now() -> str:
     return datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def format_date(iso: str) -> str:
+    """'03 Dec 2026' (English month names regardless of locale)."""
+    return format_time(iso)[:11]
 
 
 def format_time(iso: str) -> str:
@@ -303,11 +328,30 @@ def stored_result(platform: str) -> CheckResult:
     )
 
 
+def last_attempt(platform: str) -> tuple[str, str]:
+    """(time, message) of the newest test that couldn't reach the platform, when it is newer than the last real result.
+
+    Persisted so "Couldn't verify connection" survives a restart; the status itself is never changed by it.
+    """
+    settings = gemini_config._settings()
+    at = settings.value(_key(platform, "attempt_at"), "", type=str)
+    if not at or at < settings.value(_key(platform, "checked_at"), "", type=str):
+        return "", ""
+    return at, settings.value(_key(platform, "attempt_message"), "", type=str)
+
+
 def record_result(platform: str, result: CheckResult) -> CheckResult:
     """Persist a finished check. Unreachable results keep the previous status (never mark Expired)."""
-    if result.status in (UNREACHABLE, TESTING):
+    if result.status == TESTING:
         return result
     settings = gemini_config._settings()
+    if result.status == UNREACHABLE:
+        settings.setValue(_key(platform, "attempt_at"), result.checked_at or _now())
+        settings.setValue(_key(platform, "attempt_message"), result.message)
+        settings.sync()
+        return result
+    settings.remove(_key(platform, "attempt_at"))
+    settings.remove(_key(platform, "attempt_message"))
     settings.setValue(_key(platform, "status"), result.status)
     settings.setValue(_key(platform, "message"), result.message)
     settings.setValue(_key(platform, "checked_at"), result.checked_at or _now())
@@ -406,6 +450,20 @@ def _decode_js_string(text: str) -> str:
 
 
 # ---------------------------------------------------------------- platform checks
+def _instagram_username(cookies: list[dict], headers: dict, fetch: Fetch) -> str:
+    user_id = next((c["value"] for c in cookies if c["name"] == "ds_user_id"), "")
+    if not user_id.isdigit():
+        return ""
+    try:
+        response = _request(fetch, f"https://www.instagram.com/api/v1/users/{user_id}/info/", cookies, headers,
+                            max_redirects=0)
+    except NetworkError:
+        return ""
+    payload = _json(response.body) if response.status == 200 else None
+    user = payload.get("user") if isinstance(payload, dict) else None
+    return str(user.get("username") or "") if isinstance(user, dict) else ""
+
+
 def _check_instagram(cookies: list[dict], fetch: Fetch) -> CheckResult:
     csrf = next((c["value"] for c in cookies if c["name"] == "csrftoken"), "")
     headers = {
@@ -438,9 +496,14 @@ def _check_instagram(cookies: list[dict], fetch: Fetch) -> CheckResult:
             return CheckResult(EXPIRED, "Instagram says login is required — the session has expired.")
         if "wait a few minutes" in message or payload.get("spam"):
             return _unreachable("instagram", "rate limited")
-        username = str((payload.get("form_data") or payload.get("user") or {}).get("username") or "")
+        form = payload.get("form_data") or payload.get("user") or {}
+        username = str(form.get("username") or "") if isinstance(form, dict) else ""
         if response.status == 200 and username:
             return CheckResult(ALIVE, "Instagram accepted the session.", username)
+        # Since Dec 2026 web_form_data no longer carries the username; an "ok" answer with form_data still means
+        # the session is signed in. The username then comes from the user's own info (best effort).
+        if response.status == 200 and isinstance(form, dict) and form and payload.get("status") == "ok":
+            return CheckResult(ALIVE, "Instagram accepted the session.", _instagram_username(cookies, headers, fetch))
     if response.status in (401, 403):
         return CheckResult(EXPIRED, "Instagram rejected the session (logged out).")
     return _unreachable("instagram", f"unexpected answer, HTTP {response.status}")

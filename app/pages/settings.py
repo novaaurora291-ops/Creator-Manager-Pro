@@ -1,4 +1,4 @@
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QCursor, QFontMetrics
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -14,12 +14,12 @@ from PySide6.QtWidgets import (
 
 from app.resources.icons import icon
 from app.widgets.common import Card
-from app.widgets.gemini_card import GeminiCard
-from app.widgets.platform_accounts import PLATFORMS, CookieSecurityPanel, PlatformAccountCard
+from app.widgets.gemini_bar import GeminiBar
+from app.widgets.platform_accounts import PLATFORMS, CookieHelpDialog, PlatformAccountCard
 
 
 class PlatformSection(Card):
-    """Left container: header, 2x2 platform cards, Gemini AI card. Cards drop to one column when narrow."""
+    """"Platform Accounts & AI" container: header + 2x2 platform cards (one column when narrow)."""
 
     TWO_COLUMN_WIDTH = 760
 
@@ -27,13 +27,13 @@ class PlatformSection(Card):
         super().__init__(parent=parent)
         self._columns = 0
         self.cards: list[QWidget] = []
-        self.gemini_card: QWidget | None = None
+        self.gemini_card: QWidget | None = None  # the Gemini bar sits below this container since v1.9.0
         self.cards_grid = QGridLayout()
         self.cards_grid.setContentsMargins(0, 0, 0, 0)
         self.cards_grid.setHorizontalSpacing(12)
         self.cards_grid.setVerticalSpacing(12)
 
-    def set_cards(self, cards: list[QWidget], gemini_card: QWidget) -> None:
+    def set_cards(self, cards: list[QWidget], gemini_card: QWidget | None = None) -> None:
         self.cards = cards
         self.gemini_card = gemini_card
         self._columns = 0
@@ -44,13 +44,15 @@ class PlatformSection(Card):
         if columns == self._columns or not self.cards:
             return
         self._columns = columns
-        for widget in [*self.cards, self.gemini_card]:
+        widgets = [*self.cards, *([self.gemini_card] if self.gemini_card is not None else [])]
+        for widget in widgets:
             self.cards_grid.removeWidget(widget)
         for index, card in enumerate(self.cards):
             row, column = divmod(index, columns)
-            self.cards_grid.addWidget(card, row, column, alignment=Qt.AlignmentFlag.AlignTop)
-        gemini_row = (len(self.cards) + columns - 1) // columns
-        self.cards_grid.addWidget(self.gemini_card, gemini_row, 0, 1, columns)
+            self.cards_grid.addWidget(card, row, column)
+        if self.gemini_card is not None:
+            gemini_row = (len(self.cards) + columns - 1) // columns
+            self.cards_grid.addWidget(self.gemini_card, gemini_row, 0, 1, columns)
         for column in range(2):
             self.cards_grid.setColumnStretch(column, 1 if column < columns else 0)
 
@@ -76,15 +78,12 @@ class SettingsPage(QWidget):
         self.outer_layout.addWidget(subtitle)
         self._build_tabs()
 
-        self.body_layout = QGridLayout()
-        self.body_layout.setContentsMargins(0, 0, 0, 0)
-        self.body_layout.setHorizontalSpacing(14)
-        self.body_layout.setVerticalSpacing(14)
         self.platform_section = self._build_platform_section()
-        self.security_panel = CookieSecurityPanel()
-        self.outer_layout.addLayout(self.body_layout)
-        self.outer_layout.addStretch(1)  # body keeps its natural height; help panel matches the left container
-        self._apply_layout(self.width())
+        self.outer_layout.addWidget(self.platform_section)
+        self.gemini_bar = GeminiBar()
+        self.gemini_card = self.gemini_bar  # pre-1.9.0 name
+        self.outer_layout.addWidget(self.gemini_bar)
+        self.outer_layout.addStretch(1)
 
     def _build_tabs(self) -> None:
         scroll = QScrollArea()
@@ -135,30 +134,23 @@ class SettingsPage(QWidget):
         section = PlatformSection()
         section.setMinimumWidth(0)
         layout = QVBoxLayout(section)
-        layout.setContentsMargins(16, 15, 16, 16)
+        layout.setContentsMargins(16, 14, 16, 16)
         layout.setSpacing(14)
         header = QHBoxLayout()
-        header.setSpacing(12)
-        text = QVBoxLayout()
-        text.setSpacing(3)
+        header.setSpacing(10)
         title = QLabel("Platform Accounts & AI")
         title.setObjectName("SettingsSectionTitle")
-        text.addWidget(title)
-        subtitle = QLabel("Connect your platform accounts and Gemini AI for previews, downloads, uploads, and AI analysis.")
-        subtitle.setObjectName("SettingsSectionSubtitle")
-        subtitle.setWordWrap(True)
-        text.addWidget(subtitle)
-        header.addLayout(text, stretch=1)
-        self.test_all_button = QPushButton("  Test All Connections")
-        self.test_all_button.setObjectName("SecondaryButton")
-        self.test_all_button.setIcon(icon("play", size=16))
-        self.test_all_button.setFixedHeight(34)
-        self.test_all_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.test_all_button.setToolTip(
-            "Test the saved Instagram, TikTok, YouTube and Facebook sessions and the Gemini connection (in the background)"
+        header.addWidget(title, stretch=1)
+        self.cookie_help_button = self._header_button(
+            "Cookie Help", "help-circle", "Step-by-step guide: export your cookies as JSON or Netscape TXT", self.show_cookie_help
         )
-        self.test_all_button.clicked.connect(self.test_all_connections)
-        header.addWidget(self.test_all_button, alignment=Qt.AlignmentFlag.AlignTop)
+        header.addWidget(self.cookie_help_button)
+        self.test_all_button = self._header_button(
+            "Test All Connections", "check-circle",
+            "Test the saved Instagram, TikTok, YouTube and Facebook sessions and Gemini (in the background)",
+            self.test_all_connections,
+        )
+        header.addWidget(self.test_all_button)
         layout.addLayout(header)
         self.platform_cards = {}
         for spec in PLATFORMS:
@@ -166,15 +158,28 @@ class SettingsPage(QWidget):
             card.testFinished.connect(self._platform_test_finished)
             self.platform_cards[spec.key] = card
         self._pending_tests: set[str] = set()
-        self.gemini_card = GeminiCard()
         layout.addLayout(section.cards_grid)
-        section.set_cards(list(self.platform_cards.values()), self.gemini_card)
-        layout.addStretch()
+        section.set_cards(list(self.platform_cards.values()))
         return section
+
+    @staticmethod
+    def _header_button(text: str, icon_name: str, tooltip: str, slot) -> QPushButton:
+        button = QPushButton(f"  {text}")
+        button.setObjectName("SettingsHeaderButton")
+        button.setIcon(icon(icon_name, "#171717", 18))
+        button.setIconSize(QSize(18, 18))
+        button.setFixedHeight(38)
+        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        button.setToolTip(tooltip)
+        button.clicked.connect(slot)
+        return button
+
+    def show_cookie_help(self) -> None:
+        CookieHelpDialog.show_help(self)
 
     def test_all_connections(self) -> None:
         """Real checks for every platform with saved cookies (background threads) + the Gemini test. Non-blocking."""
-        self.gemini_card.verify_saved_key()
+        self.gemini_bar.verify_saved_key()
         self._pending_tests = set()
         for key, card in self.platform_cards.items():
             if card.is_testing or card.test_connection():
@@ -189,33 +194,14 @@ class SettingsPage(QWidget):
             self.test_all_button.setEnabled(True)
             self.test_all_button.setText("  Test All Connections")
 
-    def _apply_layout(self, width: int) -> None:
-        side_by_side = width >= 1200
-        self.body_layout.removeWidget(self.platform_section)
-        self.body_layout.removeWidget(self.security_panel)
-        if side_by_side:
-            self.security_panel.setFixedWidth(310)
-            self.body_layout.addWidget(self.platform_section, 0, 0)
-            # no AlignTop: the help panel stretches to the full height of the left container
-            self.body_layout.addWidget(self.security_panel, 0, 1)
-        else:
-            self.security_panel.setMinimumWidth(0)
-            self.security_panel.setMaximumWidth(16777215)
-            self.body_layout.addWidget(self.platform_section, 0, 0)
-            self.body_layout.addWidget(self.security_panel, 1, 0)
-        self.body_layout.setColumnStretch(0, 1)
-        self.body_layout.setColumnStretch(1, 0)
-        self._side_by_side = side_by_side
-        self.outer_layout.invalidate()
-        self.updateGeometry()
-
     def minimumSizeHint(self):
         return QSize(0, self.outer_layout.sizeHint().height())
 
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._apply_layout(self.width())
-
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.LayoutRequest:  # a card / the Gemini bar changed rows: re-measure the height
+            self.outer_layout.invalidate()
+            self.updateGeometry()
+        return super().event(event)
 
 class SettingsPageContainer(QScrollArea):
     def __init__(self, parent: QWidget | None = None):

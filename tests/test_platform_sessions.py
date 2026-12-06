@@ -151,6 +151,15 @@ class StatusMappingTests(unittest.TestCase):
         self.assertEqual(self.check("instagram", self.IG, response(302, location="/challenge/action/?x")).status, ps.VERIFICATION)
         self.assertEqual(self.check("instagram", self.IG, response(400, '{"message": "checkpoint_required", "checkpoint_url": "/c"}')).status, ps.VERIFICATION)
         self.assertEqual(self.check("instagram", self.IG, response(403, '{"message": "login_required"}')).status, ps.EXPIRED)
+        # Dec 2026 answer: form_data without a username -> still signed in; username from the user's info (best effort)
+        new_shape = '{"form_data": {"first_name": "", "profile_edit_params": {"username": {}}}, "status": "ok"}'
+        ig = self.IG + [{"name": "ds_user_id", "value": "12345"}]
+        alive = self.check("instagram", ig, response(200, new_shape), response(200, '{"user": {"username": "demo.user"}}'))
+        self.assertEqual((alive.status, alive.username), (ps.ALIVE, "demo.user"))
+        alive = self.check("instagram", self.IG, response(200, new_shape))  # no ds_user_id: no second request
+        self.assertEqual((alive.status, alive.username), (ps.ALIVE, ""))
+        odd = self.check("instagram", self.IG, response(200, '{"status": "ok"}'))
+        self.assertEqual(odd.status, ps.UNREACHABLE)  # unknown answer is never Connected or Expired
 
     def test_tiktok(self):
         from app.services import platform_sessions as ps
@@ -280,7 +289,7 @@ class CardTests(unittest.TestCase):
 
         card = PlatformAccountCard(next(s for s in PLATFORMS if s.key == "tiktok"))
         try:
-            self.assertIn("Not Connected", card.status.text())
+            self.assertIn("Not Set Up", card.status.text())
             answer = response(200, '{"message": "success", "data": {"username": "tt.user", "user_id": 1}}')
             with mock.patch("app.services.platform_sessions.urllib_fetch", fake_fetch(answer)):
                 card.load_cookie_text(JSON_TIKTOK, "cookies.json")
@@ -289,25 +298,29 @@ class CardTests(unittest.TestCase):
                 self.wait_for(card)
             self.assertIn("Connected", card.status.text())
             self.assertEqual(card.account_name.text(), "tt.user")
-            self.assertIn("Last tested:", card.face_meta.text())
-            self.assertNotIn("fakefakefake9876", card.cookie_summary.text() + card.face_meta.text())
+            self.assertIn("Last tested", card.status_line)
+            self.assertIn("tt.user", card.status_line)
+            self.assertNotIn("fakefakefake9876", card.cookie_summary.text() + card.status_line + card.face_meta.toolTip())
             with mock.patch("app.services.platform_sessions.urllib_fetch", fake_fetch(response(429))):
                 card.test_connection()
                 self.wait_for(card)
             self.assertIn("Connected", card.status.text())  # not Expired
-            self.assertIn("Couldn't reach TikTok", card.face_meta.text())
+            self.assertEqual(card.status_line, "Couldn't verify connection")
+            self.assertIn("Couldn't reach TikTok", card.message.text())
             with mock.patch("app.widgets.platform_accounts.QMessageBox.warning") as warning:
                 card.load_cookie_text("tt_csrf_token=abc")
                 card.save_cookies()
-            warning.assert_called_once()
-            self.assertIn("Invalid Cookies", card.status.text())
+            warning.assert_not_called()  # errors are shown inline now
+            self.assertIn("Not saved", card.message.text())
+            self.assertIn("previously saved cookies were kept", card.message.text())
             self.assertTrue(ps.has_cookies("tiktok"))  # previous cookies kept
             from PySide6.QtWidgets import QMessageBox
 
             with mock.patch("app.widgets.platform_accounts.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
                 card.clear_cookies()
             self.assertFalse(ps.has_cookies("tiktok"))
-            self.assertIn("Not Connected", card.status.text())
+            self.assertIn("Not Set Up", card.status.text())
+            self.assertEqual(card.status_line, "Not set up")
         finally:
             card.close()
             card.deleteLater()

@@ -369,24 +369,23 @@ class GuiSmokeTests(unittest.TestCase):
         from PySide6.QtWidgets import QPushButton
 
         from app.pages.settings import SettingsPageContainer
-        from app.widgets.gemini_card import GeminiCard
+        from app.widgets.gemini_bar import GeminiBar
 
         container = SettingsPageContainer()
         container.show()  # offscreen: needed so resize events reach the page
         try:
             page = container.page
             self.assertEqual(set(page.platform_cards), {"instagram", "tiktok", "youtube", "facebook"})
-            self.assertIsInstance(page.gemini_card, GeminiCard)
+            self.assertIsInstance(page.gemini_card, GeminiBar)
             for card in page.platform_cards.values():
                 texts = {button.text().strip() for button in card.findChildren(QPushButton)}
                 for removed in ("Preview", "Download", "Upload"):
                     self.assertNotIn(removed, texts)
                 for required in ("Paste Cookies", "Import File", "Test", "Save", "Clear"):
                     self.assertIn(required, texts)
-                self.assertFalse(card.details.isVisibleTo(card))
-                card.set_expanded(True)
-                self.assertTrue(card.details.isVisibleTo(card))
+                self.assertTrue(card.details.isVisibleTo(card))  # Credential Setup is always visible (v1.9.0)
                 card.set_expanded(False)
+                self.assertTrue(card.details.isVisibleTo(card))
             for width in (900, 1280, 1680):
                 container.resize(width, 900)
                 self.app.processEvents()

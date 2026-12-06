@@ -38,7 +38,8 @@ app/
     assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle;
                             AssetForm (Manual Add / Edit form), AssetDialog (edit), AddAssetDialog (Auto Import + Manual Add tabs).
                             Saved assets = library_store rows (listed first), demo assets stay in memory
-    settings.py             Settings: tabs (only "Platform Accounts" enabled in this milestone)
+    settings.py             Settings: tabs (only "Platform Accounts" enabled); Platform Accounts & AI section (header with
+                            Cookie Help + Test All Connections, 2x2 platform cards) + Gemini AI bar below it (v1.9.0)
     excel_sync.py           Excel Sync page (connect workbook, Validate Template, preview/conflicts, Sync Now, Auto Update, history)
     placeholder.py          Placeholder pages (legacy)
   widgets/
@@ -52,10 +53,16 @@ app/
     video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2
     reel_thumbnail.py       Async thumbnail loader (host allow-list, 8 MB cap), poster/play button
     assets.py               Asset cards, platform logos, earnings chart, AssetDetailsPanel
-    platform_accounts.py    Settings > Platform Accounts cards, cookie editor, CookieSecurityPanel
+    platform_accounts.py    PlatformAccountCard (brand logo, status line + pill, always-visible Credential Setup: editor,
+                            Paste Cookies / Import File / Clear / Test / Save, inline messages), SessionTestThread (QThread),
+                            CookieHelpDialog (step-by-step export guide); CookieSecurityPanel kept but no longer shown
+    gemini_bar.py           Gemini AI bar (v1.9.0): status pill, Preferred AI Mode API | Web Chat, Analyze toggle, Sign in /
+                            Set API Key (GeminiKeyDialog), Test Connection, Logout / Remove Key; reuses gemini_card threads
+    gemini_card.py          Older full Gemini card (unchanged; still provides ToggleSwitch, GeminiLogo, _WebThread, _VerifyThread)
     excel_sync.py           Excel Sync widgets: status cards, change preview / conflict table (Keep Excel / Keep Tool / Skip)
     bulk_import.py          Add Creator > Auto Import: Import Creators / Import Settings cards, live Import Queue table, footer
     asset_import.py         Add Asset > Auto Import tab: URLs box, Gemini Auto-Analyze toggle, Detected Assets table, Edit dialog
+  resources/brand_logos.py  Full-colour Instagram / TikTok / YouTube / Facebook logos as inline SVG (BrandLogo, brand_pixmap)
   services/
     import_links.py         Bulk import link parsing: platform detection, handle normalisation, duplicates, xlsx/csv/txt
     platform_profiles.py    Real profile fetchers: Instagram (session), TikTok (headless browser), YouTube (public), Facebook (session)
@@ -122,7 +129,8 @@ changes only. Limits: Video Manager still shows in-memory demo data (videos from
 1. `main.py` sets `QT_WEBVIEW_PLUGIN=webview2`, calls `configure_mobile_emulation()` (sets
    `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`) and `QtWebView.initialize()` **before** `QApplication`.
 2. `find_native_webview2_plugin()` verifies the native plugin; otherwise the app shows an error and exits (code 2).
-3. Cookies: user pastes/imports a JSON export, `Cookie:` header or Netscape file in Settings > Platform Accounts.
+3. Cookies: user pastes/imports a JSON export, `Cookie:` header or Netscape file in Settings > Platform Accounts
+   (Import File accepts only JSON / Netscape files, checked by `platform_sessions.detect_format`).
    `_parse_cookies` (5 MB cap) -> only `instagram.com`/`instagr.am` domains, no CR/LF/NUL -> handed to WebView2
    (or held in memory until the browser exists).
 4. `FocusVideoPreview` creates the `QWebView` **lazily on first Play**, inside the visible top-level window,
@@ -172,3 +180,15 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - Save stores only Ready rows in `library_store.assets` (monetization "Not Monetized", page type by platform, url,
   handle, niche, country, avatar_path); the page reloads (`AssetsPage.reload_saved`). Manual Add / Edit / Delete /
   monetization toggle of saved assets also write to library_store; demo assets remain in-memory.
+
+## Settings > Platform Accounts (v1.9.0)
+- Storage/checks: `app/services/platform_sessions.py` (DPAPI-encrypted cookies in QSettings `platform_sessions/<p>/…`,
+  Instagram via `instagram_auth`). `record_result()` persists status/username/time; an unreachable test (network / 429 /
+  5xx) never changes the status but is stored as `attempt_at` / `attempt_message` -> the card line shows "Couldn't verify
+  connection" until the next real result (survives restart; `last_attempt()`).
+- Card flow: Import File (QFileDialog .json/.txt -> `detect_format`, invalid -> inline error, editor unchanged) / Paste
+  Cookies (clipboard) -> Save (`parse_cookies` checks required cookies: IG sessionid; TikTok sessionid / sessionid_ss /
+  sid_tt; YouTube SID / __Secure-1PSID / __Secure-3PSID; Facebook c_user + xs) -> encrypted -> editor cleared (placeholder
+  "Saved cookies (encrypted) — paste new to replace") -> background test. Clear asks first and removes only that platform.
+- Instagram check: `web_form_data` stopped returning the username (Dec 2026): `status: ok` + `form_data` = Connected; the
+  username is fetched best-effort from `/api/v1/users/<ds_user_id>/info/`.

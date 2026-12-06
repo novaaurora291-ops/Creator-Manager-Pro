@@ -4,7 +4,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-06
-**Version:** 1.8.1
+**Version:** 1.9.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -17,8 +17,11 @@
 - Add Creator has a bulk **Auto Import** tab (v1.6.0): many Instagram / TikTok / YouTube / Facebook links or an
   .xlsx/.csv/.txt file -> persisted queue with parallel workers, Pause / Resume / Stop / Retry Failed, restart resume.
 - Instagram reel preview works through native WebView2 with imported cookies (lazy browser creation fix in place).
-- Settings > Platform Accounts: all four platforms really save (DPAPI-encrypted), clear and test cookie sessions
-  (`app/services/platform_sessions.py`); Test All Connections tests the four platforms + Gemini in the background.
+- Settings > Platform Accounts (v1.9.0, owner's mockup): header Cookie Help + Test All Connections, 2x2 cards with brand
+  logos, status line + pill, always-visible Credential Setup (Paste Cookies / Import File / Clear / Test / Save), Gemini AI
+  bar below. All four platforms save (DPAPI-encrypted), clear and test cookie sessions (`platform_sessions.py`).
+- Live 2026-12-06 (fresh owner cookies saved into the real app storage): Instagram, TikTok, YouTube, Facebook all
+  Connected; Gemini Web Chat signed in.
 - Floating window frame: rounded corners + separate soft shadow window (latest change before GitHub import).
 - Download / upload / Excel import buttons only change in-memory status or show demo messages.
 - `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
@@ -26,11 +29,28 @@
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
   for Retry Failed once Gemini works again (owner: Re-login in Settings or add a Gemini API key).
-- Instagram cookie session is EXPIRED (seen live 2026-12-06): Instagram fetches fail until the owner pastes fresh cookies.
+- Instagram cookies were refreshed 2026-12-06 (Connected): the earlier failed Instagram rows (bulk queue / Add Asset)
+  can now be retried with Retry Failed — not run yet.
 - Next P1: wire the Video Manager page to `library_store` (My Assets done in v1.8.0).
 - Creators Auto Import queue footer shows the latest failure reason (v1.8.1, done).
 
-## Last change — Import Queue footer shows the latest failure reason (2026-12-06, v1.8.1)
+## Last change — Settings > Platform Accounts & AI redesign + wiring (2026-12-06, v1.9.0)
+- Files: `app/pages/settings.py` (header buttons, cards grid, GeminiBar below, right help panel removed),
+  `app/widgets/platform_accounts.py` (new card layout, inline messages, Paste from clipboard, Import File validation,
+  `CookieHelpDialog`), new `app/widgets/gemini_bar.py` (GeminiBar + GeminiKeyDialog; reuses `gemini_card` threads),
+  new `app/resources/brand_logos.py`, `app/resources/icons.py` (help-circle, save, key), `app/styles/theme.qss` (v1.9.0
+  block), `app/services/platform_sessions.py` (`detect_format`, persisted unreachable attempt `last_attempt`,
+  `format_date`, Instagram check fix), tests: new `tests/test_platform_accounts.py`, updated `test_platform_sessions.py`,
+  `test_smoke.py`. Not touched: `instagram_session.py`, `instagram_auth.py`, `gemini_web.py`, `gemini_card.py`,
+  `gemini_config.py`.
+- Instagram fix: `web_form_data` no longer returns the username -> `status: ok` + `form_data` = Connected; username
+  best-effort via `/api/v1/users/<ds_user_id>/info/` (came back empty live, so the IG card shows no account name).
+- Tests: 135 pass (RUN_TESTS.bat). Live: Import File -> Save -> Test All with the owner's fresh exports in the real storage:
+  all four Connected; temp data copy: Save -> restart, invalid import, Clear only one platform verified. Cookie files
+  were copied to `%TEMP%\cmp_cookies` only and deleted afterwards.
+- Layout: Gemini bar is one row only from ~1250 px bar width (two rows at 1440 / 1280 window width; no clipping).
+
+## Earlier — Import Queue footer shows the latest failure reason (2026-12-06, v1.8.1)
 - Files: `app/widgets/bulk_import.py` (`short_failure_reason()`, `BulkImportPanel.latest_failed_row()`,
   `_refresh_footer_status()`; `alert-circle` icon path registered there), `tests/test_bulk_import.py`
   (`FailingWorld`, `FooterFailureReasonTests`, 5 tests). No change to `import_queue.py`, `import_queue_store.py`,
@@ -157,7 +177,7 @@
 
 ## Next steps (suggested order — confirm with owner)
 1. Retry Failed bulk rows once Gemini works; investigate Gemini Web Chat errors (`gemini_web.ask`).
-2. Owner: refresh Instagram cookies (expired), then re-check Add Asset with an Instagram link.
+2. Retry the failed Instagram rows now that the Instagram session is Connected (v1.9.0).
 3. P1: wire the Video Manager page to `library_store`; decide whether to drop the demo assets on My Assets.
 4. Then P2 items from `BACKLOG.md`.
 

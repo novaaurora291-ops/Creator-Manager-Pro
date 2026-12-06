@@ -2,8 +2,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QSize, Qt, QThread, Signal
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -12,12 +14,12 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from app.instagram_session import CookieFormatError, clear_instagram_cookies, save_instagram_cookies
+from app.resources.brand_logos import BrandLogo
 from app.resources.icons import icon
 from app.services import platform_sessions
 from app.widgets.common import ElidedLabel, IconLabel, IconTile, Pill
@@ -57,36 +59,31 @@ class PlatformBadge(QFrame):
 
 GUIDES = {
     "instagram": (
-        "Sign in to instagram.com in your own browser, then use a trusted cookie exporter to export the instagram.com "
-        "cookies as JSON or Netscape TXT (the 'sessionid' cookie is required). Import the file here and choose Save. "
-        "The same session is used by the Instagram Reel preview and by Auto Import (Add Creator)."
+        "Export the instagram.com cookies. The same session is used by the Reel preview and Auto Import."
     ),
     "tiktok": (
-        "Sign in to tiktok.com in your own browser, then export the tiktok.com cookies as JSON or Netscape TXT "
-        "('sessionid' or 'sid_tt' is required). Import the file here and choose Save."
+        "Export the tiktok.com cookies."
     ),
     "youtube": (
-        "Sign in to youtube.com in your own browser, then export the youtube.com cookies (google.com cookies are "
-        "accepted too) as JSON or Netscape TXT. 'SID' or '__Secure-3PSID' is required. Google rotates these cookies; "
-        "if the test says Expired, export fresh cookies from a browser window that stays signed in."
+        "Export the youtube.com cookies (google.com cookies are accepted too). Google rotates these cookies; if "
+        "the test says Expired, export fresh cookies from a browser window that stays signed in."
     ),
     "facebook": (
-        "Sign in to facebook.com in your own browser, then export the facebook.com cookies as JSON or Netscape TXT "
-        "('c_user' and 'xs' are required). Import the file here and choose Save."
+        "Export the facebook.com cookies."
     ),
 }
 
 # status -> (pill text, background, foreground)
 STATUS_STYLES = {
-    platform_sessions.ALIVE: ("● Connected", "#E5F4D5", "#3E6E1C"),
-    platform_sessions.EXPIRED: ("● Expired", "#F8E2DE", "#B0392B"),
-    platform_sessions.INVALID: ("● Invalid Cookies", "#FCEBD7", "#B4650F"),
-    platform_sessions.VERIFICATION: ("● Verification Required", "#FFF4C2", "#8A6D00"),
-    platform_sessions.NOT_CONNECTED: ("● Not Connected", "#F0EFE8", "#6E6E66"),
-    platform_sessions.TESTING: ("● Testing…", "#E3EDFA", "#2D5FA8"),
-    platform_sessions.SAVED: ("● Not Tested", "#F0EFE8", "#55554E"),
+    platform_sessions.ALIVE: ("Connected", "#E5F4D5", "#3E6E1C"),
+    platform_sessions.EXPIRED: ("Expired", "#FBE3DF", "#B0392B"),
+    platform_sessions.INVALID: ("Invalid", "#FBE3DF", "#B0392B"),
+    platform_sessions.VERIFICATION: ("Verification Required", "#FFF4C2", "#8A6D00"),
+    platform_sessions.NOT_CONNECTED: ("Not Set Up", "#F0EFE8", "#6E6E66"),
+    platform_sessions.TESTING: ("Testing…", "#E3EDFA", "#2D5FA8"),
+    platform_sessions.SAVED: ("Not Tested", "#EDEDE7", "#55554E"),
 }
-
+PILL_DOT = "●  "
 
 _RUNNING_THREADS: set = set()  # strong refs so a running check is never destroyed with its card
 _QUIT_HOOKED = False
@@ -117,20 +114,23 @@ class SessionTestThread(QThread):
 
 
 class PlatformAccountCard(QFrame):
-    """Platform card: header + status pill, verified account + last test, expandable Credential Setup.
+    """Platform card (Settings > Platform Accounts, v1.9.0 layout).
 
-    Save validates and stores the cookies encrypted (DPAPI), then tests them. Test runs a real HTTPS check in a
-    QThread. Cookie values are never shown again after Save (names and count only).
+    Header: brand logo, name, one status line ("Last tested 03 Dec 2026", "Couldn't verify connection", "Not set up")
+    and a status pill. "Credential Setup" (always visible): cookie editor + Paste Cookies / Import File / Clear / Test /
+    Save. Save validates the required login cookies and stores them DPAPI-encrypted (platform_sessions), then tests.
+    Test runs the real HTTPS check in a QThread; the result and time are persisted. Saved cookie values are never put
+    back into the editor. Results and errors show inline (no popups except the Clear confirmation).
     """
 
     previewRequested = Signal(str)   # kept for API compatibility; no demo actions are wired to them
     downloadRequested = Signal(str)
     uploadRequested = Signal(str)
-    expandedChanged = Signal(bool)
+    expandedChanged = Signal(bool)   # kept for compatibility; Credential Setup is always visible now
     testStarted = Signal(str)
     testFinished = Signal(str, object)
 
-    WIDE_ROW_WIDTH = 450
+    MAX_FILE_BYTES = 2 * 1024 * 1024
 
     def __init__(self, spec: PlatformSpec, parent: QWidget | None = None):
         super().__init__(parent)
@@ -142,147 +142,120 @@ class PlatformAccountCard(QFrame):
         self.setObjectName("PlatformAccountCard")
         self.setMinimumWidth(0)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(9)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
         layout.addLayout(self._build_header())
-        self.face_meta = QLabel()
-        self.face_meta.setObjectName("PlatformCardDescription")
-        self.face_meta.setWordWrap(True)
-        layout.addWidget(self.face_meta)
-        self.controls = QWidget()
-        self.controls_grid = QGridLayout(self.controls)
-        self.controls_grid.setContentsMargins(0, 2, 0, 0)
-        self.controls_grid.setHorizontalSpacing(8)
-        self.controls_grid.setVerticalSpacing(8)
-        self.credential_toggle = self._build_credential_toggle()
-        self.action_buttons = self._build_action_buttons()
-        layout.addWidget(self.controls)
+        divider = QFrame()
+        divider.setObjectName("PlatformCardDivider")
+        divider.setFixedHeight(1)
+        layout.addWidget(divider)
         self.details = self._build_details()
-        self.details.setVisible(False)
         layout.addWidget(self.details)
         self.refresh_status()
-        self._reflow(self.width())
 
     # ------------------------------------------------------------------ build
     def _build_header(self) -> QHBoxLayout:
         header = QHBoxLayout()
-        header.setSpacing(10)
-        header.addWidget(PlatformBadge(self.spec))
+        header.setSpacing(12)
+        header.addWidget(BrandLogo(self.spec.key, 44), alignment=Qt.AlignmentFlag.AlignVCenter)
+        texts = QVBoxLayout()
+        texts.setSpacing(1)
         name = QLabel(self.spec.name)
         name.setObjectName("PlatformCardName")
-        header.addWidget(name)
-        header.addStretch()
-        self.status = Pill("● Not Connected", "#F0EFE8", "#55554E")
+        texts.addWidget(name)
+        self.face_meta = ElidedLabel()
+        self.face_meta.setObjectName("PlatformCardStatusLine")
+        texts.addWidget(self.face_meta)
+        header.addLayout(texts, stretch=1)
+        self.status = Pill(PILL_DOT + "Not Set Up", "#F0EFE8", "#55554E")
+        self.status.setObjectName("PlatformStatusPill")
         header.addWidget(self.status, alignment=Qt.AlignmentFlag.AlignVCenter)
         return header
 
-    def _build_credential_toggle(self) -> QToolButton:
-        toggle = QToolButton()
-        toggle.setObjectName("CredentialToggle")
-        toggle.setText("Credential Setup")
-        toggle.setCheckable(True)
-        toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        toggle.setIcon(icon("chevron-right", size=14))
-        toggle.setIconSize(QSize(14, 14))
-        toggle.setFixedHeight(30)
-        toggle.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        toggle.setToolTip("Show or hide the cookie editor, account status and Clear")
-        toggle.toggled.connect(self.set_expanded)
-        return toggle
-
-    def _small_button(self, text: str, object_name: str, tooltip: str, slot) -> QPushButton:
+    def _button(self, text: str, icon_name: str, object_name: str, tooltip: str, slot) -> QPushButton:
         button = QPushButton(text)
         button.setObjectName(object_name)
-        button.setFixedHeight(30)
+        button.setProperty("iconName", icon_name)
+        button.setIcon(icon(icon_name, "#171717", 16))
+        button.setIconSize(QSize(16, 16))
+        button.setFixedHeight(34)
         button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         button.setToolTip(tooltip)
         button.clicked.connect(slot)
         return button
 
-    def _build_action_buttons(self) -> QWidget:
-        name = self.spec.name
-        box = QWidget()
-        row = QHBoxLayout(box)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
-        self.paste_button = self._small_button(
-            "Paste Cookies", "CardButton",
-            "Open the cookie editor and focus it; nothing is pasted automatically", self.focus_editor,
-        )
-        self.import_button = self._small_button(
-            "Import File", "CardButton", f"Load your own {name} cookies (JSON or Netscape TXT) into the editor",
-            self.import_cookies,
-        )
-        self.test_button = self._small_button(
-            "Test", "CardButton", f"Check the saved {name} session with a real request (runs in the background)",
-            self.test_connection,
-        )
-        self.save_button = self._small_button(
-            "Save", "CardPrimaryButton", f"Validate and save the {name} cookies encrypted on this PC, then test them",
-            self.save_cookies,
-        )
-        for button in (self.paste_button, self.import_button, self.test_button, self.save_button):
-            row.addWidget(button)
-        return box
-
-    def _build_details(self) -> QFrame:
-        area = QFrame()
-        area.setObjectName("AccountInfoArea")
+    def _build_details(self) -> QWidget:
+        area = QWidget()
+        area.setObjectName("CredentialSetup")
         layout = QVBoxLayout(area)
-        layout.setContentsMargins(10, 9, 10, 10)
-        layout.setSpacing(7)
-        account_row = QHBoxLayout()
-        account_row.setSpacing(8)
-        account_row.addWidget(IconLabel("user", 24, "#77776F"), alignment=Qt.AlignmentFlag.AlignTop)
-        labels = QVBoxLayout()
-        labels.setSpacing(2)
-        self.account_name = QLabel("No account connected")
-        self.account_name.setStyleSheet("font-size:12px;font-weight:700;")
-        labels.addWidget(self.account_name)
-        self.account_details = QLabel()
-        self.account_details.setWordWrap(True)
-        self.account_details.setStyleSheet("font-size:10px;color:#77776F;")
-        labels.addWidget(self.account_details)
-        self.cookie_summary = QLabel()
-        self.cookie_summary.setWordWrap(True)
-        self.cookie_summary.setStyleSheet("font-size:10px;color:#77776F;")
-        labels.addWidget(self.cookie_summary)
-        self.last_updated = QLabel()
-        self.last_updated.setWordWrap(True)
-        self.last_updated.setStyleSheet("font-size:10px;color:#77776F;")
-        labels.addWidget(self.last_updated)
-        account_row.addLayout(labels, stretch=1)
-        layout.addLayout(account_row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        heading = QHBoxLayout()
+        title = QLabel("Credential Setup")
+        title.setObjectName("CredentialSetupTitle")
+        heading.addWidget(title)
+        heading.addStretch()
+        formats = QLabel("JSON / TXT")
+        formats.setObjectName("CredentialFormats")
+        formats.setToolTip("JSON cookie export (array / EditThisCookie) or Netscape cookies.txt")
+        heading.addWidget(formats)
+        layout.addLayout(heading)
 
         self.editor = QPlainTextEdit()
         self.editor.setObjectName("CookieEditor")
-        self.editor.setPlaceholderText(
-            f"Paste your own {self.spec.name} cookies (JSON, Netscape TXT or name=value; pairs). "
-            "They are encrypted on Save and never shown again."
-        )
-        self.editor.setFixedHeight(76)
+        self.editor.setFixedHeight(62)
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.editor.setTabChangesFocus(True)
         self.editor.textChanged.connect(self._editor_changed)
         layout.addWidget(self.editor)
-        self.file_label = ElidedLabel("No file imported")
-        self.file_label.setStyleSheet("font-size:10px;color:#77776F;")
-        self.file_label.setVisible(False)
-        layout.addWidget(self.file_label)
-        bottom = QHBoxLayout()
-        bottom.setSpacing(6)
-        guide = QPushButton(f"How to get {self.spec.name} cookies?")
-        guide.setObjectName("CookieGuideLink")
-        guide.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        guide.clicked.connect(self.show_guide)
-        bottom.addWidget(guide)
-        bottom.addStretch()
-        self.clear_button = self._small_button(
-            "Clear", "CardButton", f"Remove the saved {self.spec.name} cookies from this app and clear the editor",
-            self.clear_cookies,
-        )
-        bottom.addWidget(self.clear_button)
-        layout.addLayout(bottom)
+        self.message = QLabel()
+        self.message.setObjectName("CardInlineMessage")
+        self.message.setWordWrap(True)
+        self.message.setVisible(False)
+        layout.addWidget(self.message)
+
+        name = self.spec.name
+        self.paste_button = self._button("Paste Cookies", "clipboard", "CardButton",
+                                         f"Paste {name} cookies from the clipboard into the editor", self.paste_from_clipboard)
+        self.import_button = self._button("Import File", "upload", "CardButton",
+                                          f"Load your own {name} cookies (JSON or Netscape TXT) into the editor",
+                                          self.import_cookies)
+        self.clear_button = self._button("Clear", "trash", "CardButton",
+                                         f"Clear the editor and remove the saved {name} cookies (asks first)",
+                                         self.clear_cookies)
+        self.test_button = self._button("Test", "check-circle", "CardButton",
+                                        f"Check the saved {name} session with a real request (runs in the background)",
+                                        self.test_connection)
+        self.save_button = self._button("Save", "save", "CardPrimaryButton",
+                                        f"Validate and save the {name} cookies encrypted on this PC, then test them",
+                                        self.save_cookies)
+        self.left_buttons = (self.paste_button, self.import_button)
+        self.right_buttons = (self.clear_button, self.test_button, self.save_button)
+        self.controls = QWidget()
+        self.controls_grid = QGridLayout(self.controls)
+        self.controls_grid.setContentsMargins(0, 2, 0, 0)
+        self.controls_grid.setHorizontalSpacing(8)
+        self.controls_grid.setVerticalSpacing(8)
+        self.left_box = QWidget()
+        left = QHBoxLayout(self.left_box)
+        left.setContentsMargins(0, 0, 0, 0)
+        left.setSpacing(8)
+        for button in self.left_buttons:
+            left.addWidget(button)
+        self.right_box = QWidget()
+        right = QHBoxLayout(self.right_box)
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(8)
+        for button in self.right_buttons:
+            right.addWidget(button)
+        layout.addWidget(self.controls)
+        # Compatibility aliases (pre-1.9.0 names used by older code/tests).
+        self.action_buttons = self.controls
+        self.cookie_summary = QLabel()
+        self.account_name = QLabel()
+        self.account_details = QLabel()
+        self.last_updated = QLabel()
+        self.file_label = QLabel()
         return area
 
     # ------------------------------------------------------------------ status
@@ -292,62 +265,87 @@ class PlatformAccountCard(QFrame):
 
     def _set_pill(self, status: str) -> None:
         text, background, foreground = STATUS_STYLES.get(status, STATUS_STYLES[platform_sessions.NOT_CONNECTED])
-        self.status.setText(text)
+        self.status.setText(PILL_DOT + text)
         self.status.setStyleSheet(
-            f"background:{background};color:{foreground};border-radius:9px;padding:3px 10px;font-size:11px;font-weight:600;"
+            f"background:{background};color:{foreground};border-radius:12px;padding:4px 12px;"
+            "font-size:12px;font-weight:600;"
         )
 
+    def show_message(self, text: str, kind: str = "info") -> None:
+        """Inline result under the editor: kind = success | error | info. Empty text hides it."""
+        colors = {"success": "#3E6E1C", "error": "#B0392B", "info": "#55554E"}
+        self.message.setStyleSheet(f"font-size:11px;color:{colors.get(kind, colors['info'])};")
+        self.message.setText(text)
+        self.message.setVisible(bool(text))
+
     def refresh_status(self, notice: str | None = None) -> None:
-        """Show the stored status (+ an optional one-off notice such as a network error)."""
+        """Pill + status line from the stored result (+ an optional one-off notice such as a network error)."""
         if notice is not None:
             self._notice = notice
         result = platform_sessions.stored_result(self.spec.key)
-        self._set_pill(platform_sessions.TESTING if self.is_testing else result.status)
         cookies = platform_sessions.load_cookies(self.spec.key)
-        self.cookie_summary.setText(platform_sessions.masked_summary(cookies) if cookies else "No cookies saved")
-        tested = platform_sessions.format_time(result.checked_at)
-        self.last_updated.setText(f"Last tested: {tested}" if tested else "Last tested: Never")
-        if result.status == platform_sessions.ALIVE:
-            account = result.username or "Account verified"
-            self.account_name.setText(account)
-        elif result.status == platform_sessions.NOT_CONNECTED:
-            self.account_name.setText("No account connected")
-        else:
-            self.account_name.setText(platform_sessions.STATUS_LABELS.get(result.status, ""))
-        message = self._notice or result.message
+        self._set_pill(platform_sessions.TESTING if self.is_testing else result.status)
+        attempt_at, attempt_message = platform_sessions.last_attempt(self.spec.key) if cookies else ("", "")
+        tested = platform_sessions.format_date(result.checked_at)
         if self.is_testing:
-            message = f"Testing the {self.spec.name} session…"
-        self.account_details.setText(message)
-        face = []
-        if result.status == platform_sessions.ALIVE and result.username:
-            face.append(f"Account: {result.username}")
-        face.append(f"Last tested: {tested}" if tested else
-                     ("Cookies saved — not tested yet" if cookies else f"Add your {self.spec.name} cookies to connect."))
-        if self._notice:
-            face.append(self._notice)
-        self.face_meta.setText("  ·  ".join(face))
+            line = "Testing connection…"
+        elif not cookies:
+            line = "Not set up"
+        elif attempt_at:
+            line = "Couldn't verify connection"
+        elif tested:
+            line = f"Last tested {tested}"
+            if result.status == platform_sessions.ALIVE and result.username:
+                line += f" · {result.username}"
+        else:
+            line = "Cookies saved · not tested yet"
+        self.face_meta.setText(line)
+        tip = [result.message] if result.message else []
+        if attempt_at:
+            tip.append(f"{attempt_message} ({platform_sessions.format_time(attempt_at)})")
+        if cookies:
+            tip.append(platform_sessions.masked_summary(cookies))  # names + count only, never values
+        if tested:
+            tip.append(f"Last result: {result.label} · {platform_sessions.format_time(result.checked_at)}")
+        self.face_meta.setToolTip("\n".join(tip))
+        self.status.setToolTip(result.message)
+        # compatibility fields
+        self.cookie_summary.setText(platform_sessions.masked_summary(cookies) if cookies else "No cookies saved")
+        self.account_name.setText(result.username if result.status == platform_sessions.ALIVE else result.label)
+        self.account_details.setText(self._notice or result.message)
+        self.last_updated.setText(f"Last tested: {platform_sessions.format_time(result.checked_at) or 'Never'}")
+        self.editor.setPlaceholderText(
+            "Saved cookies (encrypted) — paste new to replace" if cookies else "Paste cookies here…"
+        )
+
+    @property
+    def status_line(self) -> str:
+        """Full (not elided) text of the status line under the platform name."""
+        return self.face_meta._full_text
 
     # ------------------------------------------------------------------ behaviour
     @property
     def is_expanded(self) -> bool:
-        return self.details.isVisible() or self.credential_toggle.isChecked()
+        return True
 
     def set_expanded(self, expanded: bool) -> None:
-        if self.credential_toggle.isChecked() != expanded:
-            self.credential_toggle.blockSignals(True)
-            self.credential_toggle.setChecked(expanded)
-            self.credential_toggle.blockSignals(False)
-        self.credential_toggle.setIcon(icon("chevron-down" if expanded else "chevron-right", size=14))
-        self.details.setVisible(expanded)
-        self.expandedChanged.emit(expanded)
+        """Credential Setup is always visible (v1.9.0); kept so older callers keep working."""
+        self.expandedChanged.emit(True)
 
     def focus_editor(self) -> None:
-        self._import_format = "json"
-        self.set_expanded(True)
         self.editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _editor_changed(self) -> None:
         self._import_format = "json" if self.editor.toPlainText().lstrip().startswith(("[", "{")) else "netscape"
+
+    def paste_from_clipboard(self) -> None:
+        text = QApplication.clipboard().text() if QApplication.instance() else ""
+        if not text.strip():
+            self.show_message("The clipboard is empty — copy your exported cookies first.", "error")
+            return
+        self.load_cookie_text(text)
+        self.show_message("Pasted from the clipboard — choose Save to store it encrypted.", "info")
+        self.focus_editor()
 
     def import_cookies(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -356,46 +354,51 @@ class PlatformAccountCard(QFrame):
             "",
             "Cookie Files (*.json *.txt);;JSON Files (*.json);;Netscape TXT Files (*.txt)",
         )
-        if not path:
-            return
+        if path:
+            self.import_file(path)
+
+    def import_file(self, path: str) -> bool:
+        """Load a .json / .txt cookie file into the editor. Invalid file -> inline error, editor unchanged."""
         file_path = Path(path)
         try:
-            if file_path.stat().st_size > 2 * 1024 * 1024:
-                QMessageBox.warning(self, "File Too Large", "Choose a cookie file smaller than 2 MB.")
-                return
-            text = file_path.read_text(encoding="utf-8")
+            if file_path.stat().st_size > self.MAX_FILE_BYTES:
+                self.show_message(f"{file_path.name} is larger than 2 MB — choose a cookie export file.", "error")
+                return False
+            text = file_path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeError):
-            QMessageBox.warning(self, "Import Failed", "The selected file could not be read as UTF-8 text. No data was imported.")
-            return
+            self.show_message(f"{file_path.name} could not be read as UTF-8 text. Nothing was imported.", "error")
+            return False
+        try:
+            kind = platform_sessions.detect_format(text, allow_header=False)
+        except platform_sessions.CookieParseError as error:
+            self.show_message(f"{file_path.name}: {error} Nothing was imported.", "error")
+            return False
         self.load_cookie_text(text, file_path.name)
+        label = "JSON" if kind == "json" else "Netscape TXT"
+        self.show_message(f"{file_path.name} loaded ({label}) — choose Save to store it encrypted.", "info")
+        return True
 
     def load_cookie_text(self, text: str, file_name: str = "") -> None:
         """Put cookie text into the editor (not saved until Save)."""
-        self.set_expanded(True)
         self.editor.blockSignals(True)
         self.editor.setPlainText(text)
         self.editor.document().clearUndoRedoStacks()
         self.editor.blockSignals(False)
         self._editor_changed()
         if file_name:
-            self.file_label.setText(f"{file_name} — loaded, choose Save to store it encrypted")
-            self.file_label.setVisible(True)
+            self.file_label.setText(file_name)
 
-    def save_cookies(self) -> None:
+    def save_cookies(self) -> bool:
         text = self.editor.toPlainText().strip()
         if not text:
-            self.set_expanded(True)
-            QMessageBox.warning(self, "Nothing to Save", f"Paste or import your own {self.spec.name} cookies first.")
-            return
+            self.show_message(f"Paste or import your own {self.spec.name} cookies first.", "error")
+            return False
         try:
             platform_sessions.parse_cookies(self.spec.key, text)
         except platform_sessions.CookieParseError as error:
-            self._set_pill(platform_sessions.INVALID)
-            self.account_name.setText("Invalid Cookies")
             kept = " Your previously saved cookies were kept." if platform_sessions.has_cookies(self.spec.key) else ""
-            self.account_details.setText(f"{error}{kept}")
-            QMessageBox.warning(self, f"Invalid {self.spec.name} Cookies", f"{error}\n\nNothing was saved.{kept}")
-            return
+            self.show_message(f"Not saved: {error}{kept}", "error")
+            return False
         if self.spec.key == "instagram":
             try:  # the Reel preview's WebView2 session gets the same cookies (in memory until the browser exists)
                 save_instagram_cookies(text, self._import_format)
@@ -404,11 +407,14 @@ class PlatformAccountCard(QFrame):
         try:
             cookies = platform_sessions.save_cookies(self.spec.key, text)
         except (platform_sessions.CookieParseError, CookieFormatError, OSError) as error:
-            QMessageBox.warning(self, f"{self.spec.name} Cookies Not Saved", str(error))
-            return
+            self.show_message(f"Not saved: {error}", "error")
+            return False
         self._discard_editor()
-        self.refresh_status(f"Saved {len(cookies)} cookies (encrypted).")
+        self._notice = ""
+        self.refresh_status()
+        self.show_message(f"Saved {len(cookies)} cookies (encrypted). Testing the session…", "success")
         self.test_connection()
+        return True
 
     def _discard_editor(self) -> None:
         self.editor.blockSignals(True)
@@ -416,16 +422,21 @@ class PlatformAccountCard(QFrame):
         self.editor.document().clearUndoRedoStacks()
         self.editor.blockSignals(False)
         self._import_format = "json"
-        self.file_label.setVisible(False)
 
     def clear_cookies(self) -> None:
+        """Clear the editor; with confirmation also remove this platform's saved cookies (only this card)."""
+        if not platform_sessions.has_cookies(self.spec.key):
+            self._discard_editor()
+            self.refresh_status("")
+            self.show_message("", "info")
+            return
         extra = (" This also signs the embedded Reel preview and Auto Import out of Instagram."
                  if self.spec.key == "instagram" else "")
         answer = QMessageBox.question(
             self,
             f"Clear {self.spec.name} Cookies",
             f"Remove the saved {self.spec.name} cookies from Creator Manager Pro and clear the editor?{extra} "
-            "Your browser and other app data are not affected.",
+            "Other platforms and your browser are not affected.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -436,13 +447,15 @@ class PlatformAccountCard(QFrame):
         platform_sessions.clear_cookies(self.spec.key)
         self._discard_editor()
         self.refresh_status("")
+        self.show_message(f"Saved {self.spec.name} cookies removed.", "info")
 
     def test_connection(self) -> bool:
         """Start a background session check. Returns False when nothing was started."""
         if self.is_testing:
             return False
         if not platform_sessions.has_cookies(self.spec.key):
-            self.refresh_status(f"Save your {self.spec.name} cookies first.")
+            self.refresh_status("")
+            self.show_message(f"Save your {self.spec.name} cookies first.", "error")
             self.testFinished.emit(self.spec.key, platform_sessions.CheckResult(platform_sessions.NOT_CONNECTED))
             return False
         self._notice = ""
@@ -470,40 +483,128 @@ class PlatformAccountCard(QFrame):
         self.test_button.setEnabled(True)
         if result.status == platform_sessions.UNREACHABLE:
             self.refresh_status(result.message)  # previous status stays; never marked Expired
+            self.show_message(result.message, "error")
         else:
             self.refresh_status("")
+            kind = "success" if result.status == platform_sessions.ALIVE else "error"
+            who = f" ({result.username})" if result.status == platform_sessions.ALIVE and result.username else ""
+            self.show_message(f"{result.label}{who}: {result.message}", kind)
         self.testFinished.emit(self.spec.key, result)
 
     def show_guide(self) -> None:
-        QMessageBox.information(
-            self,
-            f"{self.spec.name} Cookie Guide",
-            GUIDES[self.spec.key] + "\n\nCookies grant access to your account: use only your own accounts, never share "
-            "an export, and delete the exported file after saving. Saved cookies are encrypted for your Windows user "
-            "and are never shown again; use Clear to remove them.",
-        )
+        CookieHelpDialog.show_help(self, self.spec.key)
+
+    # ------------------------------------------------------------------ layout
+    def _needed_width(self, with_icons: bool) -> int:
+        total = 0
+        for button in (*self.left_buttons, *self.right_buttons):
+            text_width = button.fontMetrics().horizontalAdvance(button.text())
+            total += text_width + 26 + (22 if with_icons else 0)
+        return total + 8 * 4 + 16
 
     def _reflow(self, width: int) -> None:
-        mode = "row" if width >= self.WIDE_ROW_WIDTH else "stacked"
+        available = self.controls.width() or max(0, width - 32)
+        if available >= self._needed_width(True):
+            mode = "row"
+        elif available >= self._needed_width(False):
+            mode = "row-compact"
+        else:
+            mode = "stacked"
         if mode == self._layout_mode:
             return
         self._layout_mode = mode
-        self.controls_grid.removeWidget(self.credential_toggle)
-        self.controls_grid.removeWidget(self.action_buttons)
-        if mode == "row":
-            self.controls_grid.addWidget(self.credential_toggle, 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
-            self.controls_grid.addWidget(self.action_buttons, 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
+        for button in (*self.left_buttons, *self.right_buttons):
+            name = button.property("iconName")
+            button.setIcon(icon(name, "#171717", 16) if mode != "row-compact" else QIcon())
+        self.controls_grid.removeWidget(self.left_box)
+        self.controls_grid.removeWidget(self.right_box)
+        if mode == "stacked":
+            self.controls_grid.addWidget(self.left_box, 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.controls_grid.addWidget(self.right_box, 1, 0, alignment=Qt.AlignmentFlag.AlignRight)
             self.controls_grid.setColumnStretch(0, 1)
             self.controls_grid.setColumnStretch(1, 0)
         else:
-            self.controls_grid.addWidget(self.credential_toggle, 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
-            self.controls_grid.addWidget(self.action_buttons, 1, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.controls_grid.addWidget(self.left_box, 0, 0, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.controls_grid.addWidget(self.right_box, 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
             self.controls_grid.setColumnStretch(0, 1)
             self.controls_grid.setColumnStretch(1, 0)
+        self.controls_grid.invalidate()
+        self.controls.updateGeometry()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._reflow(self.width())
+
+
+COOKIE_HELP_STEPS = (
+    "Open the platform in your own browser (Chrome or Edge) and sign in to the account you want to use.",
+    "Install a trusted cookie export extension (for example 'Get cookies.txt LOCALLY' or 'Cookie-Editor').",
+    "While the platform's tab is open, export its cookies as JSON or as Netscape cookies.txt.",
+    "In Creator Manager Pro choose Import File (or copy the export and choose Paste Cookies) on that platform's card.",
+    "Choose Save: the required login cookies are checked and everything is encrypted for your Windows user.",
+    "Choose Test (or Test All Connections) to verify the session. Delete the exported file afterwards.",
+)
+
+
+class CookieHelpDialog(QDialog):
+    """Step-by-step cookie export guide (opened from Settings > Platform Accounts > Cookie Help)."""
+
+    def __init__(self, parent: QWidget | None = None, platform: str = ""):
+        super().__init__(parent)
+        self.setObjectName("CookieHelpDialog")
+        self.setWindowTitle("Cookie Help")
+        self.setMinimumWidth(560)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 18)
+        layout.setSpacing(12)
+        title = QLabel("How to export your cookies")
+        title.setObjectName("CookieHelpTitle")
+        layout.addWidget(title)
+        for number, step in enumerate(COOKIE_HELP_STEPS, start=1):
+            row = QHBoxLayout()
+            row.setSpacing(10)
+            badge = QLabel(str(number))
+            badge.setObjectName("CookieHelpStepNumber")
+            badge.setFixedSize(24, 24)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            row.addWidget(badge, alignment=Qt.AlignmentFlag.AlignTop)
+            text = QLabel(step)
+            text.setObjectName("CookieHelpText")
+            text.setWordWrap(True)
+            row.addWidget(text, stretch=1)
+            layout.addLayout(row)
+        needed = QLabel("Required login cookies per platform")
+        needed.setObjectName("CookieHelpSubtitle")
+        layout.addWidget(needed)
+        for spec in PLATFORMS:
+            groups = " + ".join(" or ".join(group) for group in platform_sessions.REQUIRED[spec.key])
+            line = QLabel(f"<b>{spec.name}</b> — {groups}. {GUIDES[spec.key]}")
+            line.setObjectName("CookieHelpText")
+            line.setWordWrap(True)
+            if spec.key == platform:
+                line.setStyleSheet("background:#F0FFCC;border-radius:6px;padding:6px;")
+            layout.addWidget(line)
+        note = QLabel(
+            "Use only your own accounts and never share an export. Saved cookies are encrypted with Windows DPAPI, "
+            "never shown again, logged or written in plain text. Network errors and rate limits never mark a session "
+            "Expired. Clear removes one platform's saved cookies after confirmation."
+        )
+        note.setObjectName("CookieHelpNote")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        close = QPushButton("Close")
+        close.setObjectName("CardPrimaryButton")
+        close.setFixedHeight(34)
+        close.setMinimumWidth(90)
+        close.clicked.connect(self.accept)
+        buttons.addWidget(close)
+        layout.addLayout(buttons)
+
+    @classmethod
+    def show_help(cls, parent: QWidget | None = None, platform: str = "") -> None:
+        cls(parent, platform).exec()
 
 
 class CookieSecurityPanel(QFrame):

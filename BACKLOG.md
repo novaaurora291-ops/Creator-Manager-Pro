@@ -31,13 +31,19 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [gemini] Web Chat selectors may break when gemini.google.com changes — keep `gemini_web.py` tests current.
 - [ ] [P3] [settings] Cookie checks use unofficial web endpoints (Instagram web_form_data, TikTok passport account
       info, YouTube /account, Facebook /settings); if a platform changes them, update `platform_sessions._check_*`.
-- [ ] [P3] [settings] YouTube "Connected" branch (handle extraction) is unit-tested only: the provided test cookies were
-      logged out. Re-verify live with fresh YouTube cookies.
+- [ ] [P3] [settings] Instagram check: username comes back empty live (users/<id>/info best effort) — the card shows no
+      account name for Instagram. Find another source for the username if wanted.
+- [ ] [P3] [settings] Gemini bar is one row only when the bar is ~1250 px wide (two rows at 1280 / 1440 windows).
+- [ ] [P3] [settings] Old `CookieSecurityPanel` and the full `GeminiCard` are no longer shown in Settings (kept for
+      compatibility / shared helpers); remove once nothing imports them.
 - [ ] [P3] [settings] Imported Instagram cookies reach WebView2 only in memory until the preview browser is created
       (unchanged behaviour); the session test uses HTTPS, not WebView2.
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P1] [settings] Platform Accounts & AI per mockup: brand logos, status line + pill, always-visible Credential Setup,
+      Paste / Import (validated) / Clear / Test / Save wired, Cookie Help dialog, Gemini AI bar; YouTube Connected verified
+      live with fresh cookies; Instagram check fixed for the new web_form_data answer (2026-12-06, v1.9.0).
 - [x] [P3] [creators] Import Queue footer shows the latest failed row's short reason with a red alert icon (tooltip = full error), restored after restart; normal progress line when no failures (2026-12-06, v1.8.1).
 - [x] [P1] [assets] My Assets > Add Asset dialog: Auto Import (links -> fetch -> Gemini niche/country, Detected Assets table, Edit / Remove, Save only Ready rows) + Manual Add; saved assets in library_store and shown on the page (2026-12-06, v1.8.0).
 - [x] [P1] [excel] Excel Sync: template, bidirectional sync, conflict preview, backups, Sync History, Auto Update (2026-12-04, v1.7.0).

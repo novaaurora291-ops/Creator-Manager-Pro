@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-06 · **Version:** 1.8.1 · **Branch:** `main`
+**Last updated:** 2026-12-06 · **Version:** 1.9.0 · **Branch:** `main`
 
 ---
 
@@ -61,7 +61,18 @@ a Failed row exists it shows the latest failed row's short reason (`short_failur
 expired") with a red alert icon and the full error as tooltip; latest = newest stored `updated_at` (works after a
 restart). No Failed rows -> normal "Progress saved" line. 124 tests pass (5 new `FooterFailureReasonTests`).
 
-**In progress:** Retry the failed bulk rows once Gemini works. Next P1: wire the Video Manager page to
+**v1.9.0:** Settings > Platform Accounts & AI rebuilt to the owner's mockup (`app/pages/settings.py`,
+`app/widgets/platform_accounts.py`, new `app/widgets/gemini_bar.py`, new `app/resources/brand_logos.py`): header Cookie
+Help (dialog guide) + Test All Connections; 2x2 cards with brand logos, status line ("Last tested …", "Couldn't verify
+connection", "Not set up") + pill; always-visible Credential Setup (Paste Cookies from clipboard, Import File with
+format validation, Clear with confirm = only that platform, Test in a QThread, Save = validate + DPAPI + test; inline
+messages; saved values never shown). Gemini bar: mode API | Web Chat + Analyze toggle (persist), Sign in (Chrome flow) /
+Set API Key dialog, Test Connection (background), Logout / Remove Key. `platform_sessions`: `detect_format`,
+persisted unreachable attempt (`last_attempt`), Instagram check fixed for the new `web_form_data` shape. Tests in
+`tests/test_platform_accounts.py`; 135 tests pass. Live 2026-12-06: all four platforms Connected with the owner's fresh cookies,
+Gemini Web Chat signed in.
+
+**In progress:** Retry the failed bulk / Add Asset Instagram rows (Instagram + Gemini Web Chat are connected again). Next P1: wire the Video Manager page to
 `library_store`. Ask the owner whether to remove the demo assets from My Assets.
 
 **Next task after that:** P2 items from `BACKLOG.md`.
