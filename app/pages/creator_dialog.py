@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -335,7 +335,12 @@ class CreatorDialog(QDialog):
         else:
             self.setWindowTitle(("Edit Creator" if self.editing else "Bulk Import") + " - Creator Manager Pro")
         self.setMinimumSize(640, 600)
-        self.resize(1000 if self.bulk_mode else 880, 880 if self.bulk_mode else 860)
+        if self.bulk_mode:  # v1.10.0: URL Queue | Import Results side by side needs ~1280 px (stacked below 1100)
+            screen = QGuiApplication.primaryScreen()
+            area = screen.availableGeometry() if screen is not None else None
+            self.resize(min(1280, area.width() - 40) if area else 1280, min(880, area.height() - 40) if area else 880)
+        else:
+            self.resize(880, 860)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)

@@ -60,7 +60,8 @@ app/
                             Set API Key (GeminiKeyDialog), Test Connection, Logout / Remove Key; reuses gemini_card threads
     gemini_card.py          Older full Gemini card (unchanged; still provides ToggleSwitch, GeminiLogo, _WebThread, _VerifyThread)
     excel_sync.py           Excel Sync widgets: status cards, change preview / conflict table (Keep Excel / Keep Tool / Skip)
-    bulk_import.py          Add Creator > Auto Import: Import Creators / Import Settings cards, live Import Queue table, footer
+    bulk_import.py          Add Creator > Auto Import (v1.10.0): URL Queue (text box + queued URL list) | Import Results
+                            table + Import Settings / Gemini Analysis cards, footer
     asset_import.py         Add Asset > Auto Import tab: URLs box, Gemini Auto-Analyze toggle, Detected Assets table, Edit dialog
   resources/brand_logos.py  Full-colour Instagram / TikTok / YouTube / Facebook logos as inline SVG (BrandLogo, brand_pixmap)
   services/
@@ -85,6 +86,8 @@ screenshots/                Reference UI screenshots per milestone (documentatio
 tests/test_smoke.py         Smoke tests (syntax, data, cookie parsing, offscreen MainWindow + all pages)
 tests/test_excel_sync.py    Excel Sync: template, preview/apply, conflicts, backups, locked/invalid workbook
 tests/test_bulk_import.py   Bulk import: link detection, duplicates, files, parsers, queue state machine (fake fetchers)
+tests/test_bulk_import_v110.py  Auto Import v1.10.0 layout: Add to Queue / Paste / Import File / Clear, URL list, settings
+                            persistence (Saving mode, Gemini, Headless), hidden options, footer actions
 tests/test_asset_import.py  Add Asset Auto Import: parsing, fetch/Gemini jobs, dialog rows + statuses, edit, save, page refresh
 ```
 
@@ -114,6 +117,23 @@ through `save_creator_values` (same CreatorStore + creator_photos path as Manual
 Cancelled, in-flight rows stop at the next step (Resume re-queues them); Retry Failed re-queues failed rows; Close =
 Pause. Every change is written to `import_queue`; on the next start in-flight rows go back to Queued and the dialog
 offers Resume.
+
+**v1.10.0 layout (owner mockup).** Left card **URL Queue**: text box ("Paste profile links, one per line…"), one row
+Paste List (clipboard -> text box) / Import File (xlsx/csv/txt via `extract_links_from_file` -> text box) / Clear (text box
+only, the queue is never touched) / **+ Add to Queue** (`BulkImportPanel.add_to_queue`: valid + duplicate links go to the
+persisted queue through `ImportQueue.add_links` and leave the box; invalid lines stay, highlighted red, with a note). Below:
+"# | URL (N)" list of every queued URL with its platform icon (no row menu). Right: **Import Results** = the queue table
+(counters Total / Ready / Processing / Queued / Failed, progress, # / Creator / Followers / Niche / Sub-niche / AI Analysis
+/ Status, row "⋮" menu). Both are rebuilt from the same `ImportQueue` signals. Under the results: **Import Settings**
+(Minimum followers, Parallel workers, Saving mode = "Review before saving" -> `review_before_saving=True` /
+"Auto-save verified creators" -> `review_before_saving=False, auto_save=True`) and **Gemini Analysis** (Gemini AI analysis
+-> `gemini`, Headless mode -> `gemini_headless`). The removed checkboxes (download photos, detect audio, skip duplicates,
+detect niche, detect country) keep their saved values in the same settings JSON (`import_queue_meta`, creators.db) and
+are still applied. Headless mode: `RowJob._analyze` passes `headless=` to the analyze service when it accepts it ->
+`creator_analysis.analyze_creator(headless=)` -> the existing `gemini_web.ask(headless=)` parameter (True = hidden Chrome,
+False = visible Chrome window; no effect in API mode). Footer: failure reason / progress line, Save All (N), Retry Failed,
+Stop, Pause <-> Resume, Start Import ("Running…" while active; adds links still in the box first), Close. Side-by-side
+from 1100 px dialog width (default size 1280 x 880, capped to the screen), stacked below.
 
 ### 5.2 Excel Sync (v1.7.0)
 Workbook = `templates/Creator_Manager_Pro.xlsx` layout (Videos, Creators, My Assets, Sync History). Rows match the tool

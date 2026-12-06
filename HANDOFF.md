@@ -4,7 +4,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-06
-**Version:** 1.9.0
+**Version:** 1.10.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -14,8 +14,10 @@
   above the in-memory demo assets; Video Manager still shows in-memory demo data.
 - My Assets > Add Asset (v1.8.0): Auto Import (links -> real fetch -> Gemini niche/country -> Detected Assets table ->
   Save only Ready rows) + Manual Add (original form).
-- Add Creator has a bulk **Auto Import** tab (v1.6.0): many Instagram / TikTok / YouTube / Facebook links or an
-  .xlsx/.csv/.txt file -> persisted queue with parallel workers, Pause / Resume / Stop / Retry Failed, restart resume.
+- Add Creator has a bulk **Auto Import** tab (v1.6.0, layout rebuilt to the owner's mockup in v1.10.0): URL Queue card
+  (text box + Paste List / Import File / Clear / Add to Queue + queued URL list) | Import Results table + Import Settings
+  (Saving mode) and Gemini Analysis (Gemini AI analysis, Headless mode) cards -> persisted queue with parallel workers,
+  Pause / Resume / Stop / Retry Failed / Save All, restart resume.
 - Instagram reel preview works through native WebView2 with imported cookies (lazy browser creation fix in place).
 - Settings > Platform Accounts (v1.9.0, owner's mockup): header Cookie Help + Test All Connections, 2x2 cards with brand
   logos, status line + pill, always-visible Credential Setup (Paste Cookies / Import File / Clear / Test / Save), Gemini AI
@@ -33,8 +35,33 @@
   can now be retried with Retry Failed — not run yet.
 - Next P1: wire the Video Manager page to `library_store` (My Assets done in v1.8.0).
 - Creators Auto Import queue footer shows the latest failure reason (v1.8.1, done).
+- Add Creator > Auto Import mockup layout (v1.10.0, done). Live check: Instagram fetches failed "session may be limited"
+  (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
+  cookies if it is not Connected, then Retry Failed.
 
-## Last change — Settings > Platform Accounts & AI redesign + wiring (2026-12-06, v1.9.0)
+## Last change — Add Creator > Auto Import rebuilt to the owner's mockup (2026-12-06, v1.10.0)
+- Files: `app/widgets/bulk_import.py` (BulkImportPanel rebuilt: `_build_url_card`, `add_to_queue`, `_highlight_invalid`,
+  `_rebuild_url_list`, `_build_gemini_card`, `toggle_pause` / `resume_import`, Saving mode combo, new `reflow` grid),
+  `app/storage/import_queue_store.py` (`ImportSettings.gemini_headless`, default True), `app/services/import_queue.py`
+  (`_accepts_headless`, analyze gets `headless=`; `restore()` re-saves settings after clearing a finished queue),
+  `app/services/creator_analysis.py` (`analyze_creator(headless=)` -> `gemini_web.ask(headless=)`),
+  `app/pages/creator_dialog.py` (bulk dialog default 1280 x 880 capped to the screen), `app/styles/theme.qss`
+  (v1.10.0 block), tests: new `tests/test_bulk_import_v110.py` (13), `tests/test_bulk_import.py` (dialog test updated).
+  Not touched: `gemini_web.py`, `gemini_config.py`, `gemini_card.py`, `instagram_session.py`, `instagram_auth.py`.
+- Behaviour: Add to Queue queues valid + duplicate links (duplicates flagged as before) and removes them from the box;
+  invalid lines stay highlighted with a note. Clear = text box only. Start Import adds links left in the box, then runs
+  the queue; "Running…" while active. Pause <-> Resume in one button. Save All (N) saves Ready-to-review rows. Hidden
+  options (download photos, detect audio, skip duplicates, detect niche, detect country) keep saved values and apply.
+  Headless mode is saved in the same settings JSON (creators.db `import_queue_meta`) and restored after restart.
+- Tests: 148 pass (RUN_TESTS.bat, was 135).
+- Live (temp copy of the real data, `%TEMP%\cmp_live_bulk110_data`, deleted afterwards): queued vicblends, khaby.lame,
+  braid.studio + one invalid line (kept in box). TikTok khaby.lame -> 163M, Gemini Web Chat headless niche "Comedy" ->
+  Ready to review -> Save All saved it. Pause / Resume / Stop / Start again / Retry Failed all behaved. Both Instagram
+  links Failed "Instagram didn't load this profile (session may be limited)"; footer "Instagram rate limited"; a direct
+  Instagram session check on the same copy returned "Couldn't reach Instagram (HTTP 302)".
+- Screens: 1280 x 880 (side by side) and 1000 x 880 (stacked) checked, no clipping.
+
+## Earlier — Settings > Platform Accounts & AI redesign + wiring (2026-12-06, v1.9.0)
 - Files: `app/pages/settings.py` (header buttons, cards grid, GeminiBar below, right help panel removed),
   `app/widgets/platform_accounts.py` (new card layout, inline messages, Paste from clipboard, Import File validation,
   `CookieHelpDialog`), new `app/widgets/gemini_bar.py` (GeminiBar + GeminiKeyDialog; reuses `gemini_card` threads),
@@ -176,8 +203,9 @@
 - Docs, tests, RUN_TESTS.bat, SYNC_FROM_GITHUB.bat added; all 8 tests pass on Windows (Python 3.12.1).
 
 ## Next steps (suggested order — confirm with owner)
-1. Retry Failed bulk rows once Gemini works; investigate Gemini Web Chat errors (`gemini_web.ask`).
-2. Retry the failed Instagram rows now that the Instagram session is Connected (v1.9.0).
+1. Instagram: Test in Settings; if not Connected, paste fresh cookies; then Retry Failed on the bulk / Add Asset rows.
+2. Ask the owner whether the Auto Import tab needs a "Clear queue" action (Clear is text-box only since v1.10.0) and
+   whether a third Saving mode is wanted.
 3. P1: wire the Video Manager page to `library_store`; decide whether to drop the demo assets on My Assets.
 4. Then P2 items from `BACKLOG.md`.
 

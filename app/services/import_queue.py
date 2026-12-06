@@ -13,6 +13,7 @@ Work runs in a private QThreadPool (Parallel workers 1-10). Service limits:
 Every row change is written to `import_queue` in creators.db, so an unfinished queue resumes after a restart.
 """
 
+import inspect
 import random
 import threading
 import time
@@ -61,8 +62,8 @@ def default_services() -> Services:
     from app.services.creator_analysis import analyze_creator
     from app.storage.creator_store import creator_store, photos_dir
 
-    def analyze(bio, captions, username, audio_hints):
-        return analyze_creator(bio, captions, username, audio_hints=audio_hints)
+    def analyze(bio, captions, username, audio_hints, headless: bool = True):
+        return analyze_creator(bio, captions, username, audio_hints=audio_hints, headless=headless)
 
     return Services(
         analyze=analyze,
@@ -88,6 +89,15 @@ def save_creator_values(values: dict, ai: dict | None = None, existing_id: int |
             return store.update(replace(existing, **keep), ai or None)
     creator = Creator(**values, views="0", videos=0, pending=0, avatar=store.count() % 6, joined="")
     return store.add(creator, ai or None)
+
+
+def _accepts_headless(func) -> bool:
+    """True when an analyze callable takes the `headless` keyword (fakes in tests usually don't)."""
+    try:
+        parameters = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return False
+    return "headless" in parameters or any(item.kind == inspect.Parameter.VAR_KEYWORD for item in parameters.values())
 
 
 # ---------------------------------------------------------------------- row pipeline (worker thread)
@@ -242,7 +252,8 @@ class RowJob:
             try:
                 self._check()
                 self.report({"status": qs.ANALYZING, "ai_status": "analyzing"})
-                analysis = self.services.analyze(profile.bio, profile.captions, profile.handle, profile.audio_hints)
+                extra = {"headless": self.settings.gemini_headless} if _accepts_headless(self.services.analyze) else {}
+                analysis = self.services.analyze(profile.bio, profile.captions, profile.handle, profile.audio_hints, **extra)
                 return analysis.to_dict(), "analyzed", ""
             except AnalysisError as error:
                 last = str(error)
@@ -332,6 +343,7 @@ class ImportQueue(QObject):
         self._cleanup_orphan_photos(rows)
         if rows and not any(row.status in qs.INCOMPLETE or row.status == qs.FAILED for row in rows):
             self.store.clear()  # everything finished last time: start fresh (failed rows stay for Retry Failed)
+            self.store.save_settings(self.settings)  # keep the Import / Gemini settings across restarts
             rows = []
         self.rows = rows
         self.restored = bool(rows)

@@ -459,16 +459,16 @@ class DialogTests(unittest.TestCase):
                 dialog.bulk._validate_links()
                 self.assertIn("5 valid links", dialog.bulk.validation_label.text())
                 self.assertIn("1 duplicate", dialog.bulk.validation_label.text())
-                self.assertEqual(dialog.bulk.platform_counts["instagram"].text(), "2")
                 self.assertEqual(dialog.bulk.workers_spin.value(), 3)
                 self.assertEqual((dialog.bulk.workers_spin.minimum(), dialog.bulk.workers_spin.maximum()), (1, 10))
-                self.assertFalse(dialog.bulk.option_boxes["review_before_saving"].isChecked())
+                self.assertEqual(dialog.bulk.saving_mode_key(), "auto")  # defaults: auto-save verified creators
                 for width in (1100, 1600):
                     dialog.resize(width, 860)
                     dialog._reflow(width)
                 dialog.bulk.start_import()
                 self.assertTrue(_wait(lambda: queue.state == "finished"))
-                self.assertEqual(dialog.bulk.queue_table.rowCount(), 7)
+                self.assertEqual(dialog.bulk.queue_table.rowCount(), 6)  # v1.10.0: invalid lines stay in the text box
+                self.assertEqual(dialog.bulk.links_edit.toPlainText(), "garbage_line")
                 self.assertIn("of 6 completed", dialog.bulk.progress_label.text())
                 dialog.set_mode("manual")
                 self.assertTrue(dialog.username_input.isVisibleTo(dialog))

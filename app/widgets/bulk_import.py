@@ -1,17 +1,19 @@
-"""Add Creator > Auto Import (bulk) panel: Import Creators + Import Settings cards, live Import Queue and footer.
+"""Add Creator > Auto Import (bulk) panel (v1.10.0 layout): URL Queue (textarea + queued URL list) on the left,
+Import Results (live queue table) with Import Settings + Gemini Analysis cards on the right, and the footer.
 
 All data shown is real: the queue rows come from `app.services.import_queue.ImportQueue` (persisted in
 creators.db); the table never contains demo rows. The heavy work runs in the queue's thread pool.
 """
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QCursor, QDesktopServices, QFont, QGuiApplication
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QGuiApplication, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
+    QComboBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -26,6 +28,8 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSpinBox,
     QTableWidget,
+    QTableWidgetItem,
+    QTextEdit,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -34,11 +38,12 @@ from PySide6.QtWidgets import (
 from app.resources import icons as _icons
 from app.resources.icons import icon, pixmap
 from app.services import import_queue as iq
-from app.services.import_links import LinkError, LinkReport, analyze_links, extract_links_from_file
+from app.services.import_links import LinkError, LinkReport, analyze_links, extract_links_from_file, split_entries
 from app.storage import import_queue_store as qs
 from app.storage.import_queue_store import ImportSettings
 from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, IconLabel
+from app.widgets.gemini_card import ToggleSwitch
 
 PLATFORM_ICONS = {
     "instagram": ("instagram", "#E1306C"),
@@ -73,6 +78,8 @@ PILL_COLORS = {
 # Footer failure icon: a circle with "!" in the same stroke style as the shared icon set (registered here so this
 # change stays inside the bulk import widget).
 _icons._PATHS.setdefault("alert-circle", '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>')
+_icons._PATHS.setdefault("link", '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/>'
+                                 '<path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/>')
 FAILED_RED = PILL_COLORS["failed"][1]
 REASON_MAX_CHARS = 48
 PLATFORM_NAMES = {"instagram": "Instagram", "tiktok": "TikTok", "youtube": "YouTube", "facebook": "Facebook"}
@@ -84,16 +91,13 @@ AI_LABELS = {
     "skipped": ("Skipped", "info", "plain"),
     "off": ("Off", "", "plain"),
 }
-OPTION_LABELS = (
-    ("download_photos", "Download profile photos", 0, 0),
-    ("detect_audio", "Detect audio type", 0, 1),
-    ("gemini", "Gemini AI analysis", 1, 0),
-    ("skip_duplicates", "Skip duplicates", 1, 1),
-    ("detect_niche", "Detect niche && sub-niches", 2, 0),
-    ("auto_save", "Auto-save verified creators", 2, 1),
-    ("detect_country", "Detect country && language", 3, 0),
-    ("review_before_saving", "Review before saving", 4, 0),
+SAVING_MODES = (
+    ("review", "Review before saving"),
+    ("auto", "Auto-save verified creators"),
 )
+# v1.10.0: these Import Settings are no longer shown in the dialog. Their saved values (creators.db
+# `import_queue_meta` settings JSON, same keys as before) are kept and still applied by every import.
+HIDDEN_OPTIONS = ("download_photos", "detect_audio", "skip_duplicates", "detect_niche", "detect_country")
 
 
 def _ellipsize(text: str, limit: int = REASON_MAX_CHARS) -> str:
@@ -290,7 +294,10 @@ class StatusCell(QWidget):
 
 
 class BulkImportPanel(QWidget):
-    """The Auto Import tab. `footer` is a separate widget the dialog puts at the bottom."""
+    """The Auto Import tab (v1.10.0 layout): URL Queue (left) | Import Results + Import Settings / Gemini Analysis.
+
+    `footer` is a separate widget the dialog puts at the bottom. Both panels read the same persisted queue.
+    """
 
     closeRequested = Signal()
     creatorsChanged = Signal()
@@ -301,23 +308,31 @@ class BulkImportPanel(QWidget):
         self.exists = exists  # (platform_label, username) -> bool
         self.report = LinkReport()
         self._row_widgets: dict[int, tuple] = {}
+        self._url_rows: dict[int, int] = {}  # row id -> URL list row
         self._layout_mode = ""
         self._fail_order: dict[int, int] = {}  # row id -> order its failure was seen (tie-break for same-second failures)
         self._fail_seq = 0
         self._footer_failed: bool | None = None
+        self._kept_note = ""  # inline note after Add to Queue kept invalid lines
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
-        self.top = QWidget()
-        self.top_grid = QGridLayout(self.top)
-        self.top_grid.setContentsMargins(0, 0, 0, 0)
-        self.top_grid.setHorizontalSpacing(14)
-        self.top_grid.setVerticalSpacing(14)
-        self.import_card = self._build_import_card()
-        self.settings_card = self._build_settings_card()
-        layout.addWidget(self.top)
+        self.body = QWidget()
+        self.grid = QGridLayout(self.body)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(14)
+        self.grid.setVerticalSpacing(14)
+        self.url_card = self._build_url_card()
         self.queue_card = self._build_queue_card()
-        layout.addWidget(self.queue_card, stretch=1)
+        self.settings_card = self._build_settings_card()
+        self.gemini_card = self._build_gemini_card()
+        self.bottom = QWidget()
+        bottom = QHBoxLayout(self.bottom)
+        bottom.setContentsMargins(0, 0, 0, 0)
+        bottom.setSpacing(14)
+        bottom.addWidget(self.settings_card, stretch=1)
+        bottom.addWidget(self.gemini_card, stretch=1)
+        layout.addWidget(self.body, stretch=1)
         self.footer = self._build_footer()
         self._load_settings(queue.settings)
 
@@ -327,17 +342,15 @@ class BulkImportPanel(QWidget):
         queue.creatorSaved.connect(lambda _id: self.creatorsChanged.emit())
         self._rebuild_table()
         self._validate_links()
-        self.reflow(1000)
-        self._install_check_mark()
+        self.reflow(1280)
+        self._install_spin_arrows()
 
-    def _install_check_mark(self) -> None:
-        """White check mark + spin arrows (code-drawn icons saved to the temp folder, no binary assets in the repo)."""
+    def _install_spin_arrows(self) -> None:
+        """Spin / combo arrows (code-drawn icons saved to the temp folder, no binary assets in the repo)."""
         from PySide6.QtCore import QDir
 
-        from app.resources.icons import pixmap
-
         folder = Path(QDir.tempPath())
-        images = {"check": ("check", "#FFFFFF", 14), "up": ("chevron-up", "#171717", 12), "down": ("chevron-down", "#171717", 12)}
+        images = {"up": ("chevron-up", "#171717", 12), "down": ("chevron-down", "#171717", 12)}
         paths = {}
         try:
             for key, (name, color, size) in images.items():
@@ -348,7 +361,6 @@ class BulkImportPanel(QWidget):
         except OSError:
             return
         self.settings_card.setStyleSheet(
-            f'QCheckBox#BulkCheck::indicator:checked {{ image: url("{paths['check']}"); }}'
             "QSpinBox#BulkSpin { padding-right: 20px; }"
             "QSpinBox#BulkSpin::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 18px;"
             " border: none; background: transparent; margin-top: 3px; margin-right: 3px; }"
@@ -357,77 +369,159 @@ class BulkImportPanel(QWidget):
             f'QSpinBox#BulkSpin::up-arrow {{ image: url("{paths['up']}"); width: 10px; height: 10px; }}'
             f'QSpinBox#BulkSpin::down-arrow {{ image: url("{paths['down']}"); width: 10px; height: 10px; }}'
             "QSpinBox#BulkSpin::up-button:hover, QSpinBox#BulkSpin::down-button:hover { background: #F0F2E8; border-radius: 4px; }"
+            f'QComboBox#BulkCombo::down-arrow {{ image: url("{paths['down']}"); width: 10px; height: 10px; }}'
         )
 
     # ------------------------------------------------------------------ build
     def _card(self, title: str, icon_name: str) -> tuple[QFrame, QVBoxLayout, QHBoxLayout]:
         card = QFrame()
         card.setObjectName("BulkCard")
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(12)
-        header = QHBoxLayout()
+        outer = QVBoxLayout(card)
+        outer.setContentsMargins(1, 1, 1, 1)
+        outer.setSpacing(0)
+        head = QFrame()
+        head.setObjectName("BulkCardHeader")
+        head.setFixedHeight(50)
+        header = QHBoxLayout(head)
+        header.setContentsMargins(15, 0, 14, 0)
         header.setSpacing(9)
         header.addWidget(IconLabel(icon_name, 20, "#171717"))
         label = QLabel(title)
         label.setObjectName("BulkCardTitle")
         header.addWidget(label)
         header.addStretch()
-        layout.addLayout(header)
-        return card, layout, header
+        outer.addWidget(head)
+        body = QVBoxLayout()
+        body.setContentsMargins(15, 12, 15, 14)
+        body.setSpacing(12)
+        outer.addLayout(body, stretch=1)
+        card.title_label = label
+        return card, body, header
 
-    def _build_import_card(self) -> QFrame:
-        card, layout, header = self._card("Import Creators", "user")
-        self.platform_counts: dict[str, QLabel] = {}
-        for index, key in enumerate(("instagram", "tiktok", "youtube", "facebook")):
-            if index:
-                dot = QLabel("•")
-                dot.setObjectName("CounterDot")
-                header.addWidget(dot)
-            name, color = PLATFORM_ICONS[key]
-            header.addWidget(IconLabel(name, 16, color))
-            count = QLabel("0")
-            count.setObjectName("PlatformCount")
-            header.addWidget(count)
-            self.platform_counts[key] = count
+    def _build_url_card(self) -> QFrame:
+        card, layout, _header = self._card("URL Queue", "link")
         self.links_edit = QPlainTextEdit()
         self.links_edit.setObjectName("LinksEditor")
-        self.links_edit.setPlaceholderText(
-            "Paste creator profile links — one per line (commas and spaces work too)\n"
-            "https://www.instagram.com/username/\nhttps://www.tiktok.com/@username\n"
-            "https://www.youtube.com/@channel\nhttps://www.facebook.com/page")
+        self.links_edit.setPlaceholderText("Paste profile links, one per line…")
+        self.links_edit.setToolTip("Instagram, TikTok, YouTube and Facebook profile links — one per line "
+                                   "(commas and spaces work too).")
         mono = QFont("Consolas")
         mono.setStyleHint(QFont.StyleHint.Monospace)
         mono.setPointSize(9)
         self.links_edit.setFont(mono)
-        self.links_edit.setMinimumHeight(130)
+        self.links_edit.setMinimumHeight(150)
         self.links_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.links_edit.textChanged.connect(self._validate_links)
-        layout.addWidget(self.links_edit, stretch=1)
-        buttons = QHBoxLayout()
-        buttons.setSpacing(10)
-        self.paste_button = _button("Paste List", "clipboard")
-        self.paste_button.clicked.connect(self.paste_list)
-        self.file_button = _button("Import Excel / CSV / TXT", "file")
-        self.file_button.clicked.connect(self.import_file)
-        self.clear_button = _button("Clear", "trash")
-        self.clear_button.clicked.connect(self.clear_links)
-        buttons.addWidget(self.paste_button, stretch=2)
-        buttons.addWidget(self.file_button, stretch=3)
-        buttons.addWidget(self.clear_button, stretch=2)
-        layout.addLayout(buttons)
+        layout.addWidget(self.links_edit, stretch=2)
         self.validation_bar = QFrame()
         self.validation_bar.setObjectName("ValidationBar")
         bar = QHBoxLayout(self.validation_bar)
-        bar.setContentsMargins(10, 6, 10, 6)
-        bar.setSpacing(8)
+        bar.setContentsMargins(9, 5, 9, 5)
+        bar.setSpacing(7)
         self.validation_icon = QLabel()
-        self.validation_icon.setFixedSize(18, 18)
+        self.validation_icon.setFixedSize(16, 16)
         bar.addWidget(self.validation_icon)
         self.validation_label = QLabel()
         self.validation_label.setObjectName("ValidationText")
+        self.validation_label.setWordWrap(True)
         bar.addWidget(self.validation_label, stretch=1)
         layout.addWidget(self.validation_bar)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(6)
+        self.paste_button = _button("Paste List", "clipboard", "BulkSmallButton")
+        self.paste_button.clicked.connect(self.paste_list)
+        self.file_button = _button("Import File", "file", "BulkSmallButton")
+        self.file_button.setToolTip("Load links from an Excel (.xlsx), CSV or TXT file into the box above")
+        self.file_button.clicked.connect(self.import_file)
+        self.clear_button = _button("Clear", "trash", "BulkSmallButton")
+        self.clear_button.setToolTip("Clear the text box (the queue is not changed)")
+        self.clear_button.clicked.connect(self.clear_links)
+        self.add_button = _button("Add to Queue", "plus", primary=True)
+        self.add_button.setToolTip("Add the valid links above to the queue")
+        self.add_button.clicked.connect(self.add_to_queue)
+        for button in (self.paste_button, self.file_button, self.clear_button, self.add_button):
+            button.setText(button.text().strip())
+            button.setIconSize(QSize(15, 15))
+            button.setMinimumWidth(button.sizeHint().width())  # never clip the labels; the card grows instead
+            button.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            buttons.addWidget(button, stretch=1 if button is not self.add_button else 0)
+        layout.addLayout(buttons)
+        self.url_table = QTableWidget(0, 2)
+        self.url_table.setObjectName("UrlTable")
+        self.url_table.setHorizontalHeaderLabels(["#", "URL (0)"])
+        self.url_table.verticalHeader().setVisible(False)
+        self.url_table.verticalHeader().setDefaultSectionSize(40)
+        self.url_table.setShowGrid(False)
+        self.url_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.url_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.url_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.url_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.url_table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.url_table.setWordWrap(False)
+        self.url_table.setIconSize(QSize(18, 18))
+        self.url_table.setMinimumHeight(150)
+        url_header = self.url_table.horizontalHeader()
+        url_header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        url_header.setHighlightSections(False)
+        url_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        url_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.url_table.setColumnWidth(0, 40)
+        layout.addWidget(self.url_table, stretch=3)
+        return card
+
+    def _build_queue_card(self) -> QFrame:
+        card, layout, header = self._card("Import Results", "list-ordered")
+        self.counter_pills = {}
+        for key, label, kind in (("total", "Total", "total"), ("ready", "Ready", "added"), ("processing", "Processing", "processing"),
+                                 ("queued", "Queued", "queued"), ("failed", "Failed", "failed")):
+            pill = CounterPill(label, kind)
+            header.addWidget(pill)
+            self.counter_pills[key] = pill
+        self.counter_pills["ready"].setToolTip("Verified creators waiting for review (Save All saves them)")
+        self.restore_banner = QLabel()
+        self.restore_banner.setObjectName("RestoreBanner")
+        self.restore_banner.setWordWrap(True)
+        self.restore_banner.setVisible(False)
+        layout.addWidget(self.restore_banner)
+        progress = QHBoxLayout()
+        progress.setSpacing(16)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setObjectName("BulkProgress")
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedHeight(10)
+        progress.addWidget(self.progress_bar, stretch=1)
+        self.progress_label = QLabel("0 of 0 completed")
+        self.progress_label.setObjectName("ProgressCaption")
+        progress.addWidget(self.progress_label)
+        layout.addLayout(progress)
+        self.queue_table = QTableWidget(0, 7)
+        self.queue_table.setObjectName("QueueTable")
+        self.queue_table.setHorizontalHeaderLabels(["#", "Creator", "Followers", "Niche / Sub-niche", "AI Analysis", "Status", ""])
+        self.queue_table.verticalHeader().setVisible(False)
+        self.queue_table.verticalHeader().setDefaultSectionSize(48)
+        self.queue_table.setShowGrid(False)
+        self.queue_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.queue_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.queue_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.queue_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.queue_table.setMinimumHeight(240)
+        header_view = self.queue_table.horizontalHeader()
+        header_view.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        header_view.setHighlightSections(False)
+        for column, mode in enumerate((QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Stretch,
+                                       QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Stretch,
+                                       QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Fixed,
+                                       QHeaderView.ResizeMode.Fixed)):
+            header_view.setSectionResizeMode(column, mode)
+        for column, width in ((0, 32), (2, 80), (4, 114), (5, 142), (6, 44)):
+            self.queue_table.setColumnWidth(column, width)
+        self.empty_label = QLabel("No creators in the queue yet. Paste links on the left, press Add to Queue, "
+                                  "then Start Import.")
+        self.empty_label.setObjectName("QueueEmpty")
+        self.empty_label.setWordWrap(True)
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.queue_table, stretch=1)
+        layout.addWidget(self.empty_label, stretch=1)
         return card
 
     def _build_settings_card(self) -> QFrame:
@@ -443,10 +537,10 @@ class BulkImportPanel(QWidget):
         self.min_spin.setSingleStep(1000)
         self.min_spin.setGroupSeparatorShown(True)
         self.min_spin.setFixedHeight(34)
-        self.min_spin.setFixedWidth(116)
+        self.min_spin.setFixedWidth(108)
         self.min_spin.setToolTip("Creators with fewer followers are skipped (not saved). 0 = no minimum.")
         row.addWidget(self.min_spin)
-        row.addSpacing(8)
+        row.addSpacing(6)
         row.addWidget(IconLabel("zap", 18, "#171717"))
         caption = QLabel("Parallel workers")
         caption.setObjectName("SettingCaption")
@@ -462,76 +556,53 @@ class BulkImportPanel(QWidget):
         row.addWidget(self.workers_spin)
         row.addStretch()
         layout.addLayout(row)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(22)
-        grid.setVerticalSpacing(12)
-        self.option_boxes: dict[str, QCheckBox] = {}
-        for key, text, grid_row, column in OPTION_LABELS:
-            box = QCheckBox(text)
-            box.setObjectName("BulkCheck")
-            box.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            box.toggled.connect(self._settings_changed)
-            self.option_boxes[key] = box
-            if key == "review_before_saving":
-                grid.setRowMinimumHeight(grid_row, 34)
-            grid.addWidget(box, grid_row, column)
-        grid.setColumnStretch(2, 1)
-        layout.addLayout(grid)
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(10)
+        caption = QLabel("Saving mode")
+        caption.setObjectName("SettingCaption")
+        caption.setMinimumWidth(caption.sizeHint().width() + 14)
+        mode_row.addWidget(caption)
+        self.saving_mode = QComboBox()
+        self.saving_mode.setObjectName("BulkCombo")
+        for key, text in SAVING_MODES:
+            self.saving_mode.addItem(text, key)
+        self.saving_mode.setFixedHeight(34)
+        self.saving_mode.setMinimumWidth(210)
+        self.saving_mode.setToolTip("Review before saving: verified creators wait as “Ready to review” (Save All).\n"
+                                    "Auto-save verified creators: saved to Creators as soon as they are verified.")
+        mode_row.addWidget(self.saving_mode, stretch=1)
+        mode_row.addStretch()
+        layout.addLayout(mode_row)
         layout.addStretch()
         self.min_spin.valueChanged.connect(self._settings_changed)
         self.workers_spin.valueChanged.connect(self._settings_changed)
+        self.saving_mode.currentIndexChanged.connect(self._settings_changed)
         return card
 
-    def _build_queue_card(self) -> QFrame:
-        card, layout, header = self._card("Import Queue", "list-ordered")
-        self.counter_pills = {}
-        for key, label, kind in (("total", "Total", "total"), ("added", "Added", "added"), ("processing", "Processing", "processing"),
-                                 ("queued", "Queued", "queued"), ("failed", "Failed", "failed")):
-            pill = CounterPill(label, kind)
-            header.addWidget(pill)
-            self.counter_pills[key] = pill
-        self.restore_banner = QLabel()
-        self.restore_banner.setObjectName("RestoreBanner")
-        self.restore_banner.setWordWrap(True)
-        self.restore_banner.setVisible(False)
-        layout.addWidget(self.restore_banner)
-        progress = QHBoxLayout()
-        progress.setSpacing(16)
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setObjectName("BulkProgress")
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setFixedHeight(12)
-        progress.addWidget(self.progress_bar, stretch=1)
-        self.progress_label = QLabel("0 of 0 completed")
-        self.progress_label.setObjectName("ProgressCaption")
-        progress.addWidget(self.progress_label)
-        layout.addLayout(progress)
-        self.queue_table = QTableWidget(0, 7)
-        self.queue_table.setObjectName("QueueTable")
-        self.queue_table.setHorizontalHeaderLabels(["#", "Creator", "Followers", "Niche / Sub-niche", "AI Analysis", "Status", ""])
-        self.queue_table.verticalHeader().setVisible(False)
-        self.queue_table.verticalHeader().setDefaultSectionSize(46)
-        self.queue_table.setShowGrid(False)
-        self.queue_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.queue_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.queue_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.queue_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.queue_table.setMinimumHeight(250)
-        header_view = self.queue_table.horizontalHeader()
-        header_view.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        header_view.setHighlightSections(False)
-        for column, mode in enumerate((QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Stretch,
-                                       QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Stretch,
-                                       QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Fixed,
-                                       QHeaderView.ResizeMode.Fixed)):
-            header_view.setSectionResizeMode(column, mode)
-        for column, width in ((0, 36), (2, 92), (4, 132), (5, 168), (6, 48)):
-            self.queue_table.setColumnWidth(column, width)
-        self.empty_label = QLabel("No creators in the queue yet. Paste links above and press Start Import.")
-        self.empty_label.setObjectName("QueueEmpty")
-        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.queue_table, stretch=1)
-        layout.addWidget(self.empty_label, stretch=1)
+    def _toggle_row(self, text: str, tip: str) -> tuple[QHBoxLayout, ToggleSwitch, QLabel]:
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        switch = ToggleSwitch()
+        switch.setToolTip(tip)
+        row.addWidget(switch)
+        label = QLabel(text)
+        label.setObjectName("SettingToggleText")
+        label.setToolTip(tip)
+        row.addWidget(label)
+        row.addStretch()
+        switch.toggled.connect(self._settings_changed)
+        return row, switch, label
+
+    def _build_gemini_card(self) -> QFrame:
+        card, layout, _header = self._card("Gemini Analysis", "sparkle")
+        row, self.gemini_switch, _label = self._toggle_row(
+            "Gemini AI analysis", "Detect niche, sub-niches, audio type, country and language with Gemini.")
+        layout.addLayout(row)
+        row, self.headless_switch, self.headless_label = self._toggle_row(
+            "Headless mode", "Gemini Web Chat: ON = Chrome runs hidden in the background, OFF = a visible Chrome "
+            "window opens for each analysis. (No effect in Gemini API mode.)")
+        layout.addLayout(row)
+        layout.addStretch()
         return card
 
     def _build_footer(self) -> QFrame:
@@ -544,18 +615,21 @@ class BulkImportPanel(QWidget):
         row.addWidget(self.saved_icon)
         self.saved_label = QLabel("Progress saved • Resume any time")
         self.saved_label.setObjectName("SavedNote")
-        row.addWidget(self.saved_label)
-        row.addStretch()
-        self.save_all_button = _button("Save All", "check")
+        self.saved_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.saved_label.setMinimumWidth(120)
+        row.addWidget(self.saved_label, stretch=1)
+        self.save_all_button = _button("Save All (0)", "check")
+        self.save_all_button.setToolTip("Save every “Ready to review” creator")
         self.save_all_button.clicked.connect(self.save_all_ready)
         self.retry_button = _button("Retry Failed", "refresh")
         self.retry_button.clicked.connect(self.retry_failed)
         self.stop_button = _button("Stop", "stop")
         self.stop_button.clicked.connect(self.stop_import)
         self.pause_button = _button("Pause", "pause")
-        self.pause_button.clicked.connect(self.pause_import)
+        self.pause_button.setMinimumWidth(92)
+        self.pause_button.clicked.connect(self.toggle_pause)
         self.start_button = _button("Start Import", "play", primary=True)
-        self.start_button.setMinimumWidth(104)
+        self.start_button.setMinimumWidth(122)
         self.start_button.clicked.connect(self.start_import)
         self.close_button = _button("Close", "")
         self.close_button.setMinimumWidth(80)
@@ -569,19 +643,28 @@ class BulkImportPanel(QWidget):
         self._loading = True
         self.min_spin.setValue(settings.min_followers)
         self.workers_spin.setValue(settings.workers)
-        for key, box in self.option_boxes.items():
-            box.setChecked(bool(getattr(settings, key)))
+        review = settings.review_before_saving or not settings.auto_save
+        self.saving_mode.setCurrentIndex(0 if review else 1)
+        self.gemini_switch.setChecked(bool(settings.gemini))
+        self.headless_switch.setChecked(bool(settings.gemini_headless))
         self._loading = False
         self._sync_option_states()
 
+    def saving_mode_key(self) -> str:
+        return self.saving_mode.currentData() or "review"
+
     def settings(self) -> ImportSettings:
-        values = {key: box.isChecked() for key, box in self.option_boxes.items()}
-        return ImportSettings(min_followers=self.min_spin.value(), workers=self.workers_spin.value(), **values)
+        """Visible controls on top of the saved settings: the hidden options keep their saved values."""
+        base = self.queue.settings or ImportSettings()
+        review = self.saving_mode_key() == "review"
+        return replace(base, min_followers=self.min_spin.value(), workers=self.workers_spin.value(),
+                       gemini=self.gemini_switch.isChecked(), gemini_headless=self.headless_switch.isChecked(),
+                       review_before_saving=review, auto_save=True if not review else base.auto_save)
 
     def _sync_option_states(self) -> None:
-        gemini = self.option_boxes["gemini"].isChecked()
-        for key in ("detect_audio", "detect_niche", "detect_country"):
-            self.option_boxes[key].setEnabled(gemini)
+        on = self.gemini_switch.isChecked()
+        self.headless_switch.setEnabled(on)
+        self.headless_label.setEnabled(on)
 
     def _settings_changed(self, *_args) -> None:
         if getattr(self, "_loading", False):
@@ -596,26 +679,53 @@ class BulkImportPanel(QWidget):
 
     def _validate_links(self) -> None:
         self.report = analyze_links(self.links_edit.toPlainText(), self._exists)
-        for key, count in self.report.platform_counts().items():
-            self.platform_counts[key].setText(str(count))
-        text = self.report.summary()
+        invalid = self.report.invalid
         if not self.report.entries:
-            state, color, icon_name = "empty", "#77776F", "info"
-        elif self.report.invalid or not self.report.valid:
-            state, color, icon_name = "warn", "#8A6A12", "info"
+            self.validation_bar.setVisible(False)
+            self._kept_note = ""
         else:
-            state, color, icon_name = "ok", "#3E8E1C", "check-circle"
-        self.validation_bar.setProperty("state", state)
-        self.validation_bar.style().unpolish(self.validation_bar)
-        self.validation_bar.style().polish(self.validation_bar)
-        self.validation_icon.setPixmap(icon(icon_name, color, 18).pixmap(18, 18))
-        self.validation_label.setText(text)
-        self.validation_label.setStyleSheet(f"color:{color};")
-        tips = [f"Line “{entry.raw[:60]}”: {entry.error}" for entry in self.report.invalid[:12]]
+            if invalid and not self.report.valid and not self.report.duplicates and self._kept_note:
+                text, state, color, icon_name = self._kept_note, "warn", "#8A6A12", "info"
+            elif invalid or not self.report.valid:
+                text, state, color, icon_name = self.report.summary(), "warn", "#8A6A12", "info"
+            else:
+                text, state, color, icon_name = self.report.summary(), "ok", "#3E8E1C", "check-circle"
+            if invalid:
+                first = invalid[0]
+                text += f" — “{first.raw[:40]}”: {first.error}" if len(invalid) == 1 else " (highlighted)"
+            self.validation_bar.setVisible(True)
+            self.validation_bar.setProperty("state", state)
+            self.validation_bar.style().unpolish(self.validation_bar)
+            self.validation_bar.style().polish(self.validation_bar)
+            self.validation_icon.setPixmap(icon(icon_name, color, 16).pixmap(16, 16))
+            self.validation_label.setText(text)
+            self.validation_label.setStyleSheet(f"color:{color};")
+        tips = [f"Line “{entry.raw[:60]}”: {entry.error}" for entry in invalid[:12]]
         tips += [f"“{entry.raw[:60]}”: {'already saved' if entry.duplicate == 'saved' else 'repeated in the list'}"
                  for entry in self.report.duplicates[:12]]
         self.validation_bar.setToolTip("\n".join(tips))
+        self._highlight_invalid({entry.raw for entry in invalid})
         self._refresh_controls()
+
+    def _highlight_invalid(self, invalid: set[str]) -> None:
+        """Inline note: lines with an invalid link get a soft red background."""
+        selections = []
+        if invalid:
+            block = self.links_edit.document().firstBlock()
+            while block.isValid():
+                if any(piece in invalid for piece in split_entries(block.text())):
+                    selection = QTextEdit.ExtraSelection()
+                    selection.format.setBackground(QColor("#FDECEC"))
+                    selection.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+                    cursor = QTextCursor(block)
+                    cursor.clearSelection()
+                    selection.cursor = cursor
+                    selections.append(selection)
+                block = block.next()
+        self.links_edit.setExtraSelections(selections)
+
+    def invalid_line_count(self) -> int:
+        return len(self.links_edit.extraSelections())
 
     def paste_list(self) -> None:
         text = QGuiApplication.clipboard().text().strip()
@@ -647,31 +757,63 @@ class BulkImportPanel(QWidget):
         return len(links)
 
     def clear_links(self) -> None:
-        """Clear the link box; a queue with nothing left to resume is cleared too (failed rows included)."""
+        """Clear only the text box; the queue (URL list and results) is left as it is."""
+        self._kept_note = ""
         self.links_edit.clear()
-        if not self.queue.is_busy() and self.queue.rows and not any(row.status in qs.INCOMPLETE for row in self.queue.rows):
-            self.queue.clear()
+
+    def add_to_queue(self) -> int:
+        """Queue the links in the text box. Added / duplicate links leave the box; invalid lines stay with a note."""
+        if self.queue.state == iq.STOPPING:
+            return 0
+        self.queue.set_settings(self.settings())
+        report = analyze_links(self.links_edit.toPlainText(), self._exists)
+        keep = report.invalid
+        linked = LinkReport([entry for entry in report.entries if entry.link is not None])
+        added = self.queue.add_links(linked) if linked.entries else 0
+        skipped = len(linked.entries) - added
+        if keep:
+            parts = [f"{len(keep)} line{'s' if len(keep) != 1 else ''} not added (not a profile link)"]
+            if linked.entries:
+                parts.insert(0, f"{added} added")
+            if skipped:
+                parts.insert(1, f"{skipped} duplicate{'s' if skipped != 1 else ''}")
+            self._kept_note = " • ".join(parts)
+        else:
+            self._kept_note = ""
+        self.links_edit.blockSignals(True)
+        self.links_edit.setPlainText("\n".join(entry.raw for entry in keep))
+        self.links_edit.blockSignals(False)
+        self._validate_links()
+        return added
 
     # ------------------------------------------------------------------ actions
     def start_import(self) -> None:
-        if self.queue.state == iq.STOPPING:
+        """Start Import: links still in the text box are added first, then the queue is processed."""
+        if self.queue.state in (iq.STOPPING, iq.RUNNING):
             return
         self.queue.set_settings(self.settings())
-        if self.report.entries:
-            added = self.queue.add_links(self.report)
-            self.links_edit.blockSignals(True)
-            self.links_edit.clear()
-            self.links_edit.blockSignals(False)
-            self._validate_links()
-            if not added and not any(row.status in (qs.QUEUED, qs.CANCELLED) for row in self.queue.rows):
-                self._refresh_controls()
-                return
+        if self.report.valid or self.report.duplicates:
+            self.add_to_queue()
         if any(row.status in (qs.QUEUED, qs.CANCELLED) for row in self.queue.rows):
             self.queue.start()
         self._refresh_controls()
 
+    def toggle_pause(self) -> None:
+        if self.queue.state == iq.RUNNING:
+            self.pause_import()
+        else:
+            self.resume_import()
+
     def pause_import(self) -> None:
         self.queue.pause()
+        self._refresh_controls()
+
+    def resume_import(self) -> None:
+        if self.queue.state in (iq.RUNNING, iq.STOPPING):
+            return
+        if any(row.status in (qs.QUEUED, qs.CANCELLED) for row in self.queue.rows):
+            self.queue.set_settings(self.settings())
+            self.queue.start()
         self._refresh_controls()
 
     def stop_import(self) -> None:
@@ -753,8 +895,38 @@ class BulkImportPanel(QWidget):
         else:
             self.queue._dispatch()
 
-    # ------------------------------------------------------------------ table
+    # ------------------------------------------------------------------ tables
+    def _url_rows_source(self) -> list[qs.ImportRow]:
+        return [row for row in self.queue.rows if row.status != qs.INVALID]
+
+    def _rebuild_url_list(self) -> None:
+        rows = self._url_rows_source()
+        self.url_table.setRowCount(len(rows))
+        self._url_rows.clear()
+        for index, row in enumerate(rows):
+            number = QTableWidgetItem(str(index + 1))
+            number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            name, color = PLATFORM_ICONS.get(row.platform, ("info", "#A3A39B"))
+            url = QTableWidgetItem(icon(name, color, 18), row.url or row.raw)
+            self.url_table.setItem(index, 0, number)
+            self.url_table.setItem(index, 1, url)
+            self._url_rows[row.id] = index
+            self._fill_url_row(row)
+        self.url_table.setHorizontalHeaderLabels(["#", f"URL ({len(rows)})"])
+
+    def _fill_url_row(self, row: qs.ImportRow) -> None:
+        index = self._url_rows.get(row.id)
+        item = self.url_table.item(index, 1) if index is not None else None
+        if item is None:
+            return
+        status = STATUS_PILLS.get(row.status, (row.status.title(),))[0]
+        item.setToolTip(f"{row.url or row.raw}\n{status}" + (f" — {row.error}" if row.error else ""))
+
+    def url_list_texts(self) -> list[str]:
+        return [self.url_table.item(index, 1).text() for index in range(self.url_table.rowCount())]
+
     def _rebuild_table(self) -> None:
+        self._rebuild_url_list()
         self.queue_table.setRowCount(0)
         self._row_widgets.clear()
         for index, row in enumerate(self.queue.rows):
@@ -771,7 +943,7 @@ class BulkImportPanel(QWidget):
             more = QToolButton()
             more.setObjectName("RowMenuButton")
             more.setIcon(icon("more", "#171717", 18))
-            more.setFixedSize(32, 28)
+            more.setFixedSize(30, 28)
             more.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             more.clicked.connect(lambda _checked=False, rid=row.id, button=more: self._row_menu(rid, button))
             holder = QWidget()
@@ -813,6 +985,7 @@ class BulkImportPanel(QWidget):
         row = self.queue.row(row_id)
         if row is not None:
             self._fill_row(row)
+            self._fill_url_row(row)
         self._refresh_controls()
 
     # ------------------------------------------------------------------ state
@@ -826,18 +999,20 @@ class BulkImportPanel(QWidget):
         self.progress_label.setText(f"{counts['completed']} of {total} completed")
         state = self.queue.state
         has_pending = any(row.status in (qs.QUEUED, qs.CANCELLED) for row in self.queue.rows)
-        has_links = bool(self.report.valid or self.report.duplicates or self.report.invalid)
+        has_links = bool(self.report.valid or self.report.duplicates)
         running = state == iq.RUNNING
-        if state in (iq.PAUSED, iq.STOPPED) and has_pending and not has_links:
-            self.start_button.setText("  Resume")
-        else:
-            self.start_button.setText("  Start Import" if not running else "  Running…")
+        self.add_button.setEnabled(has_links and state != iq.STOPPING)
+        self.start_button.setText("  Running…" if running else "  Start Import")
+        self.start_button.setIcon(icon("play", "#8A8A80" if running else "#171717", 16))
         self.start_button.setEnabled(not running and state != iq.STOPPING and (has_links or has_pending))
-        self.pause_button.setEnabled(running)
+        paused = state in (iq.PAUSED, iq.STOPPED) and has_pending
+        self.pause_button.setText("  Resume" if paused else "  Pause")
+        self.pause_button.setIcon(icon("play" if paused else "pause", "#171717", 16))
+        self.pause_button.setEnabled(running or paused)
         self.stop_button.setEnabled(state in (iq.RUNNING, iq.PAUSED) and (has_pending or bool(self.queue._active)))
         self.retry_button.setEnabled(counts["failed"] > 0 and state != iq.STOPPING)
-        self.save_all_button.setVisible(counts["ready"] > 0)
         self.save_all_button.setText(f"  Save All ({counts['ready']})")
+        self.save_all_button.setEnabled(counts["ready"] > 0)
         restored = self.queue.restored and (has_pending or counts["failed"] > 0)
         if restored and not has_pending:
             self.restore_banner.setText(f"{counts['failed']} creator{'s' if counts['failed'] != 1 else ''} failed last time — "
@@ -846,10 +1021,7 @@ class BulkImportPanel(QWidget):
             left = sum(row.status in (qs.QUEUED, qs.CANCELLED) for row in self.queue.rows)
             self.restore_banner.setText(f"Unfinished import restored — {left} creator{'s' if left != 1 else ''} left. "
                                         "Press Resume to continue where it stopped.")
-        elif counts["ready"]:
-            self.restore_banner.setText(f"{counts['ready']} verified creator{'s' if counts['ready'] != 1 else ''} waiting for "
-                                        "review — use “…” › Review & edit, or Save All.")
-        self.restore_banner.setVisible(restored or counts["ready"] > 0)
+        self.restore_banner.setVisible(restored)
         self._refresh_footer_status(state)
         for box in (self.min_spin, self.workers_spin):
             box.setEnabled(state not in (iq.RUNNING, iq.STOPPING))
@@ -895,18 +1067,31 @@ class BulkImportPanel(QWidget):
 
     # ------------------------------------------------------------------ layout
     def reflow(self, width: int) -> None:
-        mode = "side" if width >= 980 else "stacked"
+        """Side by side (URL Queue | Results + settings) from 1100 px dialog width, stacked below."""
+        mode = "side" if width >= 1100 else "stacked"
         if mode == self._layout_mode:
             return
         self._layout_mode = mode
-        self.top_grid.removeWidget(self.import_card)
-        self.top_grid.removeWidget(self.settings_card)
+        for widget in (self.url_card, self.queue_card, self.bottom):
+            self.grid.removeWidget(widget)
+        for column in range(2):
+            self.grid.setColumnStretch(column, 0)
+        for row in range(3):
+            self.grid.setRowStretch(row, 0)
         if mode == "side":
-            self.top_grid.addWidget(self.import_card, 0, 0)
-            self.top_grid.addWidget(self.settings_card, 0, 1)
-            self.top_grid.setColumnStretch(0, 1)
-            self.top_grid.setColumnStretch(1, 1)
+            self.url_card.setMinimumWidth(max(420, self.url_card.minimumSizeHint().width()))
+            self.url_card.setMaximumWidth(480)
+            self.grid.addWidget(self.url_card, 0, 0, 2, 1)
+            self.grid.addWidget(self.queue_card, 0, 1)
+            self.grid.addWidget(self.bottom, 1, 1)
+            self.grid.setColumnStretch(0, 5)
+            self.grid.setColumnStretch(1, 11)
+            self.grid.setRowStretch(0, 1)
         else:
-            self.top_grid.addWidget(self.import_card, 0, 0)
-            self.top_grid.addWidget(self.settings_card, 1, 0)
-            self.top_grid.setColumnStretch(1, 0)
+            self.url_card.setMinimumWidth(0)
+            self.url_card.setMaximumWidth(16777215)
+            self.grid.addWidget(self.url_card, 0, 0)
+            self.grid.addWidget(self.queue_card, 1, 0)
+            self.grid.addWidget(self.bottom, 2, 0)
+            self.grid.setColumnStretch(0, 1)
+            self.grid.setRowStretch(1, 1)

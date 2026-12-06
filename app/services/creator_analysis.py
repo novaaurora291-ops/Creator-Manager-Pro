@@ -124,8 +124,12 @@ def parse_analysis(text: str) -> CreatorAnalysis:
 
 
 def analyze_creator(bio: str, captions: list[str], username: str = "", timeout: float = 45.0,
-                    audio_hints: list[str] | None = None, mode: str | None = None) -> CreatorAnalysis:
-    """Blocking — run it off the GUI thread. Uses the user's Preferred AI Mode (API or Web Chat)."""
+                    audio_hints: list[str] | None = None, mode: str | None = None,
+                    headless: bool = True) -> CreatorAnalysis:
+    """Blocking — run it off the GUI thread. Uses the user's Preferred AI Mode (API or Web Chat).
+
+    `headless` only matters for Web Chat: True = hidden Chrome (default), False = visible Chrome window.
+    """
     if not bio.strip() and not any(caption.strip() for caption in captions):
         raise AnalysisError("No bio or captions were available to analyze.")
     prompt = build_prompt(bio, captions, username, audio_hints)
@@ -134,7 +138,7 @@ def analyze_creator(bio: str, captions: list[str], username: str = "", timeout: 
         from app.services import gemini_web
 
         try:
-            answer = gemini_web.ask(prompt + "\n\nReply with only the JSON object, no other text.")
+            answer = gemini_web.ask(prompt + "\n\nReply with only the JSON object, no other text.", headless=headless)
         except gemini_web.GeminiWebError as error:
             raise AnalysisError(str(error)) from error
         analysis = parse_analysis(answer)

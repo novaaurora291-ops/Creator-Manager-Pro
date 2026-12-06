@@ -95,6 +95,7 @@ class ImportSettings:
     auto_save: bool = True
     detect_country: bool = True
     review_before_saving: bool = False
+    gemini_headless: bool = True  # v1.10.0: Gemini Web Chat runs Chrome headless (False = visible window)
 
     @classmethod
     def from_dict(cls, data: dict) -> "ImportSettings":

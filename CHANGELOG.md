@@ -2,6 +2,38 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.10.0] - 2026-12-06 — Add Creator > Auto Import rebuilt to the owner's mockup
+### Changed
+- Auto Import tab layout (`app/widgets/bulk_import.py`): left **URL Queue** card (text box "Paste profile links, one per
+  line…", one aligned row Paste List / Import File / Clear / lime **+ Add to Queue**, then a "# | URL (N)" list of the
+  queued URLs with platform icons and no row menu); right **Import Results** (the existing queue table, renamed; counters
+  Total / Ready / Processing / Queued / Failed; progress "N of M completed"; row "⋮" actions kept); below it two
+  equal-height cards **Import Settings** (Minimum followers, Parallel workers, Saving mode) and **Gemini Analysis**
+  (Gemini AI analysis, Headless mode toggles). Card headers have a pale lime band. Side by side from 1100 px, stacked
+  below; the bulk dialog now opens at 1280 x 880 (capped to the screen).
+- Add to Queue is a separate step: valid and duplicate links are queued (duplicates flagged as before) and removed from
+  the box; invalid lines stay in the box, highlighted red, with an inline note. Start Import still adds links left in
+  the box, then processes the queue. Clear now clears only the text box (it no longer clears a finished queue).
+- Footer: Save All (N) always shown (enabled when rows are Ready to review); Pause toggles to Resume; Start Import shows
+  "Running…" while active. Bottom-left failure reason / progress line unchanged.
+- Saving mode replaces the "Review before saving" / "Auto-save verified creators" checkboxes. The other checkboxes
+  (download photos, detect audio, skip duplicates, detect niche, detect country) are no longer shown; their saved values
+  (same keys in the creators.db settings JSON) are kept and still applied.
+### Added
+- Headless mode preference (`ImportSettings.gemini_headless`, default on): passed to Gemini Web Chat analysis via
+  `creator_analysis.analyze_creator(headless=)` -> existing `gemini_web.ask(headless=)` (off = visible Chrome window).
+  `gemini_web.py`, `gemini_config.py`, `gemini_card.py`, `instagram_session.py`, `instagram_auth.py` not modified.
+- `tests/test_bulk_import_v110.py` (13 tests).
+### Fixed
+- Import settings were lost after a restart when the previous queue had fully finished (`ImportQueue.restore()` cleared
+  the settings row too); they are now saved back.
+### Verified
+- Tests: 148 pass (RUN_TESTS.bat).
+- Live on a temp copy of the real data (2026-12-06): TikTok khaby.lame fetched (163M) + Gemini Web Chat (headless)
+  niche Comedy -> Ready to review -> Save All saved it; Pause / Resume / Stop / Start again / Retry Failed worked;
+  Instagram vicblends and braid.studio failed "session may be limited" (Instagram's own session check answered HTTP 302
+  at the same time), footer showed "Instagram rate limited".
+
 ## [1.9.0] - 2026-12-06 — Settings > Platform Accounts & AI redesign (mockup) + full wiring
 ### Changed
 - Settings > Platform Accounts follows the owner's mockup: header "Platform Accounts & AI" with Cookie Help and Test All

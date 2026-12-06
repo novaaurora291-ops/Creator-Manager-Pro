@@ -998,6 +998,7 @@ QPushButton#SettingsHeaderButton {
     border-radius: 8px;
     padding: 0 16px;
     font-size: 13px;
+
     font-weight: 500;
 }
 QPushButton#SettingsHeaderButton:hover { background: #F4F5EE; }
@@ -1055,3 +1056,43 @@ QLabel#CookieHelpStepNumber {
     font-size: 12px;
     font-weight: 700;
 }
+
+/* ---- Add Creator > Auto Import (bulk, v1.10.0 mockup: URL Queue | Import Results + settings) ---- */
+QFrame#BulkCardHeader {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F5FBE4, stop:1 #FBFDF5);
+    border: none;
+    border-bottom: 1px solid #EEF2E2;
+    border-top-left-radius: 11px;
+    border-top-right-radius: 11px;
+}
+QPushButton#BulkSmallButton {
+    background: #FFFFFF;
+    border: 1px solid #E2E2DA;
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton#BulkSmallButton:hover { background: #F4F5EE; }
+QPushButton#BulkSmallButton:disabled { color: #A3A39B; }
+QTableWidget#UrlTable { background: #FFFFFF; border: none; font-size: 12px; }
+QTableWidget#UrlTable::item { border-bottom: 1px solid #F1F1EC; padding-left: 4px; color: #171717; }
+QTableWidget#UrlTable QHeaderView::section {
+    background: #F7F7F3;
+    color: #171717;
+    border: none;
+    padding: 7px 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+QComboBox#BulkCombo {
+    background: #FFFFFF;
+    border: 1px solid #E2E2DA;
+    border-radius: 8px;
+    padding: 2px 10px;
+    font-size: 12px;
+}
+QComboBox#BulkCombo:focus { border: 1px solid #B6D878; }
+QComboBox#BulkCombo::drop-down { border: none; width: 26px; }
+QLabel#SettingToggleText { font-size: 13px; background: transparent; }
+QLabel#SettingToggleText:disabled { color: #A3A39B; }

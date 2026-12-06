@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-06 · **Version:** 1.9.0 · **Branch:** `main`
+**Last updated:** 2026-12-06 · **Version:** 1.10.0 · **Branch:** `main`
 
 ---
 
@@ -72,8 +72,19 @@ persisted unreachable attempt (`last_attempt`), Instagram check fixed for the ne
 `tests/test_platform_accounts.py`; 135 tests pass. Live 2026-12-06: all four platforms Connected with the owner's fresh cookies,
 Gemini Web Chat signed in.
 
-**In progress:** Retry the failed bulk / Add Asset Instagram rows (Instagram + Gemini Web Chat are connected again). Next P1: wire the Video Manager page to
-`library_store`. Ask the owner whether to remove the demo assets from My Assets.
+**v1.10.0:** Add Creator > Auto Import rebuilt to the owner's mockup (`app/widgets/bulk_import.py`): left URL Queue card
+(text box, Paste List / Import File / Clear (text box only) / lime + Add to Queue, "# | URL (N)" list of queued URLs with
+platform icons, no row menu); right Import Results (queue table, counters Total / Ready / Processing / Queued / Failed,
+row "⋮" kept) + Import Settings (Minimum followers, Parallel workers, Saving mode: Review before saving | Auto-save verified
+creators) + Gemini Analysis (Gemini AI analysis, Headless mode) cards. Hidden old options keep saved values and still
+apply. Headless: `ImportSettings.gemini_headless` -> `analyze_creator(headless=)` -> existing `gemini_web.ask(headless=)`
+(no change to gemini_web / gemini_config). Footer: Save All (N), Retry Failed, Stop, Pause/Resume, Start Import
+("Running…"), Close. Tests in `tests/test_bulk_import_v110.py`; 148 tests pass. Live 2026-12-06 on a temp data copy:
+TikTok + Gemini OK, Save All OK; Instagram fetches failed "session may be limited" (session check HTTP 302).
+
+**In progress:** Instagram session looked limited on 2026-12-06 (HTTP 302): owner should Test Instagram in Settings and
+refresh cookies if needed, then Retry Failed. Next P1: wire the Video Manager page to `library_store`. Ask the owner
+whether to remove the demo assets from My Assets, and whether Auto Import needs a "Clear queue" action.
 
 **Next task after that:** P2 items from `BACKLOG.md`.
 

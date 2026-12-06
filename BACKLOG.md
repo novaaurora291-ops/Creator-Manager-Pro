@@ -25,6 +25,13 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [excel] Followers come back from the tool in short form ("9.4M"); sheets use autofilter + conditional formatting, not Excel Table objects; clearing required cells in Excel can flag a row Invalid.
 - [ ] [P3] [excel] Creator YT Status / Notes live in `library_store.creator_extras`, not in creators.db.
 - [ ] [P3] [bulk] Import settings are queue-wide: changing Minimum followers while rows are queued applies to them too.
+- [ ] [P2] [instagram] Live 2026-12-06 (v1.10.0 check, temp data copy): Instagram profile fetches failed "session may be
+      limited" and the Instagram session check answered HTTP 302 — re-test Settings > Instagram, refresh cookies if needed,
+      then Retry Failed.
+- [ ] [P3] [bulk] v1.10.0: Clear only clears the text box, so finished / failed rows are removed with "⋮" > Remove from
+      queue (a finished queue is still cleared automatically by the next Add to Queue or app restart). Ask the owner if a
+      "Clear queue" action is wanted. Saving mode has 2 options (no "Save all" — unverified rows can't be saved).
+- [ ] [P3] [bulk] Headless mode off opens a visible Chrome window for every Gemini Web Chat analysis (by design).
 - [ ] [P3] [config] `WEBVIEW2_APPLICATION = "NativeWebView2PreviewTest"` (QApplication app name) differs from the QSettings
       name "Creator Manager Pro" — rename carefully (changing it moves the WebView2 profile/cookie folder).
 - [ ] [P3] [build] No packaged .exe yet (PyInstaller/Nuitka) — WebView2 plugin DLLs must be bundled.
@@ -41,6 +48,9 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P1] [creators] Add Creator > Auto Import rebuilt per mockup: URL Queue (Add to Queue / Paste / Import File / Clear,
+      URL list), Import Results, Import Settings (Saving mode) + Gemini Analysis (Gemini, Headless mode) cards
+      (2026-12-06, v1.10.0).
 - [x] [P1] [settings] Platform Accounts & AI per mockup: brand logos, status line + pill, always-visible Credential Setup,
       Paste / Import (validated) / Clear / Test / Save wired, Cookie Help dialog, Gemini AI bar; YouTube Connected verified
       live with fresh cookies; Instagram check fixed for the new web_form_data answer (2026-12-06, v1.9.0).
