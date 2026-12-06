@@ -3,8 +3,8 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-06
-**Version:** 1.10.0
+**Last updated:** 2026-12-07
+**Version:** 1.11.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -14,6 +14,9 @@
   above the in-memory demo assets; Video Manager still shows in-memory demo data.
 - My Assets > Add Asset (v1.8.0): Auto Import (links -> real fetch -> Gemini niche/country -> Detected Assets table ->
   Save only Ready rows) + Manual Add (original form).
+- My Assets multi-select (v1.11.0): drag box / Ctrl+click / checkbox on selected cards, right-click Select All /
+  Unselect All / Delete Assets (N). Single and bulk delete share `AssetsPage._delete_assets`; deleted demo assets stay
+  deleted after restart (`library_store` table `deleted_demo_assets`).
 - Add Creator has a bulk **Auto Import** tab (v1.6.0, layout rebuilt to the owner's mockup in v1.10.0): URL Queue card
   (text box + Paste List / Import File / Clear / Add to Queue + queued URL list) | Import Results table + Import Settings
   (Saving mode) and Gemini Analysis (Gemini AI analysis, Headless mode) cards -> persisted queue with parallel workers,
@@ -39,7 +42,27 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — Add Creator > Auto Import rebuilt to the owner's mockup (2026-12-06, v1.10.0)
+## Last change — My Assets multi-select + persistent delete (2026-12-07, v1.11.0)
+- Files: `app/pages/assets.py` (multi-select state `checked_ids`, `_on_band`, `toggle_checked`, `select_all`,
+  `clear_selection`, `selection_menu` / `open_selection_menu`, `delete_selected`, shared `_delete_assets`,
+  `_demo_assets`; `delete_asset` now calls `_delete_assets`), `app/widgets/assets.py` (`SelectCheck`, `SelectionBand`,
+  `AssetGridHost`; `AssetCard.set_checked`, Ctrl+click `toggleRequested`, right-click `contextRequested`, left press
+  accepted), `app/storage/library_store.py` (table `deleted_demo_assets` + `deleted_demo_assets()` /
+  `add_deleted_demo_assets()` / `restore_deleted_demo_assets()`), `app/resources/icons.py` (`check-square`, `square`),
+  `app/styles/theme.qss` (`AssetCard[checked="true"]`, `QMenu#AssetSelectionMenu`), new
+  `tests/test_assets_multiselect.py` (9 tests).
+- Behaviour choices: plain click on a card = open details (unchanged) and clear the multi-selection; Ctrl+click or the
+  card checkbox toggles; drag only starts on empty grid space (gaps / below cards), Ctrl+drag adds; Esc or a click on
+  empty space clears. Right-click on an unselected card selects just that card, then shows the menu; right-click on
+  empty space shows the menu for the current selection. Select All = only what the tab / platform / type / search
+  filters show; changing filters drops hidden cards from the selection. Confirm: "Delete N selected assets?" + saved /
+  demo counts; No keeps everything.
+- Tests: 157 pass (RUN_TESTS.bat, was 148). Covers drag box, checkbox visibility, Ctrl+click, Esc, Select All with
+  filters, Unselect All, confirm text, Cancel, single delete demo + saved, details Delete, mixed bulk delete + counts,
+  page re-open and a fresh MainWindow on the same CMP_DATA_DIR.
+- Screenshot: 1440 x 900, temp data, 4 cards selected + right-click menu open — no clipping. Real app data not touched.
+
+## Earlier — Add Creator > Auto Import rebuilt to the owner's mockup (2026-12-06, v1.10.0)
 - Files: `app/widgets/bulk_import.py` (BulkImportPanel rebuilt: `_build_url_card`, `add_to_queue`, `_highlight_invalid`,
   `_rebuild_url_list`, `_build_gemini_card`, `toggle_pause` / `resume_import`, Saving mode combo, new `reflow` grid),
   `app/storage/import_queue_store.py` (`ImportSettings.gemini_headless`, default True), `app/services/import_queue.py`
@@ -207,7 +230,8 @@
 2. Ask the owner whether the Auto Import tab needs a "Clear queue" action (Clear is text-box only since v1.10.0) and
    whether a third Saving mode is wanted.
 3. P1: wire the Video Manager page to `library_store`; decide whether to drop the demo assets on My Assets.
-4. Then P2 items from `BACKLOG.md`.
+4. Ask the owner whether My Assets needs a "Restore deleted demo assets" action, Shift+click range select or Ctrl+A.
+5. Then P2 items from `BACKLOG.md`.
 
 ## Known risks / gotchas
 - Never create `QWebView` eagerly; never make the main window translucent (see `AGENTS.md` §3).

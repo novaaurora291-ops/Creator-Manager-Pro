@@ -61,6 +61,10 @@ CREATE TABLE IF NOT EXISTS sync_history (
     details   TEXT NOT NULL DEFAULT '',
     status    TEXT NOT NULL DEFAULT 'Success'
 );
+CREATE TABLE IF NOT EXISTS deleted_demo_assets (
+    demo_id    INTEGER PRIMARY KEY,
+    deleted_at TEXT NOT NULL DEFAULT ''
+);
 """
 
 # Columns added after v1.4.0 (Excel Sync, v1.7.0). Added to old databases with ALTER TABLE on open.
@@ -255,6 +259,22 @@ class LibraryStore:
         with self._connect() as db:
             db.execute("DELETE FROM assets WHERE id = ?", (asset_id,))
             db.execute("UPDATE videos SET asset_id = NULL WHERE asset_id = ?", (asset_id,))
+
+    # ------------------------------------------------------------------ deleted demo assets (My Assets, v1.11.0)
+    def deleted_demo_assets(self) -> set[int]:
+        """Stable ids (``Asset.identifier`` in ASSET_RECORDS) of demo assets the user deleted on My Assets."""
+        return {int(row["demo_id"]) for row in self._rows("SELECT demo_id FROM deleted_demo_assets")}
+
+    def add_deleted_demo_assets(self, demo_ids) -> None:
+        stamp = _now()
+        with self._connect() as db:
+            db.executemany("INSERT OR IGNORE INTO deleted_demo_assets (demo_id, deleted_at) VALUES (?, ?)",
+                           [(int(demo_id), stamp) for demo_id in demo_ids])
+
+    def restore_deleted_demo_assets(self) -> None:
+        """Bring every deleted demo asset back (no UI yet; used by tests and support)."""
+        with self._connect() as db:
+            db.execute("DELETE FROM deleted_demo_assets")
 
     # ------------------------------------------------------------------ creator extras (Excel Sync)
     def creator_extras(self) -> dict[int, dict]:

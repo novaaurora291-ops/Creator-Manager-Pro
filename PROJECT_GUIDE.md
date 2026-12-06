@@ -37,7 +37,8 @@ app/
     video_dialog.py         Add/Edit video dialog
     assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle;
                             AssetForm (Manual Add / Edit form), AssetDialog (edit), AddAssetDialog (Auto Import + Manual Add tabs).
-                            Saved assets = library_store rows (listed first), demo assets stay in memory
+                            Saved assets = library_store rows (listed first), demo assets stay in memory (deleted demo ids
+                            are remembered in library_store `deleted_demo_assets`); multi-select + right-click menu (v1.11.0)
     settings.py             Settings: tabs (only "Platform Accounts" enabled); Platform Accounts & AI section (header with
                             Cookie Help + Test All Connections, 2x2 platform cards) + Gemini AI bar below it (v1.9.0)
     excel_sync.py           Excel Sync page (connect workbook, Validate Template, preview/conflicts, Sync Now, Auto Update, history)
@@ -73,7 +74,8 @@ app/
     asset_import.py         Add Asset Auto Import: per-line link parsing + duplicates, AssetFetchJob (fetch -> avatar -> Gemini
                             niche/country), AssetImportRunner (shared QThreadPool), AssetRecord <-> Asset bridge, save_ready_rows
   storage/
-    library_store.py        Videos / assets / sync_history + creator_extras (YT Status, Notes); assets has page columns since
+    library_store.py        Videos / assets / sync_history + creator_extras (YT Status, Notes) + deleted_demo_assets (v1.11.0);
+                            assets has page columns since
                             v1.8.0 (handle, niche, country, email, status, avatar_path, page_type, page_monetization)
     import_queue_store.py   Persistent queue: tables import_queue / import_queue_meta in creators.db (resume after restart)
   resources/
@@ -200,6 +202,23 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - Save stores only Ready rows in `library_store.assets` (monetization "Not Monetized", page type by platform, url,
   handle, niche, country, avatar_path); the page reloads (`AssetsPage.reload_saved`). Manual Add / Edit / Delete /
   monetization toggle of saved assets also write to library_store; demo assets remain in-memory.
+
+## My Assets multi-select + delete (v1.11.0)
+- Grid content widget = `AssetGridHost` (`app/widgets/assets.py`). Left-drag that starts on empty space (gaps between
+  cards, below the grid) shows `SelectionBand` (lime, semi-transparent, mouse-transparent child widget) and emits the
+  band rect; `AssetsPage._on_band` checks every card whose geometry intersects it (Ctrl = add to the selection at drag
+  start). Cards accept their own left press, so a drag never starts on a card. Plain click on empty space / Esc
+  (`QShortcut`, WidgetWithChildrenShortcut on the cards scroll area) = `clear_selection`.
+- State: `AssetsPage.checked_ids` (multi-select) is separate from `selected_id` (details panel). `AssetCard.set_checked`
+  sets the `checked` property (QSS `QFrame#AssetCard[checked="true"]`) and shows `SelectCheck`. Ctrl+click /
+  checkbox click -> `toggle_checked`; plain click -> `select_asset` (details) + clear selection. `refresh_table` keeps
+  only ids the current filters show, so Delete never removes hidden assets.
+- Right-click (card or empty grid) -> `open_selection_menu` -> `selection_menu()` (Select All = `_filtered()` only,
+  Unselect All, Delete Assets (N) -> `delete_selected` with a QMessageBox.question confirm).
+- Persistence: `_delete_assets(assets)` is the only delete path (single + bulk). Saved -> `library_store.delete_asset`
+  (+ avatar file). Demo -> `library_store.add_deleted_demo_assets(ids)` (table `deleted_demo_assets(demo_id, deleted_at)`
+  in creators.db); `_demo_assets()` filters them out of `ASSET_RECORDS` on every page load.
+  `restore_deleted_demo_assets()` brings them back (no UI yet).
 
 ## Settings > Platform Accounts (v1.9.0)
 - Storage/checks: `app/services/platform_sessions.py` (DPAPI-encrypted cookies in QSettings `platform_sessions/<p>/…`,

@@ -3,12 +3,17 @@
 Saved assets come from `library_store` (the same `assets` table Reports and Excel Sync use) and are listed first;
 the fictional demo assets stay in memory below them. Add Asset = Auto Import (links -> fetch -> Gemini) or
 Manual Add (the original form); both save to library_store.
+
+v1.11.0 multi-select: rubber-band drag on empty grid space / Ctrl+click select cards (lime border + checkbox);
+right-click menu Select All / Unselect All / Delete Assets (N). Single and bulk delete share `_delete_assets`:
+saved assets are deleted from library_store, demo assets are remembered by their stable id in library_store's
+`deleted_demo_assets` table and filtered out of ASSET_RECORDS on every load (so they stay deleted after restart).
 """
 
 from dataclasses import replace
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QCursor, QFont, QFontMetrics
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtGui import QCursor, QFont, QFontMetrics, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -22,6 +27,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -48,7 +54,7 @@ from app.data.sample_data import CREATOR_COUNTRIES, CREATOR_NICHES
 from app.data.video_data import VIDEO_CREATORS
 from app.pages.creator_dialog import CreatorComboBox
 from app.resources.icons import icon
-from app.widgets.assets import AssetCard, AssetDetailsPanel, open_asset_url
+from app.widgets.assets import AssetCard, AssetDetailsPanel, AssetGridHost, open_asset_url
 from app.widgets.common import ElidedLabel, IconLabel, IconTile, ProgressRing
 
 
@@ -431,7 +437,8 @@ class AssetsPage(QWidget):
         self.setObjectName("AssetsPage")
         self._store = store
         self.import_services = None  # AssetServices for Add Asset > Auto Import (None = real fetchers + Gemini)
-        self.assets: list[Asset] = self._saved_assets() + [replace(asset) for asset in ASSET_RECORDS]
+        self.assets: list[Asset] = self._saved_assets() + self._demo_assets()
+        self.checked_ids: set[int] = set()  # multi-selected cards (v1.11.0); separate from the details selection
         self.active_tab = "All Assets"
         self.platform_filter = "All"
         self.type_filter = "All"
@@ -616,8 +623,10 @@ class AssetsPage(QWidget):
         self.cards_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.cards_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.cards_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.cards_host = QWidget()
-        self.cards_host.setObjectName("AssetCardsHost")
+        self.cards_host = AssetGridHost()
+        self.cards_host.bandChanged.connect(self._on_band)
+        self.cards_host.emptyClicked.connect(self.clear_selection)
+        self.cards_host.contextRequested.connect(lambda pos: self.open_selection_menu(None, pos))
         host_layout = QVBoxLayout(self.cards_host)
         host_layout.setContentsMargins(0, 0, 4, 4)
         host_layout.setSpacing(8)
@@ -637,6 +646,11 @@ class AssetsPage(QWidget):
         host_layout.addWidget(self.result_label)
         self.cards_scroll.setWidget(self.cards_host)
         self.outer.addWidget(self.cards_scroll, stretch=1)
+        self._band_base: set[int] = set()
+        self.cards_host.bandFinished.connect(lambda: setattr(self, "_band_base", set(self.checked_ids)))
+        escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.cards_scroll)
+        escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        escape.activated.connect(self.clear_selection)
 
     def _place_cards(self, columns: int, force: bool = False) -> None:
         if columns == self._card_columns and not force:
@@ -717,6 +731,9 @@ class AssetsPage(QWidget):
             button.setMinimumWidth(metrics.horizontalAdvance(button.text()) + 30)
 
         records = self._filtered()
+        visible = {a.identifier for a in records}
+        self.checked_ids &= visible  # never keep (or delete) cards the filters hide
+        self._band_base = set(self.checked_ids)
         if self.selected_id not in {a.identifier for a in records}:
             self.selected_id = records[0].identifier if records else None
         details_open = not self.details_scroll.isHidden()
@@ -733,9 +750,12 @@ class AssetsPage(QWidget):
             card.editRequested.connect(self.edit_asset)
             card.monetizationRequested.connect(self.toggle_monetization)
             card.deleteRequested.connect(self.delete_asset)
+            card.toggleRequested.connect(self.toggle_checked)
+            card.contextRequested.connect(self.open_selection_menu)
             self.cards.append(card)
         self.empty_label.setVisible(not records)
         self.result_label.setText(f"Showing {len(records)} of {len(self.assets)} assets")
+        self._sync_checks()
         self._card_columns = 0
         self._apply_layout()
         self.details.set_asset(self._asset(self.selected_id))
@@ -757,12 +777,127 @@ class AssetsPage(QWidget):
         self.refresh_table()
 
     def select_asset(self, identifier: int) -> None:
+        """Plain click on a card: open it in the details panel (unchanged) and drop any multi-selection."""
+        self.clear_selection()
         self.selected_id = identifier
         self.details.set_asset(self._asset(identifier))
         self.details_scroll.verticalScrollBar().setValue(0)
         self.show_details()
         for card in self.cards:
             card.set_selected(card.asset.identifier == identifier)
+
+    # ----- multi-select (v1.11.0)
+    def _sync_checks(self) -> None:
+        for card in self.cards:
+            card.set_checked(card.asset.identifier in self.checked_ids)
+
+    def selected_assets(self) -> list[Asset]:
+        """Multi-selected assets in grid order."""
+        return [a for a in self._filtered() if a.identifier in self.checked_ids]
+
+    def set_checked_ids(self, identifiers) -> None:
+        visible = {a.identifier for a in self._filtered()}
+        self.checked_ids = set(identifiers) & visible
+        self._band_base = set(self.checked_ids)
+        self._sync_checks()
+
+    def toggle_checked(self, identifier: int) -> None:
+        """Ctrl+click on a card or a click on its checkbox."""
+        self.set_checked_ids(self.checked_ids ^ {identifier})
+
+    def select_all(self) -> None:
+        """Select every card the current tab / platform / type / search filters show."""
+        self.set_checked_ids(a.identifier for a in self._filtered())
+
+    def clear_selection(self) -> None:
+        if self.checked_ids:
+            self.set_checked_ids(())
+
+    def _on_band(self, rect: QRect, additive: bool) -> None:
+        hit = {card.asset.identifier for card in self.cards if card.isVisible() and card.geometry().intersects(rect)}
+        base = self._band_base if additive else set()
+        self.checked_ids = base | hit
+        self._sync_checks()
+
+    def selection_menu(self, identifier: int | None = None) -> QMenu:
+        """Right-click menu: Select All, Unselect All, divider, Delete Assets (N). Right-click on a card that is not
+        selected selects only that card first (Explorer-style), so the menu always acts on what is highlighted."""
+        if identifier is not None and identifier not in self.checked_ids:
+            self.set_checked_ids({identifier})
+        count = len(self.checked_ids)
+        menu = QMenu(self)
+        menu.setObjectName("AssetSelectionMenu")
+        select_all = menu.addAction(icon("check-square", "#171717", 18), "Select All", self.select_all)
+        select_all.setEnabled(bool(self._filtered()))
+        unselect = menu.addAction(icon("square", "#171717", 18), "Unselect All", self.clear_selection)
+        unselect.setEnabled(count > 0)
+        menu.addSeparator()
+        delete = menu.addAction(icon("trash", "#171717", 18), f"Delete Assets ({count})", self.delete_selected)
+        delete.setEnabled(count > 0)
+        return menu
+
+    def open_selection_menu(self, identifier: int | None, global_pos: QPoint) -> None:
+        menu = self.selection_menu(identifier)
+        menu.exec(global_pos)
+        menu.deleteLater()
+
+    def delete_selected(self) -> None:
+        assets = self.selected_assets()
+        if not assets:
+            return
+        count = len(assets)
+        noun = "asset" if count == 1 else "assets"
+        saved = sum(a.store_id is not None for a in assets)
+        detail = f"{saved} saved {'asset' if saved == 1 else 'assets'} will be removed from your library" if saved else ""
+        demo = count - saved
+        if demo:
+            demo_text = f"{demo} demo {'asset' if demo == 1 else 'assets'} will stay hidden after restart"
+            detail = f"{detail}; {demo_text}" if detail else demo_text
+        question = f"Delete {count} selected {noun}?\n\n{detail[0].upper() + detail[1:]}."
+        answer = QMessageBox.question(
+            self, f"Delete Assets ({count})", question,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._delete_assets(assets)
+
+    # ----- delete persistence (single + bulk share this)
+    def _delete_assets(self, assets: list[Asset]) -> int:
+        """Delete assets for good: saved rows from library_store (+ their cached avatar), demo rows by stable demo id
+        in library_store's deleted_demo_assets table. Then refresh grid, stats, tab counts, details; clear selection."""
+        if not assets:
+            return 0
+        demo_ids = [a.identifier for a in assets if a.store_id is None]
+        if demo_ids:
+            self.store().add_deleted_demo_assets(demo_ids)
+        for asset in assets:
+            if asset.store_id is None:
+                continue
+            self.store().delete_asset(asset.store_id)
+            if asset.avatar_path:
+                try:
+                    from pathlib import Path
+
+                    Path(asset.avatar_path).unlink(missing_ok=True)
+                except OSError:
+                    pass
+        removed = {a.identifier for a in assets}
+        self.assets = [a for a in self.assets if a.identifier not in removed]
+        if self.selected_id in removed:
+            self.selected_id = None
+        self.checked_ids = set()
+        self._band_base = set()
+        self.refresh_all()
+        return len(removed)
+
+    def _demo_assets(self) -> list[Asset]:
+        """ASSET_RECORDS minus the demo assets the user deleted (stable ids kept in library_store)."""
+        try:
+            hidden = self.store().deleted_demo_assets()
+        except Exception:  # an unreadable database must not break the page
+            hidden = set()
+        return [replace(asset) for asset in ASSET_RECORDS if asset.identifier not in hidden]
 
     # ----- saved assets (library_store)
     def store(self):
@@ -855,26 +990,14 @@ class AssetsPage(QWidget):
         if asset.store_id is not None:
             question = f"Delete this asset from your library?\n\n{asset.name} ({asset.platform})"
         else:
-            question = f"Remove this demo asset from the current session?\n\n{asset.name} ({asset.platform})"
+            question = f"Delete this demo asset? It stays hidden after restart.\n\n{asset.name} ({asset.platform})"
         answer = QMessageBox.question(
             self, "Delete Asset", question,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        if asset.store_id is not None:
-            self.store().delete_asset(asset.store_id)
-            if asset.avatar_path:
-                try:
-                    from pathlib import Path
-
-                    Path(asset.avatar_path).unlink(missing_ok=True)
-                except OSError:
-                    pass
-        self.assets = [a for a in self.assets if a.identifier != identifier]
-        if self.selected_id == identifier:
-            self.selected_id = None
-        self.refresh_all()
+        self._delete_assets([asset])
 
     def open_asset(self, identifier: int) -> None:
         asset = self._asset(identifier)

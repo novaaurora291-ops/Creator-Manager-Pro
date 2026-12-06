@@ -2,7 +2,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-06 · **Version:** 1.10.0 · **Branch:** `main`
+**Last updated:** 2026-12-07 · **Version:** 1.11.0 · **Branch:** `main`
 
 ---
 
@@ -81,6 +81,14 @@ apply. Headless: `ImportSettings.gemini_headless` -> `analyze_creator(headless=)
 (no change to gemini_web / gemini_config). Footer: Save All (N), Retry Failed, Stop, Pause/Resume, Start Import
 ("Running…"), Close. Tests in `tests/test_bulk_import_v110.py`; 148 tests pass. Live 2026-12-06 on a temp data copy:
 TikTok + Gemini OK, Save All OK; Instagram fetches failed "session may be limited" (session check HTTP 302).
+
+**v1.11.0:** My Assets multi-select (`app/pages/assets.py`, `app/widgets/assets.py`: `AssetGridHost`, `SelectionBand`,
+`SelectCheck`): drag on empty grid space draws a lime drag box and selects touched cards (Ctrl+drag adds), Ctrl+click or
+the card checkbox toggles, Esc / click on empty space clears, plain click still opens details (and clears the selection).
+Right-click menu (`selection_menu`): Select All (current filters only), Unselect All, Delete Assets (N) with confirm.
+Single + bulk delete share `AssetsPage._delete_assets`: saved -> `library_store.delete_asset`; demo -> stable id saved in
+`library_store` table `deleted_demo_assets`, filtered out of `ASSET_RECORDS` on load (survives restart;
+`restore_deleted_demo_assets()` has no UI yet). Tests in `tests/test_assets_multiselect.py`; 157 tests pass.
 
 **In progress:** Instagram session looked limited on 2026-12-06 (HTTP 302): owner should Test Instagram in Settings and
 refresh cookies if needed, then Retry Failed. Next P1: wire the Video Manager page to `library_store`. Ask the owner

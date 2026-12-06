@@ -5,6 +5,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 ## Features (not built yet)
 - [ ] [P1] [data] Wire the Video Manager page to `library_store` (Excel Sync writes videos there; page still shows demo data). My Assets is wired since v1.8.0.
 - [ ] [P3] [assets] My Assets still mixes the fictional demo assets (in memory) with saved assets — remove the demo rows once the owner confirms.
+- [ ] [P3] [assets] No UI yet to bring back deleted demo assets (`library_store().restore_deleted_demo_assets()` exists);
+      no Shift+click range select and no Ctrl+A shortcut on My Assets (drag / Ctrl+click / right-click Select All only).
 - [ ] [P3] [assets] Add Asset Auto Import: unknown followers are saved as 0 (column is INTEGER NOT NULL); the 'Import Assets' header button is still a demo placeholder.
 - [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded").
 - [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).
@@ -48,6 +50,9 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P2] [assets] My Assets multi-select: drag box, Ctrl+click, checkbox on selected cards, right-click Select All /
+      Unselect All / Delete Assets (N); single + bulk delete share one function; deleted demo assets stay deleted after
+      restart (`deleted_demo_assets` table) (2026-12-07, v1.11.0).
 - [x] [P1] [creators] Add Creator > Auto Import rebuilt per mockup: URL Queue (Add to Queue / Paste / Import File / Clear,
       URL list), Import Results, Import Settings (Saving mode) + Gemini Analysis (Gemini, Headless mode) cards
       (2026-12-06, v1.10.0).

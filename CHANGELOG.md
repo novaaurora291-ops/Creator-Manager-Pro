@@ -2,6 +2,29 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.11.0] - 2026-12-07 — My Assets multi-select + delete that persists
+### Added
+- My Assets grid multi-select (`app/pages/assets.py`, `app/widgets/assets.py`): left-drag on empty grid space draws a
+  lime, semi-transparent drag box (`SelectionBand` on the new `AssetGridHost`) and selects every card it touches (Ctrl
+  while dragging adds to the selection). Selected cards get a lime border + light lime tint and a code-drawn checkbox
+  (`SelectCheck`: lime fill, black tick) next to the 3-dot button; clicking the checkbox unselects that card.
+  Ctrl+click toggles a card. Esc or a plain click on empty grid space clears the selection.
+- Right-click menu (`AssetsPage.selection_menu`, objectName `AssetSelectionMenu`): Select All, Unselect All, divider,
+  Delete Assets (N), with black-and-white line icons (new `check-square` / `square` paths in `icons.py`, existing
+  `trash`). Select All selects only what the current tab + platform + type + search filters show; changing a filter
+  drops hidden cards from the selection. Right-click on a card that is not selected selects only that card first.
+- Bulk delete asks first ("Delete N selected assets?" + how many saved / demo) — No keeps everything and the selection.
+- Demo assets deleted on My Assets now stay deleted: their stable ids are stored in the new `deleted_demo_assets` table in
+  `library_store` (creators.db) and filtered out of `ASSET_RECORDS` whenever the page loads
+  (`LibraryStore.deleted_demo_assets / add_deleted_demo_assets / restore_deleted_demo_assets`).
+- `tests/test_assets_multiselect.py` (9 tests).
+### Changed
+- Single delete (card 3-dot "Delete Asset" and details "Delete Asset") and bulk delete share one function,
+  `AssetsPage._delete_assets`: saved assets are deleted from `library_store` (+ cached avatar), demo assets are recorded
+  as deleted; then grid, stat cards, tab counts, result line and details panel refresh and the selection is cleared.
+  The demo confirm text now says the asset stays hidden after restart (was "current session").
+- A plain click on a card still opens the details panel; it also clears any multi-selection.
+
 ## [1.10.0] - 2026-12-06 — Add Creator > Auto Import rebuilt to the owner's mockup
 ### Changed
 - Auto Import tab layout (`app/widgets/bulk_import.py`): left **URL Queue** card (text box "Paste profile links, one per

@@ -751,6 +751,11 @@ QFrame#AssetCard[selected="true"] {
     background: #FDFFF8;
     border: 2px solid #B9E870;
 }
+QFrame#AssetCard[checked="true"] {
+    background: #FAFFEF;
+    border: 2px solid #C6F012;
+}
+QFrame#AssetCard[checked="true"]:hover { border: 2px solid #AEDB0B; }
 QFrame#AssetCard QLabel { background: transparent; }
 QLabel#AssetCardName { font-size: 15px; font-weight: 700; }
 QLabel#AssetCardHandle { font-size: 12px; color: #77776F; }
@@ -1096,3 +1101,21 @@ QComboBox#BulkCombo:focus { border: 1px solid #B6D878; }
 QComboBox#BulkCombo::drop-down { border: none; width: 26px; }
 QLabel#SettingToggleText { font-size: 13px; background: transparent; }
 QLabel#SettingToggleText:disabled { color: #A3A39B; }
+
+/* v1.11.0 My Assets multi-select: right-click selection menu (black & white line icons) */
+QMenu#AssetSelectionMenu {
+    background: #FFFFFF;
+    border: 1px solid #E3E4DC;
+    padding: 6px;
+}
+QMenu#AssetSelectionMenu::item {
+    background: transparent;
+    color: #171717;
+    font-size: 13px;
+    padding: 8px 22px 8px 12px;
+    border-radius: 6px;
+}
+QMenu#AssetSelectionMenu::item:selected { background: #F0FFCC; }
+QMenu#AssetSelectionMenu::item:disabled { color: #A3A39B; }
+QMenu#AssetSelectionMenu::icon { padding-left: 8px; }
+QMenu#AssetSelectionMenu::separator { height: 1px; background: #ECECE5; margin: 5px 6px; }
