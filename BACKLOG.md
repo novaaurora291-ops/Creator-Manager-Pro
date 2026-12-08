@@ -1,3 +1,4 @@
+
 # BACKLOG.md — Pending Bugs & Improvements
 
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
@@ -12,6 +13,10 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).
 - [ ] [P2] [settings] Settings tabs: General, Download, Upload, Storage, Appearance, Notifications, Advanced (disabled).
 - [ ] [P3] [dashboard] Date range button and statistics wired to real data.
+
+- [ ] [P2] [assets] YouTube sync: add auto sync (e.g. every 6 h while the app runs) so 24h gains fill without Sync Now;
+      a source for subscribers / channel total views (`asset_metrics` is ready, nothing writes it); RSS lists only the
+      15 latest uploads (older videos keep their last snapshot). Instagram / TikTok / Facebook asset sync not built.
 
 ## Technical debt / possible bugs
 - [ ] [P2] [gemini] Gemini Web Chat often answers "Sorry, something went wrong" / "I encountered an error" or times out
@@ -50,6 +55,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P1] [assets] My Assets real YouTube channel sync: Channel ID saved, Sync Now (public RSS), dated snapshots with
+      source + time, views "—" when missing, Last Sync, Stale on failure, 24h gain from two dated counts (2026-12-09, v1.12.0).
 - [x] [P2] [assets] My Assets multi-select: drag box, Ctrl+click, checkbox on selected cards, right-click Select All /
       Unselect All / Delete Assets (N); single + bulk delete share one function; deleted demo assets stay deleted after
       restart (`deleted_demo_assets` table) (2026-12-07, v1.11.0).

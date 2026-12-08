@@ -1,3 +1,4 @@
+
 # PROJECT_GUIDE.md — Creator Manager Pro: Architecture & Technical Guide
 
 ## 1. What the app is
@@ -75,6 +76,7 @@ app/
                             niche/country), AssetImportRunner (shared QThreadPool), AssetRecord <-> Asset bridge, save_ready_rows
   storage/
     library_store.py        Videos / assets / sync_history + creator_extras (YT Status, Notes) + deleted_demo_assets (v1.11.0);
+                            video_snapshots + asset_metrics (YouTube sync, v1.12.0);
                             assets has page columns since
                             v1.8.0 (handle, niche, country, email, status, avatar_path, page_type, page_monetization)
     import_queue_store.py   Persistent queue: tables import_queue / import_queue_meta in creators.db (resume after restart)
@@ -202,6 +204,16 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - Save stores only Ready rows in `library_store.assets` (monetization "Not Monetized", page type by platform, url,
   handle, niche, country, avatar_path); the page reloads (`AssetsPage.reload_saved`). Manual Add / Edit / Delete /
   monetization toggle of saved assets also write to library_store; demo assets remain in-memory.
+
+## My Assets YouTube sync (v1.12.0)
+- `app/services/youtube_sync.py`, pure Python (urllib + ElementTree), fetcher injectable (`AssetsPage.youtube_fetch`,
+  tests pass fakes; `sync_in_background=False` runs inline). `sync_asset(store, asset_id)`: resolve UC id (saved id, else
+  @handle/url via the public channel page) -> `FEED_URL` -> `parse_feed` -> `store.save_video_snapshots` -> asset
+  `sync_status=OK`, `last_sync_at`; any exception -> `sync_status=Stale`, `sync_error`, old snapshots untouched.
+- Read side: `recent_performance` = newest snapshot per video, sorted by publish date, + `gain_24h` (newest count minus
+  the count closest to 24 h earlier within 24–48 h; both must have views). UI: `YouTubePerformanceBox` in
+  `AssetDetailsPanel`, filled by `AssetsPage.youtube_state(asset)`; shown only for saved assets with platform YouTube.
+- Tables: `video_snapshots` (append-only), `asset_metrics` (subscribers / channel_views with source; display only).
 
 ## My Assets multi-select + delete (v1.11.0)
 - Grid content widget = `AssetGridHost` (`app/widgets/assets.py`). Left-drag that starts on empty space (gaps between

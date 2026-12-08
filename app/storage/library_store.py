@@ -61,6 +61,29 @@ CREATE TABLE IF NOT EXISTS sync_history (
     details   TEXT NOT NULL DEFAULT '',
     status    TEXT NOT NULL DEFAULT 'Success'
 );
+CREATE TABLE IF NOT EXISTS video_snapshots (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id     INTEGER NOT NULL,
+    video_id     TEXT NOT NULL,
+    title        TEXT NOT NULL DEFAULT '',
+    published_at TEXT NOT NULL DEFAULT '',
+    url          TEXT NOT NULL DEFAULT '',
+    views        INTEGER,
+    likes        INTEGER,
+    source       TEXT NOT NULL DEFAULT '',
+    source_url   TEXT NOT NULL DEFAULT '',
+    captured_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_video_snapshots_asset ON video_snapshots (asset_id, video_id, captured_at);
+CREATE TABLE IF NOT EXISTS asset_metrics (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id    INTEGER NOT NULL,
+    metric      TEXT NOT NULL,
+    value       INTEGER NOT NULL,
+    source      TEXT NOT NULL DEFAULT '',
+    source_url  TEXT NOT NULL DEFAULT '',
+    captured_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS deleted_demo_assets (
     demo_id    INTEGER PRIMARY KEY,
     deleted_at TEXT NOT NULL DEFAULT ''
@@ -77,7 +100,11 @@ _MIGRATIONS = {
                ("handle", "TEXT NOT NULL DEFAULT ''"), ("niche", "TEXT NOT NULL DEFAULT ''"),
                ("country", "TEXT NOT NULL DEFAULT ''"), ("email", "TEXT NOT NULL DEFAULT ''"),
                ("status", "TEXT NOT NULL DEFAULT ''"), ("avatar_path", "TEXT NOT NULL DEFAULT ''"),
-               ("page_type", "TEXT NOT NULL DEFAULT ''"), ("page_monetization", "TEXT NOT NULL DEFAULT ''")),
+               ("page_type", "TEXT NOT NULL DEFAULT ''"), ("page_monetization", "TEXT NOT NULL DEFAULT ''"),
+               # v1.12.0: YouTube channel sync (public RSS)
+               ("youtube_channel_id", "TEXT NOT NULL DEFAULT ''"), ("last_sync_at", "TEXT NOT NULL DEFAULT ''"),
+               ("sync_status", "TEXT NOT NULL DEFAULT ''"), ("sync_error", "TEXT NOT NULL DEFAULT ''"),
+               ("sync_attempt_at", "TEXT NOT NULL DEFAULT ''")),
 }
 YT_STATUSES = ("Yes", "No", "Unknown")
 
@@ -141,6 +168,12 @@ class AssetRecord:
     avatar_path: str = ""       # local profile picture (<data dir>/asset_photos/...)
     page_type: str = ""         # Page / Profile / Channel / Group (page asset type)
     page_monetization: str = ""  # Monetized / Non-Monetized / Pending (page label; "Pending" has no store status)
+    # v1.12.0 — YouTube channel sync (app/services/youtube_sync.py)
+    youtube_channel_id: str = ""  # "UC…" channel id
+    last_sync_at: str = ""        # UTC ISO time of the last SUCCESSFUL sync
+    sync_status: str = ""         # "" never synced / "OK" / "Stale" (last attempt failed, old data kept)
+    sync_error: str = ""          # last failure message
+    sync_attempt_at: str = ""     # UTC ISO time of the last attempt (success or failure)
     id: int | None = None
 
     @property
@@ -259,6 +292,41 @@ class LibraryStore:
         with self._connect() as db:
             db.execute("DELETE FROM assets WHERE id = ?", (asset_id,))
             db.execute("UPDATE videos SET asset_id = NULL WHERE asset_id = ?", (asset_id,))
+            db.execute("DELETE FROM video_snapshots WHERE asset_id = ?", (asset_id,))
+            db.execute("DELETE FROM asset_metrics WHERE asset_id = ?", (asset_id,))
+
+    # ------------------------------------------------------------------ YouTube sync snapshots (v1.12.0)
+    def save_video_snapshots(self, asset_id: int, videos, captured_at: str, source: str) -> int:
+        """One dated row per (video, source_url). Snapshots are never updated, so older counts stay for 24h gains."""
+        rows = [(asset_id, v.video_id, v.title, v.published_at, v.url, v.views, v.likes, source, source_url,
+                 captured_at) for v, source_url in videos]
+        with self._connect() as db:
+            db.executemany(
+                "INSERT INTO video_snapshots (asset_id, video_id, title, published_at, url, views, likes, source, "
+                "source_url, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        return len(rows)
+
+    def video_snapshots(self, asset_id: int) -> dict[str, list[dict]]:
+        """video_id -> every saved snapshot (dicts with views None when the source had no count)."""
+        grouped: dict[str, list[dict]] = {}
+        for row in self._rows("SELECT * FROM video_snapshots WHERE asset_id = ? ORDER BY captured_at, id", (asset_id,)):
+            grouped.setdefault(row["video_id"], []).append(dict(row))
+        return grouped
+
+    def set_asset_metric(self, asset_id: int, metric: str, value: int, source: str, source_url: str,
+                         captured_at: str = "") -> None:
+        """Channel-level count (e.g. "subscribers", "channel_views") with its source; only saved when a source gave it."""
+        with self._connect() as db:
+            db.execute("INSERT INTO asset_metrics (asset_id, metric, value, source, source_url, captured_at) "
+                       "VALUES (?, ?, ?, ?, ?, ?)", (asset_id, metric, int(value), source, source_url,
+                                                      captured_at or _now()))
+
+    def asset_metrics(self, asset_id: int) -> dict[str, dict]:
+        """metric -> newest {value, source, source_url, captured_at}."""
+        latest: dict[str, dict] = {}
+        for row in self._rows("SELECT * FROM asset_metrics WHERE asset_id = ? ORDER BY captured_at, id", (asset_id,)):
+            latest[row["metric"]] = dict(row)
+        return latest
 
     # ------------------------------------------------------------------ deleted demo assets (My Assets, v1.11.0)
     def deleted_demo_assets(self) -> set[int]:

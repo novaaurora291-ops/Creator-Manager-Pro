@@ -10,9 +10,10 @@ saved assets are deleted from library_store, demo assets are remembered by their
 `deleted_demo_assets` table and filtered out of ASSET_RECORDS on every load (so they stay deleted after restart).
 """
 
+import threading
 from dataclasses import replace
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QCursor, QFont, QFontMetrics, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -83,6 +84,8 @@ class AssetForm(QScrollArea):
         self.followers = self._spin(100_000_000, 1000)
         self.earnings = self._spin(10_000_000, 50, "$ ")
         self.email = self._line("contact@example.com")
+        self.youtube_channel = self._line("UC… channel ID, channel link or @handle")
+        self.youtube_channel.setObjectName("FormField")
         self.notes = QPlainTextEdit()
         self.notes.setObjectName("CreatorNotes")
         self.notes.setPlaceholderText("About this asset, posting plan, monetization notes...")
@@ -100,6 +103,7 @@ class AssetForm(QScrollArea):
             ("Asset type", self.asset_type), ("Monetization", self.monetization), ("Status", self.status),
             ("Niche", self.niche), ("Country", self.country), ("Followers", self.followers),
             ("Avg. monthly earnings", self.earnings), ("Contact email", self.email),
+            ("YouTube Channel ID", self.youtube_channel),
             ("Linked creators", self.creators), ("About / Notes", self.notes),
         ):
             caption = QLabel(label)
@@ -148,6 +152,7 @@ class AssetForm(QScrollArea):
         self.followers.setValue(asset.followers)
         self.earnings.setValue(asset.avg_earnings)
         self.email.setText(asset.email)
+        self.youtube_channel.setText(getattr(asset, "youtube_channel_id", ""))
         self.notes.setPlainText(asset.notes)
         for row in range(self.creators.count()):
             item = self.creators.item(row)
@@ -157,7 +162,24 @@ class AssetForm(QScrollArea):
         if not self.name.text().strip() or not self.handle.text().strip():
             QMessageBox.warning(parent, "Missing details", "Asset name and handle are required.")
             return False
+        import re
+
+        from app.services.youtube_sync import extract_channel_id
+
+        channel = self.youtube_channel.text().strip()
+        handle = channel.rstrip("/").rsplit("/", 1)[-1].lstrip("@") if channel else ""
+        if channel and not extract_channel_id(channel) and not re.fullmatch(r"[0-9A-Za-z._-]{3,100}", handle):
+            QMessageBox.warning(parent, "YouTube Channel ID",
+                                "Enter a channel ID (UC…), a youtube.com/channel/ link or an @handle.")
+            return False
         return True
+
+    def _channel_value(self) -> str:
+        """The UC id when the text has one, else the @handle as typed (Sync Now resolves and saves the id)."""
+        from app.services.youtube_sync import extract_channel_id
+
+        text = self.youtube_channel.text().strip()
+        return extract_channel_id(text) or text
 
     def values(self) -> dict:
         creators = tuple(
@@ -179,6 +201,7 @@ class AssetForm(QScrollArea):
             "followers": self.followers.value(),
             "avg_earnings": earnings,
             "email": self.email.text().strip(),
+            "youtube_channel_id": self._channel_value(),
             "notes": self.notes.toPlainText().strip(),
             "creators": creators,
         }
@@ -427,6 +450,10 @@ class AssetStatCard(QFrame):
 
 # --------------------------------------------------------------------------- page
 
+class _SyncEmitter(QObject):
+    finished = Signal(int, object)  # store asset id, SyncResult | Exception
+
+
 class AssetsPage(QWidget):
     FILTER_TABS = ("All Assets", "Monetized", "Non-Monetized", "Pending")
     DETAILS_WIDTH = 380
@@ -437,6 +464,11 @@ class AssetsPage(QWidget):
         self.setObjectName("AssetsPage")
         self._store = store
         self.import_services = None  # AssetServices for Add Asset > Auto Import (None = real fetchers + Gemini)
+        self.youtube_fetch = None    # v1.12.0 Sync Now fetcher (None = youtube_sync.http_get); tests inject a fake
+        self.sync_in_background = True
+        self.syncing: set[int] = set()  # store ids with a sync running
+        self._sync_emitter = _SyncEmitter(self)
+        self._sync_emitter.finished.connect(self._on_sync_finished)
         self.assets: list[Asset] = self._saved_assets() + self._demo_assets()
         self.checked_ids: set[int] = set()  # multi-selected cards (v1.11.0); separate from the details selection
         self.active_tab = "All Assets"
@@ -681,6 +713,7 @@ class AssetsPage(QWidget):
         self.details.deleteRequested.connect(self.delete_asset)
         self.details.monetizationRequested.connect(self.toggle_monetization)
         self.details.linkCreatorRequested.connect(self.link_creator)
+        self.details.syncRequested.connect(self.sync_now)
         root.addWidget(self.details_scroll)
 
     def hide_details(self) -> None:
@@ -758,7 +791,7 @@ class AssetsPage(QWidget):
         self._sync_checks()
         self._card_columns = 0
         self._apply_layout()
-        self.details.set_asset(self._asset(self.selected_id))
+        self._show_asset_details(self._asset(self.selected_id))
 
     def set_tab(self, value: str) -> None:
         self.active_tab = value
@@ -780,11 +813,68 @@ class AssetsPage(QWidget):
         """Plain click on a card: open it in the details panel (unchanged) and drop any multi-selection."""
         self.clear_selection()
         self.selected_id = identifier
-        self.details.set_asset(self._asset(identifier))
+        self._show_asset_details(self._asset(identifier))
         self.details_scroll.verticalScrollBar().setValue(0)
         self.show_details()
         for card in self.cards:
             card.set_selected(card.asset.identifier == identifier)
+
+    # ----- YouTube sync (v1.12.0)
+    def youtube_state(self, asset: Asset | None) -> dict | None:
+        """Recent Performance data for a saved YouTube asset (None for demo / other platforms)."""
+        if asset is None or asset.store_id is None or asset.platform != "YouTube":
+            return None
+        from app.services.youtube_sync import recent_performance
+
+        try:
+            record = self.store().get_asset(asset.store_id)
+            videos = recent_performance(self.store(), asset.store_id)
+            metrics = self.store().asset_metrics(asset.store_id)
+        except Exception:  # an unreadable database must not break the page
+            return {"videos": [], "metrics": {}, "syncing": asset.store_id in self.syncing}
+        if record is None:
+            return None
+        return {
+            "channel_id": record.youtube_channel_id, "last_sync_at": record.last_sync_at,
+            "sync_status": record.sync_status, "sync_error": record.sync_error,
+            "sync_attempt_at": record.sync_attempt_at, "videos": videos, "metrics": metrics,
+            "syncing": asset.store_id in self.syncing,
+        }
+
+    def _show_asset_details(self, asset: Asset | None) -> None:
+        self.details.set_asset(asset, self.youtube_state(asset))
+
+    def sync_now(self, identifier: int) -> None:
+        """Sync Now: read the channel's public RSS feed off the UI thread, then refresh the details panel."""
+        asset = self._asset(identifier)
+        if asset is None or asset.store_id is None or asset.store_id in self.syncing:
+            return
+        from app.services.youtube_sync import http_get, sync_asset
+
+        store, store_id = self.store(), asset.store_id
+        fetch = self.youtube_fetch or http_get
+        self.syncing.add(store_id)
+        if self.selected_id == identifier:
+            self._show_asset_details(asset)
+
+        def work() -> None:
+            try:
+                result = sync_asset(store, store_id, fetch)
+            except Exception as error:  # e.g. asset deleted meanwhile
+                result = error
+            self._sync_emitter.finished.emit(store_id, result)
+
+        if self.sync_in_background:
+            threading.Thread(target=work, name=f"youtube-sync-{store_id}", daemon=True).start()
+        else:
+            work()
+
+    def _on_sync_finished(self, store_id: int, _result) -> None:
+        self.syncing.discard(store_id)
+        selected = self.selected_id
+        self.reload_saved()
+        self.selected_id = selected
+        self._show_asset_details(self._asset(selected))
 
     # ----- multi-select (v1.11.0)
     def _sync_checks(self) -> None:
@@ -974,7 +1064,7 @@ class AssetsPage(QWidget):
                     key: getattr(updated, key) for key in (
                         "name", "platform", "followers", "monetization_status", "monthly_earnings", "asset_type",
                         "linked_creators", "notes", "handle", "niche", "country", "email", "status", "page_type",
-                        "page_monetization")})
+                        "page_monetization", "youtube_channel_id")})
             self.selected_id = identifier
             self.reload_saved()
             return

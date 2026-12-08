@@ -1,8 +1,9 @@
+
 # NEXT_AGENT_PROMPT.md — paste this to the next AI agent
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-07 · **Version:** 1.11.0 · **Branch:** `main`
+**Last updated:** 2026-12-09 · **Version:** 1.12.0 · **Branch:** `main`
 
 ---
 
@@ -89,6 +90,13 @@ Right-click menu (`selection_menu`): Select All (current filters only), Unselect
 Single + bulk delete share `AssetsPage._delete_assets`: saved -> `library_store.delete_asset`; demo -> stable id saved in
 `library_store` table `deleted_demo_assets`, filtered out of `ASSET_RECORDS` on load (survives restart;
 `restore_deleted_demo_assets()` has no UI yet). Tests in `tests/test_assets_multiselect.py`; 157 tests pass.
+
+**v1.12.0:** My Assets real YouTube channel sync (`app/services/youtube_sync.py`): saved YouTube asset stores
+`youtube_channel_id` (UC id; @handle resolved on first sync); details > Recent Performance Sync Now reads the public
+RSS feed (15 latest uploads), saves dated `video_snapshots` (views NULL when missing, source URL, UTC time), shows Last
+Sync + source, rows with title / publish date / views or —, 24h gain only with two counts 24–48 h apart; failure =
+Stale badge + reason, old data kept. Subscribers / channel views only from `asset_metrics` (empty for now).
+Tests in `tests/test_youtube_sync.py`; 173 tests pass. Live 2026-12-09 ~02:10 PKT on a temp data folder: Think With Yash (`UCTlqYXP37sSJL5wE0MEbEYw`) Sync Now saved 15 videos; 3 view counts matched an independent fetch of the same public RSS (3,482,167 / 1,163,328 / 1,231,388); a new process re-opened the data and showed the same 15 rows + Last Sync; a simulated network failure showed Stale with all 15 rows kept.
 
 **In progress:** Instagram session looked limited on 2026-12-06 (HTTP 302): owner should Test Instagram in Settings and
 refresh cookies if needed, then Retry Failed. Next P1: wire the Video Manager page to `library_store`. Ask the owner

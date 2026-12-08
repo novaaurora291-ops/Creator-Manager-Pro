@@ -1,10 +1,11 @@
+
 # HANDOFF.md — Latest State & Next Steps
 
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-07
-**Version:** 1.11.0
+**Last updated:** 2026-12-09
+**Version:** 1.12.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -31,6 +32,10 @@
 - Download / upload / Excel import buttons only change in-memory status or show demo messages.
 - `RUN_APP.bat`: double-click launcher (creates `.venv` + installs requirements on first run, starts the app with `pythonw`, no console).
 
+- My Assets YouTube sync (v1.12.0): saved YouTube assets store a Channel ID; details > Recent Performance has Sync Now
+  (public RSS, 15 latest uploads), Last Sync + source, per-video title / publish date / views (— when missing), dated
+  snapshots in `video_snapshots`, Stale on failure (old data kept), 24h gain once two counts ~24 h apart exist.
+
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
   for Retry Failed once Gemini works again (owner: Re-login in Settings or add a Gemini API key).
@@ -42,7 +47,20 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — My Assets multi-select + persistent delete (2026-12-07, v1.11.0)
+## Last change — My Assets YouTube channel sync (2026-12-09, v1.12.0)
+- Files: new `app/services/youtube_sync.py` (`parse_feed`, `resolve_channel_id`, `sync_asset`, `recent_performance`,
+  `gain_24h`), `app/storage/library_store.py` (tables `video_snapshots`, `asset_metrics`; asset columns
+  `youtube_channel_id`, `last_sync_at`, `sync_status`, `sync_error`, `sync_attempt_at`; `save_video_snapshots`,
+  `video_snapshots`, `set_asset_metric`, `asset_metrics`), `app/data/asset_data.py` (`Asset.youtube_channel_id`),
+  `app/services/asset_import.py` (channel id in record/asset mapping), `app/widgets/assets.py`
+  (`YouTubePerformanceBox`, `AssetDetailsPanel.syncRequested` / `set_youtube_state`), `app/pages/assets.py`
+  (YouTube Channel ID form field, `youtube_state`, `sync_now`, `_on_sync_finished`), new `tests/test_youtube_sync.py`.
+- Rules: views never invented (missing = NULL = "—"); every count keeps its source URL + UTC capture time; 24h gain only
+  from two dated counts 24–48 h apart; subscribers / channel views only from `asset_metrics` (none written yet).
+- Live 2026-12-09 ~02:10 PKT on a temp data folder: Think With Yash (`UCTlqYXP37sSJL5wE0MEbEYw`) Sync Now saved 15 videos; 3 view counts matched an independent fetch of the same public RSS (3,482,167 / 1,163,328 / 1,231,388); a new process re-opened the data and showed the same 15 rows + Last Sync; a simulated network failure showed Stale with all 15 rows kept.
+- Not done: no auto / scheduled sync (Sync Now only); no subscribers source; RSS shows only the latest 15 uploads.
+
+## Earlier — My Assets multi-select + persistent delete (2026-12-07, v1.11.0)
 - Files: `app/pages/assets.py` (multi-select state `checked_ids`, `_on_band`, `toggle_checked`, `select_all`,
   `clear_selection`, `selection_menu` / `open_selection_menu`, `delete_selected`, shared `_delete_assets`,
   `_demo_assets`; `delete_asset` now calls `_delete_assets`), `app/widgets/assets.py` (`SelectCheck`, `SelectionBand`,

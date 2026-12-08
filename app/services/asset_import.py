@@ -1,3 +1,4 @@
+
 """My Assets > Add Asset > Auto Import: link parsing, background fetch + Gemini analysis, saving to library_store.
 
 Pure parts (no Qt, no network) are easy to test:
@@ -533,7 +534,18 @@ def record_from_row(row: AssetRow):
         page_type=PAGE_TYPE_BY_PLATFORM.get(platform, "Profile"),
         page_monetization="Non-Monetized",
         notes="Added with Auto Import" + (f" ({row.note})" if row.note else ""),
+        youtube_channel_id=_channel_id_from(row) if platform == "YouTube" else "",
     )
+
+
+def _channel_id_from(row: AssetRow) -> str:
+    from app.services.youtube_sync import extract_channel_id
+
+    for text in (row.profile_url, row.link.url if row.link else ""):
+        found = extract_channel_id(text or "")
+        if found:
+            return found
+    return ""
 
 
 def record_from_values(values: dict, existing=None):
@@ -560,6 +572,8 @@ def record_from_values(values: dict, existing=None):
         page_type=values.get("asset_type", ""),
         page_monetization=page_monetization,
     )
+    if "youtube_channel_id" in values:
+        data["youtube_channel_id"] = values.get("youtube_channel_id") or ""
     if existing is not None:
         return replace(existing, **data)
     url = _profile_url(platform, handle)
@@ -620,6 +634,7 @@ def asset_from_record(record):
         color=identifier % 6,
         store_id=record.id,
         avatar_path=record.avatar_path if record.avatar_path and Path(record.avatar_path).is_file() else "",
+        youtube_channel_id=getattr(record, "youtube_channel_id", "") or "",
     )
 
 

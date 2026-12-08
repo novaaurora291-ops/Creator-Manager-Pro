@@ -573,6 +573,123 @@ class EarningsChart(QWidget):
         p.end()
 
 
+class YouTubePerformanceBox(QWidget):
+    """v1.12.0: real YouTube data in Recent Performance — Last Sync + source, Stale badge, channel counts (only when a
+    source saved them) and the latest synced videos (title, publish date, views or —, 24h gain when two dated counts
+    exist). Filled by `set_state(dict)` from the page; never shows demo numbers."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("YouTubePerformance")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        status_row = QHBoxLayout()
+        status_row.setSpacing(6)
+        self.last_sync = QLabel("Never synced")
+        self.last_sync.setObjectName("YouTubeLastSync")
+        self.last_sync.setWordWrap(True)
+        self.last_sync.setStyleSheet("font-size:11px;color:#55554E;")
+        status_row.addWidget(self.last_sync, stretch=1)
+        self.stale = badge("Stale", ("#FFF4DF", "#A77A38"), dot=True)
+        self.stale.setObjectName("YouTubeStaleBadge")
+        self.stale.hide()
+        status_row.addWidget(self.stale, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(status_row)
+        self.error = QLabel()
+        self.error.setObjectName("YouTubeSyncError")
+        self.error.setWordWrap(True)
+        self.error.setStyleSheet("font-size:10px;color:#A77A38;")
+        self.error.hide()
+        layout.addWidget(self.error)
+        self.metrics = QHBoxLayout()
+        self.metrics.setSpacing(7)
+        layout.addLayout(self.metrics)
+        self.rows = QVBoxLayout()
+        self.rows.setSpacing(5)
+        layout.addLayout(self.rows)
+        self.state: dict = {}
+
+    @staticmethod
+    def _metric_card(caption: str, value: str, tip: str) -> QFrame:
+        card = QFrame()
+        card.setObjectName("VideoStatCard")
+        card.setToolTip(tip)
+        box = QVBoxLayout(card)
+        box.setContentsMargins(9, 7, 9, 8)
+        box.setSpacing(2)
+        label = QLabel(caption)
+        label.setStyleSheet("font-size:10px;color:#66665E;")
+        box.addWidget(label)
+        number = QLabel(value)
+        number.setStyleSheet("font-size:13px;font-weight:700;")
+        box.addWidget(number)
+        return card
+
+    @staticmethod
+    def _video_row(video) -> QFrame:
+        from app.services.youtube_sync import format_local, format_views
+
+        row = QFrame()
+        row.setObjectName("YouTubeVideoRow")
+        row.setStyleSheet("#YouTubeVideoRow{background:#FAFAF6;border:1px solid #ECECE4;border-radius:8px;}")
+        box = QVBoxLayout(row)
+        box.setContentsMargins(9, 6, 9, 7)
+        box.setSpacing(2)
+        title = ElidedLabel(video.title or video.video_id)
+        title.setObjectName("YouTubeVideoTitle")
+        title.setStyleSheet("font-size:11px;font-weight:700;")
+        box.addWidget(title)
+        parts = [f"Published {format_local(video.published_at, '%d %b %Y')}", f"Views {format_views(video.views)}"]
+        if video.gain_24h is not None:
+            parts.append(f"24h {'+' if video.gain_24h >= 0 else ''}{video.gain_24h:,}")
+        meta = QLabel(" · ".join(parts))
+        meta.setObjectName("YouTubeVideoMeta")
+        meta.setStyleSheet("font-size:10px;color:#55554E;")
+        box.addWidget(meta)
+        tip = (f"{video.title}\nSource: {video.source} ({video.source_url})\n"
+               f"Counted: {format_local(video.captured_at)}")
+        if video.gain_24h is not None:
+            tip += f"\n24h gain vs count from {format_local(video.gain_since)}"
+        row.setToolTip(tip)
+        return row
+
+    def set_state(self, state: dict) -> None:
+        from app.services.youtube_sync import SOURCE_NAME, STATUS_STALE, format_local
+
+        self.state = state
+        AssetDetailsPanel._clear(self.metrics)
+        AssetDetailsPanel._clear(self.rows)
+        last = state.get("last_sync_at", "")
+        if state.get("syncing"):
+            text = "Syncing from YouTube RSS…"
+        elif last:
+            text = f"Last Sync: {format_local(last)} · Source: {SOURCE_NAME}"
+        else:
+            text = "Never synced. Press Sync Now to read the public RSS feed."
+        self.last_sync.setText(text)
+        stale = state.get("sync_status") == STATUS_STALE
+        self.stale.setVisible(stale)
+        self.error.setVisible(stale)
+        if stale:
+            attempt = format_local(state.get("sync_attempt_at", ""))
+            self.error.setText(f"Sync failed {attempt}: {state.get('sync_error') or 'unknown error'}. "
+                               "Showing the last saved data.")
+        labels = {"subscribers": "Subscribers", "channel_views": "Channel views"}
+        for key, caption in labels.items():
+            metric = (state.get("metrics") or {}).get(key)
+            if metric:
+                tip = f"Source: {metric['source']} ({metric['source_url']})\nCounted: {format_local(metric['captured_at'])}"
+                self.metrics.addWidget(self._metric_card(caption, f"{int(metric['value']):,}", tip))
+        videos = state.get("videos") or []
+        for video in videos:
+            self.rows.addWidget(self._video_row(video))
+        if not videos:
+            empty = QLabel("No synced videos yet." if not last else "The feed listed no videos.")
+            empty.setStyleSheet("font-size:11px;color:#77776F;")
+            self.rows.addWidget(empty)
+
+
 class AssetDetailsPanel(QFrame):
     backRequested = Signal()
     openRequested = Signal(int)
@@ -580,6 +697,7 @@ class AssetDetailsPanel(QFrame):
     deleteRequested = Signal(int)
     monetizationRequested = Signal(int)
     linkCreatorRequested = Signal(int)
+    syncRequested = Signal(int)  # v1.12.0 YouTube Sync Now
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -747,8 +865,15 @@ class AssetDetailsPanel(QFrame):
         layout.addWidget(self.creators_holder)
 
         # Recent Performance
-        layout.addWidget(self._section_header("Recent Performance", "chart")[0])
-        stats = QHBoxLayout()
+        self.sync_button = self._small_button("Sync Now", "refresh")
+        self.sync_button.setObjectName("YouTubeSyncButton")
+        self.sync_button.clicked.connect(lambda: self._emit(self.syncRequested))
+        layout.addWidget(self._section_header("Recent Performance", "chart", self.sync_button)[0])
+        self.youtube = YouTubePerformanceBox()
+        layout.addWidget(self.youtube)
+        self.demo_stats = QWidget()
+        stats = QHBoxLayout(self.demo_stats)
+        stats.setContentsMargins(0, 0, 0, 0)
         stats.setSpacing(7)
         self.stat_values: dict[str, QLabel] = {}
         for key, caption, icon_name in (("reach", "Reach (30d)", "chart"), ("engagement", "Engagement", "check-circle"), ("growth", "Earnings Δ", "arrow-up")):
@@ -771,8 +896,9 @@ class AssetDetailsPanel(QFrame):
             card_layout.addWidget(value)
             self.stat_values[key] = value
             stats.addWidget(card)
-        layout.addLayout(stats)
+        layout.addWidget(self.demo_stats)
         chart_card = QFrame()
+        self.chart_card = chart_card
         chart_card.setObjectName("VideoStatCard")
         chart_layout = QVBoxLayout(chart_card)
         chart_layout.setContentsMargins(10, 8, 10, 6)
@@ -834,8 +960,22 @@ class AssetDetailsPanel(QFrame):
                 old.setParent(None)
                 old.deleteLater()
 
-    def set_asset(self, asset: Asset | None) -> None:
+    def set_youtube_state(self, state: dict | None) -> None:
+        """state None = not a synced YouTube asset (demo stats + earnings chart stay); a dict = real YouTube data."""
+        youtube = state is not None
+        self.youtube.setVisible(youtube)
+        self.sync_button.setVisible(youtube)
+        self.demo_stats.setVisible(not youtube)
+        self.chart_card.setVisible(not youtube)
+        if youtube:
+            self.youtube.set_state(state)
+            syncing = bool(state.get("syncing"))
+            self.sync_button.setEnabled(not syncing)
+            self.sync_button.setText(" Syncing…" if syncing else " Sync Now")
+
+    def set_asset(self, asset: Asset | None, youtube: dict | None = None) -> None:
         self.asset = asset
+        self.set_youtube_state(youtube if asset is not None else None)
         if asset is None:
             self.stack.setCurrentIndex(0)
             return
@@ -849,7 +989,7 @@ class AssetDetailsPanel(QFrame):
         self.platform_badge.setPixmap(platform_logo(asset.platform, 16))
         self.platform_name.setText(platform_label(asset))
         self.handle.setText(asset.handle)
-        self.values["followers"].setText(f"{asset.followers:,}")
+        self.values["followers"].setText(f"{asset.followers:,}" if asset.followers or asset.store_id is None else "—")
         self.values["earnings"].setText(format_money(asset.avg_earnings) if asset.avg_earnings else "—")
         self.values["asset_type"].setText(asset.asset_type)
         self.values["niche"].setText(asset.niche)

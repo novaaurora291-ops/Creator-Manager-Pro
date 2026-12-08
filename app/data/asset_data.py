@@ -51,6 +51,7 @@ class Asset:
     color: int = 0                 # logo palette index
     store_id: int | None = None    # library_store assets.id when the asset is saved (None = demo row)
     avatar_path: str = ""          # local profile picture, "" = initials avatar
+    youtube_channel_id: str = ""   # v1.12.0: "UC…" id of a saved YouTube asset (Sync Now reads its public RSS)
 
 
 def format_count(value: int) -> str:

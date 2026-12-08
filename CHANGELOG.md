@@ -1,6 +1,32 @@
+
 # CHANGELOG.md
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
+
+## [1.12.0] - 2026-12-09 — My Assets: real YouTube channel sync (public RSS)
+### Added
+- `app/services/youtube_sync.py`: Sync Now reads the channel's public uploads feed
+  (`https://www.youtube.com/feeds/videos.xml?channel_id=UC…`, latest 15 uploads, no API key). Every sync saves one dated
+  snapshot per video in the new `library_store` table `video_snapshots` (title, publish date, url, views — NULL when the
+  feed has no count — likes, source name "YouTube RSS", source feed URL, UTC capture time). Snapshots are never updated.
+- `assets` columns `youtube_channel_id`, `last_sync_at` (last successful sync), `sync_status` ("" / OK / Stale),
+  `sync_error`, `sync_attempt_at`. A `@handle` (or handle URL) is resolved once to the UC id from the public channel page
+  and saved. Edit / Manual Add form has a **YouTube Channel ID** field (UC id, /channel/ link or @handle); Auto Import
+  saves the UC id when the link contains one.
+- My Assets details > **Recent Performance** for saved YouTube assets: **Sync Now** button (runs on a background thread),
+  "Last Sync: <local time> · Source: YouTube RSS", one row per video (title, Published date, Views or **—**, **24h ±N**
+  only when the newest count and a count 24–48 h older both exist; tooltip = source URL + capture time). The demo
+  Reach / Engagement / earnings chart are hidden for these assets.
+- Failed sync (network / HTTP / bad XML / no channel) keeps every saved snapshot, marks the asset **Stale** (badge +
+  "Sync failed <time>: <reason>. Showing the last saved data.") and logs a Failed row in Sync History. The next good
+  sync clears it.
+- Subscribers / channel total views are not in the RSS feed: new `asset_metrics` table (value + source + source URL +
+  time); the panel shows these cards only when a source saved them. Nothing writes them yet.
+- `tests/test_youtube_sync.py` (16 tests, fake fetchers only).
+### Changed
+- Saved assets with followers 0 show "—" in Basic Information (0 meant "unknown"). Deleting an asset also deletes its
+  snapshots and metrics.
+- Live 2026-12-09 ~02:10 PKT on a temp data folder: Think With Yash (`UCTlqYXP37sSJL5wE0MEbEYw`) Sync Now saved 15 videos; 3 view counts matched an independent fetch of the same public RSS (3,482,167 / 1,163,328 / 1,231,388); a new process re-opened the data and showed the same 15 rows + Last Sync; a simulated network failure showed Stale with all 15 rows kept.
 
 ## [1.11.0] - 2026-12-07 — My Assets multi-select + delete that persists
 ### Added
