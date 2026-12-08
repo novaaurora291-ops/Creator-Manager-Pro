@@ -917,6 +917,11 @@ class AssetsPage(QWidget):
         count = len(self.checked_ids)
         menu = QMenu(self)
         menu.setObjectName("AssetSelectionMenu")
+        menu.link_target = identifier  # v1.13.0: Link Creator always acts on the right-clicked asset
+        if identifier is not None and self._asset(identifier) is not None:
+            menu.addAction(icon("user-plus", "#171717", 18), "Link Creator",
+                           lambda target=identifier: self.link_creator(target))
+            menu.addSeparator()
         select_all = menu.addAction(icon("check-square", "#171717", 18), "Select All", self.select_all)
         select_all.setEnabled(bool(self._filtered()))
         unselect = menu.addAction(icon("square", "#171717", 18), "Unselect All", self.clear_selection)
@@ -1118,22 +1123,54 @@ class AssetsPage(QWidget):
         self.assets = [updated if a.identifier == identifier else a for a in self.assets]
         self.refresh_all()
 
+    # ----- Link Creators (v1.13.0)
+    def saved_creators(self) -> list:
+        """Every saved creator (creator_store), newest last; tests can set `self.creators_override`."""
+        if getattr(self, "creators_override", None) is not None:
+            return list(self.creators_override)
+        try:
+            from app.storage.creator_store import creator_store
+
+            return creator_store().list_creators()
+        except Exception:  # an unreadable database must not break the page
+            return []
+
     def link_creator(self, identifier: int) -> None:
+        """Open the Link Creators dialog for this asset (details button, right-click menu)."""
+        from app.widgets.link_creators import LinkCreatorsDialog
+
         asset = self._asset(identifier)
         if asset is None:
             return
-        choices = [name for name in VIDEO_CREATORS if name not in asset.creators]
-        if not choices:
-            QMessageBox.information(self, "Link Creator", "All creators are already linked to this asset.")
+        dialog = LinkCreatorsDialog(asset, self.saved_creators(), self)
+        self.last_link_dialog = dialog
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        username, ok = QInputDialog.getItem(self, "Link Creator", f"Link a creator to {asset.name}:", choices, 0, False)
-        if not ok or not username:
-            return
-        updated = replace(asset, creators=(*asset.creators, username))
+        self.link_creators(identifier, dialog.selected_handles())
+
+    def link_creators(self, identifier: int, handles) -> int:
+        """Add every handle not already linked (case / @ insensitive) and save once. Returns how many were added."""
+        from app.widgets.link_creators import handle_key
+
+        asset = self._asset(identifier)
+        if asset is None:
+            return 0
+        existing = {handle_key(h) for h in asset.creators}
+        added = []
+        for handle in handles:
+            key = handle_key(handle)
+            if key and key not in existing:
+                existing.add(key)
+                added.append("@" + handle.strip().lstrip("@").strip())
+        if not added:
+            return 0
+        updated = replace(asset, creators=(*asset.creators, *added))
         if updated.store_id is not None:
             self.store().update_asset(updated.store_id, linked_creators=", ".join(updated.creators))
         self.assets = [updated if a.identifier == identifier else a for a in self.assets]
+        self.selected_id = identifier if self.selected_id == identifier else self.selected_id
         self.refresh_table()
+        return len(added)
 
     def import_assets(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Import Assets", "", "Spreadsheets (*.xlsx *.csv);;All files (*)")

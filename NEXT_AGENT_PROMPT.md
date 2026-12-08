@@ -1,9 +1,10 @@
 
+
 # NEXT_AGENT_PROMPT.md — paste this to the next AI agent
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-09 · **Version:** 1.12.0 · **Branch:** `main`
+**Last updated:** 2026-12-09 · **Version:** 1.13.0 · **Branch:** `main`
 
 ---
 
@@ -97,6 +98,12 @@ RSS feed (15 latest uploads), saves dated `video_snapshots` (views NULL when mis
 Sync + source, rows with title / publish date / views or —, 24h gain only with two counts 24–48 h apart; failure =
 Stale badge + reason, old data kept. Subscribers / channel views only from `asset_metrics` (empty for now).
 Tests in `tests/test_youtube_sync.py`; 173 tests pass. Live 2026-12-09 ~02:10 PKT on a temp data folder: Think With Yash (`UCTlqYXP37sSJL5wE0MEbEYw`) Sync Now saved 15 videos; 3 view counts matched an independent fetch of the same public RSS (3,482,167 / 1,163,328 / 1,231,388); a new process re-opened the data and showed the same 15 rows + Last Sync; a simulated network failure showed Stale with all 15 rows kept.
+
+**v1.13.0:** My Assets Link Creators dialog (`app/widgets/link_creators.py`) replaces the single-creator dropdown: saved
+creators list with checkbox / photo or initials / name + @handle / platform / followers, search + "All platforms"
+filter keeping selection, lime checked rows, header select-visible, "Linked" rows (no duplicates), live "N selected" and
+"Link Selected (N)". Opened from the details Link Creator button and the new right-click "Link Creator" item, which
+always targets the right-clicked asset. Tests in `tests/test_link_creators.py`; 182 tests pass.
 
 **In progress:** Instagram session looked limited on 2026-12-06 (HTTP 302): owner should Test Instagram in Settings and
 refresh cookies if needed, then Retry Failed. Next P1: wire the Video Manager page to `library_store`. Ask the owner

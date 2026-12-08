@@ -1,11 +1,12 @@
 
+
 # HANDOFF.md — Latest State & Next Steps
 
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-09
-**Version:** 1.12.0
+**Version:** 1.13.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -36,6 +37,9 @@
   (public RSS, 15 latest uploads), Last Sync + source, per-video title / publish date / views (— when missing), dated
   snapshots in `video_snapshots`, Stale on failure (old data kept), 24h gain once two counts ~24 h apart exist.
 
+- My Assets Link Creators (v1.13.0): details button and right-click "Link Creator" open `LinkCreatorsDialog`
+  (multi-select saved creators, search + platform filter, Linked rows, one-click save to `linked_creators`).
+
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
   for Retry Failed once Gemini works again (owner: Re-login in Settings or add a Gemini API key).
@@ -47,7 +51,12 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — My Assets YouTube channel sync (2026-12-09, v1.12.0)
+## Last change — Link Creators dialog (2026-12-09, v1.13.0)
+- Files: new `app/widgets/link_creators.py`, `app/pages/assets.py` (`saved_creators`, `link_creator`, `link_creators`,
+  Link Creator item in `selection_menu`), `app/styles/theme.qss` (Link Creators block), new `tests/test_link_creators.py`.
+- Live screenshot rendered on the PC (temp data folder). Tests: see CHANGELOG / NEXT_AGENT_PROMPT.
+
+## Previous change — My Assets YouTube channel sync (2026-12-09, v1.12.0)
 - Files: new `app/services/youtube_sync.py` (`parse_feed`, `resolve_channel_id`, `sync_asset`, `recent_performance`,
   `gain_24h`), `app/storage/library_store.py` (tables `video_snapshots`, `asset_metrics`; asset columns
   `youtube_channel_id`, `last_sync_at`, `sync_status`, `sync_error`, `sync_attempt_at`; `save_video_snapshots`,

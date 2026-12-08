@@ -1,4 +1,5 @@
 
+
 # PROJECT_GUIDE.md — Creator Manager Pro: Architecture & Technical Guide
 
 ## 1. What the app is
@@ -204,6 +205,15 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - Save stores only Ready rows in `library_store.assets` (monetization "Not Monetized", page type by platform, url,
   handle, niche, country, avatar_path); the page reloads (`AssetsPage.reload_saved`). Manual Add / Edit / Delete /
   monetization toggle of saved assets also write to library_store; demo assets remain in-memory.
+
+## My Assets Link Creators (v1.13.0)
+- `LinkCreatorsDialog(asset, creators)` in `app/widgets/link_creators.py`; creators come from
+  `AssetsPage.saved_creators()` (`creator_store().list_creators()`, tests set `creators_override`). Row keys = creator id.
+  Already-linked handles (case / @ insensitive vs `asset.creators`) render read-only with a Linked badge.
+- `AssetsPage.link_creator(identifier)` opens it; on accept `link_creators()` appends new handles and saves once via
+  `library_store.update_asset(linked_creators=...)` (demo assets: memory only). `selection_menu(identifier)` adds
+  "Link Creator" (user-plus) bound to that identifier and stores it as `menu.link_target`.
+- Styles: "Link Creators dialog" block at the end of `theme.qss` (lime `#B7F12B` button, `#F1FBDC` checked row).
 
 ## My Assets YouTube sync (v1.12.0)
 - `app/services/youtube_sync.py`, pure Python (urllib + ElementTree), fetcher injectable (`AssetsPage.youtube_fetch`,

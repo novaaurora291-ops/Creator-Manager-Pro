@@ -1,7 +1,23 @@
 
+
 # CHANGELOG.md
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
+
+## [1.13.0] - 2026-12-09 — My Assets: Link Creators dialog (owner's mockup)
+### Added
+- `app/widgets/link_creators.py` `LinkCreatorsDialog`: header "Link to <asset>" with the asset logo; "Search name or
+  @handle" + "All platforms" filter; scrollable list of every saved creator (`creator_store`) with checkbox, round photo
+  (initials when missing), name + @handle, platform logo + name, right-aligned followers. Checked rows get a light lime
+  highlight; header checkbox selects / unselects the visible eligible rows; creators already linked show **Linked** and
+  can't be checked. Selection survives search / filter. Footer "N selected", Cancel, "Link Selected (N)" (disabled at 0).
+- My Assets right-click menu: **Link Creator** (user-plus icon) at the top when a card is right-clicked; it opens the
+  dialog for that card's asset (`menu.link_target`), whatever else is selected.
+- `AssetsPage.link_creators(identifier, handles)`: adds all new handles in one save (`linked_creators` in
+  `library_store`), skips duplicates case / @ insensitive. Demo assets keep links in memory only.
+- `tests/test_link_creators.py` (10 tests).
+### Changed
+- Asset details **Link Creator** button opens the new dialog (the old single-creator dropdown is gone).
 
 ## [1.12.0] - 2026-12-09 — My Assets: real YouTube channel sync (public RSS)
 ### Added

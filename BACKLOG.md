@@ -1,4 +1,5 @@
 
+
 # BACKLOG.md — Pending Bugs & Improvements
 
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
@@ -17,6 +18,9 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P2] [assets] YouTube sync: add auto sync (e.g. every 6 h while the app runs) so 24h gains fill without Sync Now;
       a source for subscribers / channel total views (`asset_metrics` is ready, nothing writes it); RSS lists only the
       15 latest uploads (older videos keep their last snapshot). Instagram / TikTok / Facebook asset sync not built.
+
+- [ ] [P3] [assets] Link Creators: no Unlink in the dialog yet (remove a linked creator via Edit); demo assets keep links
+      in memory only.
 
 ## Technical debt / possible bugs
 - [ ] [P2] [gemini] Gemini Web Chat often answers "Sorry, something went wrong" / "I encountered an error" or times out
