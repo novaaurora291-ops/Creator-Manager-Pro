@@ -294,8 +294,8 @@ class CardTests(unittest.TestCase):
             with mock.patch("app.services.platform_sessions.urllib_fetch", fake_fetch(answer)):
                 card.load_cookie_text(JSON_TIKTOK, "cookies.json")
                 card.save_cookies()
-                self.assertEqual(card.editor.toPlainText(), "")  # stored values are never shown again
                 self.wait_for(card)
+                self.assertEqual(card.editor.toPlainText(), "")  # stored values are never shown again
             self.assertIn("Connected", card.status.text())
             self.assertEqual(card.account_name.text(), "tt.user")
             self.assertIn("Last tested", card.status_line)
@@ -312,7 +312,7 @@ class CardTests(unittest.TestCase):
                 card.save_cookies()
             warning.assert_not_called()  # errors are shown inline now
             self.assertIn("Not saved", card.message.text())
-            self.assertIn("previously saved cookies were kept", card.message.text())
+            self.assertIn("Saved cookies kept", card.message.text())
             self.assertTrue(ps.has_cookies("tiktok"))  # previous cookies kept
             from PySide6.QtWidgets import QMessageBox
 

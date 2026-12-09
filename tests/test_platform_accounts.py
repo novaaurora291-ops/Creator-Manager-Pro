@@ -116,18 +116,22 @@ class PlatformAccountsWiringTests(unittest.TestCase):
     def test_import_json_and_netscape_fill_editor(self):
         card = self.card("tiktok")
         path = self.write("tiktok.json", JSON_TIKTOK)
-        with mock.patch("app.widgets.platform_accounts.QFileDialog.getOpenFileName", return_value=(path, "")) as dialog:
+        never = mock.patch("app.services.platform_sessions.urllib_fetch", fetch_returning(response(429)))
+        with never, mock.patch("app.widgets.platform_accounts.QFileDialog.getOpenFileName",
+                               return_value=(path, "")) as dialog:
             card.import_cookies()
-        dialog.assert_called_once()
-        self.assertEqual(card.editor.toPlainText(), JSON_TIKTOK)
-        self.assertIn("loaded (JSON)", card.message.text())
-        self.assertTrue(card.import_file(self.write("etc.json", EDITTHISCOOKIE_TIKTOK)))
-        self.assertEqual(card.editor.toPlainText(), EDITTHISCOOKIE_TIKTOK)
+            dialog.assert_called_once()
+            self.assertEqual(card.editor.toPlainText(), JSON_TIKTOK)
+            self.assertEqual(card.message.text(), "Testing…")  # auto-test started at once
+            self.wait_idle(card)
+            self.assertTrue(card.import_file(self.write("etc.json", EDITTHISCOOKIE_TIKTOK)))
+            self.assertEqual(card.editor.toPlainText(), EDITTHISCOOKIE_TIKTOK)
+            self.wait_idle(card)
 
-        facebook = self.card("facebook")
-        self.assertTrue(facebook.import_file(self.write("cookies.txt", NETSCAPE_FB)))
-        self.assertEqual(facebook.editor.toPlainText(), NETSCAPE_FB)
-        self.assertIn("Netscape TXT", facebook.message.text())
+            facebook = self.card("facebook")
+            self.assertTrue(facebook.import_file(self.write("cookies.txt", NETSCAPE_FB)))
+            self.assertEqual(facebook.editor.toPlainText(), NETSCAPE_FB)
+            self.wait_idle(facebook)
 
     def test_invalid_import_shows_error_and_keeps_editor(self):
         card = self.card("tiktok")
@@ -146,13 +150,15 @@ class PlatformAccountsWiringTests(unittest.TestCase):
         card = self.card("tiktok")
         clipboard = mock.Mock()
         clipboard.text.return_value = JSON_TIKTOK
-        with mock.patch("app.widgets.platform_accounts.QApplication.clipboard", return_value=clipboard):
+        with mock.patch("app.widgets.platform_accounts.QApplication.clipboard", return_value=clipboard), \
+                mock.patch("app.services.platform_sessions.urllib_fetch", fetch_returning(response(429))):
             card.paste_from_clipboard()
-        self.assertEqual(card.editor.toPlainText(), JSON_TIKTOK)
+            self.assertEqual(card.editor.toPlainText(), JSON_TIKTOK)
+            self.wait_idle(card)
         clipboard.text.return_value = "   "
         with mock.patch("app.widgets.platform_accounts.QApplication.clipboard", return_value=clipboard):
             card.paste_from_clipboard()
-        self.assertEqual(card.editor.toPlainText(), JSON_TIKTOK)  # empty clipboard keeps the editor
+        self.assertEqual(card.editor.toPlainText(), JSON_TIKTOK)  # empty clipboard / failed test keeps the editor
         self.assertIn("clipboard is empty", card.message.text())
 
     # ---------------------------------------------------------------- save / restart
@@ -167,9 +173,11 @@ class PlatformAccountsWiringTests(unittest.TestCase):
         card.load_cookie_text(JSON_TIKTOK)
         with mock.patch("app.services.platform_sessions.urllib_fetch", fetch_returning(response(200, TIKTOK_OK))):
             self.assertTrue(card.save_cookies())
-            self.assertEqual(card.editor.toPlainText(), "")  # never shown again
+            self.assertIn("Testing", card.status.text())
             self.wait_idle(card)
+        self.assertEqual(card.editor.toPlainText(), "")  # never shown again
         self.assertIn("Connected", card.status.text())
+        self.assertTrue(ps.has_cookies("tiktok"))
 
         restarted = self.card("tiktok")  # a new widget = app restart (settings are re-read)
         self.assertIn("Connected", restarted.status.text())
@@ -188,23 +196,15 @@ class PlatformAccountsWiringTests(unittest.TestCase):
 
     # ---------------------------------------------------------------- clear
     def test_clear_removes_only_that_platform(self):
-        from PySide6.QtWidgets import QMessageBox
-
         from app.services import platform_sessions as ps
 
         ps.save_cookies("tiktok", JSON_TIKTOK)
         ps.save_cookies("facebook", NETSCAPE_FB)
         tiktok, facebook = self.card("tiktok"), self.card("facebook")
         tiktok.load_cookie_text("draft")
-        with mock.patch("app.widgets.platform_accounts.QMessageBox.question",
-                        return_value=QMessageBox.StandardButton.No):
+        with mock.patch("app.widgets.platform_accounts.QMessageBox") as box:
             tiktok.clear_cookies()
-        self.assertTrue(ps.has_cookies("tiktok"))
-        self.assertEqual(tiktok.editor.toPlainText(), "draft")
-        with mock.patch("app.widgets.platform_accounts.QMessageBox.question",
-                        return_value=QMessageBox.StandardButton.Yes) as question:
-            tiktok.clear_cookies()
-        question.assert_called_once()
+        self.assertEqual(box.method_calls, [])  # no confirmation popup (v1.16.0)
         self.assertFalse(ps.has_cookies("tiktok"))
         self.assertEqual(tiktok.editor.toPlainText(), "")
         self.assertEqual(tiktok.status_line, "Not set up")
@@ -283,6 +283,74 @@ class PlatformAccountsWiringTests(unittest.TestCase):
         with mock.patch.object(CookieHelpDialog, "exec", return_value=0) as shown:
             container.page.cookie_help_button.click()
         shown.assert_called_once()
+
+    # ---------------------------------------------------------------- v1.16.0 auto-test flow
+    def test_ctrl_v_autotests_and_saves_on_success(self):
+        from PySide6.QtCore import QMimeData
+
+        from app.services import platform_sessions as ps
+
+        card = self.card("tiktok")
+        self.assertFalse(hasattr(card, "save_button"))
+        mime = QMimeData()
+        mime.setText(JSON_TIKTOK)
+        with mock.patch("app.services.platform_sessions.urllib_fetch", fetch_returning(response(200, TIKTOK_OK))):
+            card.editor.insertFromMimeData(mime)  # what Ctrl+V / context-menu Paste call
+            self.assertIn("Testing", card.status.text())
+            self.assertFalse(ps.has_cookies("tiktok"))  # nothing stored before the test passes
+            self.wait_idle(card)
+        self.assertTrue(ps.has_cookies("tiktok"))
+        self.assertIn("Connected", card.status.text())
+        self.assertIn("cookies saved (encrypted)", card.message.text())
+        self.assertEqual(card.editor.toPlainText(), "")
+
+    def test_failed_autotest_keeps_saved_cookies(self):
+        from app.services import platform_sessions as ps
+
+        ps.save_cookies("tiktok", JSON_TIKTOK)
+        before = ps.load_cookies("tiktok")
+        card = self.card("tiktok")
+        other = JSON_TIKTOK.replace("fake-tt-session", "other-tt-session")
+        card.load_cookie_text(other)
+        with mock.patch("app.services.platform_sessions.urllib_fetch", fetch_returning(response(429))):
+            self.assertTrue(card.save_cookies())
+            self.wait_idle(card)
+        self.assertIn("Not saved:", card.message.text())
+        self.assertIn("Saved cookies kept", card.message.text())
+        self.assertEqual(ps.load_cookies("tiktok"), before)
+        card.load_cookie_text('[{"domain": ".tiktok.com", "name": "tt_csrf_token", "value": "abc"}]')
+        self.assertFalse(card.save_cookies())  # bad format: short reason, no test, saved cookies kept
+        self.assertIn("sessionid", card.message.text())
+        self.assertEqual(ps.load_cookies("tiktok"), before)
+
+    def test_clear_cancels_pending_test(self):
+        import threading
+
+        from app.services import platform_sessions as ps
+
+        gate = threading.Event()
+        ok = fetch_returning(response(200, TIKTOK_OK))
+
+        def slow(url, headers, data=None):
+            gate.wait(5)
+            return ok(url, headers, data)
+
+        card = self.card("tiktok")
+        card.load_cookie_text(JSON_TIKTOK)
+        with mock.patch("app.services.platform_sessions.urllib_fetch", slow):
+            card.save_cookies()
+            self.assertTrue(card.is_testing)
+            card.clear_cookies()
+            self.assertFalse(card.is_testing)
+            self.assertIn("Not Set Up", card.status.text())
+            self.assertEqual(card.editor.toPlainText(), "")
+            gate.set()
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                self.app.processEvents()
+                time.sleep(0.02)
+        self.assertFalse(ps.has_cookies("tiktok"))  # the cancelled test never saves
+        self.assertIn("Not Set Up", card.status.text())
 
 
 @requires_qt
@@ -403,3 +471,4 @@ class GeminiBarTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

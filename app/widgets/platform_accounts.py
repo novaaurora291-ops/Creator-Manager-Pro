@@ -113,14 +113,47 @@ class SessionTestThread(QThread):
         self.tested.emit(result)
 
 
+class CandidateTestThread(QThread):
+    """v1.16.0: tests pasted / imported cookies BEFORE they are saved (nothing is stored here)."""
+
+    tested = Signal(object, int)  # CheckResult, generation
+
+    def __init__(self, platform: str, cookies: list, generation: int, parent=None):
+        super().__init__(parent)
+        self.platform = platform
+        self.cookies = cookies
+        self.generation = generation
+
+    def run(self) -> None:
+        try:
+            result = platform_sessions.check_session(self.platform, cookies=self.cookies)
+        except Exception as error:  # no cookie values in the message
+            result = platform_sessions.CheckResult(
+                platform_sessions.UNREACHABLE, f"The test could not run ({type(error).__name__})."
+            )
+        self.tested.emit(result, self.generation)
+
+
+class CookieEditor(QPlainTextEdit):
+    """Cookie text box: any paste (Ctrl+V, context menu, drop) emits `pasted` with the text instead of inserting it."""
+
+    pasted = Signal(str)
+
+    def insertFromMimeData(self, source) -> None:
+        text = source.text() if source is not None and source.hasText() else ""
+        if text.strip():
+            self.pasted.emit(text)
+
+
 class PlatformAccountCard(QFrame):
     """Platform card (Settings > Platform Accounts, v1.9.0 layout).
 
     Header: brand logo, name, one status line ("Last tested 03 Dec 2026", "Couldn't verify connection", "Not set up")
-    and a status pill. "Credential Setup" (always visible): cookie editor + Paste Cookies / Import File / Clear / Test /
-    Save. Save validates the required login cookies and stores them DPAPI-encrypted (platform_sessions), then tests.
+    and a status pill. "Credential Setup" (always visible): cookie editor + Paste Cookies / Import File / Clear / Test.
+    v1.16.0: new cookies (Ctrl+V, Paste Cookies, Import File) are tested once automatically ("Testing…") and stored
+    DPAPI-encrypted only when the test says Connected; a failed test keeps the previously saved cookies.
     Test runs the real HTTPS check in a QThread; the result and time are persisted. Saved cookie values are never put
-    back into the editor. Results and errors show inline (no popups except the Clear confirmation).
+    back into the editor. Results and errors show inline (no popups; Clear acts at once).
     """
 
     previewRequested = Signal(str)   # kept for API compatibility; no demo actions are wired to them
@@ -138,6 +171,9 @@ class PlatformAccountCard(QFrame):
         self._layout_mode = ""
         self._import_format = "json"
         self._thread: SessionTestThread | None = None
+        self._candidate: CandidateTestThread | None = None  # v1.16.0 auto-test of new cookies (before saving)
+        self._candidate_text = ""
+        self._generation = 0  # bumped by Clear / a newer paste: older test results are ignored
         self._notice = ""
         self.setObjectName("PlatformAccountCard")
         self.setMinimumWidth(0)
@@ -201,7 +237,8 @@ class PlatformAccountCard(QFrame):
         heading.addWidget(formats)
         layout.addLayout(heading)
 
-        self.editor = QPlainTextEdit()
+        self.editor = CookieEditor()
+        self.editor.pasted.connect(self._editor_pasted)
         self.editor.setObjectName("CookieEditor")
         self.editor.setFixedHeight(62)
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
@@ -221,16 +258,15 @@ class PlatformAccountCard(QFrame):
                                           f"Load your own {name} cookies (JSON or Netscape TXT) into the editor",
                                           self.import_cookies)
         self.clear_button = self._button("Clear", "trash", "CardButton",
-                                         f"Clear the editor and remove the saved {name} cookies (asks first)",
+                                         f"Clear the editor and remove the saved {name} cookies",
                                          self.clear_cookies)
         self.test_button = self._button("Test", "check-circle", "CardButton",
                                         f"Check the saved {name} session with a real request (runs in the background)",
                                         self.test_connection)
-        self.save_button = self._button("Save", "save", "CardPrimaryButton",
-                                        f"Validate and save the {name} cookies encrypted on this PC, then test them",
-                                        self.save_cookies)
+        # v1.16.0: no Save button. New cookies (Ctrl+V / Paste Cookies / Import File) are tested once automatically
+        # and saved encrypted only when the test passes.
         self.left_buttons = (self.paste_button, self.import_button)
-        self.right_buttons = (self.clear_button, self.test_button, self.save_button)
+        self.right_buttons = (self.clear_button, self.test_button)
         self.controls = QWidget()
         self.controls_grid = QGridLayout(self.controls)
         self.controls_grid.setContentsMargins(0, 2, 0, 0)
@@ -261,7 +297,7 @@ class PlatformAccountCard(QFrame):
     # ------------------------------------------------------------------ status
     @property
     def is_testing(self) -> bool:
-        return self._thread is not None  # cleared in _on_tested (the worker always emits `tested`)
+        return self._thread is not None or self._candidate is not None  # cleared when the worker reports
 
     def _set_pill(self, status: str) -> None:
         text, background, foreground = STATUS_STYLES.get(status, STATUS_STYLES[platform_sessions.NOT_CONNECTED])
@@ -344,8 +380,8 @@ class PlatformAccountCard(QFrame):
             self.show_message("The clipboard is empty — copy your exported cookies first.", "error")
             return
         self.load_cookie_text(text)
-        self.show_message("Pasted from the clipboard — choose Save to store it encrypted.", "info")
         self.focus_editor()
+        self.save_cookies()
 
     def import_cookies(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -374,12 +410,11 @@ class PlatformAccountCard(QFrame):
             self.show_message(f"{file_path.name}: {error} Nothing was imported.", "error")
             return False
         self.load_cookie_text(text, file_path.name)
-        label = "JSON" if kind == "json" else "Netscape TXT"
-        self.show_message(f"{file_path.name} loaded ({label}) — choose Save to store it encrypted.", "info")
+        self.save_cookies()
         return True
 
     def load_cookie_text(self, text: str, file_name: str = "") -> None:
-        """Put cookie text into the editor (not saved until Save)."""
+        """Put cookie text into the editor (not saved until a test passes)."""
         self.editor.blockSignals(True)
         self.editor.setPlainText(text)
         self.editor.document().clearUndoRedoStacks()
@@ -388,33 +423,80 @@ class PlatformAccountCard(QFrame):
         if file_name:
             self.file_label.setText(file_name)
 
+    def _editor_pasted(self, text: str) -> None:
+        self.load_cookie_text(text)
+        self.save_cookies()
+
     def save_cookies(self) -> bool:
+        """Auto-test the editor's cookies (v1.16.0): valid format -> background test; saved encrypted only on
+        Connected. Returns True when a test started. Saved cookies are never touched before the test passes."""
         text = self.editor.toPlainText().strip()
+        kept = " Saved cookies kept." if platform_sessions.has_cookies(self.spec.key) else ""
         if not text:
             self.show_message(f"Paste or import your own {self.spec.name} cookies first.", "error")
             return False
         try:
-            platform_sessions.parse_cookies(self.spec.key, text)
+            cookies = platform_sessions.parse_cookies(self.spec.key, text)
         except platform_sessions.CookieParseError as error:
-            kept = " Your previously saved cookies were kept." if platform_sessions.has_cookies(self.spec.key) else ""
             self.show_message(f"Not saved: {error}{kept}", "error")
             return False
+        self._generation += 1
+        self._candidate_text = text
+        thread = CandidateTestThread(self.spec.key, cookies, self._generation)
+        self._track(thread)
+        thread.tested.connect(self._on_candidate_tested)
+        self._candidate = thread
+        self.test_button.setEnabled(False)
+        self._notice = ""
+        thread.start()
+        self.refresh_status()
+        self.show_message("Testing…", "info")
+        self.testStarted.emit(self.spec.key)
+        return True
+
+    @staticmethod
+    def _track(thread: QThread) -> None:
+        global _QUIT_HOOKED
+        app = QCoreApplication.instance()
+        if app is not None and not _QUIT_HOOKED:
+            app.aboutToQuit.connect(_wait_for_running_tests)
+            _QUIT_HOOKED = True
+        _RUNNING_THREADS.add(thread)
+        thread.finished.connect(lambda t=thread: _RUNNING_THREADS.discard(t))
+        thread.finished.connect(thread.deleteLater)
+
+    def _on_candidate_tested(self, result, generation: int) -> None:
+        if generation != self._generation:
+            return  # cancelled by Clear or replaced by a newer paste
+        self._candidate = None
+        self.test_button.setEnabled(self._thread is None)
+        kept = " Saved cookies kept." if platform_sessions.has_cookies(self.spec.key) else ""
+        if result.status != platform_sessions.ALIVE:
+            self.refresh_status()
+            reason = result.message or result.label
+            self.show_message(f"Not saved: {reason}{kept}", "error")
+            self.testFinished.emit(self.spec.key, result)
+            return
+        text = self._candidate_text
         if self.spec.key == "instagram":
-            try:  # the Reel preview's WebView2 session gets the same cookies (in memory until the browser exists)
+            try:  # the Reel preview's WebView2 session gets the same cookies
                 save_instagram_cookies(text, self._import_format)
             except CookieFormatError:
                 pass
         try:
-            cookies = platform_sessions.save_cookies(self.spec.key, text)
+            platform_sessions.save_cookies(self.spec.key, text)
+            platform_sessions.record_result(self.spec.key, result)
         except (platform_sessions.CookieParseError, CookieFormatError, OSError) as error:
-            self.show_message(f"Not saved: {error}", "error")
-            return False
+            self.refresh_status()
+            self.show_message(f"Not saved: {error}{kept}", "error")
+            self.testFinished.emit(self.spec.key, result)
+            return
+        self._candidate_text = ""
         self._discard_editor()
-        self._notice = ""
-        self.refresh_status()
-        self.show_message(f"Saved {len(cookies)} cookies (encrypted). Testing the session…", "success")
-        self.test_connection()
-        return True
+        self.refresh_status("")
+        who = f" ({result.username})" if result.username else ""
+        self.show_message(f"Connected{who} — cookies saved (encrypted).", "success")
+        self.testFinished.emit(self.spec.key, result)
 
     def _discard_editor(self) -> None:
         self.editor.blockSignals(True)
@@ -424,30 +506,24 @@ class PlatformAccountCard(QFrame):
         self._import_format = "json"
 
     def clear_cookies(self) -> None:
-        """Clear the editor; with confirmation also remove this platform's saved cookies (only this card)."""
-        if not platform_sessions.has_cookies(self.spec.key):
-            self._discard_editor()
-            self.refresh_status("")
-            self.show_message("", "info")
-            return
-        extra = (" This also signs the embedded Reel preview and Auto Import out of Instagram."
-                 if self.spec.key == "instagram" else "")
-        answer = QMessageBox.question(
-            self,
-            f"Clear {self.spec.name} Cookies",
-            f"Remove the saved {self.spec.name} cookies from Creator Manager Pro and clear the editor?{extra} "
-            "Other platforms and your browser are not affected.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            return
-        if self.spec.key == "instagram":
+        """No confirmation (v1.16.0): remove this platform's saved cookies + editor text, cancel a pending test."""
+        self._generation += 1  # results of running tests are ignored from now on
+        self._candidate = None
+        self._candidate_text = ""
+        if self._thread is not None:
+            try:
+                self._thread.tested.disconnect(self._on_tested)
+            except (RuntimeError, TypeError):
+                pass
+            self._thread = None
+        self.test_button.setEnabled(True)
+        if self.spec.key == "instagram" and platform_sessions.has_cookies(self.spec.key):
             clear_instagram_cookies()
         platform_sessions.clear_cookies(self.spec.key)
         self._discard_editor()
         self.refresh_status("")
-        self.show_message(f"Saved {self.spec.name} cookies removed.", "info")
+        self.show_message("", "info")
+        self.testFinished.emit(self.spec.key, platform_sessions.CheckResult(platform_sessions.NOT_CONNECTED))
 
     def test_connection(self) -> bool:
         """Start a background session check. Returns False when nothing was started."""
@@ -455,20 +531,13 @@ class PlatformAccountCard(QFrame):
             return False
         if not platform_sessions.has_cookies(self.spec.key):
             self.refresh_status("")
-            self.show_message(f"Save your {self.spec.name} cookies first.", "error")
+            self.show_message(f"Paste or import your {self.spec.name} cookies first.", "error")
             self.testFinished.emit(self.spec.key, platform_sessions.CheckResult(platform_sessions.NOT_CONNECTED))
             return False
         self._notice = ""
         thread = SessionTestThread(self.spec.key)
-        global _QUIT_HOOKED
-        app = QCoreApplication.instance()
-        if app is not None and not _QUIT_HOOKED:
-            app.aboutToQuit.connect(_wait_for_running_tests)
-            _QUIT_HOOKED = True
-        _RUNNING_THREADS.add(thread)
+        self._track(thread)
         thread.tested.connect(self._on_tested)
-        thread.finished.connect(lambda t=thread: _RUNNING_THREADS.discard(t))
-        thread.finished.connect(thread.deleteLater)
         self._thread = thread
         self.test_button.setEnabled(False)
         self._thread.start()
@@ -480,7 +549,7 @@ class PlatformAccountCard(QFrame):
         if self._thread is not None:
             self._thread.wait(2000)
         self._thread = None
-        self.test_button.setEnabled(True)
+        self.test_button.setEnabled(self._candidate is None)
         if result.status == platform_sessions.UNREACHABLE:
             self.refresh_status(result.message)  # previous status stays; never marked Expired
             self.show_message(result.message, "error")
@@ -541,7 +610,7 @@ COOKIE_HELP_STEPS = (
     "Install a trusted cookie export extension (for example 'Get cookies.txt LOCALLY' or 'Cookie-Editor').",
     "While the platform's tab is open, export its cookies as JSON or as Netscape cookies.txt.",
     "In Creator Manager Pro choose Import File (or copy the export and choose Paste Cookies) on that platform's card.",
-    "Choose Save: the required login cookies are checked and everything is encrypted for your Windows user.",
+    "The cookies are tested once automatically; when the session is Connected they are saved encrypted for your Windows user.",
     "Choose Test (or Test All Connections) to verify the session. Delete the exported file afterwards.",
 )
 
@@ -587,7 +656,7 @@ class CookieHelpDialog(QDialog):
         note = QLabel(
             "Use only your own accounts and never share an export. Saved cookies are encrypted with Windows DPAPI, "
             "never shown again, logged or written in plain text. Network errors and rate limits never mark a session "
-            "Expired. Clear removes one platform's saved cookies after confirmation."
+            "Expired. Clear removes one platform's saved cookies at once."
         )
         note.setObjectName("CookieHelpNote")
         note.setWordWrap(True)
@@ -668,13 +737,13 @@ class CookieSecurityPanel(QFrame):
         QMessageBox.information(
             self,
             "Cookie Security Guide",
-            "Each card accepts only its own platform's cookies (JSON, Netscape TXT or name=value; pairs). Save checks the "
-            "required login cookies, encrypts the cookies with Windows DPAPI for your Windows user and clears the editor; "
+            "Each card accepts only its own platform's cookies (JSON, Netscape TXT or name=value; pairs). New cookies are "
+            "tested once automatically; when Connected they are saved: the app encrypts the cookies with Windows DPAPI for your Windows user and clears the editor; "
             "cookie values are never shown again, logged, or written in plain text.\n\n"
             "Test sends one real request to the platform with your cookies and shows Connected, Expired, Invalid Cookies "
             "or Verification Required plus the verified account name. Network errors and rate limits keep the previous "
             "status. The Instagram cookies are also used by the Reel preview (WebView2) and Auto Import.\n\n"
-            "Use only your own accounts. Clear removes a platform's saved cookies after confirmation; no access "
+            "Use only your own accounts. Clear removes a platform's saved cookies at once; no access "
             "restriction is bypassed.",
         )
 

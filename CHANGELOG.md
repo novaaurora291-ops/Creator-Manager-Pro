@@ -4,6 +4,29 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.16.0] - 2026-12-09 — Platform Accounts: auto-test cookies, no Save, instant Clear
+### Changed
+- Settings > Platform Accounts cards (`app/widgets/platform_accounts.py`): Save button removed. Ctrl+V (any paste into
+  the editor via `CookieEditor.insertFromMimeData`), Paste Cookies or Import File run one automatic test
+  (`CandidateTestThread`, `check_session(cookies=...)`) with "Testing…" on the card; only a Connected result saves the
+  cookies DPAPI-encrypted (+ records the result). A failed test shows "Not saved: <reason>" and keeps the previously
+  saved cookies. Clear has no confirmation: it removes that platform's saved cookies and editor text at once, cancels a
+  pending test (generation counter) and shows "Not Set Up". `save_cookies()` kept as the auto-test entry point.
+### Tests
+- 3 new tests in `tests/test_platform_accounts.py`; old Save / Clear-confirm tests updated.
+
+## [1.15.0] - 2026-12-09 — My Assets: real linked-creator photos
+### Added
+- `app/services/creator_photos.py`: `CreatorPhotoIndex` (linked @handle -> saved creator id, name, photo_path),
+  `is_generic_photo` (missing / unreadable / <64 px / flat placeholder), `refresh_creator_photo` (existing profile
+  sync `platform_profiles.fetch_profile` + `download_picture`, saved to creator_photos and creators.db).
+- Asset card bottom-right stack (24 px) and Asset Details > Linked Creators tiles (56 px, @handle under the photo) use
+  `LinkedCreatorAvatar` -> `linked_creator_pixmap`: the same saved photo, sharp 3x circular crop through the existing
+  `round_photo` lru cache (keyed on file mtime); initials when no photo.
+- AssetsPage sets the index on every refresh (link / unlink / edit update both places at once) and refreshes generic
+  photos of linked creators once per session in background threads (skipped offscreen; `photo_refresher` injectable).
+- `tests/test_asset_creator_photos.py` (5 tests).
+
 ## [1.14.0] - 2026-12-09 — Edit Asset: Linked Creators picker (owner's mockup)
 ### Changed
 - Edit Asset / Manual Add form: the demo creator list is replaced by `LinkedCreatorsPicker`

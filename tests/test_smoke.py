@@ -379,9 +379,9 @@ class GuiSmokeTests(unittest.TestCase):
             self.assertIsInstance(page.gemini_card, GeminiBar)
             for card in page.platform_cards.values():
                 texts = {button.text().strip() for button in card.findChildren(QPushButton)}
-                for removed in ("Preview", "Download", "Upload"):
+                for removed in ("Preview", "Download", "Upload", "Save"):  # Save removed in v1.16.0 (auto-test)
                     self.assertNotIn(removed, texts)
-                for required in ("Paste Cookies", "Import File", "Test", "Save", "Clear"):
+                for required in ("Paste Cookies", "Import File", "Test", "Clear"):
                     self.assertIn(required, texts)
                 self.assertTrue(card.details.isVisibleTo(card))  # Credential Setup is always visible (v1.9.0)
                 card.set_expanded(False)

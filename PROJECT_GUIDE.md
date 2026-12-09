@@ -206,6 +206,14 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   handle, niche, country, avatar_path); the page reloads (`AssetsPage.reload_saved`). Manual Add / Edit / Delete /
   monetization toggle of saved assets also write to library_store; demo assets remain in-memory.
 
+## Linked-creator photos (v1.15.0)
+- Handles resolve through `CreatorPhotoIndex(saved_creators())`, set by `AssetsPage.update_creator_photos()` at the
+  start of `refresh_table()`. Draw with `linked_creator_pixmap(handle, size)`; never call the network on the UI thread.
+
+## Platform Accounts auto-test (v1.16.0)
+- New cookies: `save_cookies()` parses -> `CandidateTestThread` -> `_on_candidate_tested` saves only on ALIVE. Bump
+  `_generation` to cancel. Saved cookies are never touched by a failed test.
+
 ## Edit Asset Linked Creators picker (v1.14.0)
 - `AssetForm(creators=None)` builds `LinkedCreatorsPicker(saved_creator_list())`; `load(asset.creators)` checks linked
   handles (unknown handles get an initials row); `values()["creators"] = picker.handles()` (existing order, then new).

@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-09
-**Version:** 1.14.0
+**Version:** 1.16.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -51,7 +51,16 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — Edit Asset Linked Creators picker (2026-12-09, v1.14.0)
+## Last change — v1.15.0 linked-creator photos + v1.16.0 cookie auto-test (2026-12-09)
+- v1.15.0 files: new `app/services/creator_photos.py`, `app/widgets/assets.py` (`set_creator_photo_index`,
+  `linked_creator_pixmap`, `LinkedCreatorAvatar`, `round_photo` 3x), `app/pages/assets.py` (`update_creator_photos`,
+  `_PhotoEmitter`, `photo_refresher`), new `tests/test_asset_creator_photos.py`.
+- v1.16.0 files: `app/widgets/platform_accounts.py` (`CandidateTestThread`, `CookieEditor`, auto-test `save_cookies`,
+  `_on_candidate_tested`, instant `clear_cookies`), `tests/test_platform_accounts.py`, `tests/test_platform_sessions.py`.
+- Live photo check on a copy of the real db: 14/14 saved creators have a real photo; card + details show it, a linked
+  handle with no saved creator shows initials.
+
+## Previous change — Edit Asset Linked Creators picker (2026-12-09, v1.14.0)
 - Files: `app/widgets/link_creators.py` (`PickerRow`, `LinkedCreatorsPicker`, `picker_followers`), `app/pages/assets.py`
   (`saved_creator_list`, `AssetForm(creators=)`, `AssetDialog(creators=)`, edit_asset passes `saved_creators()`),
   `app/styles/theme.qss` (picker block), new `tests/test_asset_linked_picker.py`.

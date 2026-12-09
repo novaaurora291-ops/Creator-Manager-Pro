@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-09 · **Version:** 1.14.0 · **Branch:** `main`
+**Last updated:** 2026-12-09 · **Version:** 1.16.0 · **Branch:** `main`
 
 ---
 
@@ -104,6 +104,10 @@ creators list with checkbox / photo or initials / name + @handle / platform / fo
 filter keeping selection, lime checked rows, header select-visible, "Linked" rows (no duplicates), live "N selected" and
 "Link Selected (N)". Opened from the details Link Creator button and the new right-click "Link Creator" item, which
 always targets the right-clicked asset. Tests in `tests/test_link_creators.py`; 182 tests pass.
+
+**v1.15.0:** linked creators show their saved photo on the asset card + Asset Details (`app/services/creator_photos.py`,
+`LinkedCreatorAvatar`); generic photos refresh once per session via the profile sync. **v1.16.0:** Platform Accounts
+cookies auto-test on paste/import (no Save button), save only on Connected, Clear is instant and cancels the test.
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,
 "N followers" or —, lime checkboxes, selection kept across searches); Save persists link + unlink, Cancel discards.
