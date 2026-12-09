@@ -238,6 +238,16 @@ QLabel#QuickAddNoticeText { color: #55554E; font-size: 11px; }
 QFrame#QuickAddNotice[kind="error"] QLabel#QuickAddNoticeText { color: #A3392C; }
 QToolButton#QuickAddNoticeClose { border: none; background: transparent; color: #77776F; font-size: 15px; padding: 0 4px; }
 QToolButton#QuickAddNoticeClose:hover { color: #171717; }
+QPushButton#QuickAddRetryButton {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD3;
+    border-radius: 7px;
+    padding: 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#QuickAddRetryButton:hover { background: #F4F5EE; border-color: #C8DF9F; }
+QPushButton#QuickAddRetryButton:disabled { color: #9A9A90; background: #F7F7F2; }
 QFrame#CreatorCard[pending="true"] { background: #FFFFFF; border: 1px solid #E8E8E1; }
 QFrame#CreatorCard[pending="true"]:hover { border: 1px solid #E8E8E1; }
 QFrame#PendingBadge { background: #F2F2ED; border-radius: 7px; }

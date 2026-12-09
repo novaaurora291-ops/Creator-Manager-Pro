@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-09
-**Version:** 1.17.0
+**Version:** 1.17.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -51,7 +51,18 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.17.0 Creators Quick Add + masked cookies Show / Hide (2026-12-09)
+## Last change — v1.17.1 Quick Add duplicate-queue fix (2026-12-09)
+- Files: `app/services/import_queue.py` (`SkippedLink`, `cooldown_left`, `_row_for_link`, `skip_reason`, dedup in
+  `add_links(keep_skipped=)`, `last_added`, cooldown payload in `_on_done`, `retry_failed(row_ids=)`,
+  `_drop_stale_duplicates`), `app/pages/creators.py` (`quick_add` dedup, `quick_retry_failed`, Retry button),
+  `app/services/import_links.py` (capitalized reasons), `app/widgets/bulk_import.py` (footer cooldown),
+  `app/widgets/creator_cards.py` (no empty niche pill), `app/styles/theme.qss`, `tests/test_quick_add.py`.
+- Live (temp data folder, owner's spare Instagram test account, session Connected; cookies removed after the run):
+  khyelijah single link + 4 repeat clicks + /reels/ while fetching -> 1 row, 1 fetch, saved 646.6K; khyelijah /reels/
+  + safro_fades /reels/ -> "Already in Creators", 0 fetches; zachking with a forced rate-limit -> real error, re-paste
+  shows "Failed earlier … Retry Failed in 8s", retry blocked during cooldown, then the same row id retried and saved 31.8M.
+
+## Previous change — v1.17.0 Creators Quick Add + masked cookies Show / Hide (2026-12-09)
 - Files: `app/pages/creators.py` (Quick Add button, `quick_add`, batch state, `pending_cards`, progress row + notice,
   `queue_factory`, `_fresh_ids` shown first), `app/widgets/creator_cards.py` (`Spinner`, `PendingCreatorCard`),
   `app/services/import_links.py` (`clipboard_entries`, `short_reason`, `link_for_row_display`),

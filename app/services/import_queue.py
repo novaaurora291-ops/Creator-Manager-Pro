@@ -34,6 +34,32 @@ WEB_ANALYSIS_LOCK = threading.BoundedSemaphore(1)
 API_ANALYSIS_SLOTS = threading.BoundedSemaphore(2)
 FETCH_ATTEMPTS = 3
 ANALYSIS_BACKOFF = (12, 30, 60)  # seconds before analysis attempts 2, 3 and 4
+RATE_LIMIT_COOLDOWN = 120.0  # v1.17.1: seconds a rate-limited row waits before Retry Failed queues it again
+
+
+@dataclass
+class SkippedLink:
+    """v1.17.1: a link add_links() did not turn into a new row (dedup happens before any row is created)."""
+
+    raw: str
+    link: ParsedLink | None
+    reason: str  # short, shown inline ("Already in the import queue (Fetching…)", "Failed earlier: …")
+    row_id: int | None = None  # the existing queue row it matched
+    kind: str = ""  # queue | failed | saved | list | invalid
+
+
+STATUS_WORDS = {
+    qs.QUEUED: "Queued", qs.FETCHING: "Fetching…", qs.ANALYZING: "Analyzing…", qs.SAVING: "Saving…",
+    qs.READY: "waiting for review", qs.CANCELLED: "stopped",
+}
+
+
+def cooldown_left(row: ImportRow, now: float | None = None) -> float:
+    """Seconds until a rate-limited failed row may be retried (0 when it may be retried now)."""
+    retry_after = (row.payload or {}).get("retry_after") if row.status == qs.FAILED else None
+    if not retry_after:
+        return 0.0
+    return max(0.0, float(retry_after) - (time.time() if now is None else now))
 
 IDLE, RUNNING, PAUSED, STOPPING, STOPPED, FINISHED = "idle", "running", "paused", "stopping", "stopped", "finished"
 
@@ -326,6 +352,11 @@ class ImportQueue(QObject):
         self.rows: list[ImportRow] = []
         self.state = IDLE
         self.restored = False
+        self.last_retried: list[int] = []
+        self.last_added: list[int] = []  # ids of the rows the last add_links() queued
+        self.last_skipped: list[SkippedLink] = []
+        self.last_retry_wait = 0.0  # seconds until the next rate-limited row may be retried (after retry_failed)
+        self.cooldown = RATE_LIMIT_COOLDOWN
         self._active: dict[int, threading.Event] = {}
         self._cancel = threading.Event()
         self._run_id = 0
@@ -345,11 +376,48 @@ class ImportQueue(QObject):
             self.store.clear()  # everything finished last time: start fresh (failed rows stay for Retry Failed)
             self.store.save_settings(self.settings)  # keep the Import / Gemini settings across restarts
             rows = []
+        rows = self._drop_stale_duplicates(rows)
         self.rows = rows
         self.restored = bool(rows)
         self._set_state(PAUSED if self.restored else IDLE)
         self.rowsReset.emit()
         return self.restored
+
+    def _drop_stale_duplicates(self, rows: list[ImportRow]) -> list[ImportRow]:
+        """v1.17.1: older versions added a 'Repeated in the list' row each time a queued link was pasted again
+        (Quick Add repeat clicks). Those rows are dropped on load when the real row for the same creator is there."""
+        real = {(row.platform, row.handle.lower()) for row in rows
+                if row.platform and row.status not in (qs.DUPLICATE, qs.INVALID)}
+        stale = [row for row in rows if row.status == qs.DUPLICATE and row.error == "Repeated in the list"
+                 and (row.platform, row.handle.lower()) in real]
+        if stale:
+            self.store.delete_rows([row.id for row in stale])
+            ids = {row.id for row in stale}
+            rows = [row for row in rows if row.id not in ids]
+        return rows
+
+    def _row_for_link(self, link: ParsedLink) -> ImportRow | None:
+        """The existing (real) row for this creator: active / ready / failed / done, never a duplicate marker."""
+        key = (link.platform, link.store_username.lower())
+        matches = [row for row in self.rows if row.platform and (row.platform, row.handle.lower()) == key
+                   and row.status not in (qs.DUPLICATE, qs.INVALID)]
+        if not matches:
+            return None
+        order = {qs.FETCHING: 0, qs.ANALYZING: 0, qs.SAVING: 0, qs.QUEUED: 1, qs.READY: 2, qs.FAILED: 3}
+        return min(matches, key=lambda row: (order.get(row.status, 4), -row.id))
+
+    def skip_reason(self, row: ImportRow) -> tuple[str, str]:
+        """(kind, short reason) for a link that matches an existing queue row."""
+        if row.status == qs.FAILED:
+            error = " ".join((row.error or "Import failed").split())
+            wait = cooldown_left(row)
+            tail = f" — Retry Failed in {int(wait + 0.999)}s" if wait else " — use Retry Failed"
+            return "failed", f"Failed earlier: {error}{tail}"
+        if row.status in (qs.ADDED, qs.UPDATED):
+            return "saved", "Already in Creators"
+        if row.status in (qs.SKIPPED_MIN,):
+            return "queue", f"Skipped earlier: {row.error or 'below the minimum followers'}"
+        return "queue", f"Already in the import queue ({STATUS_WORDS.get(row.status, row.status)})"
 
     def _cleanup_orphan_photos(self, rows: list[ImportRow]) -> int:
         """Photos written by a row that was in flight when the app closed/crashed are referenced by nothing."""
@@ -376,11 +444,40 @@ class ImportQueue(QObject):
     def row(self, row_id: int) -> ImportRow | None:
         return next((row for row in self.rows if row.id == row_id), None)
 
-    def add_links(self, report: LinkReport) -> int:
-        """Append the pasted links. A finished queue is cleared first. Returns how many rows were queued."""
+    def add_links(self, report: LinkReport, keep_skipped: bool = True) -> int:
+        """Append the pasted links. A finished queue is cleared first. Returns how many rows were queued.
+
+        v1.17.1: dedup happens BEFORE a row is created. A link whose creator already has a row in this queue
+        (queued / in flight / ready / failed / done) never gets a new row; it is reported in `last_skipped` with the
+        existing row's state (a failed row's real error). With keep_skipped=False (Quick Add) repeats inside the same
+        paste, already-saved creators and invalid links get no row either; the Auto Import tab keeps them as
+        Duplicate / Invalid rows (keep_skipped=True)."""
+        self.last_skipped = []
         if self.rows and not self.is_busy() and not any(row.status in qs.INCOMPLETE or row.status == qs.FAILED
                                                         for row in self.rows):
             self.clear()
+        known = {(row.platform, row.handle.lower()) for row in self.rows if row.platform and row.status not in (qs.INVALID,)}
+        filtered = []
+        for entry in report.entries:
+            existing_row = self._row_for_link(entry.link) if entry.link is not None else None
+            if existing_row is not None:
+                kind, reason = self.skip_reason(existing_row)
+                self.last_skipped.append(SkippedLink(entry.raw, entry.link, reason, existing_row.id, kind))
+                continue
+            if not keep_skipped:
+                if entry.link is None:
+                    self.last_skipped.append(SkippedLink(entry.raw, None, entry.error or "Invalid link", None, "invalid"))
+                    continue
+                key = entry.link.key
+                if entry.duplicate == "list" or key in known:
+                    self.last_skipped.append(SkippedLink(entry.raw, entry.link, "Repeated in the clipboard", None, "list"))
+                    continue
+                if entry.duplicate == "saved" and self.settings.skip_duplicates:
+                    self.last_skipped.append(SkippedLink(entry.raw, entry.link, "Already in Creators", None, "saved"))
+                    continue
+                known.add(key)
+            filtered.append(entry)
+        report = LinkReport(filtered)
         known = {(row.platform, row.handle.lower()) for row in self.rows if row.platform and row.status not in (qs.INVALID,)}
         next_id = max([row.id for row in self.rows] + [self.store.next_id() - 1]) + 1
         position = max([row.position for row in self.rows] + [0]) + 1
@@ -410,8 +507,10 @@ class ImportQueue(QObject):
                 known.add(link.key)
             new_rows.append(row)
         self.rows.extend(new_rows)
-        self.store.save_rows(new_rows)
-        self.rowsReset.emit()
+        self.last_added = [row.id for row in new_rows if row.status == qs.QUEUED]
+        if new_rows:
+            self.store.save_rows(new_rows)
+            self.rowsReset.emit()
         return queued
 
     def clear(self) -> None:
@@ -490,10 +589,18 @@ class ImportQueue(QObject):
         else:
             self._set_state(STOPPED)
 
-    def retry_failed(self) -> int:
-        failed = [row for row in self.rows if row.status == qs.FAILED]
+    def retry_failed(self, row_ids=None) -> int:
+        """Queue failed rows again (the same rows, no new ones). A rate-limited row waits for its cooldown first:
+        it stays Failed and `last_retry_wait` says how many seconds are left. `row_ids` limits it to those rows."""
+        now = time.time()
+        candidates = [row for row in self.rows if row.status == qs.FAILED and (row_ids is None or row.id in row_ids)]
+        waiting = [cooldown_left(row, now) for row in candidates if cooldown_left(row, now) > 0]
+        self.last_retry_wait = min(waiting) if waiting else 0.0
+        failed = [row for row in candidates if cooldown_left(row, now) <= 0]
+        self.last_retried = [row.id for row in failed]
         for row in failed:
             row.status, row.error = qs.QUEUED, ""
+            row.payload = {}
             row.ai_status = "queued" if self.settings.gemini else "off"
             self.rowChanged.emit(row.id)
         self.store.save_rows(failed)
@@ -544,7 +651,10 @@ class ImportQueue(QObject):
         row = self.row(row_id)
         if row is not None:
             result = dict(result)
-            result.pop("fail_kind", None)
+            kind = result.pop("fail_kind", None)
+            if result.get("status") == qs.FAILED:
+                result["payload"] = ({"fail_kind": kind, "retry_after": time.time() + self.cooldown}
+                                     if kind == "rate_limited" else {"fail_kind": kind or "error"})
             self._apply(row, result)
             self.store.save_rows([row])
             self.rowChanged.emit(row_id)

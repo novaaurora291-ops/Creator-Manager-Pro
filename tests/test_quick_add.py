@@ -43,9 +43,12 @@ class ClipboardParsingTests(unittest.TestCase):
                                    "google.com/x", "https://www.instagram.com/New.One"])
         report = analyze_links("\n".join(entries))
         reasons = [short_reason(entry) for entry in report.entries]
-        self.assertEqual(reasons, ["", "not a profile link", "not a supported platform", "repeated in the clipboard"])
+        self.assertEqual(reasons, ["", "Not a profile link", "Not a supported platform", "Repeated in the clipboard"])
         saved = analyze_links("https://www.tiktok.com/@a.b", lambda platform, name: True)
-        self.assertEqual(short_reason(saved.entries[0]), "already in Creators")
+        self.assertEqual(short_reason(saved.entries[0]), "Already in Creators")
+        from app.services.import_links import detect_link
+        self.assertEqual(detect_link("https://www.instagram.com/KhyElijah/reels/").key,
+                         detect_link("https://www.instagram.com/khyelijah/").key)
 
 
 @requires_qt
@@ -63,9 +66,14 @@ class QuickAddPageTests(unittest.TestCase):
         self.store = creator_store()
         self.before_ids = {creator.id for creator in self.store.list_creators()}
         self.gate = threading.Event()
+        self.fetches = []
+        self.rate_limited = False
         self.tmp = tempfile.TemporaryDirectory(prefix="cmp_quick_queue_", ignore_cleanup_errors=True)
 
         def fetch(link):
+            self.fetches.append(link.store_username)
+            if "ratelim" in link.handle and self.rate_limited:
+                raise ProfileFetchError("Instagram didn't load this profile (session may be limited).", "rate_limited")
             if link.handle.startswith("slow"):
                 self.gate.wait(10)
             if "fail" in link.handle:
@@ -147,8 +155,8 @@ class QuickAddPageTests(unittest.TestCase):
         result = self.page.quick_add(text)
         self.assertEqual(result["queued"], 3)
         self.assertEqual(sorted(reason for _raw, reason in result["skipped"]),
-                         ["already in Creators", "not a profile link", "not a supported platform",
-                          "repeated in the clipboard"])
+                         ["Already in Creators", "Not a profile link", "Not a supported platform",
+                          "Repeated in the clipboard"])
         self.assertTrue(self.page.quick_notice.isVisibleTo(self.page))
         self.assertIn("Skipped 4", self.page.quick_notice_text.text())
         self.assertEqual(len(self.page.pending_cards), 3)
@@ -171,12 +179,110 @@ class QuickAddPageTests(unittest.TestCase):
         self.assertEqual(self.page.pending_cards, {})
         self.assertEqual(self.page.quick_status.text(), "Added 3 of 4 from clipboard · 1 failed")
         self.assertIn("Failed 1: @qafailchan (Profile not found)", self.page.quick_notice_text.text())
+        self.assertEqual(self.fetches.count("qa.bulk.one"), 1)
         self.assertEqual(len(finished), 1)
         firsts = {card.creator.username.lstrip("@") for card in self.page.cards[:3]}
         self.assertEqual(firsts, {"qa.bulk.one", "slow_qa", "qa.more.page"})
         self.assertIsNone(self._saved("qafailchan"))
         # nothing duplicated
         self.assertEqual(sum(c.username.lstrip("@") == "qa.bulk.one" for c in self.store.list_creators()), 1)
+
+    # ---------------------------------------------------------------- v1.17.1 dedup before rows
+    def test_profile_and_reels_tab_are_one_creator(self):
+        result = self.page.quick_add("https://www.instagram.com/slow.reel/ https://www.instagram.com/Slow.Reel/reels/")
+        self.assertEqual(result["queued"], 1)
+        self.assertEqual(result["skipped"], [("@slow.reel", "Repeated in the clipboard")])
+        self.assertEqual(len(self.queue.rows), 1)
+        self.assertEqual(len(self.page.pending_cards), 1)
+
+    def test_rapid_repeat_clicks_create_no_new_rows(self):
+        QApplication.clipboard().setText("https://www.instagram.com/slow.repeat/")
+        for _ in range(4):
+            self.page.quick_add_button.click()
+            self.app.processEvents()
+        reel = self.page.quick_add("https://www.instagram.com/slow.repeat/reels/")
+        self.assertEqual(reel["queued"], 0)
+        self.assertTrue(reel["skipped"][0][1].startswith("Already in the import queue ("))
+        self.assertEqual(len(self.queue.rows), 1)  # one row, no Duplicate rows
+        self.assertEqual(len(self.page.pending_cards), 1)
+        self.assertEqual(self.page.quick_status.text(), "Adding 1/1 from clipboard...")
+        self.assertIn("Skipped 4", self.page.quick_notice_text.text())
+        self.gate.set()
+        self.assertTrue(self.wait(lambda: not self.page.quick_running))
+        self.assertEqual(self.fetches.count("slow.repeat"), 1)
+        self.assertEqual(sum(c.username.lstrip("@") == "slow.repeat" for c in self.store.list_creators()), 1)
+
+    def test_second_quick_add_after_finished_queue_starts(self):
+        self.gate.set()
+        self.page.quick_add("https://www.instagram.com/qa.first.done/")
+        self.assertTrue(self.wait(lambda: not self.page.quick_running))
+        result = self.page.quick_add("https://www.instagram.com/qa.second.run/")
+        self.assertEqual(result["queued"], 1)  # the finished queue was cleared, row ids restart
+        self.assertTrue(self.wait(lambda: not self.page.quick_running))
+        self.assertIsNotNone(self._saved("qa.second.run"))
+        self.assertEqual(self.page.quick_status.text(), "Added 1 of 1 from clipboard")
+
+    def test_saved_creator_skipped_before_fetch(self):
+        from app.data.sample_data import Creator
+
+        self.store.add(Creator(username="@qa.saved.reel", niche="", followers="1K", views="0", videos=0, pending=0,
+                               avatar=0, platform="Instagram", source="manual"))
+        self.page.reload_creators()
+        result = self.page.quick_add("https://www.instagram.com/qa.saved.reel/reels/")
+        self.assertEqual(result, {"queued": 0, "skipped": [("@qa.saved.reel", "Already in Creators")]})
+        self.assertEqual(self.queue.rows, [])
+        self.assertEqual(self.page.pending_cards, {})
+        self.assertEqual(self.fetches, [])
+        self.assertIn("Already in Creators", self.page.quick_notice_text.text())
+
+    def test_rate_limit_shows_real_error_and_retries_same_row_after_cooldown(self):
+        self.queue.cooldown = 1.2
+        self.rate_limited = True
+        self.page.quick_add("https://www.instagram.com/qa.ratelim/")
+        self.assertTrue(self.wait(lambda: not self.page.quick_running))
+        [row] = self.queue.rows
+        self.assertEqual(row.status, "failed")
+        self.assertIn("session may be limited", self.page.quick_notice_text.text())
+        self.assertTrue(self.page.quick_retry_button.isVisibleTo(self.page))
+        self.assertFalse(self.page.quick_retry_button.isEnabled())
+        self.assertIn("Retry in", self.page.quick_retry_button.text())
+        # pasting it again: the old row's real error, no new row / skeleton / fetch
+        fetched = len(self.fetches)
+        again = self.page.quick_add("https://www.instagram.com/qa.ratelim/reels/")
+        self.assertEqual(again["queued"], 0)
+        self.assertTrue(again["skipped"][0][1].startswith("Failed earlier: Instagram didn't load this profile"))
+        self.assertIn("Retry Failed in", again["skipped"][0][1])
+        self.assertEqual(len(self.queue.rows), 1)
+        self.assertEqual(self.page.pending_cards, {})
+        self.assertEqual(self.page.quick_retry_failed(), 0)  # still cooling down
+        self.assertGreater(self.queue.last_retry_wait, 0)
+        self.assertEqual(len(self.fetches), fetched)
+        self.assertTrue(self.wait(lambda: self.page.quick_retry_button.isEnabled(), 5))
+        self.rate_limited = False
+        self.assertEqual(self.page.quick_retry_failed(), 1)
+        self.assertEqual([r.id for r in self.queue.rows], [row.id])  # the same row
+        self.assertEqual(len(self.page.pending_cards), 1)
+        self.assertTrue(self.wait(lambda: not self.page.quick_running))
+        self.assertEqual(self.queue.rows[0].status, "added")
+        self.assertIsNotNone(self._saved("qa.ratelim"))
+        self.assertFalse(self.page.quick_retry_button.isVisibleTo(self.page))
+        self.assertEqual(self.page.quick_status.text(), "Added 1 of 1 from clipboard")
+
+    def test_queue_add_links_dedups_and_restore_drops_stale_duplicates(self):
+        from app.services.import_links import analyze_links
+        from app.storage import import_queue_store as qs
+        from app.storage.import_queue_store import ImportRow
+
+        self.queue.add_links(analyze_links("https://www.tiktok.com/@slow_q"))
+        self.queue.add_links(analyze_links("https://www.tiktok.com/@SLOW_Q"))
+        self.assertEqual(len(self.queue.rows), 1)
+        self.assertEqual(self.queue.last_skipped[0].kind, "queue")
+        stale = ImportRow(id=99, position=99, raw="x", url="https://www.tiktok.com/@slow_q", platform="tiktok",
+                          handle="slow_q", status=qs.DUPLICATE, error="Repeated in the list")
+        self.queue.store.save_rows([stale])
+        self.queue.restore()
+        self.assertEqual([r.id for r in self.queue.rows], [self.queue.rows[0].id])
+        self.assertNotIn(99, [r.id for r in self.queue.store.load()])
 
     def test_empty_clipboard_and_no_links(self):
         self.assertEqual(self.page.quick_add("")["queued"], 0)

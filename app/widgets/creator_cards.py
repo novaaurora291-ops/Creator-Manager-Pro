@@ -54,7 +54,13 @@ class StatusBadge(Pill):
 
 def niche_badge(niche: str) -> Pill:
     background, foreground = NICHE_COLORS.get(niche, ("#F0F0E9", "#626258"))
-    return Pill(niche, background, foreground)
+    badge = Pill(niche, background, foreground)
+    if not niche:  # v1.17.1: no empty grey pill when no niche was detected (Gemini off); keep the card height
+        policy = badge.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        badge.setSizePolicy(policy)
+        badge.setVisible(False)
+    return badge
 
 
 class FavoriteButton(QToolButton):

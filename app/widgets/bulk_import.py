@@ -1047,7 +1047,9 @@ class BulkImportPanel(QWidget):
             if self._footer_failed is not True:
                 self.saved_icon.setPixmap(pixmap("alert-circle", FAILED_RED, 20))
                 self._footer_failed = True
-            self.saved_label.setText(short_failure_reason(failed_row.error, failed_row.platform))
+            wait = iq.cooldown_left(failed_row)
+            suffix = f" — Retry Failed in {int(wait + 0.999)}s" if wait else ""
+            self.saved_label.setText(short_failure_reason(failed_row.error, failed_row.platform) + suffix)
             full = failed_row.error or "Import failed"
             tip = f"{self._display_handle(failed_row)}: {full}"
             self.saved_label.setToolTip(tip)

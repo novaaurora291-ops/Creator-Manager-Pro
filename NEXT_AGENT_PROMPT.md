@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-09 · **Version:** 1.17.0 · **Branch:** `main`
+**Last updated:** 2026-12-09 · **Version:** 1.17.1 · **Branch:** `main`
 
 ---
 
@@ -111,6 +111,8 @@ cookies auto-test on paste/import (no Save button), save only on Connected, Clea
 **v1.17.0:** Creators **Quick Add** (clipboard links -> shared import queue, skeleton cards + live "Adding n/N", short
 skip / fail reasons) and Platform Accounts masked saved cookies with a per-platform Show / Hide (re-masked when hidden).
 Tests in `tests/test_quick_add.py` + `tests/test_platform_accounts.py`.
+**v1.17.1:** import queue dedups before creating rows (no Duplicate rows for creators already queued / failed / done);
+rate-limited rows retry (same row) only after a 120 s cooldown; Quick Add inline Retry Failed.
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,
 "N followers" or —, lime checkboxes, selection kept across searches); Save persists link + unlink, Cancel discards.

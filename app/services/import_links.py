@@ -230,14 +230,14 @@ def short_reason(entry: LinkEntry) -> str:
     if entry.link is None:
         error = entry.error or "Invalid link"
         if error.startswith("Not an Instagram"):
-            return "not a supported platform"
+            return "Not a supported platform"
         if "post / reel" in error or "video links" in error:
-            return "not a profile link"
-        return error[0].lower() + error[1:]
+            return "Not a profile link"
+        return error
     if entry.duplicate == "list":
-        return "repeated in the clipboard"
+        return "Repeated in the clipboard"
     if entry.duplicate == "saved":
-        return "already in Creators"
+        return "Already in Creators"
     return ""
 
 

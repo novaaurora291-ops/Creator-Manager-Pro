@@ -4,6 +4,27 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.17.1] - 2026-12-09 — Quick Add duplicate-queue fix, rate-limit cooldown + same-row retry
+### Fixed
+- Repeated Quick Add clicks / pastes created extra "Duplicate" rows in the import queue. `ImportQueue.add_links()` now
+  dedups BEFORE creating rows: a creator that already has a row in the queue (queued / in flight / ready / failed /
+  done) never gets a new row and is reported in `last_skipped` (`SkippedLink`) with the existing row's state; a failed
+  row's real error is shown ("Failed earlier: <error> — Retry Failed in Ns"). `keep_skipped=False` (Quick Add) also
+  gives no row to same-paste repeats, saved creators and invalid links. Profile links and their /reels/ tab resolve to
+  the same creator through the existing parser. Stale "Repeated in the list" rows from older versions are dropped on
+  load. `last_added` gives the queued row ids (a second Quick Add after a finished queue started nothing before).
+- Quick Add skips saved creators ("Already in Creators") before any row, skeleton or fetch.
+- Cards no longer show an empty grey niche pill when no niche was detected.
+### Added
+- Rate-limited failures keep `payload.retry_after` (cooldown `RATE_LIMIT_COOLDOWN` = 120 s); `retry_failed(row_ids=)`
+  re-queues the same rows only after the cooldown (`last_retry_wait`, `last_retried`, `cooldown_left`). Auto Import
+  footer shows "— Retry Failed in Ns".
+- Creators inline Quick Add notice: "Retry in Ns" / "Retry Failed (N)" button (`quick_retry_failed`) that brings the
+  skeleton card back for the same row.
+### Tests
+- `tests/test_quick_add.py`: reels = profile, rapid repeat clicks, saved creator before fetch, rate-limit real error +
+  cooldown + same-row retry, queue dedup + stale-row cleanup, second batch after a finished queue (12 tests).
+
 ## [1.17.0] - 2026-12-09 — Creators Quick Add + masked saved cookies (owner's mockups)
 ### Added
 - Creators header: white **Quick Add** button (clipboard icon) left of Add Creator. It reads one or more creator links

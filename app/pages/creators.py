@@ -262,6 +262,18 @@ class CreatorsPage(QWidget):
         self.quick_notice_text.setObjectName("QuickAddNoticeText")
         self.quick_notice_text.setWordWrap(True)
         notice_layout.addWidget(self.quick_notice_text, stretch=1)
+        self.quick_retry_button = QPushButton("  Retry Failed")
+        self.quick_retry_button.setObjectName("QuickAddRetryButton")
+        self.quick_retry_button.setIcon(icon("refresh", "#171717", 14))
+        self.quick_retry_button.setFixedHeight(28)
+        self.quick_retry_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.quick_retry_button.setToolTip("Retry the failed links (the same queue rows) — rate-limited ones after their cooldown")
+        self.quick_retry_button.clicked.connect(lambda: self.quick_retry_failed())
+        self.quick_retry_button.setVisible(False)
+        notice_layout.addWidget(self.quick_retry_button, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self._retry_tick = QTimer(self)
+        self._retry_tick.setInterval(1000)
+        self._retry_tick.timeout.connect(self._refresh_retry_button)
         dismiss = QToolButton()
         dismiss.setObjectName("QuickAddNoticeClose")
         dismiss.setText("×")
@@ -684,7 +696,8 @@ class CreatorsPage(QWidget):
     # ------------------------------------------------------------------ v1.17.0 Quick Add
     @staticmethod
     def _new_batch() -> dict:
-        return {"ids": [], "done": set(), "added": 0, "review": 0, "failed": [], "skipped": []}
+        # failed: [(label, reason, row_id)]; retry: failed queue rows Retry Failed may queue again
+        return {"ids": [], "done": set(), "added": 0, "review": 0, "failed": [], "skipped": [], "retry": set()}
 
     def _queue(self) -> iq.ImportQueue:
         if self.quick_queue is None:
@@ -718,20 +731,25 @@ class CreatorsPage(QWidget):
         if not entries:
             self._show_quick_notice("No creator links found in the clipboard.", "error")
             return {"queued": 0, "skipped": []}
+        # v1.17.1: dedup BEFORE any queue row / skeleton / fetch: invalid and already-saved links are skipped here,
+        # repeats in this paste and creators already in the import queue are skipped inside add_links().
         report = analyze_links("\n".join(entries), self._exists)
-        skipped = [(entry.link.display_handle if entry.link else entry.raw, short_reason(entry))
-                   for entry in report.entries if not (entry.link and not entry.duplicate)]
-        valid = LinkReport([entry for entry in report.entries if entry.link and not entry.duplicate])
+        skipped: list[tuple[str, str]] = []
+        passing = []
+        for entry in report.entries:
+            if entry.link is None or entry.duplicate == "saved":
+                skipped.append((entry.link.display_handle if entry.link else entry.raw, short_reason(entry)))
+            else:
+                passing.append(entry)
         queued_ids: list[int] = []
-        if valid.entries:
+        if passing:
             queue = self._queue()
-            queue.add_links(valid)
-            for row in queue.rows[-len(valid.entries):]:
-                if row.status == qs.QUEUED:
-                    queued_ids.append(row.id)
-                else:
-                    reason = "already in the import queue" if row.status == qs.DUPLICATE else (row.error or row.status)
-                    skipped.append((row.raw, reason))
+            queue.add_links(LinkReport(passing), keep_skipped=False)  # may clear a finished queue (ids restart)
+            queued_ids = list(queue.last_added)
+            for item in queue.last_skipped:
+                skipped.append((item.link.display_handle if item.link else item.raw, item.reason))
+                if item.kind == "failed" and item.row_id is not None:
+                    self._batch["retry"].add(item.row_id)
         self._batch["skipped"].extend(skipped)
         self._batch["ids"].extend(queued_ids)
         if queued_ids:
@@ -764,7 +782,7 @@ class CreatorsPage(QWidget):
         batch = self._batch
         if row is None:
             batch["done"].add(row_id)
-            batch["failed"].append((f"row {row_id}", "removed from the import queue"))
+            batch["failed"].append((f"row {row_id}", "Removed from the import queue", None))
         elif row.status == qs.QUEUED or row.status in qs.IN_FLIGHT:
             card = self.pending_cards.get(row_id)
             if card is not None:
@@ -781,16 +799,17 @@ class CreatorsPage(QWidget):
             elif row.status == qs.READY:
                 batch["review"] += 1
             elif row.status == qs.DUPLICATE:
-                batch["skipped"].append((label, "already in Creators"))
+                batch["skipped"].append((label, "Already in Creators"))
             elif row.status == qs.SKIPPED_MIN:
-                batch["skipped"].append((label, "below the minimum followers"))
+                batch["skipped"].append((label, "Below the minimum followers"))
             elif row.status == qs.CANCELLED:
-                batch["failed"].append((label, "stopped"))
+                batch["failed"].append((label, "Stopped", None))
             else:
                 reason = " ".join((row.error or "").split())
                 if label and reason.lower().startswith(label.lower()):
                     reason = reason[len(label):].strip(" :-—")
-                batch["failed"].append((label, _short(reason) or "fetch failed"))
+                batch["failed"].append((label, _short(reason, 110) or "Fetch failed", row_id))
+                batch["retry"].add(row_id)
         self._remove_pending_card(row_id)
         if row is not None and row.status in (qs.ADDED, qs.UPDATED):
             self.reload_creators(select=self.selected_username)
@@ -855,17 +874,73 @@ class CreatorsPage(QWidget):
         self.quick_progress.style().polish(self.quick_progress)
         self._refresh_quick_notice()
 
+    def _retry_rows(self) -> list:
+        queue = self.quick_queue
+        if queue is None:
+            return []
+        rows = [queue.row(row_id) for row_id in self._batch["retry"]]
+        return [row for row in rows if row is not None and row.status == qs.FAILED]
+
+    def _refresh_retry_button(self) -> None:
+        rows = self._retry_rows()
+        if not rows:
+            self.quick_retry_button.setVisible(False)
+            self._retry_tick.stop()
+            return
+        wait = min(iq.cooldown_left(row) for row in rows)
+        self.quick_retry_button.setVisible(True)
+        if wait > 0:
+            self.quick_retry_button.setEnabled(False)
+            self.quick_retry_button.setText(f"  Retry in {int(wait + 0.999)}s")
+            if not self._retry_tick.isActive():
+                self._retry_tick.start()
+        else:
+            self.quick_retry_button.setEnabled(True)
+            self.quick_retry_button.setText(f"  Retry Failed ({len(rows)})")
+            self._retry_tick.stop()
+
+    def quick_retry_failed(self) -> int:
+        """Retry Failed for this Quick Add batch: the SAME failed queue rows are queued again (no new rows) once a
+        rate-limit cooldown has passed. Retried rows get their skeleton card back. Returns how many were queued."""
+        rows = self._retry_rows()
+        if not rows:
+            return 0
+        queue = self._queue()
+        ids = {row.id for row in rows}
+        if not self.quick_running:
+            retry = self._batch["retry"]
+            self._batch = self._new_batch()
+            self._batch["retry"] = retry
+        queue.retry_failed(row_ids=ids)
+        retried = list(queue.last_retried)
+        batch = self._batch
+        batch["failed"] = [item for item in batch["failed"] if item[2] not in retried]
+        batch["skipped"] = [item for item in batch["skipped"] if not item[1].startswith("Failed earlier")
+                            or not any(self._row_label(queue.row(rid)) == item[0] for rid in retried)]
+        for row_id in retried:
+            batch["retry"].discard(row_id)
+            batch["done"].discard(row_id)
+            if row_id not in batch["ids"]:
+                batch["ids"].append(row_id)
+        if retried:
+            self._quick_hide.stop()
+            self._sync_pending_cards()
+        self._refresh_quick_ui()
+        return len(retried)
+
     def _refresh_quick_notice(self) -> None:
+        self._refresh_retry_button()
         batch = self._batch
         parts = []
-        for title, items in (("Skipped", batch["skipped"]), ("Failed", batch["failed"])):
+        failed = [(label, reason) for label, reason, _row in batch["failed"]]
+        for title, items in (("Skipped", batch["skipped"]), ("Failed", failed)):
             if items:
                 shown = ", ".join(f"{_short(label, 40)} ({reason})" for label, reason in items[:4])
                 more = f" +{len(items) - 4} more" if len(items) > 4 else ""
                 parts.append(f"{title} {len(items)}: {shown}{more}")
         if parts:
-            full = "\n".join(f"{label} — {reason}" for label, reason in batch["skipped"] + batch["failed"])
-            self._show_quick_notice("  •  ".join(parts), "error" if batch["failed"] else "info", full)
+            full = "\n".join(f"{label} — {reason}" for label, reason in batch["skipped"] + failed)
+            self._show_quick_notice("  •  ".join(parts), "error" if batch["failed"] or self._retry_rows() else "info", full)
         else:
             self.quick_notice.setVisible(False)
 

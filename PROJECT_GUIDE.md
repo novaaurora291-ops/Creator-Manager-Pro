@@ -216,6 +216,11 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   `_settle_row` from `rowChanged` / `rowsReset`. Skeletons live in `pending_cards` (row id -> `PendingCreatorCard`) and
   are placed first by `_gallery_items()`; never delete them in `refresh_gallery`. Tests set `page.queue_factory`.
 
+## Import queue dedup + cooldown (v1.17.1)
+- Never create a queue row for a creator that already has one: `add_links` checks `_row_for_link` first and fills
+  `last_skipped`; read queued ids from `last_added` (ids restart after a finished queue is cleared). Rate-limit
+  cooldown lives in `row.payload["retry_after"]` (epoch seconds); `retry_failed` honours it.
+
 ## Masked saved cookies (v1.17.0)
 - `cookie_stack` switches the editor and `SavedCookieView`; `_refresh_cookie_view` picks candidate (under test) ->
   saved -> empty editor. Values only appear after Show; `mask_values()` on hide / paste / Clear. Never put values in
