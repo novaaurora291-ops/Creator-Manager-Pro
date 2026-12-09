@@ -67,57 +67,83 @@ class TopCreatorsCard(Card):
             layout.addLayout(row)
 
 
+def followers_text(value: str) -> str:
+    """'125K' -> '125K Followers' (v1.18.0 Dashboard Recent Creators)."""
+    value = (value or "").strip()
+    if not value:
+        return "— Followers"
+    return value if "follower" in value.lower() else f"{value} Followers"
+
+
 class CreatorGalleryCard(QFrame):
+    """Dashboard Recent Creators tile (v1.18.0, owner's mockup): centered circular avatar, clear gap, @handle,
+    "125K Followers", colored niche tag, then Videos / Pending in two equal columns. The options button floats in the
+    top-right corner so it never pushes the avatar off center."""
+
+    CARD_HEIGHT = 200
+
     def __init__(self, creator: Creator, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setStyleSheet("CreatorGalleryCard { background:#FFFFFF; border:1px solid #EEEEE7; border-radius:10px; }")
-        self.setFixedHeight(170)
+        self.creator = creator
+        self.setObjectName("RecentCreatorTile")
+        self.setFixedHeight(self.CARD_HEIGHT)
+        self.setMinimumWidth(132)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(9, 7, 8, 8)
-        layout.setSpacing(2)
+        layout.setContentsMargins(10, 12, 10, 10)
+        layout.setSpacing(0)
 
-        top = QHBoxLayout()
-        top.setContentsMargins(0, 0, 0, 0)
-        top.addStretch()
-        top.addWidget(CreatorAvatar(creator.avatar, 62), alignment=Qt.AlignmentFlag.AlignCenter)
-        top.addStretch()
-        more = QToolButton()
-        more.setIcon(icon("more", size=18))
-        more.setIconSize(QSize(18, 18))
-        more.setFixedSize(20, 25)
-        more.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        more.setToolTip("Creator options")
-        top.addWidget(more, alignment=Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(top)
+        self.avatar = CreatorAvatar(creator.avatar, 60)
+        layout.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignHCenter)
+        layout.addSpacing(10)
 
-        name = ElidedLabel(creator.username)
-        name.setObjectName("CreatorName")
-        name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(name)
-        followers = QLabel(creator.followers)
-        followers.setObjectName("CreatorFollowers")
-        followers.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(followers)
-        background, foreground = NICHE_COLORS[creator.niche]
-        layout.addWidget(Pill(creator.niche, background, foreground), alignment=Qt.AlignmentFlag.AlignCenter)
+        self.name = ElidedLabel(creator.username)
+        self.name.setObjectName("RecentCreatorName")
+        self.name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.name)
+        layout.addSpacing(2)
+        self.followers = ElidedLabel(followers_text(creator.followers))
+        self.followers.setObjectName("RecentCreatorFollowers")
+        self.followers.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.followers)
+        layout.addSpacing(6)
+        background, foreground = NICHE_COLORS.get(creator.niche, ("#F0F0E9", "#626258"))
+        self.niche = Pill(creator.niche, background, foreground)
+        self.niche.setStyleSheet(self.niche.styleSheet() + "font-weight:600;")
+        layout.addWidget(self.niche, alignment=Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch(1)
 
         numbers = QHBoxLayout()
-        numbers.setContentsMargins(10, 3, 10, 0)
-        numbers.setSpacing(18)
+        numbers.setContentsMargins(0, 0, 0, 0)
+        numbers.setSpacing(4)
+        self.stat_labels = []
         for value, label in ((creator.videos, "Videos"), (creator.pending, "Pending")):
             group = QVBoxLayout()
-            group.setSpacing(0)
+            group.setSpacing(1)
             value_label = QLabel(str(value))
+            value_label.setObjectName("RecentCreatorStatValue")
             value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            value_label.setStyleSheet("font-size:12px;font-weight:700;")
             group.addWidget(value_label)
             text_label = QLabel(label)
+            text_label.setObjectName("RecentCreatorStatLabel")
             text_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            text_label.setStyleSheet("font-size:11px;color:#55554E;")
             group.addWidget(text_label)
-            numbers.addLayout(group)
+            numbers.addLayout(group, stretch=1)  # two equal columns
+            self.stat_labels.append((value_label, text_label))
         layout.addLayout(numbers)
+
+        self.more = QToolButton(self)
+        self.more.setObjectName("RecentCreatorMore")
+        self.more.setIcon(icon("more", size=18))
+        self.more.setIconSize(QSize(18, 18))
+        self.more.setFixedSize(22, 26)
+        self.more.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.more.setToolTip("Creator options")
+        self.more.raise_()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.more.move(self.width() - self.more.width() - 6, 8)
 
 
 class RecentCreatorsCard(Card):
@@ -160,5 +186,6 @@ class RecentCreatorsCard(Card):
         for column in range(5):
             self.gallery.setColumnStretch(column, 1 if column < columns else 0)
         rows = (len(self.cards) + columns - 1) // columns
-        self.setFixedHeight(64 + rows * 170 + (rows - 1) * 10)
+        height = CreatorGalleryCard.CARD_HEIGHT
+        self.setFixedHeight(64 + rows * height + (rows - 1) * 10)
         self.updateGeometry()

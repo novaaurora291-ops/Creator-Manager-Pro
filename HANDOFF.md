@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-09
-**Version:** 1.17.1
+**Version:** 1.18.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -51,7 +51,13 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.17.1 Quick Add duplicate-queue fix (2026-12-09)
+## Last change — v1.18.0 Dashboard brand icons + Recent Creators tiles (2026-12-09)
+- Files: `app/pages/dashboard.py` (brand legend, gallery 5 columns from 760 px), `app/widgets/creators.py`
+  (`followers_text`, `CreatorGalleryCard` rebuilt), `app/styles/theme.qss` (Recent Creators / legend block),
+  new `tests/test_dashboard_layout.py`. Screenshots rendered on the PC at 1660 and 1400 px: tiles 176 / 212 px wide.
+- Note: Video Manager "Import Excel" is still a demo popup (real import lives in Excel Sync); asked the owner whether to wire it.
+
+## Previous change — v1.17.1 Quick Add duplicate-queue fix (2026-12-09)
 - Files: `app/services/import_queue.py` (`SkippedLink`, `cooldown_left`, `_row_for_link`, `skip_reason`, dedup in
   `add_links(keep_skipped=)`, `last_added`, cooldown payload in `_on_done`, `retry_failed(row_ids=)`,
   `_drop_stale_duplicates`), `app/pages/creators.py` (`quick_add` dedup, `quick_retry_failed`, Retry button),

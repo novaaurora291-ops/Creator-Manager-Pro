@@ -34,6 +34,17 @@ QLabel#TableHeading { color: #696960; font-size: 12px; font-weight: 600; }
 QLabel#TaskCount { font-size: 14px; font-weight: 700; }
 QLabel#CreatorName { font-size: 14px; font-weight: 700; }
 QLabel#CreatorFollowers { font-size: 13px; font-weight: 600; }
+/* v1.18.0 Dashboard: Recent Creators tiles + Platform Distribution brand legend */
+QFrame#RecentCreatorTile { background: #FFFFFF; border: 1px solid #EEEEE7; border-radius: 10px; }
+QFrame#RecentCreatorTile:hover { border-color: #C8DF9F; }
+QLabel#RecentCreatorName { font-size: 14px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#RecentCreatorFollowers { font-size: 12px; color: #66665E; background: transparent; }
+QLabel#RecentCreatorStatValue { font-size: 13px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#RecentCreatorStatLabel { font-size: 11px; color: #66665E; background: transparent; }
+QToolButton#RecentCreatorMore { border: none; background: transparent; border-radius: 6px; }
+QToolButton#RecentCreatorMore:hover { background: #F2F3EC; }
+QLabel#PlatformLegendName { font-size: 13px; font-weight: 600; color: #171717; }
+QLabel#PlatformLegendCount { font-size: 12px; font-weight: 600; color: #171717; }
 QLabel#ActivityTime { color: #85857C; font-size: 12px; }
 
 QLineEdit#SearchField {

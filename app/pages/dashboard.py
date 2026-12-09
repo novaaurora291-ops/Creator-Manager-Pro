@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.resources.brand_logos import BrandLogo
 from app.data.sample_data import ACTIVITIES, DEMO, PLATFORMS, STATISTICS, TASKS
 from app.widgets.charts import ActivityBarChart, DonutChart
 from app.widgets.common import (
@@ -65,23 +66,29 @@ class PlatformDistributionCard(Card):
         content.setSpacing(10)
         content.addWidget(DonutChart(), stretch=1)
         legend = QVBoxLayout()
-        legend.setSpacing(3)
+        legend.setSpacing(10)
         legend.setContentsMargins(0, 6, 0, 6)
+        legend.addStretch()
+        self.legend_rows = []
         for label, value, percent, color in PLATFORMS:
             row = QHBoxLayout()
             row.setSpacing(10)
-            dot = QLabel()
-            dot.setFixedSize(12, 12)
-            dot.setStyleSheet(f"background:{color};border-radius:6px;")
-            row.addWidget(dot)
+            logo = BrandLogo(label.lower(), 22)  # v1.18.0: brand icon instead of a colored dot
+            logo.setObjectName("PlatformLegendLogo")
+            logo.setToolTip(label)
+            row.addWidget(logo, alignment=Qt.AlignmentFlag.AlignVCenter)
             name = QLabel(label)
-            name.setStyleSheet("font-size:13px;")
-            row.addWidget(name)
+            name.setObjectName("PlatformLegendName")
+            row.addWidget(name, alignment=Qt.AlignmentFlag.AlignVCenter)
             row.addStretch()
             amount = QLabel(f"{value} ({percent})")
-            amount.setStyleSheet("font-size:12px;font-weight:600;")
-            row.addWidget(amount)
+            amount.setObjectName("PlatformLegendCount")
+            amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            amount.setMinimumWidth(amount.fontMetrics().horizontalAdvance("00 (100%)") + 4)
+            row.addWidget(amount, alignment=Qt.AlignmentFlag.AlignVCenter)
             legend.addLayout(row)
+            self.legend_rows.append((logo, name, amount))
+        legend.addStretch()
         content.addLayout(legend, stretch=1)
         layout.addLayout(content)
 
@@ -379,7 +386,7 @@ class DashboardPage(QWidget):
         chart_columns = 2 if mode == "wide" or width >= 850 else 1
         insights_columns = 1 if mode == "wide" or width < 950 else 2
         gallery_width = width - 40 - (404 if mode == "wide" else 0)
-        gallery_columns = 5 if gallery_width >= 900 else 3 if gallery_width >= 560 else 2 if gallery_width >= 360 else 1
+        gallery_columns = 5 if gallery_width >= 760 else 3 if gallery_width >= 480 else 2 if gallery_width >= 360 else 1
         self._set_header_columns(2 if width >= 720 else 1)
         self._set_statistics_columns(statistics_columns)
         self._set_chart_columns(chart_columns)

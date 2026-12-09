@@ -5,6 +5,8 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [ ] [P1] [videos] Video Manager "Import Excel" button is a demo popup (`show_import_demo`); wire it to Excel Sync's
+      Videos sheet import + show `library_store` videos (per-creator filter). Waiting for the owner's go-ahead.
 - [ ] [P1] [data] Wire the Video Manager page to `library_store` (Excel Sync writes videos there; page still shows demo data). My Assets is wired since v1.8.0.
 - [ ] [P3] [assets] My Assets still mixes the fictional demo assets (in memory) with saved assets — remove the demo rows once the owner confirms.
 - [ ] [P3] [assets] No UI yet to bring back deleted demo assets (`library_store().restore_deleted_demo_assets()` exists);

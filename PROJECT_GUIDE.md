@@ -282,3 +282,7 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   "Saved cookies (encrypted) — paste new to replace") -> background test. Clear asks first and removes only that platform.
 - Instagram check: `web_form_data` stopped returning the username (Dec 2026): `status: ok` + `form_data` = Connected; the
   username is fetched best-effort from `/api/v1/users/<ds_user_id>/info/`.
+
+## Dashboard tiles + brand legend (v1.18.0)
+- Platform Distribution legend uses BrandLogo icons (22 px), counts right-aligned (PlatformDistributionCard.legend_rows).
+- Recent Creators: CreatorGalleryCard tile, CARD_HEIGHT 200 px, 5 columns when gallery width >= 760 px (3 from 480). followers_text() gives '125K Followers'. Tests: tests/test_dashboard_layout.py.

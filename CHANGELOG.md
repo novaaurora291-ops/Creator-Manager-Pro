@@ -4,6 +4,19 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.18.0] - 2026-12-09 — Dashboard: brand icons + Recent Creators tiles (owner's mockup)
+### Changed
+- Platform Distribution legend: Instagram / Facebook / YouTube / TikTok brand icons (`BrandLogo`, 22 px) replace the
+  colored dots; icon, name and count share one vertical center, counts are right-aligned in one column
+  (`PlatformDistributionCard.legend_rows`).
+- Recent Creators (`app/widgets/creators.py` `CreatorGalleryCard`): five equal-width / equal-height tiles in one row
+  (from 760 px gallery width), centered 60 px circular avatar, 10 px gap, @handle, "125K Followers"
+  (`followers_text`), colored niche tag, Videos / Pending in two equal columns; the options button floats top-right so
+  the avatar stays centered. Tile height 200 px (no overlap).
+### Tests
+- New `tests/test_dashboard_layout.py` (legend alignment, one row, equal size, vertical order / no overlap at 1250,
+  1400 and 1700 px).
+
 ## [1.17.1] - 2026-12-09 — Quick Add duplicate-queue fix, rate-limit cooldown + same-row retry
 ### Fixed
 - Repeated Quick Add clicks / pastes created extra "Duplicate" rows in the import queue. `ImportQueue.add_links()` now
