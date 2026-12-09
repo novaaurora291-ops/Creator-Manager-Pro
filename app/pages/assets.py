@@ -457,6 +457,10 @@ class _SyncEmitter(QObject):
     finished = Signal(int, object)  # store asset id, SyncResult | Exception
 
 
+class _PhotoEmitter(QObject):
+    refreshed = Signal(object, str)  # creator id, new photo path ("" = nothing better found)
+
+
 class AssetsPage(QWidget):
     FILTER_TABS = ("All Assets", "Monetized", "Non-Monetized", "Pending")
     DETAILS_WIDTH = 380
@@ -472,6 +476,12 @@ class AssetsPage(QWidget):
         self.syncing: set[int] = set()  # store ids with a sync running
         self._sync_emitter = _SyncEmitter(self)
         self._sync_emitter.finished.connect(self._on_sync_finished)
+        # v1.15.0 linked-creator photos: refresher(creator) -> new path; None = real profile sync, except offscreen
+        self.photo_refresher = None
+        self.photo_refresh_attempted: set = set()  # creator ids tried this session (one try each)
+        self.photo_threads: list[threading.Thread] = []
+        self._photo_emitter = _PhotoEmitter(self)
+        self._photo_emitter.refreshed.connect(self._on_photo_refreshed)
         self.assets: list[Asset] = self._saved_assets() + self._demo_assets()
         self.checked_ids: set[int] = set()  # multi-selected cards (v1.11.0); separate from the details selection
         self.active_tab = "All Assets"
@@ -755,6 +765,7 @@ class AssetsPage(QWidget):
 
     def refresh_table(self) -> None:
         """Rebuild the asset cards for the current filters (name kept for existing callers)."""
+        self.update_creator_photos()
         base = self._filtered(ignore_tab=True)
         counts = {"All Assets": len(base)}
         for state in MONETIZATION_STATES:
@@ -1128,6 +1139,48 @@ class AssetsPage(QWidget):
         self.refresh_all()
 
     # ----- Link Creators (v1.13.0)
+    def update_creator_photos(self) -> None:
+        """Point card + details avatars at the current saved creators; refresh generic photos of linked creators."""
+        from app.services.creator_photos import CreatorPhotoIndex, is_generic_photo
+        from app.widgets.assets import set_creator_photo_index
+
+        index = CreatorPhotoIndex(self.saved_creators())
+        set_creator_photo_index(index)
+        refresher = self.photo_refresher
+        if refresher is None:
+            from PySide6.QtGui import QGuiApplication
+
+            if QGuiApplication.platformName() in ("offscreen", "minimal"):
+                return  # tests / headless renders never hit the network
+            from app.services.creator_photos import refresh_creator_photo as refresher
+        linked = {handle for asset in self.assets for handle in asset.creators}
+        for handle in linked:
+            creator = index.creator(handle)
+            if creator is None or creator.id is None or creator.id in self.photo_refresh_attempted:
+                continue
+            if not is_generic_photo(getattr(creator, "photo_path", "")):
+                continue
+            self.photo_refresh_attempted.add(creator.id)
+            thread = threading.Thread(target=self._refresh_photo, args=(refresher, creator), daemon=True)
+            self.photo_threads.append(thread)
+            thread.start()
+
+    def _refresh_photo(self, refresher, creator) -> None:
+        try:
+            path = refresher(creator) or ""
+        except Exception:  # private / rate-limited / offline: keep the initials
+            path = ""
+        try:
+            self._photo_emitter.refreshed.emit(creator.id, path)
+        except RuntimeError:  # page already closed
+            pass
+
+    def _on_photo_refreshed(self, creator_id, path: str) -> None:
+        if path:
+            self.refresh_all()
+            if self.selected_id is not None:
+                self._show_asset_details(self._asset(self.selected_id))
+
     def saved_creators(self) -> list:
         """Every saved creator (creator_store), newest last; tests can set `self.creators_override`."""
         if getattr(self, "creators_override", None) is not None:

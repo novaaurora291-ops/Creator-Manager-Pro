@@ -138,7 +138,7 @@ def round_photo(path: str, size: int, mtime: float = 0.0) -> QPixmap:
     source = QPixmap(path)
     if source.isNull():
         return QPixmap()
-    scale = 2
+    scale = 3  # drawn from the full-resolution file at 3x, so small circles stay sharp on HiDPI screens
     image = QPixmap(size * scale, size * scale)
     image.setDevicePixelRatio(scale)
     image.fill(Qt.GlobalColor.transparent)
@@ -195,6 +195,35 @@ def _creator_avatar(username: str) -> int:
     return creator.avatar if creator else 0
 
 
+# v1.15.0: linked creators draw their saved profile photo (resolved by handle -> creator id -> photo_path);
+# AssetsPage sets the index on every refresh, so link / unlink / photo refresh show at once on card + details.
+_PHOTO_INDEX = None
+
+
+def set_creator_photo_index(index) -> None:
+    global _PHOTO_INDEX
+    _PHOTO_INDEX = index
+
+
+def linked_creator_pixmap(username: str, size: int) -> tuple[QPixmap, bool]:
+    """(round pixmap, is_photo) for a linked handle: saved photo when there is one, else the initials circle."""
+    from app.services.creator_photos import CreatorPhotoIndex
+
+    info = (_PHOTO_INDEX or CreatorPhotoIndex()).lookup(username)
+    palette = info.palette if info.creator_id is not None else _creator_avatar(username)
+    return avatar_pixmap(info.name, info.photo_path, size, palette)
+
+
+class LinkedCreatorAvatar(QLabel):
+    def __init__(self, username: str, size: int, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.username = username
+        self.setObjectName("LinkedCreatorAvatar")
+        self.setFixedSize(size, size)
+        pixmap, self.is_photo = linked_creator_pixmap(username, size)
+        self.setPixmap(pixmap)
+
+
 def badge(text: str, colors: tuple[str, str], dot: bool = False, size: int = 11) -> QLabel:
     """Status pill whose width always fits its (bold) text, so it can never be clipped."""
     background, colour = colors
@@ -224,7 +253,7 @@ class CreatorStack(QWidget):
             ring = QFrame(self)
             ring.setObjectName("AssetAvatarRing")
             ring.setGeometry(index * step, 0, size, size)
-            Avatar(size - 4, _creator_avatar(username), parent=ring).move(2, 2)
+            LinkedCreatorAvatar(username, size - 4, parent=ring).move(2, 2)
         if extra > 0:
             more = QLabel(f"+{extra}", self)
             more.setObjectName("AssetMoreCreators")
@@ -1031,7 +1060,7 @@ class AssetDetailsPanel(QFrame):
         layout = QVBoxLayout(tile)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
-        layout.addWidget(Avatar(40, _creator_avatar(username)), alignment=Qt.AlignmentFlag.AlignHCenter)
+        layout.addWidget(LinkedCreatorAvatar(username, 56), alignment=Qt.AlignmentFlag.AlignHCenter)
         name = ElidedLabel(username)
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         name.setStyleSheet("font-size:10px;color:#44443E;")
