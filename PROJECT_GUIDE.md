@@ -309,3 +309,9 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - app/services/video_import.py: read_sheet -> detect_mapping (header words + sample values) -> build_rows (parse counts/status, match creators, duplicates) -> to_records.
 - app/widgets/video_import.py: VideoImportDialog (mapping combos, preview table, per-row creator combo, bulk apply). Import disabled until every ticked row has a creator.
 - VideosPage.save_import writes library_store.videos and reloads; saved rows have Video.saved_id and persist edits/deletes.
+- v1.21.0: header row = first of 20 rows with >=2 known header names (`_known_header_hits`), row-number columns ignored
+  (`is_index_column`), counts via `parse_metric`, `match_creator` = Profile + Platform (other-platform handle = suggestion
+  only), duplicates by `url_key` (no www./m./query) in the preview AND in `save_import`. Dialog: left mapping panel
+  (CORE_FIELDS + "Optional fields" = OPTIONAL_FIELDS), right preview with filter chips + Assign unmatched; rows without
+  a creator start unticked; rows > `EAGER_ROWS` (60) get their widgets built when scrolled into view. Styles live in
+  `app/styles/video_import.qss` (set on the dialog, not in theme.qss). Video Manager pagination: `VideosPage.page_numbers`.

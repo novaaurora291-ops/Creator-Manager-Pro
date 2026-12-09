@@ -4,6 +4,36 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.21.0] - 2026-12-10 — Video Manager Import Excel polish (downloader headers, counts, creator match, mapping, duplicates)
+### Added
+- Downloader export format (`# | Title | URL | Views | Likes | Profile | Platform | Status`) maps exactly: Title ->
+  title/caption, URL -> source URL, Views, Likes, Profile -> creator handle, Platform, Status. The `#` row-number
+  column (also No / Sr / Index, or an unnamed 1, 2, 3 column) is never mapped (`is_index_column`).
+- `parse_metric()` in `app/services/video_import.py`: 3M -> 3,000,000, 11.7K -> 11,700, 1.2B, 38,200, 38 200,
+  1.234.567, 4,5K, "12K views", numeric cells; empty / N/A / — -> None.
+- Import dialog redesigned to the owner's mockup (`app/widgets/video_import.py`, scoped styles in new
+  `app/styles/video_import.qss`, theme.qss untouched): file bar (Excel badge, file name, Sheet picker, row count,
+  Change File), left Column Mapping panel (one combo per field, Auto / Manual / Required badges, Reset, "Optional
+  fields (2)" = Platform / Upload Status, "Not imported: #"), right Video Preview (chips All / Ready / Needs creator /
+  Duplicate that filter rows, "Assign unmatched" creator picker, header select-all checkbox, Video cell = title +
+  platform logo + domain, Views, Likes, Video Status pill, Creator dropdown, Result pill), footer "x of n selected" +
+  summary + Cancel / "Import N Videos".
+- New `tests/test_video_import_downloader.py` (header variants, count parsing, manual mapping, Profile + Platform match,
+  duplicates, dialog chips / filters / select-all / assign, lazy rows, Change File, pagination).
+### Changed
+- Header row detection: first of the first 20 rows with >=2 known header names (any order, case, extra spaces), so
+  title / date / blank rows above the headers are skipped; header text shown with spaces collapsed.
+- Creator match = Profile + Platform: the same handle on the same platform matches automatically; a handle saved only
+  on another platform is a suggestion ("Needs creator"), never auto-picked.
+- Rows without a creator start unticked (Import enabled for the matched rows); picking a creator (row or Assign
+  unmatched) ticks the row. Result labels: Ready / Needs creator / Duplicate / Missing title / Missing URL / Skipped.
+- Big files build row widgets only for rows on screen: the real 688-row file opens in ~0.5 s (was ~9 s).
+- Video Manager pagination collapses to `1 2 3 4 … 69` (`VideosPage.page_numbers`); one button per page overflowed.
+### Fixed
+- Duplicate URL check ignores `www.` / `m.` / `web.` hosts and the query string; `save_import()` also skips URLs
+  already in the library (or repeated in the batch), so a re-import never duplicates videos.
+- Titles (emojis, hashtags, zero-width joiners) and full Reel URLs (with query string) are stored exactly.
+
 ## [1.20.0] - 2026-12-10 — Creators multi-select + Link to Asset; Manage Linked Creators redesign
 ### Added
 - Creators page multi-select (`app/pages/creators.py`, `app/widgets/creator_cards.py`): left-drag on empty grid space

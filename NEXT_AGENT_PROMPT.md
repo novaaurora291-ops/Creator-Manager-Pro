@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-10 · **Version:** 1.20.0 · **Branch:** `main`
+**Last updated:** 2026-12-10 · **Version:** 1.21.0 · **Branch:** `main`
 
 ---
 
@@ -120,6 +120,11 @@ All / Link to Asset -> `AssetPickerDialog`) and the redesigned My Assets "Manage
 bulk Link / Unlink saved at once, mixed selection). Shared code: `app/widgets/selection.py`,
 `app/services/creator_links.py` (`link_events()` keeps My Assets current), `LibraryStore.link_creators/unlink_creators`.
 Tests `tests/test_creator_selection.py`, `tests/test_link_manage.py`.
+**v1.21.0:** Import Excel polish: downloader headers `# | Title | URL | Views | Likes | Profile | Platform | Status`
+(header row anywhere in the first 20 rows, any order/case/spacing, `#` ignored), `parse_metric()` counts, Profile +
+Platform creator match, duplicates (library + in-file) skipped and guarded again in `VideosPage.save_import`, dialog
+redesigned to the mockup with scoped styles `app/styles/video_import.qss` (lazy row widgets for big files), Video
+Manager pagination `1 2 3 4 … N`. Tests `tests/test_video_import_downloader.py`.
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,

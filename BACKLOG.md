@@ -6,6 +6,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 
 ## Features (not built yet)
 - [x] [P1] [videos] Video Manager "Import Excel" — real import with mapping preview + creator match (v1.19.0).
+- [x] [P1] [videos] Import Excel polish: downloader headers, 3M/11.7K counts, Profile + Platform match, editable mapping,
+      duplicate marks, mockup layout (v1.21.0).
+- [ ] [P3] [videos] Import Excel: no "remember my mapping" per file layout; mapping is detected again each time.
+- [ ] [P3] [videos] Import Excel: a creator missing from Creators can only be assigned to an existing creator; add
+      "Create @handle" from the preview row (would call the Add Creator flow).
+- [ ] [P3] [videos] Imported videos have no thumbnail (creator avatar shown); a fetch of the Reel thumbnail is not built.
 - [ ] [P2] [videos] Hide / remove the 32 demo videos once real imports are in use (owner to decide).
 - [ ] [P3] [videos] "Add Video" still adds a session-only demo row; save it to library_store too.
 - [x] [P1] [data] Video Manager reads `library_store` videos (v1.19.0; Excel Sync + Import Excel rows show there). My Assets is wired since v1.8.0.

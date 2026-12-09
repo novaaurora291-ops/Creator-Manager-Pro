@@ -1,5 +1,6 @@
 """v1.19.0 Video Manager > Import Excel: column auto-detect, 3M / 11.7K parsing, creator matching, preview dialog,
-saving into library_store and the per-creator filter."""
+saving into library_store and the per-creator filter. v1.21.0: downloader-format tests live in
+tests/test_video_import_downloader.py."""
 
 import csv
 import os
@@ -199,18 +200,23 @@ class ImportDialogAndPageTests(unittest.TestCase):
         page = self._page()
         dialog = VideoImportDialog(self.path, page.creator_options(), set(), page)
         states = [dialog._row_state(row) for row in dialog.rows]
-        self.assertEqual(states, ["Ready", "Check creator", "Ready", "Choose creator"])
-        self.assertFalse(dialog.import_button.isEnabled())
+        self.assertEqual(states, ["Ready", "Needs creator", "Ready", "Needs creator"])
+        # v1.21.0: rows without a creator start unticked, so the matched ones can be imported right away
+        self.assertEqual([row.include for row in dialog.rows], [True, False, True, False])
+        self.assertTrue(dialog.import_button.isEnabled())
+        self.assertEqual(dialog.import_button.text(), "Import 2 Videos")
+        self.assertEqual(dialog.selected_label.text(), "2 of 4 selected")
         self.assertIn("2 need a creator", dialog.summary_label.text())
-        # row 2: pick the suggested creator; row 4: untick
+        # row 2: pick the suggested creator -> ticked + Ready; row 4: tick without a creator blocks the import
         combo = dialog.creator_combos[1]
         self.assertIn("suggested", combo.itemText(1))
         combo.setCurrentIndex(1)
-        from app.widgets.niche_fields import AccentCheckBox
-
-        dialog.table.cellWidget(3, 0).findChild(AccentCheckBox).setChecked(False)
-        self.assertTrue(dialog.import_button.isEnabled())
+        self.assertTrue(dialog.rows[1].include)
         self.assertEqual(dialog.import_button.text(), "Import 3 Videos")
+        dialog.checks[3].setChecked(True)
+        self.assertFalse(dialog.import_button.isEnabled())
+        dialog.checks[3].setChecked(False)
+        self.assertTrue(dialog.import_button.isEnabled())
         # editable mapping: unmapping Title blocks the import, Reset restores the detection
         dialog.mapping_combos["title"].setCurrentIndex(0)
         self.assertFalse(dialog.import_button.isEnabled())
@@ -218,6 +224,7 @@ class ImportDialogAndPageTests(unittest.TestCase):
         dialog.reset_mapping()
         self.assertEqual(dialog.mapping_badges["title"].text(), "Auto")
         self.assertTrue(dialog.import_button.isEnabled())  # picks and ticks survive the re-mapping
+        self.assertEqual(dialog.import_button.text(), "Import 3 Videos")
 
     def test_bulk_creator_and_save_and_filter(self):
         from app.storage.library_store import library_store
@@ -253,6 +260,7 @@ class ImportDialogAndPageTests(unittest.TestCase):
         existing = {vi.url_key(record.url) for record in records}
         again = VideoImportDialog(self.path, page2.creator_options(), existing, page2)
         self.assertEqual({row.problem for row in again.rows}, {"Already saved"})
+        self.assertEqual({again._row_state(row) for row in again.rows}, {"Duplicate"})
         self.assertFalse(again.import_button.isEnabled())
 
     def test_saved_video_actions_persist(self):

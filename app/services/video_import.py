@@ -12,6 +12,10 @@ Flow::
 Columns can have any name and any order: every column is scored on its header words *and* on what its first
 values look like (links, 3M / 11.7K counts, status words, @handles, long text), then each field takes the best
 column. Views vs likes without clear headers: the column with the bigger numbers is Views.
+
+v1.21.0: the downloader export (``# | Title | URL | Views | Likes | Profile | Platform | Status``) maps exactly:
+the header row may sit below title/blank rows, header names are matched case/space-insensitively, the "#"
+row-number column is never mapped, counts go through :func:`parse_metric` and creators match on Profile + Platform.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import median
 
-from app.services.import_links import LinkError, detect_link, parse_count
+from app.services.import_links import LinkError, detect_link
 from app.storage.creator_store import normalize_username
 from app.storage.library_store import VideoRecord
 
@@ -40,12 +44,15 @@ FIELD_LABELS = {
     "platform": "Platform",
 }
 REQUIRED_FIELDS = ("title", "url")
+CORE_FIELDS = ("title", "url", "views", "likes", "status", "creator")      # always shown in the mapping panel
+OPTIONAL_FIELDS = ("platform", "upload_status")                            # under "Optional fields"
+DUPLICATE_PROBLEMS = ("Already saved", "Duplicate in file")
 PREVIEW_LIMIT = 2000      # rows read from one file
 SAMPLE_ROWS = 25          # values looked at per column for detection
 
 _HEADER_WORDS = {
-    "title": ("title", "caption", "video title", "name", "description", "topic", "heading", "post"),
-    "url": ("url", "link", "video link", "source", "source url", "href", "reel", "permalink"),
+    "title": ("title", "caption", "video title", "video caption", "name", "description", "topic", "heading", "post"),
+    "url": ("url", "link", "video link", "video url", "source", "source url", "href", "reel", "permalink"),
     "views": ("views", "view", "plays", "play count", "view count", "impressions", "reach", "watch"),
     "likes": ("likes", "like", "hearts", "reactions", "like count", "favourites", "favorites"),
     "status": ("status", "download status", "download", "state", "progress"),
@@ -84,6 +91,10 @@ _URL_RE = re.compile(r"^(https?://|www\.)\S+|^(instagram|tiktok|youtube|youtu|fa
 _COUNT_RE = re.compile(r"^\s*\d[\d,.\s]*\s*(k|m|b|thousand|million|billion)?\s*(views|likes|plays)?\s*$",
                        re.IGNORECASE)
 _HANDLE_RE = re.compile(r"^@?[A-Za-z0-9._-]{2,40}$")
+# headers of a row-number column ("#", "No.", "Sr", "S.No", "Index") - never mapped to a field
+_INDEX_HEADERS = {"", "no", "nr", "num", "sr", "sr no", "s no", "sno", "serial", "serial no", "index", "row", "row no",
+                  "number", "idx"}
+HEADER_SCAN_ROWS = 20
 
 
 # ---------------------------------------------------------------------------------------- reading
@@ -105,8 +116,35 @@ def _text(value) -> str:
     return str(value).strip()
 
 
+def clean_header(text: str) -> str:
+    """Header as shown in the UI: trimmed, inner runs of spaces / line breaks collapsed (case kept)."""
+    return re.sub(r"\s+", " ", (text or "").strip())
+
+
+def _known_header_hits(row: list[str]) -> int:
+    """How many cells of ``row`` are a known header name (any field), case / spacing ignored."""
+    hits = 0
+    for cell in row:
+        name = _norm_header(cell)
+        if not name or _URL_RE.match(cell.strip()):
+            continue
+        if any(name == word for words in _HEADER_WORDS.values() for word in words):
+            hits += 1
+    return hits
+
+
 def _header_row(rows: list[list[str]]) -> int:
-    """First row (of the first 10) that looks like headers: >=2 non-empty text cells and no links / big numbers."""
+    """Index of the header row, -1 when the data starts right away.
+
+    First choice: the first row (of the first ``HEADER_SCAN_ROWS``) where >=2 cells are known header names and no
+    cell is a link - so a title row ("Extracted Links", export date...) or blank rows above the headers are skipped.
+    Fallback (unknown header names): the first row with >=2 cells that are mostly text, no links / big numbers.
+    """
+    for index, row in enumerate(rows[:HEADER_SCAN_ROWS]):
+        if any(_URL_RE.match(cell.strip()) for cell in row if cell):
+            break  # data reached: headers (if any) were above
+        if _known_header_hits(row) >= 2:
+            return index
     for index, row in enumerate(rows[:10]):
         cells = [cell for cell in row if cell]
         if len(cells) < 2:
@@ -126,7 +164,7 @@ def _finish(path: Path, sheet_name: str, raw: list[list[str]], sheet_names: list
     raw = [row + [""] * (width - len(row)) for row in raw]
     header_index = _header_row(raw)
     if header_index >= 0:
-        headers = [cell or f"Column {i + 1}" for i, cell in enumerate(raw[header_index])]
+        headers = [clean_header(cell) or f"Column {i + 1}" for i, cell in enumerate(raw[header_index])]
         body = raw[header_index + 1:]
     else:
         headers = [f"Column {i + 1}" for i in range(width)]
@@ -234,7 +272,7 @@ def _value_profile(values: list[str]) -> dict[str, float]:
         return {}
     count = len(filled)
     urls = sum(1 for value in filled if _URL_RE.match(value)) / count
-    counts = [parse_count(value) for value in filled if _COUNT_RE.match(value)]
+    counts = [parse_metric(value) for value in filled if _COUNT_RE.match(value)]
     numeric = len(counts) / count
     suffixed = sum(1 for value in filled if re.search(r"\d\s*[kmb]\b", value, re.IGNORECASE)) / count
     status = sum(1 for value in filled if _status_kind(value)) / count
@@ -273,13 +311,31 @@ def _value_score(profile: dict[str, float], key: str) -> float:
     return 0.0
 
 
+def is_index_column(header: str, values: list[str]) -> bool:
+    """A row-number column ("#", "No.", "Sr" ... or an unnamed 1, 2, 3 ... column): ignored by detection."""
+    name = _norm_header(header)
+    if name in _INDEX_HEADERS:
+        return True
+    if not header.startswith("Column "):
+        return False
+    filled = [value for value in values if value]
+    if len(filled) < 3 or not all(value.isdigit() for value in filled):
+        return False
+    numbers = [int(value) for value in filled]
+    return numbers == list(range(numbers[0], numbers[0] + len(numbers)))
+
+
 def detect_mapping(headers: list[str], rows: list[list[str]]) -> dict[str, int | None]:
-    """field -> column index (or None). Each column is used once, best scores first."""
+    """field -> column index (or None). Each column is used once, best scores first; row-number columns never."""
     columns = range(len(headers))
-    profiles = [_value_profile([row[i] if i < len(row) else "" for row in rows[:SAMPLE_ROWS]]) for i in columns]
+    samples = [[row[i] if i < len(row) else "" for row in rows[:SAMPLE_ROWS]] for i in columns]
+    profiles = [_value_profile(values) for values in samples]
+    ignored = {i for i in columns if is_index_column(headers[i], samples[i])}
     scores: list[tuple[float, str, int]] = []
     for key in FIELDS:
         for index in columns:
+            if index in ignored:
+                continue
             header = _header_score(headers[index], key)
             value = _value_score(profiles[index], key)
             if key in ("views", "likes") and header <= 0 and value <= 0:
@@ -292,7 +348,7 @@ def detect_mapping(headers: list[str], rows: list[list[str]]) -> dict[str, int |
                 scores.append((total, key, index))
     scores.sort(key=lambda item: -item[0])
     mapping: dict[str, int | None] = {key: None for key in FIELDS}
-    used: set[int] = set()
+    used: set[int] = set(ignored)
     for total, key, index in scores:
         if mapping[key] is None and index not in used:
             mapping[key] = index
@@ -350,7 +406,10 @@ def url_key(url: str) -> str:
     """Comparable form of a video URL (no scheme, www, query or trailing slash) for duplicate checks."""
     parsed = urllib.parse.urlparse(normalize_url(url))
     host = parsed.netloc.lower()
-    host = host[4:] if host.startswith("www.") else host
+    for prefix in ("www.", "m.", "web.", "mobile."):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+            break
     query = urllib.parse.parse_qs(parsed.query)
     keep = f"?v={query['v'][0]}" if "v" in query else ""
     return f"{host}{parsed.path.rstrip('/')}{keep}".lower()
@@ -388,6 +447,43 @@ def parse_status(download_text: str, upload_text: str = "") -> tuple[str, str]:
                 download = label
                 break
     return download, upload
+
+
+_METRIC_RE = re.compile(r"^(\d[\d,.\s']*)\s*(thousand|million|billion|[kmb])?\s*\+?\s*"
+                        r"(views?|likes?|plays?|hearts?|reactions?)?$", re.IGNORECASE)
+_METRIC_UNITS = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "billion": 1e9}
+
+
+def parse_metric(value) -> int | None:
+    """View / like count from a cell -> int, ``None`` when empty or not a count.
+
+    ``3M`` -> 3,000,000 · ``11.7K`` -> 11,700 · ``1.2B`` -> 1,200,000,000 · ``38,200`` / ``38 200`` -> 38,200 ·
+    ``4,5K`` (decimal comma) -> 4,500 · ``1.234.567`` -> 1,234,567 · ``12K views`` -> 12,000 · numeric cells as-is.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(round(value)) if value >= 0 else None
+    text = str(value).strip().replace("\u00a0", " ")
+    match = _METRIC_RE.match(text)
+    if not match:
+        return None
+    number, unit = match.group(1).strip().replace(" ", "").replace("'", ""), (match.group(2) or "").lower()
+    if number.count(".") > 1:                      # 1.234.567 = thousands dots
+        number = number.replace(".", "")
+    elif "," in number and "." in number:          # 1,234.5 or 1.234,5
+        number = number.replace(",", "") if number.rfind(".") > number.rfind(",") else \
+            number.replace(".", "").replace(",", ".")
+    elif "," in number:
+        head, _, tail = number.rpartition(",")
+        # decimal comma only with a unit (4,5K) or a 1-2 digit tail that cannot be thousands (1,5)
+        number = f"{head.replace(',', '')}.{tail}" if (unit and len(tail) != 3) or len(tail) in (1, 2) \
+            else number.replace(",", "")
+    try:
+        amount = float(number.rstrip("."))
+    except ValueError:
+        return None
+    return int(round(amount * _METRIC_UNITS.get(unit, 1)))
 
 
 def format_count(value: int | None) -> str:
@@ -432,14 +528,20 @@ class CreatorMatch:
 
 
 def match_creator(value: str, url: str, platform: str, options: list[CreatorOption]) -> CreatorMatch:
-    """Exact username (same platform first) = matched. Anything else must be chosen by the user."""
+    """Profile + Platform: same username on the same platform = matched.
+
+    With no platform known, a single saved creator with that username matches. The same username saved only on
+    another platform is "unclear" (offered as a suggestion, never auto-picked). Anything else must be chosen by the user.
+    """
     key = creator_key_from_text(value) or handle_from_url(url)
     if not key:
         return CreatorMatch(None, "missing")
     exact = [option for option in options if option.key == key]
-    if len(exact) > 1 and platform:
-        same = [option for option in exact if option.platform == platform]
-        exact = same or exact
+    if platform and exact:
+        same = [option for option in exact if option.platform.lower() == platform.lower()]
+        if not same:
+            return CreatorMatch(None, "unclear", tuple(exact))
+        exact = same
     if len(exact) == 1:
         return CreatorMatch(exact[0], "matched")
     if len(exact) > 1:
@@ -475,6 +577,10 @@ class ImportRow:
     def needs_creator(self) -> bool:
         return self.include and not self.problem and self.creator is None
 
+    @property
+    def duplicate(self) -> bool:
+        return self.problem in DUPLICATE_PROBLEMS
+
 
 def _cell(row: list[str], index: int | None) -> str:
     return row[index].strip() if index is not None and index < len(row) and row[index] else ""
@@ -493,8 +599,8 @@ def build_rows(sheet: Sheet, mapping: dict[str, int | None], options: list[Creat
         download, upload = parse_status(_cell(raw, mapping.get("status")), _cell(raw, mapping.get("upload_status")))
         creator_text = _cell(raw, mapping.get("creator"))
         match = match_creator(creator_text, url, platform, options)
-        row = ImportRow(index, title, url, parse_count(_cell(raw, mapping.get("views")) or None),
-                        parse_count(_cell(raw, mapping.get("likes")) or None), download, upload,
+        row = ImportRow(index, title, url, parse_metric(_cell(raw, mapping.get("views")) or None),
+                        parse_metric(_cell(raw, mapping.get("likes")) or None), download, upload,
                         platform or "Instagram", creator_text, match, match.option)
         if not title and not url:
             continue
@@ -524,7 +630,8 @@ def summary(rows: list[ImportRow]) -> dict[str, int]:
         "ready": sum(row.ready for row in rows),
         "needs_creator": sum(row.needs_creator for row in rows),
         "skipped": sum(1 for row in rows if row.problem or not row.include),
-        "duplicates": sum(1 for row in rows if row.problem in ("Already saved", "Duplicate in file")),
+        "duplicates": sum(1 for row in rows if row.duplicate),
+        "selected": sum(1 for row in rows if row.include and not row.problem),
     }
 
 

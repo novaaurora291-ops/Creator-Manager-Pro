@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-10
-**Version:** 1.20.0
+**Version:** 1.21.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -41,6 +41,8 @@
   open the "Manage Linked Creators" dialog (tabs All / Linked (N) / Available, row + bulk Link / Unlink, saved at once).
 - Creators multi-select (v1.20.0): drag box / Ctrl+click / right-click Select, Unselect, Select All, Unselect All,
   Link to Asset (pick one saved asset; group or single target; duplicates skipped; My Assets refreshes at once).
+- Video Manager Import Excel (v1.19.0, polished v1.21.0): downloader export headers, 3M / 11.7K counts, Profile +
+  Platform creator match, editable mapping, duplicates skipped; imported videos live in `library_store.videos`.
 
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
@@ -53,7 +55,23 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.20.0 Creators multi-select + Link to Asset; Manage Linked Creators redesign (2026-12-10)
+## Last change — v1.21.0 Video Manager Import Excel polish (2026-12-10)
+- Files: `app/services/video_import.py` (`clean_header`, `_known_header_hits` header-row scan, `is_index_column`,
+  `parse_metric`, Profile + Platform `match_creator`, `url_key` host prefixes, `CORE_FIELDS` / `OPTIONAL_FIELDS`,
+  `ImportRow.duplicate`, summary `selected`), `app/widgets/video_import.py` (mockup layout, chips, Assign unmatched,
+  select-all, lazy `_build_row` / `_build_visible`, `change_file`), new `app/styles/video_import.qss` (loaded onto the
+  dialog only), `app/pages/videos.py` (`save_import` duplicate guard, `page_numbers` pagination), tests
+  `tests/test_video_import.py` (updated) + new `tests/test_video_import_downloader.py`.
+- Live on the PC with the owner's real downloader file (688 rows, `clipro_links_20261030_022607.xlsx`, temp copy only,
+  deleted after) and a temp copy of the real creators.db: mapping auto-detected (# ignored); 688/688 rows parsed
+  exactly vs openpyxl (title with emojis/hashtags, full URL, views, likes, Facebook, Pending). With the 14 saved
+  creators: 0 matched / 688 Needs creator (`@kingzaythatruth` is not saved). After saving `@kingzaythatruth`
+  (Facebook) in the copy: 688 matched, 688 imported, All Videos tab + creator filter show 688 rows of that creator.
+  Re-import: 688 Duplicate, Import disabled, 0 saved, no duplicate URLs in the DB.
+- Owner action: save the creator `@kingzaythatruth` (Facebook) in Creators before importing that file, or pick a
+  creator in "Assign unmatched".
+
+## Previous change — v1.20.0 Creators multi-select + Link to Asset; Manage Linked Creators redesign (2026-12-10)
 - Files: new `app/widgets/selection.py` (shared SelectCheck / SelectionBand / RubberBandHost + selection math), new
   `app/services/creator_links.py` (handle rules + `link_events()`), `app/storage/library_store.py`
   (`link_creators` / `unlink_creators`), `app/widgets/creator_cards.py` (checked state, Ctrl+click, right-click),

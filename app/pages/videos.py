@@ -394,8 +394,16 @@ class VideosPage(QWidget):
 
     def save_import(self, rows: list[vi.ImportRow], path: str = "") -> int:
         niches = {normalize_username(c.username): c.niche for c in self._saved_creators()}
-        records = vi.to_records(rows, niches)
         store = library_store()
+        # v1.21.0: never save a video twice - skip URLs already in the library or repeated in this batch
+        saved_keys = {vi.url_key(record.url) for record in store.list_videos() if record.url}
+        records = []
+        for record in vi.to_records(rows, niches):
+            key = vi.url_key(record.url)
+            if key in saved_keys:
+                continue
+            saved_keys.add(key)
+            records.append(record)
         for record in records:
             store.add_video(record)
         if records:
@@ -507,13 +515,37 @@ class VideosPage(QWidget):
         previous = self._page_button("‹", self.current_page > 1)
         previous.clicked.connect(lambda: self.go_to_page(self.current_page - 1))
         self.page_buttons_layout.addWidget(previous)
-        for page in range(1, total_pages + 1):
+        for page in self.page_numbers(self.current_page, total_pages):
+            if page is None:  # v1.21.0: gap ("…") so 600+ imported videos don't make 70 page buttons
+                gap = QLabel("…")
+                gap.setObjectName("VideoPageGap")
+                gap.setFixedSize(18, 30)
+                gap.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.page_buttons_layout.addWidget(gap)
+                continue
             button = self._page_button(str(page), True, page == self.current_page)
             button.clicked.connect(lambda checked=False, value=page: self.go_to_page(value))
             self.page_buttons_layout.addWidget(button)
         following = self._page_button("›", self.current_page < total_pages)
         following.clicked.connect(lambda: self.go_to_page(self.current_page + 1))
         self.page_buttons_layout.addWidget(following)
+
+    @staticmethod
+    def page_numbers(current: int, total: int) -> list[int | None]:
+        """1 … 4 5 6 … 69 (None = gap). Up to 7 pages are all listed."""
+        if total <= 7:
+            return list(range(1, total + 1))
+        shown = sorted({1, total, *range(max(current - 1, 1), min(current + 1, total) + 1)})
+        if current <= 3:
+            shown = sorted({*range(1, 5), total})
+        elif current >= total - 2:
+            shown = sorted({1, *range(total - 3, total + 1)})
+        result: list[int | None] = []
+        for page in shown:
+            if result and page - result[-1] > 1:
+                result.append(None)
+            result.append(page)
+        return result
 
     @staticmethod
     def _page_button(text: str, enabled: bool, checked: bool = False) -> QPushButton:

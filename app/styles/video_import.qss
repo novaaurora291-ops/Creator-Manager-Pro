@@ -1,0 +1,84 @@
+/* Video Manager > Import Excel dialog (v1.21.0 redesign).
+   Loaded by app/widgets/video_import.py onto the dialog only (scoped), on top of theme.qss. */
+QDialog#VideoImportDialog { background: #FFFFFF; }
+QLabel#VideoImportTitle { font-size: 26px; font-weight: 800; color: #111111; }
+QPushButton#VideoImportClose { background: transparent; border: none; border-radius: 18px; }
+QPushButton#VideoImportClose:hover { background: #F1F1EC; }
+
+QFrame#VideoImportFileBar { background: #FBFBF8; border: 1px solid #E3E3DC; border-radius: 12px; }
+QLabel#VideoImportExcelBadge {
+    background: #1F8A4C; color: #FFFFFF; border-radius: 8px; font-size: 15px; font-weight: 800;
+}
+QLabel#VideoImportFileName { background: transparent; font-size: 15px; font-weight: 700; color: #111111; }
+QFrame#VideoImportVLine { background: #E3E3DC; border: none; }
+QFrame#VideoImportHLine { background: #ECECE6; border: none; }
+QPushButton#VideoImportOutlineButton {
+    background: #FFFFFF; border: 1px solid #CFCFC7; border-radius: 9px; padding: 0 14px;
+    font-size: 13px; font-weight: 600; color: #1A1A17;
+}
+QPushButton#VideoImportOutlineButton:hover { background: #F4F5EE; border-color: #A7D33C; }
+
+QFrame#VideoImportBody { background: #FFFFFF; border: 1px solid #E3E3DC; border-radius: 14px; }
+QWidget#VideoImportMapPanel, QWidget#VideoImportPreviewPanel { background: transparent; }
+QLabel#VideoImportCardTitle { background: transparent; font-size: 18px; font-weight: 700; color: #111111; }
+QLabel#VideoImportHint { background: transparent; font-size: 12px; color: #77776F; }
+QLabel#VideoImportFieldLabel { background: transparent; font-size: 13px; font-weight: 500; color: #2A2A25; }
+QLabel#VideoImportMapLabel { background: transparent; font-size: 14px; font-weight: 600; color: #1A1A17; }
+QLabel#VideoImportBadge { border-radius: 6px; padding: 0 6px; font-size: 10px; font-weight: 700; }
+QLabel#VideoImportBadge[state="auto"] { background: #E7FBD2; color: #4E7A26; }
+QLabel#VideoImportBadge[state="manual"] { background: #E1F4FD; color: #3486A0; }
+QLabel#VideoImportBadge[state="missing"] { background: #F1F1EC; color: #8A8A80; }
+
+QComboBox#VideoImportCombo, QComboBox#VideoImportCreatorCombo {
+    background: #FFFFFF; border: 1px solid #D5D5CD; border-radius: 8px; padding-left: 11px; padding-right: 30px;
+    font-size: 13px; color: #1A1A17;
+}
+QComboBox#VideoImportCombo:hover, QComboBox#VideoImportCreatorCombo:hover { border-color: #B9D97A; }
+QComboBox#VideoImportCombo:focus, QComboBox#VideoImportCreatorCombo:focus { border-color: #A7D33C; }
+QComboBox#VideoImportCombo::drop-down, QComboBox#VideoImportCreatorCombo::drop-down { border: none; width: 28px; }
+QComboBox#VideoImportCombo:disabled, QComboBox#VideoImportCreatorCombo:disabled {
+    background: #F6F6F2; color: #9A9A92; border-color: #E3E3DC;
+}
+
+QPushButton#VideoImportLinkButton {
+    background: transparent; border: none; color: #4E8A16; font-size: 13px; font-weight: 600; padding: 4px 4px;
+}
+QPushButton#VideoImportLinkButton:hover { color: #3E6F10; text-decoration: underline; }
+QPushButton#VideoImportOptionalToggle {
+    background: #F6F6F2; border: none; border-radius: 9px; padding: 0 12px; text-align: left;
+    font-size: 13px; font-weight: 500; color: #1A1A17;
+}
+QPushButton#VideoImportOptionalToggle:hover { background: #EFF4E2; }
+
+QPushButton#VideoImportChip {
+    background: #FFFFFF; border: 1px solid #D9D9D1; border-radius: 16px; padding: 0 16px;
+    font-size: 13px; font-weight: 600; color: #1A1A17;
+}
+QPushButton#VideoImportChip:hover { border-color: #B9D97A; background: #FAFDF2; }
+QPushButton#VideoImportChip:checked { background: #D7FF59; border: 1px solid #C2EB3C; }
+
+QTableWidget#VideoImportTable {
+    background: #FFFFFF; border: none; font-size: 13px; color: #1A1A17;
+}
+QTableWidget#VideoImportTable::item { border-bottom: 1px solid #F0F0EA; padding-left: 6px; }
+QTableWidget#VideoImportTable QHeaderView { background: #F7F7F3; border: none; }
+QTableWidget#VideoImportTable QHeaderView::section {
+    background: #F7F7F3; border: none; border-bottom: 1px solid #E6E6DF; padding: 8px 6px;
+    font-size: 13px; font-weight: 600; color: #2A2A25;
+}
+QLabel#VideoImportRowTitle { background: transparent; font-size: 13px; font-weight: 700; color: #111111; }
+QLabel#VideoImportRowHost { background: transparent; font-size: 12px; color: #6A6A62; }
+
+QFrame#VideoImportFooter { background: transparent; border-top: 1px solid #ECECE6; }
+QLabel#VideoImportSelected { background: transparent; font-size: 15px; font-weight: 600; color: #1A1A17; }
+QLabel#VideoImportSummary { background: transparent; font-size: 12px; font-weight: 500; color: #6A6A62; }
+QPushButton#VideoImportCancel {
+    background: #FFFFFF; border: 1px solid #BDBDB5; border-radius: 10px; font-size: 16px; color: #1A1A17;
+}
+QPushButton#VideoImportCancel:hover { background: #F4F5EE; }
+QPushButton#VideoImportPrimary {
+    background: #C4F53A; border: none; border-radius: 10px; font-size: 17px; font-weight: 700; color: #111111;
+    padding: 0 26px;
+}
+QPushButton#VideoImportPrimary:hover { background: #B7EA2A; }
+QPushButton#VideoImportPrimary:disabled { background: #E6F5C4; color: #8A8A80; }
