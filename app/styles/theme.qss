@@ -1277,3 +1277,52 @@ QTableWidget#VideoImportTable QHeaderView::section {
     font-size: 12px; font-weight: 700; color: #1A1A17;
 }
 QLabel#VideoImportSummary { font-size: 13px; font-weight: 600; color: #3B3B35; }
+
+/* ---- v1.20.0 Creators multi-select + Link to Asset ---- */
+QFrame#CreatorCard[checked="true"] { background: #F6FDE6; border: 2px solid #A9E21F; }
+QFrame#CreatorCard[checked="true"]:hover { border: 2px solid #98D214; }
+QLabel#CreatorSelectedCount {
+    background: #EAFBB9; color: #111111; border-radius: 9px; padding: 2px 10px; font-size: 12px; font-weight: 700;
+}
+QLabel#CreatorLinkNotice { background: transparent; color: #4E7A26; font-size: 12px; font-weight: 600; }
+QFrame#AssetPickRow { background: #FFFFFF; border: none; border-bottom: 1px solid #EDEDE7; }
+QFrame#AssetPickRow:hover { background: #FAFDF2; }
+QFrame#AssetPickRow[checked="true"] { background: #F1FBDC; }
+QLabel#AssetPickCount { background: transparent; font-size: 12px; color: #55554E; }
+QLabel#AssetPickSubtitle { font-size: 13px; color: #55554E; }
+
+/* ---- v1.20.0 Manage Linked Creators dialog ---- */
+QLabel#LinkCreatorsTitle { font-size: 28px; font-weight: 800; color: #111111; }
+QLabel#LinkTargetText { font-size: 20px; color: #2A2A25; }
+QLabel#LinkTargetKind { font-size: 13px; color: #55554E; }
+QPushButton#ManageTab {
+    background: #FFFFFF; border: 1px solid #D5D5CD; border-radius: 18px; padding: 0 18px;
+    font-size: 14px; font-weight: 600; color: #1A1A17;
+}
+QPushButton#ManageTab:hover { background: #F6F7F0; }
+QPushButton#ManageTab:checked { background: #B7F12B; border: 1px solid #B7F12B; color: #111111; }
+QFrame#LinkCreatorRow[linked="true"] { background: #FFFFFF; }
+QFrame#LinkCreatorRow[linked="true"]:hover { background: #FAFDF2; }
+QFrame#LinkCreatorRow[checked="true"] { background: #F1FBDC; }
+QLabel#LinkCreatorName { font-size: 14px; }
+QLabel#LinkCreatorFollowers { background: transparent; font-size: 14px; font-weight: 600; color: #111111; }
+QLabel#ManageStatusPill { border-radius: 13px; font-size: 12px; font-weight: 700; }
+QLabel#ManageStatusPill[status="linked"] { background: #E3F7D3; color: #3F7A1E; }
+QLabel#ManageStatusPill[status="available"] { background: #EFEFEA; color: #6B6B63; }
+QPushButton#ManageUnlinkButton {
+    background: #FFFFFF; border: 1px solid #BDBDB5; border-radius: 9px; font-size: 13px; font-weight: 500;
+    color: #1A1A17; padding: 0 10px;
+}
+QPushButton#ManageUnlinkButton:hover { background: #F4F5EE; }
+QPushButton#ManageLinkButton {
+    background: #B7F12B; border: none; border-radius: 9px; font-size: 13px; font-weight: 500; color: #111111;
+    padding: 0 10px;
+}
+QPushButton#ManageLinkButton:hover { background: #C9F348; }
+QPushButton#UnlinkSelectedButton {
+    background: #FFFFFF; border: 1px solid #BDBDB5; border-radius: 10px; font-size: 15px; font-weight: 600;
+    color: #1A1A17; padding: 0 18px;
+}
+QPushButton#UnlinkSelectedButton:hover { background: #F4F5EE; }
+QPushButton#UnlinkSelectedButton:disabled { color: #A3A39B; border-color: #DDDDD5; }
+QPushButton#LinkSelectedButton { font-size: 15px; }

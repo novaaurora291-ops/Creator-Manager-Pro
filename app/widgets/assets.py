@@ -33,6 +33,7 @@ from app.data.video_data import VIDEO_CREATORS
 from app.resources.icons import _svg, icon
 from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, IconLabel, Pill
+from app.widgets.selection import RubberBandHost, SelectCheck, SelectionBand  # noqa: F401 (re-exported)
 
 
 # --------------------------------------------------------------------------- artwork
@@ -264,43 +265,6 @@ class CreatorStack(QWidget):
 
 # --------------------------------------------------------------------------- horizontal asset card
 
-class SelectCheck(QAbstractButton):
-    """Small code-drawn checkbox shown on multi-selected asset cards: lime fill, black tick (v1.11.0)."""
-
-    SIZE = 20
-
-    def __init__(self, parent: QWidget | None = None):
-        super().__init__(parent)
-        self.setObjectName("AssetSelectCheck")
-        self.setCheckable(True)
-        self.setFixedSize(self.SIZE, self.SIZE)
-        self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.setToolTip("Selected - click to unselect")
-
-    def sizeHint(self) -> QSize:
-        return QSize(self.SIZE, self.SIZE)
-
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        box = QRectF(1, 1, self.SIZE - 2, self.SIZE - 2)
-        if self.isChecked():
-            painter.setPen(QPen(QColor("#1A1A17"), 1.4))
-            painter.setBrush(QColor("#C6F012"))
-            painter.drawRoundedRect(box, 4, 4)
-            pen = QPen(QColor("#111111"), 2.0)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-            painter.setPen(pen)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawPolyline(QPolygonF([QPointF(5.5, 10.2), QPointF(8.6, 13.3), QPointF(14.6, 6.9)]))
-        else:
-            painter.setPen(QPen(QColor("#B9BBB0"), 1.2))
-            painter.setBrush(QColor("#FFFFFF"))
-            painter.drawRoundedRect(box, 4, 4)
-        painter.end()
-
-
 class AssetCard(QFrame):
     """Horizontal asset card: avatar | badges, name, handle, platform; bottom stats row.
 
@@ -468,89 +432,11 @@ class AssetCard(QFrame):
         event.accept()
 
 
-class SelectionBand(QWidget):
-    """Lime, semi-transparent rubber-band box drawn above the asset cards while dragging (mouse passes through)."""
-
-    def __init__(self, parent: QWidget):
-        super().__init__(parent)
-        self.setObjectName("AssetSelectionBand")
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
-        self.hide()
-
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(124, 190, 20, 230), 1.5))
-        painter.setBrush(QColor(198, 240, 18, 60))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.75, 0.75, -0.75, -0.75), 4, 4)
-        painter.end()
-
-
-class AssetGridHost(QWidget):
-    """Scroll content of the asset grid. A left-drag that starts on empty space draws a SelectionBand and emits the
-    band rectangle (host coordinates) live; a plain click on empty space emits ``emptyClicked``; right-click on empty
-    space emits ``contextRequested``. Ctrl while dragging adds to the current selection (``additive``)."""
-
-    bandChanged = Signal(QRect, bool)
-    bandFinished = Signal()
-    emptyClicked = Signal()
-    contextRequested = Signal(QPoint)
-
-    DRAG_THRESHOLD = 4
+class AssetGridHost(RubberBandHost):
+    """Scroll content of the asset grid (v1.11.0): rubber-band selection on empty space (see app.widgets.selection)."""
 
     def __init__(self, parent: QWidget | None = None):
-        super().__init__(parent)
-        self.setObjectName("AssetCardsHost")
-        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.band = SelectionBand(self)
-        self._origin: QPoint | None = None
-        self._dragging = False
-        self._additive = False
-
-    def band_rect(self, point: QPoint) -> QRect:
-        return QRect(self._origin, point).normalized() if self._origin is not None else QRect()
-
-    def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.setFocus(Qt.FocusReason.MouseFocusReason)
-            self._origin = event.position().toPoint()
-            self._dragging = False
-            self._additive = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event) -> None:
-        if self._origin is None:
-            return super().mouseMoveEvent(event)
-        point = event.position().toPoint()
-        if not self._dragging and (point - self._origin).manhattanLength() < self.DRAG_THRESHOLD:
-            return
-        self._dragging = True
-        rect = self.band_rect(point)
-        self.band.setGeometry(rect)
-        self.band.show()
-        self.band.raise_()
-        self.bandChanged.emit(rect, self._additive)
-        event.accept()
-
-    def mouseReleaseEvent(self, event) -> None:
-        if event.button() != Qt.MouseButton.LeftButton or self._origin is None:
-            return super().mouseReleaseEvent(event)
-        dragged = self._dragging
-        self._origin = None
-        self._dragging = False
-        self.band.hide()
-        if dragged:
-            self.bandFinished.emit()
-        elif not self._additive:
-            self.emptyClicked.emit()
-        event.accept()
-
-    def contextMenuEvent(self, event) -> None:
-        self.contextRequested.emit(event.globalPos())
-        event.accept()
+        super().__init__(parent, object_name="AssetCardsHost")
 
 
 # --------------------------------------------------------------------------- details

@@ -22,8 +22,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       a source for subscribers / channel total views (`asset_metrics` is ready, nothing writes it); RSS lists only the
       15 latest uploads (older videos keep their last snapshot). Instagram / TikTok / Facebook asset sync not built.
 
-- [ ] [P3] [assets] Link Creators dialog has no Unlink (use Edit Asset > Linked Creators picker, v1.14.0); demo assets keep links
-      in memory only.
+- [x] [P3] [assets] Link Creators dialog Unlink — done in v1.20.0 (Manage Linked Creators: row + bulk Unlink).
+- [ ] [P3] [assets] Demo assets keep links in memory only (not saved; Creators > Link to Asset lists saved assets only).
+- [ ] [P3] [creators] Creators multi-select: no Shift+click range and no Ctrl+A; a filter change drops hidden cards from
+      the selection (same as My Assets). Creators that share a username on two platforms share one selection key.
+- [ ] [P3] [creators] The owner's real data had no saved assets on 2026-12-10, so Link to Asset was verified on a temp
+      copy with one added asset — the picker says "No saved assets yet" until one is added in My Assets.
 
 ## Technical debt / possible bugs
 - [ ] [P2] [gemini] Gemini Web Chat often answers "Sorry, something went wrong" / "I encountered an error" or times out

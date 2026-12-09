@@ -1,4 +1,4 @@
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
@@ -14,6 +14,7 @@ from app.data.sample_data import Creator
 from app.resources.icons import icon
 from app.widgets.avatar import CreatorAvatar
 from app.widgets.common import ElidedLabel, Pill
+from app.widgets.selection import SelectCheck
 
 
 NICHE_COLORS = {
@@ -80,8 +81,13 @@ class FavoriteButton(QToolButton):
 
 
 class CreatorCard(QFrame):
+    """Creator tile (grid) / row (list). v1.20.0 multi-select: Ctrl+click emits ``toggleRequested``, right-click
+    ``contextRequested``; the checked state shows a lime tint + border and a lime checkbox next to the bookmark."""
+
     selected = Signal(str)
     favoriteClicked = Signal(str)
+    toggleRequested = Signal(str)
+    contextRequested = Signal(str, QPoint)
 
     def __init__(self, creator: Creator, list_mode: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
@@ -89,6 +95,12 @@ class CreatorCard(QFrame):
         self.list_mode = list_mode
         self.setObjectName("CreatorCard")
         self.setProperty("selected", False)
+        self.setProperty("checked", False)
+        self.check = SelectCheck()
+        self.check.setObjectName("CreatorSelectCheck")
+        self.check.setToolTip("Selected - click to unselect")
+        self.check.clicked.connect(lambda _c=False: self.toggleRequested.emit(self.creator.username))
+        self.check.setVisible(False)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self)
@@ -132,6 +144,7 @@ class CreatorCard(QFrame):
         top = QHBoxLayout()
         top.addWidget(StatusBadge(self.creator.status))
         top.addStretch()
+        top.addWidget(self.check, alignment=Qt.AlignmentFlag.AlignVCenter)
         top.addWidget(self._favorite_button())
         layout.addLayout(top)
         source = self.creator.photo_path or None
@@ -173,6 +186,7 @@ class CreatorCard(QFrame):
         statistics.setMinimumWidth(245)
         statistics.setMaximumWidth(300)
         layout.addWidget(statistics, alignment=Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.check, alignment=Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(self._favorite_button(), alignment=Qt.AlignmentFlag.AlignVCenter)
         self.setFixedHeight(102)
         return content
@@ -182,10 +196,39 @@ class CreatorCard(QFrame):
         self.style().unpolish(self)
         self.style().polish(self)
 
+    def is_checked(self) -> bool:
+        return bool(self.property("checked"))
+
+    def set_checked(self, checked: bool) -> None:
+        """Multi-select state (separate from the details `selected` highlight)."""
+        checked = bool(checked)
+        self.check.setChecked(checked)
+        self.check.setVisible(checked)
+        if checked == self.is_checked():
+            return
+        self.setProperty("checked", checked)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+
+    def mousePressEvent(self, event) -> None:
+        # accept so a press on a card never starts the grid's drag box (the host only sees empty-space presses)
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
-            self.selected.emit(self.creator.username)
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.toggleRequested.emit(self.creator.username)
+            else:
+                self.selected.emit(self.creator.username)
         super().mouseReleaseEvent(event)
+
+    def contextMenuEvent(self, event) -> None:
+        self.contextRequested.emit(self.creator.username, event.globalPos())
+        event.accept()
 
 
 class Spinner(QWidget):

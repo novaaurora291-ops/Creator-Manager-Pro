@@ -1,7 +1,7 @@
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QCursor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -43,6 +44,7 @@ from app.widgets.advanced_filter import AdvancedFilterPanel, AdvancedFilterState
 from app.widgets.common import IconLabel
 from app.widgets.creator_cards import CreatorCard, PendingCreatorCard
 from app.widgets.creator_details import CreatorDetailsPanel
+from app.widgets.selection import RubberBandHost, band_hits, band_selection, context_targets, toggle_key
 
 
 def _short(text: str, limit: int = 70) -> str:
@@ -50,7 +52,12 @@ def _short(text: str, limit: int = 70) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-class GalleryContainer(QWidget):
+class GalleryContainer(RubberBandHost):
+    """Card grid content. v1.20.0: drag on empty space draws a dashed lime selection box (app.widgets.selection)."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent, object_name="CreatorGalleryHost", dashed=True, band_name="CreatorSelectionBand")
+
     def minimumSizeHint(self):
         return QSize(0, self.layout().sizeHint().height())
 
@@ -81,6 +88,10 @@ class CreatorsPage(QWidget):
         self.advanced_filters = AdvancedFilterState()
         self.view_mode = "grid"
         self.cards: list[CreatorCard] = []
+        # v1.20.0 multi-select (usernames), separate from the Creator Details selection
+        self.checked_usernames: set[str] = set()
+        self._band_base: set[str] = set()
+        self.library = None  # library_store for "Link to Asset" (tests inject a temp LibraryStore)
         self._gallery_columns = 4
         self._body_mode = ""
         self._top_columns = 0
@@ -284,10 +295,29 @@ class CreatorsPage(QWidget):
         self.quick_notice.setVisible(False)
         self.outer_layout.addWidget(self.quick_notice)
 
+        # v1.20.0: "N selected" (left, live) + Link to Asset result, "Showing X of Y creators" (right)
+        self.result_row = QWidget()
+        self.result_row.setObjectName("CreatorResultRow")
+        result_layout = QHBoxLayout(self.result_row)
+        result_layout.setContentsMargins(0, 0, 0, 0)
+        result_layout.setSpacing(12)
+        self.selected_count = QLabel()
+        self.selected_count.setObjectName("CreatorSelectedCount")
+        self.selected_count.setVisible(False)
+        result_layout.addWidget(self.selected_count)
+        self.link_notice = QLabel()
+        self.link_notice.setObjectName("CreatorLinkNotice")
+        self.link_notice.setVisible(False)
+        result_layout.addWidget(self.link_notice)
+        result_layout.addStretch(1)
         self.result_count = QLabel()
         self.result_count.setObjectName("CreatorResultCount")
         self.result_count.setAlignment(Qt.AlignmentFlag.AlignRight)
-        self.outer_layout.addWidget(self.result_count)
+        result_layout.addWidget(self.result_count)
+        self.outer_layout.addWidget(self.result_row)
+        self._link_notice_timer = QTimer(self)
+        self._link_notice_timer.setSingleShot(True)
+        self._link_notice_timer.timeout.connect(lambda: self.link_notice.setVisible(False))
 
     def _build_body(self) -> None:
         self.body_layout = QGridLayout()
@@ -309,6 +339,13 @@ class CreatorsPage(QWidget):
         self.gallery_layout.setHorizontalSpacing(12)
         self.gallery_layout.setVerticalSpacing(12)
         self.gallery_scroll.setWidget(self.gallery_container)
+        self.gallery_container.bandChanged.connect(self._on_band)
+        self.gallery_container.bandFinished.connect(lambda: setattr(self, "_band_base", set(self.checked_usernames)))
+        self.gallery_container.emptyClicked.connect(self.unselect_all)
+        self.gallery_container.contextRequested.connect(lambda pos: self.open_selection_menu(None, pos))
+        escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.gallery_scroll)
+        escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        escape.activated.connect(self.unselect_all)
 
         self.empty_widget = QWidget()
         self.empty_widget.setMinimumHeight(250)
@@ -438,12 +475,18 @@ class CreatorsPage(QWidget):
         if self._fresh_ids:
             rank = {creator_id: index for index, creator_id in enumerate(self._fresh_ids)}
             visible = sorted(visible, key=lambda creator: rank.get(creator.id, len(rank)))
+        self.checked_usernames &= {creator.username for creator in visible}  # never keep cards the filters hide
+        self._band_base = set(self.checked_usernames)
         for creator in visible:
             card = CreatorCard(creator, self.view_mode == "list")
             card.selected.connect(self.select_creator)
             card.favoriteClicked.connect(self.toggle_favorite)
+            card.toggleRequested.connect(self.toggle_checked)
+            card.contextRequested.connect(self.open_selection_menu)
             card.set_selected(creator.username == self.selected_username)
+            card.set_checked(creator.username in self.checked_usernames)
             self.cards.append(card)
+        self._refresh_selected_count()
         self._arrange_gallery()
         self.gallery_scroll.verticalScrollBar().setValue(0)
         self.refresh_details()
@@ -500,6 +543,127 @@ class CreatorsPage(QWidget):
             card.set_selected(False)
         self.refresh_details()
         self._apply_layout(self.width())
+
+    # ----- multi-select + Link to Asset (v1.20.0)
+    def _refresh_selected_count(self) -> None:
+        count = len(self.checked_usernames)
+        self.selected_count.setText(f"{count} selected")
+        self.selected_count.setVisible(count > 0)
+
+    def _sync_checks(self) -> None:
+        for card in self.cards:
+            card.set_checked(card.creator.username in self.checked_usernames)
+        self._refresh_selected_count()
+
+    def selected_creators(self) -> list[Creator]:
+        """Multi-selected creators in grid order."""
+        return [card.creator for card in self.cards if card.creator.username in self.checked_usernames]
+
+    def set_checked_usernames(self, usernames) -> None:
+        visible = {card.creator.username for card in self.cards}
+        self.checked_usernames = set(usernames) & visible
+        self._band_base = set(self.checked_usernames)
+        self._sync_checks()
+
+    def toggle_checked(self, username: str) -> None:
+        """Ctrl+click on a card (or a click on its checkbox)."""
+        self.set_checked_usernames(toggle_key(self.checked_usernames, username))
+
+    def select_all(self) -> None:
+        """Select every card the current niche tab / search / filters show."""
+        self.set_checked_usernames(creator.username for creator in self._filtered_creators())
+
+    def unselect_all(self) -> None:
+        if self.checked_usernames:
+            self.set_checked_usernames(())
+
+    def _on_band(self, rect: QRect, additive: bool) -> None:
+        """Live drag box: cards it touches highlight while dragging; the result stays selected on release."""
+        hits = band_hits(((card.creator.username, card.geometry()) for card in self.cards if card.isVisible()), rect)
+        self.checked_usernames = band_selection(self._band_base, hits, additive)
+        self._sync_checks()
+
+    def link_targets(self, username: str | None) -> list[Creator]:
+        """Right-click target set: the whole selection when the card is selected (or on empty space), else that card."""
+        order = [card.creator.username for card in self.cards if card.creator.username in self.checked_usernames]
+        return [creator for name in context_targets(username, order) if (creator := self._creator(name)) is not None]
+
+    def selection_menu(self, username: str | None = None) -> QMenu:
+        """Right-click menu: Select, Unselect, Select All, Unselect All, divider, Link to Asset. Right-click never
+        changes the selection by itself, so a group stays selected when one of its cards is right-clicked."""
+        menu = QMenu(self)
+        menu.setObjectName("AssetSelectionMenu")
+        menu.target = username
+        on_card = username is not None and self._creator(username) is not None
+        checked = on_card and username in self.checked_usernames
+        select = menu.addAction(icon("check-square", "#171717", 18), "Select",
+                                lambda name=username: self.set_checked_usernames(self.checked_usernames | {name}))
+        select.setEnabled(on_card and not checked)
+        unselect = menu.addAction(icon("square", "#171717", 18), "Unselect",
+                                  lambda name=username: self.set_checked_usernames(self.checked_usernames - {name}))
+        unselect.setEnabled(bool(checked))
+        select_all = menu.addAction(icon("check-square", "#171717", 18), "Select All", self.select_all)
+        select_all.setEnabled(bool(self.cards))
+        unselect_all = menu.addAction(icon("square", "#171717", 18), "Unselect All", self.unselect_all)
+        unselect_all.setEnabled(bool(self.checked_usernames))
+        menu.addSeparator()
+        targets = self.link_targets(username if on_card else None)
+        link = menu.addAction(icon("link", "#171717", 18), "Link to Asset",
+                              lambda name=username if on_card else None: self.link_to_asset(name))
+        link.setEnabled(bool(targets))
+        menu.link_targets = [creator.username for creator in targets]
+        return menu
+
+    def open_selection_menu(self, username: str | None, global_pos: QPoint) -> None:
+        menu = self.selection_menu(username)
+        menu.exec(global_pos)
+        menu.deleteLater()
+
+    def library_store(self):
+        if self.library is None:
+            from app.storage.library_store import library_store
+
+            self.library = library_store()
+        return self.library
+
+    def link_to_asset(self, username: str | None = None) -> int:
+        """Link to Asset: pick one saved asset (My Assets), then link the target creators to it. Returns added count."""
+        from app.widgets.link_creators import AssetPickerDialog
+
+        creators = self.link_targets(username)
+        if not creators:
+            return 0
+        try:
+            records = self.library_store().list_assets()
+        except Exception:
+            records = []
+        dialog = AssetPickerDialog(records, len(creators), self)
+        self.last_asset_picker = dialog
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.chosen_id() is None:
+            return 0
+        return self.link_creators_to_asset(dialog.chosen_id(), creators)
+
+    def link_creators_to_asset(self, asset_id: int, creators) -> int:
+        """Persist links (duplicates skipped), tell My Assets, show a short result next to the selection count."""
+        from app.services.creator_links import clean_handle, notify_changed
+
+        handles = [clean_handle(creator.username) for creator in creators if clean_handle(creator.username)]
+        store = self.library_store()
+        added = store.link_creators(asset_id, handles)
+        record = store.get_asset(asset_id)
+        name = (record.name if record else "") or "asset"
+        skipped = len(handles) - len(added)
+        if added:
+            notify_changed(asset_id, self)
+            text = f"Linked {len(added)} creator{'s' if len(added) != 1 else ''} to {name}"
+            if skipped:
+                text += f" · {skipped} already linked"
+        else:
+            text = f"Already linked to {name}"
+        self.link_notice.setText(text)
+        self.link_notice.setVisible(True)
+        self._link_notice_timer.start(6000)
+        return len(added)
 
     def set_search(self, text: str) -> None:
         self.search_text = text.strip()

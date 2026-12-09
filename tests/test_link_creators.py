@@ -1,8 +1,8 @@
-"""Tests for the My Assets Link Creators dialog (v1.13.0): rows / photo-or-initials, search + platform filter keep
-checked creators, header checkbox selects visible eligible rows, Linked rows can't be selected (no duplicate links),
-live footer count + disabled Link button, Cancel saves nothing, single + multiple links saved in one go, links survive
-a fresh store + page (restart), right-click "Link Creator" targets the right-clicked asset even with others selected,
-and the details Link Creator button opens the same dialog.
+"""Tests for the My Assets Link Creators dialog (v1.13.0, redesigned as "Manage Linked Creators" in v1.20.0): rows /
+photo-or-initials, search + platform filter keep checked creators, header checkbox selects visible rows, linked rows
+show "Linked" and are never linked twice, live footer counts + disabled buttons, closing without an action saves
+nothing, single + multiple links saved in one go, links survive a fresh store + page (restart), right-click "Link
+Creator" targets the right-clicked asset even with others selected, and the details button opens the same dialog.
 
 Temp LibraryStore + temp CreatorStore only; QMessageBox mocked; dialogs never shown modally (exec is patched).
 """
@@ -99,14 +99,15 @@ class LinkCreatorsTests(unittest.TestCase):
         return dialog
 
     def _key(self, dialog, username):
-        return next(k for k, c, _l in dialog.entries if c.username.lstrip("@") == username)
+        return next(k for k, c in dialog.entries if c.username.lstrip("@") == username)
 
     def test_dialog_rows_header_and_footer(self):
         page = self._page()
         dialog = self._dialog(page, self.skales)
         dialog.show()
         self.app.processEvents()
-        self.assertEqual(dialog.target_label.text(), "Link to <b>Skales Fashion</b>")
+        self.assertIn("Link to </span>", dialog.target_label.text())
+        self.assertIn("Skales Fashion</span>", dialog.target_label.text())
         self.assertEqual(len(dialog.rows), 5)
         row = dialog.rows[self._key(dialog, "braidqueen")]
         self.assertEqual(row.name_label.text(), "Braid Queen")
@@ -116,30 +117,34 @@ class LinkCreatorsTests(unittest.TestCase):
         self.assertFalse(row.has_photo)  # no photo -> initials avatar
         self.assertEqual(dialog.count_label.text(), "0 selected")
         self.assertFalse(dialog.link_button.isEnabled())
+        self.assertFalse(dialog.unlink_button.isEnabled())
         dialog.toggle(self._key(dialog, "ali.reels"))
         dialog.toggle(self._key(dialog, "braidqueen"))
         dialog.toggle(self._key(dialog, "curlcaredaily"))
         self.assertEqual(dialog.count_label.text(), "3 selected")
-        self.assertEqual(dialog.link_button.text(), "Link Selected (3)")
+        self.assertEqual(dialog.link_button.text().strip(), "Link Selected (3)")
         self.assertTrue(dialog.link_button.isEnabled())
         self.assertEqual(row.property("checked"), "true")  # lime highlight
         dialog.toggle(self._key(dialog, "braidqueen"))
-        self.assertEqual(dialog.link_button.text(), "Link Selected (2)")
+        self.assertEqual(dialog.link_button.text().strip(), "Link Selected (2)")
         self.assertEqual(row.property("checked"), "false")
 
-    def test_linked_creator_shows_linked_and_cannot_be_selected(self):
+    def test_linked_creator_shows_linked_and_counts_apart(self):
         page = self._page()
         dialog = self._dialog(page, self.skales)
         key = self._key(dialog, "hairbynay")
         row = dialog.rows[key]
         self.assertTrue(row.linked)
-        self.assertEqual(row.linked_badge.text(), "Linked")
+        self.assertEqual(row.status_pill.text(), "Linked")
+        dialog.toggle(key)  # v1.20.0: linked rows can be checked (for Unlink Selected)
+        self.assertEqual(dialog.selected, {key})
+        self.assertEqual(dialog.link_button.text().strip(), "Link Selected (0)")
+        self.assertEqual(dialog.unlink_button.text().strip(), "Unlink Selected (1)")
         dialog.toggle(key)
-        self.assertEqual(dialog.selected, set())
-        dialog.toggle_visible()  # header checkbox: all visible eligible = 4
-        self.assertEqual(len(dialog.selected), 4)
-        self.assertNotIn(key, dialog.selected)
+        dialog.toggle_visible()  # header checkbox: all visible rows = 5
+        self.assertEqual(len(dialog.selected), 5)
         self.assertTrue(dialog.header_check.isChecked())
+        self.assertEqual(dialog.link_button.text().strip(), "Link Selected (4)")
         dialog.toggle_visible()
         self.assertEqual(dialog.selected, set())
 
@@ -166,7 +171,9 @@ class LinkCreatorsTests(unittest.TestCase):
         def fake_exec(dialog):
             for username in usernames:
                 dialog.toggle(self._key(dialog, username))
-            return QDialog.DialogCode.Accepted if accept else QDialog.DialogCode.Rejected
+            if accept:
+                dialog.link_selected()  # v1.20.0: saved at once
+            return QDialog.DialogCode.Rejected  # Close
 
         with mock.patch("app.widgets.link_creators.LinkCreatorsDialog.exec", fake_exec):
             page.link_creator(identifier)
@@ -195,6 +202,7 @@ class LinkCreatorsTests(unittest.TestCase):
         self.assertEqual(len(self._asset(page, self.skales).creators), 4)
         dialog = self._dialog(page, self.skales)
         self.assertEqual(sum(row.linked for row in dialog.rows.values()), 4)
+        self.assertEqual(dialog.tab_buttons["Linked"].text(), "Linked (4)")
 
     def test_cancel_saves_nothing(self):
         page = self._page()
@@ -202,7 +210,7 @@ class LinkCreatorsTests(unittest.TestCase):
         self._run_link(page, target, ["ali.reels", "fadestudio"], accept=False)
         self.assertEqual(self.store.get_asset(self.urban.id).linked_creators, "")
         dialog = self._dialog(page, self.urban)
-        dialog.cancel_button.click()
+        dialog.close_button.click()
         self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
 
     def test_right_click_targets_right_clicked_asset(self):
@@ -221,7 +229,8 @@ class LinkCreatorsTests(unittest.TestCase):
         def fake_exec(dialog):
             seen.append(dialog.asset.name)
             dialog.toggle(self._key(dialog, "fadestudio"))
-            return QDialog.DialogCode.Accepted
+            dialog.link_selected()
+            return QDialog.DialogCode.Rejected
 
         with mock.patch("app.widgets.link_creators.LinkCreatorsDialog.exec", fake_exec):
             actions[0].trigger()

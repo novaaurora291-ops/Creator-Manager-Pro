@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-09 · **Version:** 1.19.0 · **Branch:** `main`
+**Last updated:** 2026-12-10 · **Version:** 1.20.0 · **Branch:** `main`
 
 ---
 
@@ -115,6 +115,11 @@ Tests in `tests/test_quick_add.py` + `tests/test_platform_accounts.py`.
 rate-limited rows retry (same row) only after a 120 s cooldown; Quick Add inline Retry Failed.
 **v1.19.0:** Video Manager Import Excel is real (`app/services/video_import.py`, `app/widgets/video_import.py`,
 `tests/test_video_import.py`); imported videos live in `library_store.videos`. Demo rows still show beside them.
+**v1.20.0:** Creators multi-select (dashed drag box, Ctrl+click, right-click Select / Unselect / Select All / Unselect
+All / Link to Asset -> `AssetPickerDialog`) and the redesigned My Assets "Manage Linked Creators" dialog (tabs, row +
+bulk Link / Unlink saved at once, mixed selection). Shared code: `app/widgets/selection.py`,
+`app/services/creator_links.py` (`link_events()` keeps My Assets current), `LibraryStore.link_creators/unlink_creators`.
+Tests `tests/test_creator_selection.py`, `tests/test_link_manage.py`.
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,

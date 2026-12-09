@@ -462,6 +462,8 @@ class _PhotoEmitter(QObject):
 
 
 class AssetsPage(QWidget):
+    linkedCreatorsChanged = Signal(int)  # v1.20.0: page identifier of an asset whose linked creators changed
+
     FILTER_TABS = ("All Assets", "Monetized", "Non-Monetized", "Pending")
     DETAILS_WIDTH = 380
     CARD_SPACING = 12
@@ -510,6 +512,10 @@ class AssetsPage(QWidget):
         self._build_cards()
         self._build_details(root)
         self.refresh_all()
+        # v1.20.0: links made on another page (Creators > Link to Asset) refresh this page at once
+        from app.services.creator_links import link_events
+
+        link_events().changed.connect(self._on_links_changed_elsewhere)
 
     # ----- header
     def _build_header(self) -> None:
@@ -572,6 +578,7 @@ class AssetsPage(QWidget):
     def refresh_stats(self) -> None:
         for card in self.stat_cards:
             self.stats_grid.removeWidget(card)
+            card.hide()  # never left painted until the deferred delete runs
             card.deleteLater()
         self.stat_cards = [AssetStatCard(spec) for spec in self._stat_specs()]
         self._stat_columns = 0
@@ -1188,41 +1195,63 @@ class AssetsPage(QWidget):
         return saved_creator_list()
 
     def link_creator(self, identifier: int) -> None:
-        """Open the Link Creators dialog for this asset (details button, right-click menu)."""
+        """Open Manage Linked Creators for this asset (details Manage / Link Creator, right-click Link Creator).
+        Every link / unlink inside the dialog is saved at once; Close just closes it."""
         from app.widgets.link_creators import LinkCreatorsDialog
 
         asset = self._asset(identifier)
         if asset is None:
             return
-        dialog = LinkCreatorsDialog(asset, self.saved_creators(), self)
+        dialog = LinkCreatorsDialog(
+            asset, self.saved_creators(), self,
+            link=lambda handles: self._change_links(identifier, handles, True)[0],
+            unlink=lambda handles: self._change_links(identifier, handles, False)[0])
         self.last_link_dialog = dialog
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        self.link_creators(identifier, dialog.selected_handles())
+        dialog.exec()
 
     def link_creators(self, identifier: int, handles) -> int:
         """Add every handle not already linked (case / @ insensitive) and save once. Returns how many were added."""
-        from app.widgets.link_creators import handle_key
+        return len(self._change_links(identifier, handles, True)[1])
+
+    def unlink_creators(self, identifier: int, handles) -> int:
+        """Remove handles from the asset (only the relation: creators and the asset stay). Returns how many."""
+        return len(self._change_links(identifier, handles, False)[1])
+
+    def _change_links(self, identifier: int, handles, linking: bool) -> tuple[Asset | None, list[str]]:
+        """Shared link / unlink path: saved assets go through library_store (re-read, merge, save), demo assets
+        change in memory. Then cards + Asset Details (avatar grid, Linked Creators (N), Basic Information) refresh
+        and `linkedCreatorsChanged` + the app-wide link event fire. Returns (updated asset, changed handles)."""
+        from app.services.asset_import import asset_from_record
+        from app.services.creator_links import merge_links, notify_changed, remove_links
 
         asset = self._asset(identifier)
         if asset is None:
-            return 0
-        existing = {handle_key(h) for h in asset.creators}
-        added = []
-        for handle in handles:
-            key = handle_key(handle)
-            if key and key not in existing:
-                existing.add(key)
-                added.append("@" + handle.strip().lstrip("@").strip())
-        if not added:
-            return 0
-        updated = replace(asset, creators=(*asset.creators, *added))
-        if updated.store_id is not None:
-            self.store().update_asset(updated.store_id, linked_creators=", ".join(updated.creators))
+            return None, []
+        handles = list(handles)
+        if asset.store_id is not None:
+            store = self.store()
+            changed = store.link_creators(asset.store_id, handles) if linking else store.unlink_creators(asset.store_id, handles)
+            record = store.get_asset(asset.store_id)
+            creators = asset_from_record(record).creators if record is not None else asset.creators
+        else:
+            creators, changed = merge_links(asset.creators, handles) if linking else remove_links(asset.creators, handles)
+        if not changed:
+            return asset, []
+        updated = replace(asset, creators=tuple(creators))
         self.assets = [updated if a.identifier == identifier else a for a in self.assets]
-        self.selected_id = identifier if self.selected_id == identifier else self.selected_id
         self.refresh_table()
-        return len(added)
+        self.linkedCreatorsChanged.emit(identifier)
+        if asset.store_id is not None:
+            notify_changed(asset.store_id, self)
+        return updated, changed
+
+    def _on_links_changed_elsewhere(self, _store_id: int, source) -> None:
+        if source is self:
+            return
+        try:
+            self.reload_saved()
+        except RuntimeError:  # page already deleted
+            pass
 
     def import_assets(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Import Assets", "", "Spreadsheets (*.xlsx *.csv);;All files (*)")

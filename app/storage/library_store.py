@@ -288,6 +288,30 @@ class LibraryStore:
         self._update("assets", AssetRecord, asset_id, changes)
         return self.get_asset(asset_id)
 
+    def link_creators(self, asset_id: int, handles) -> list[str]:
+        """Add creator handles to an asset (v1.20.0). Duplicates (any case / @) are skipped; returns the added ones."""
+        from app.services.creator_links import format_links, merge_links, parse_links
+
+        record = self.get_asset(asset_id)
+        if record is None:
+            return []
+        merged, added = merge_links(parse_links(record.linked_creators), handles)
+        if added:
+            self.update_asset(asset_id, linked_creators=format_links(merged))
+        return added
+
+    def unlink_creators(self, asset_id: int, handles) -> list[str]:
+        """Remove creator handles from an asset (only the relation; creators / assets stay). Returns removed ones."""
+        from app.services.creator_links import format_links, parse_links, remove_links
+
+        record = self.get_asset(asset_id)
+        if record is None:
+            return []
+        kept, removed = remove_links(parse_links(record.linked_creators), handles)
+        if removed:
+            self.update_asset(asset_id, linked_creators=format_links(kept))
+        return removed
+
     def delete_asset(self, asset_id: int) -> None:
         with self._connect() as db:
             db.execute("DELETE FROM assets WHERE id = ?", (asset_id,))

@@ -5,8 +5,8 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-09
-**Version:** 1.19.0
+**Last updated:** 2026-12-10
+**Version:** 1.20.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -37,8 +37,10 @@
   (public RSS, 15 latest uploads), Last Sync + source, per-video title / publish date / views (— when missing), dated
   snapshots in `video_snapshots`, Stale on failure (old data kept), 24h gain once two counts ~24 h apart exist.
 
-- My Assets Link Creators (v1.13.0): details button and right-click "Link Creator" open `LinkCreatorsDialog`
-  (multi-select saved creators, search + platform filter, Linked rows, one-click save to `linked_creators`).
+- My Assets Link Creators (v1.13.0, redesigned v1.20.0): details Manage / Link Creator and right-click "Link Creator"
+  open the "Manage Linked Creators" dialog (tabs All / Linked (N) / Available, row + bulk Link / Unlink, saved at once).
+- Creators multi-select (v1.20.0): drag box / Ctrl+click / right-click Select, Unselect, Select All, Unselect All,
+  Link to Asset (pick one saved asset; group or single target; duplicates skipped; My Assets refreshes at once).
 
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
@@ -51,7 +53,23 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.19.0 Video Manager real Import Excel (2026-12-10)
+## Last change — v1.20.0 Creators multi-select + Link to Asset; Manage Linked Creators redesign (2026-12-10)
+- Files: new `app/widgets/selection.py` (shared SelectCheck / SelectionBand / RubberBandHost + selection math), new
+  `app/services/creator_links.py` (handle rules + `link_events()`), `app/storage/library_store.py`
+  (`link_creators` / `unlink_creators`), `app/widgets/creator_cards.py` (checked state, Ctrl+click, right-click),
+  `app/pages/creators.py` (GalleryContainer = RubberBandHost, `checked_usernames`, `selection_menu`,
+  `link_to_asset`, `link_creators_to_asset`, "N selected" row), `app/widgets/link_creators.py` (redesigned
+  `LinkCreatorsDialog` + `AssetPickerDialog`), `app/pages/assets.py` (`_change_links`, `unlink_creators`,
+  `linkedCreatorsChanged`, link-event reload), `app/widgets/assets.py` (re-exports from selection.py),
+  `app/resources/icons.py` (link / unlink), `app/styles/theme.qss` (v1.20.0 blocks), tests
+  `test_creator_selection.py`, `test_link_manage.py`, updated `test_link_creators.py`.
+- Live on a temp copy of the real data (14 creators, 0 saved assets -> one temp asset "Daily Styles" added in the
+  copy): drag selected 2 cards (box visible while dragging), Ctrl toggle, Select All on the "Barber & Modern Cuts" tab
+  = 8 of 14, Link to Asset single (1 added) + bulk group of 3 (2 added, 1 already linked), Manage row Link / Unlink,
+  mixed selection (Unlink Selected (1) / Link Selected (2)), bulk link + unlink, Asset Details showed Linked Creators
+  (6); a new process re-opened the data with the same 6 links.
+
+## Previous change — v1.19.0 Video Manager real Import Excel (2026-12-10)
 - New `app/services/video_import.py` (detect / parse / match) + `app/widgets/video_import.py` (preview dialog).
 - `app/pages/videos.py`: `import_excel()`, `save_import()`, saved videos from `library_store` (ids offset
   `SAVED_VIDEO_OFFSET`), `refresh_creator_filter()`, `_persist()`. `app/data/video_data.py`: `creator_for()`,

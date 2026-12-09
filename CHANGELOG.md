@@ -4,6 +4,39 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.20.0] - 2026-12-10 — Creators multi-select + Link to Asset; Manage Linked Creators redesign
+### Added
+- Creators page multi-select (`app/pages/creators.py`, `app/widgets/creator_cards.py`): left-drag on empty grid space
+  draws a dashed lime box, touched cards highlight live and stay selected on release (Ctrl+drag adds); Ctrl+click /
+  the card checkbox toggles one card; plain click still opens Creator Details; click on empty space / Esc clears.
+  Selected card = light lime background, lime border, lime checkbox with black tick next to the bookmark. Live
+  "N selected" label left of "Showing X of Y creators".
+- Creators right-click menu: Select, Unselect, Select All (current niche tab + search + filters only), Unselect All,
+  divider, Link to Asset (chain icon). Right-click never changes the selection; Link to Asset acts on the whole
+  selection when the clicked card is selected, otherwise only on that creator.
+- `AssetPickerDialog` (`app/widgets/link_creators.py`): choose one saved asset (search, newest first, "N linked").
+  Links are saved with duplicates skipped; a short result shows next to the selection count ("Linked 2 creators to
+  X · 1 already linked"). My Assets refreshes at once (cards, Asset Details "Linked Creators (N)", avatar grid,
+  Basic Information) through the new app-wide link event.
+- `app/services/creator_links.py`: shared handle rules (`handle_key`, `merge_links`, `remove_links`) + `link_events()`
+  notifier; `LibraryStore.link_creators()` / `unlink_creators()` (only the `linked_creators` relation changes).
+- `app/widgets/selection.py`: shared `SelectCheck`, `SelectionBand` (solid / dashed), `RubberBandHost` and the
+  selection math (`band_hits`, `band_selection`, `toggle_key`, `context_targets`); My Assets' `AssetGridHost` now
+  subclasses it (behaviour unchanged). Icons `link` / `unlink`.
+### Changed
+- My Assets > Linked Creators > Manage (also Link Creator button + right-click Link Creator) = redesigned "Manage
+  Linked Creators" dialog: window title only (inner x removed), Close button, asset photo or lime initials ("DS"),
+  "Link to **Asset**" + platform icon and type ("YouTube Channel"), search + "All platforms", tabs All Creators /
+  Linked (N) / Available, table with header checkbox, Creator / Platform / Followers / Status pill / Action (outlined
+  Unlink, lime Link). Linked and available rows can be checked; footer "N selected", Unlink Selected (n), Link
+  Selected (n) (disabled at 0; a mixed selection applies each only to its own rows). Every change saves at once;
+  handles linked earlier that are not saved creators get a row so they can be unlinked.
+- `AssetsPage`: `link_creators` / new `unlink_creators` share `_change_links` (re-reads the DB row, merges, saves),
+  new signal `linkedCreatorsChanged(int)`. Stat cards are hidden before their deferred delete.
+### Tests
+- New `tests/test_creator_selection.py` (11) and `tests/test_link_manage.py` (8); `tests/test_link_creators.py`
+  updated to the immediate-save dialog.
+
 ## [1.19.0] - 2026-12-10 — Video Manager: real Import Excel
 ### Added
 - `app/services/video_import.py`: reads .xlsx / .xlsm / .csv (sheet "Videos" first, else the best-scoring sheet;

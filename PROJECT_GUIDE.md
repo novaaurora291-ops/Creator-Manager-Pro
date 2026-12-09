@@ -235,7 +235,25 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   handles (unknown handles get an initials row); `values()["creators"] = picker.handles()` (existing order, then new).
   Row keys = lower-case handle without @. Styles: "Edit Asset > Linked Creators picker" block in `theme.qss`.
 
-## My Assets Link Creators (v1.13.0)
+## Creators multi-select + Link to Asset, Manage Linked Creators (v1.20.0)
+- Shared selection code: `app/widgets/selection.py` (`SelectCheck`, `SelectionBand(dashed=)`, `RubberBandHost` with
+  bandChanged / bandFinished / emptyClicked / contextRequested; pure `band_hits`, `band_selection`, `toggle_key`,
+  `context_targets`). My Assets `AssetGridHost` and Creators `GalleryContainer` both subclass `RubberBandHost`.
+- Creators: `CreatorsPage.checked_usernames` (separate from `selected_username` = details). Cards accept their left
+  press (drag only starts on empty space); Ctrl+click / checkbox -> `toggle_checked`; plain click -> details (selection
+  kept). `refresh_gallery` keeps only visible usernames. `selection_menu(username)` -> Select / Unselect / Select All
+  (`_filtered_creators()`) / Unselect All / Link to Asset; `link_targets()` = whole selection if the card is selected
+  (or empty space), else that card. `link_to_asset()` -> `AssetPickerDialog(library_store().list_assets())` ->
+  `link_creators_to_asset(asset_id, creators)` -> `LibraryStore.link_creators` + `notify_changed`.
+- Links: `app/services/creator_links.py` (case / @-insensitive `handle_key`, `merge_links`, `remove_links`,
+  `link_events().changed(asset_store_id, source)`). `AssetsPage` reloads saved assets when another source changed
+  links; its own changes go through `_change_links` (DB re-read + merge + save, demo assets in memory) and emit
+  `linkedCreatorsChanged(identifier)`.
+- `LinkCreatorsDialog(asset, creators, parent, link=, unlink=)` = Manage Linked Creators: callbacks save at once and
+  return the updated Asset; rows `ManageCreatorRow` (status pill `ManageStatusPill[status]`, `ManageLinkButton` /
+  `ManageUnlinkButton`); tabs `ManageTab`; unknown linked handles get a row. Styles: "v1.20.0" blocks in `theme.qss`.
+
+## My Assets Link Creators (v1.13.0, superseded by v1.20.0 above)
 - `LinkCreatorsDialog(asset, creators)` in `app/widgets/link_creators.py`; creators come from
   `AssetsPage.saved_creators()` (`creator_store().list_creators()`, tests set `creators_override`). Row keys = creator id.
   Already-linked handles (case / @ insensitive vs `asset.creators`) render read-only with a Linked badge.
