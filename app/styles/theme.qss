@@ -1165,3 +1165,21 @@ QPushButton#LinkSelectedButton {
 }
 QPushButton#LinkSelectedButton:hover { background: #C9F348; }
 QPushButton#LinkSelectedButton:disabled { background: #E6F5C4; color: #8A8A80; }
+
+/* ---- Edit Asset > Linked Creators picker (v1.14.0) ---- */
+QLabel#PickerTitle { background: transparent; font-size: 15px; font-weight: 700; color: #111111; }
+QLabel#PickerCount { background: transparent; font-size: 13px; font-weight: 600; color: #1A1A17; }
+QLineEdit#PickerSearch {
+    background: #FFFFFF; border: 1px solid #D5D5CD; border-radius: 8px; padding-left: 36px; padding-right: 8px;
+    font-size: 13px; color: #1A1A17;
+}
+QLineEdit#PickerSearch:focus { border-color: #A7D33C; }
+QFrame#PickerList { background: #FFFFFF; border: 1px solid #DDDDD4; border-radius: 10px; }
+QScrollArea#PickerScroll, QWidget#PickerHost { background: transparent; border: none; }
+QFrame#PickerRow { background: #FFFFFF; border: none; border-bottom: 1px solid #EDEDE7; }
+QFrame#PickerRow:hover { background: #FAFDF2; }
+QFrame#PickerRow[checked="true"] { background: #F1FBDC; }
+QLabel#PickerName { background: transparent; font-size: 14px; font-weight: 700; color: #111111; }
+QLabel#PickerHandle { background: transparent; font-size: 12px; color: #55554E; }
+QLabel#PickerFollowers { background: transparent; font-size: 13px; font-weight: 600; color: #1A1A17; padding-right: 6px; }
+QLabel#PickerEmpty { background: transparent; font-size: 12px; color: #77776F; }

@@ -206,6 +206,11 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   handle, niche, country, avatar_path); the page reloads (`AssetsPage.reload_saved`). Manual Add / Edit / Delete /
   monetization toggle of saved assets also write to library_store; demo assets remain in-memory.
 
+## Edit Asset Linked Creators picker (v1.14.0)
+- `AssetForm(creators=None)` builds `LinkedCreatorsPicker(saved_creator_list())`; `load(asset.creators)` checks linked
+  handles (unknown handles get an initials row); `values()["creators"] = picker.handles()` (existing order, then new).
+  Row keys = lower-case handle without @. Styles: "Edit Asset > Linked Creators picker" block in `theme.qss`.
+
 ## My Assets Link Creators (v1.13.0)
 - `LinkCreatorsDialog(asset, creators)` in `app/widgets/link_creators.py`; creators come from
   `AssetsPage.saved_creators()` (`creator_store().list_creators()`, tests set `creators_override`). Row keys = creator id.

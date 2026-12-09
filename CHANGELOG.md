@@ -4,6 +4,18 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.14.0] - 2026-12-09 — Edit Asset: Linked Creators picker (owner's mockup)
+### Changed
+- Edit Asset / Manual Add form: the demo creator list is replaced by `LinkedCreatorsPicker`
+  (`app/widgets/link_creators.py`): "Linked Creators" title + live "N selected", "Search creators..." (name or @handle),
+  scrollable rows of saved creators with round avatar (initials when no photo), name, @handle, "48.2K followers" (— when
+  unknown) and a lime checkbox with a dark tick; checked rows get the light lime highlight. Already-linked creators open
+  checked (handles not in the creator list still show, so they can be unlinked). Selections survive search changes.
+- Save Asset persists link and unlink (`linked_creators`), Asset Details list + "Linked Creators (N)" update at once;
+  Cancel discards.
+### Added
+- `tests/test_asset_linked_picker.py` (6 tests).
+
 ## [1.13.0] - 2026-12-09 — My Assets: Link Creators dialog (owner's mockup)
 ### Added
 - `app/widgets/link_creators.py` `LinkCreatorsDialog`: header "Link to <asset>" with the asset logo; "Search name or

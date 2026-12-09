@@ -19,7 +19,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       a source for subscribers / channel total views (`asset_metrics` is ready, nothing writes it); RSS lists only the
       15 latest uploads (older videos keep their last snapshot). Instagram / TikTok / Facebook asset sync not built.
 
-- [ ] [P3] [assets] Link Creators: no Unlink in the dialog yet (remove a linked creator via Edit); demo assets keep links
+- [ ] [P3] [assets] Link Creators dialog has no Unlink (use Edit Asset > Linked Creators picker, v1.14.0); demo assets keep links
       in memory only.
 
 ## Technical debt / possible bugs

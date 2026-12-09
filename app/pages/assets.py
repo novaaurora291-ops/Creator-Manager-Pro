@@ -61,11 +61,23 @@ from app.widgets.common import ElidedLabel, IconLabel, IconTile, ProgressRing
 
 # --------------------------------------------------------------------------- form + dialogs
 
+def saved_creator_list() -> list:
+    """Every saved creator (creator_store); [] when the database can't be read."""
+    try:
+        from app.storage.creator_store import creator_store
+
+        return creator_store().list_creators()
+    except Exception:
+        return []
+
+
 class AssetForm(QScrollArea):
     """The Manual Add / Edit Asset form (fields unchanged since v1.0). Used by AssetDialog and AddAssetDialog."""
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, creators: list | None = None):
         super().__init__(parent)
+        from app.widgets.link_creators import LinkedCreatorsPicker
+
         self.setObjectName("CreatorFormScroll")
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -90,22 +102,19 @@ class AssetForm(QScrollArea):
         self.notes.setObjectName("CreatorNotes")
         self.notes.setPlaceholderText("About this asset, posting plan, monetization notes...")
         self.notes.setFixedHeight(76)
-        self.creators = QListWidget()
-        self.creators.setObjectName("AssetCreatorPicker")
-        self.creators.setFixedHeight(110)
-        for username in VIDEO_CREATORS:
-            item = QListWidgetItem(username)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Unchecked)
-            self.creators.addItem(item)
+        # v1.14.0: mockup picker (saved creators, search, live count, lime checkboxes) replaces the demo list
+        self.creators = LinkedCreatorsPicker(saved_creator_list() if creators is None else creators)
         for label, widget in (
             ("Asset name", self.name), ("Handle", self.handle), ("Platform", self.platform),
             ("Asset type", self.asset_type), ("Monetization", self.monetization), ("Status", self.status),
             ("Niche", self.niche), ("Country", self.country), ("Followers", self.followers),
             ("Avg. monthly earnings", self.earnings), ("Contact email", self.email),
             ("YouTube Channel ID", self.youtube_channel),
-            ("Linked creators", self.creators), ("About / Notes", self.notes),
+            (None, self.creators), ("About / Notes", self.notes),
         ):
+            if label is None:
+                form.addRow(widget)  # full-width section
+                continue
             caption = QLabel(label)
             caption.setStyleSheet("font-size:12px;color:#55554E;")
             form.addRow(caption, widget)
@@ -154,9 +163,7 @@ class AssetForm(QScrollArea):
         self.email.setText(asset.email)
         self.youtube_channel.setText(getattr(asset, "youtube_channel_id", ""))
         self.notes.setPlainText(asset.notes)
-        for row in range(self.creators.count()):
-            item = self.creators.item(row)
-            item.setCheckState(Qt.CheckState.Checked if item.text() in asset.creators else Qt.CheckState.Unchecked)
+        self.creators.load(asset.creators)
 
     def validate(self, parent: QWidget) -> bool:
         if not self.name.text().strip() or not self.handle.text().strip():
@@ -182,11 +189,7 @@ class AssetForm(QScrollArea):
         return extract_channel_id(text) or text
 
     def values(self) -> dict:
-        creators = tuple(
-            self.creators.item(row).text()
-            for row in range(self.creators.count())
-            if self.creators.item(row).checkState() == Qt.CheckState.Checked
-        )
+        creators = self.creators.handles()
         monetization = self.monetization.currentText()
         earnings = self.earnings.value() if monetization == "Monetized" else 0
         return {
@@ -210,14 +213,14 @@ class AssetForm(QScrollArea):
 class AssetDialog(QDialog):
     """Edit Asset (and the pre-v1.8 single Add form): the AssetForm in a card."""
 
-    def __init__(self, asset: Asset | None = None, parent: QWidget | None = None):
+    def __init__(self, asset: Asset | None = None, parent: QWidget | None = None, creators: list | None = None):
         super().__init__(parent)
         self.asset = asset
         self.setObjectName("VideoDialog")
         self.setModal(True)
         self.setWindowTitle("Edit Asset" if asset else "Add Asset")
         self.setMinimumWidth(520)
-        self.resize(560, 720)
+        self.resize(600, 820)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 18, 18, 18)
@@ -234,7 +237,7 @@ class AssetDialog(QDialog):
         subtitle = QLabel("Saved to your asset library." if saved else "Demo only: changes stay in this session.")
         subtitle.setObjectName("MutedText")
         layout.addWidget(subtitle)
-        self.form = AssetForm()
+        self.form = AssetForm(creators=creators)
         layout.addWidget(self.form, stretch=1)
 
         buttons = QHBoxLayout()
@@ -1056,7 +1059,8 @@ class AssetsPage(QWidget):
         asset = self._asset(identifier)
         if asset is None:
             return
-        dialog = AssetDialog(asset, parent=self)
+        dialog = AssetDialog(asset, parent=self, creators=self.saved_creators())
+        self.last_edit_dialog = dialog
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         if asset.store_id is not None:
@@ -1128,12 +1132,7 @@ class AssetsPage(QWidget):
         """Every saved creator (creator_store), newest last; tests can set `self.creators_override`."""
         if getattr(self, "creators_override", None) is not None:
             return list(self.creators_override)
-        try:
-            from app.storage.creator_store import creator_store
-
-            return creator_store().list_creators()
-        except Exception:  # an unreadable database must not break the page
-            return []
+        return saved_creator_list()
 
     def link_creator(self, identifier: int) -> None:
         """Open the Link Creators dialog for this asset (details button, right-click menu)."""

@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-09
-**Version:** 1.13.0
+**Version:** 1.14.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -51,7 +51,12 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — Link Creators dialog (2026-12-09, v1.13.0)
+## Last change — Edit Asset Linked Creators picker (2026-12-09, v1.14.0)
+- Files: `app/widgets/link_creators.py` (`PickerRow`, `LinkedCreatorsPicker`, `picker_followers`), `app/pages/assets.py`
+  (`saved_creator_list`, `AssetForm(creators=)`, `AssetDialog(creators=)`, edit_asset passes `saved_creators()`),
+  `app/styles/theme.qss` (picker block), new `tests/test_asset_linked_picker.py`.
+
+## Previous change — Link Creators dialog (2026-12-09, v1.13.0)
 - Files: new `app/widgets/link_creators.py`, `app/pages/assets.py` (`saved_creators`, `link_creator`, `link_creators`,
   Link Creator item in `selection_menu`), `app/styles/theme.qss` (Link Creators block), new `tests/test_link_creators.py`.
 - Live screenshot rendered on the PC (temp data folder). Tests: see CHANGELOG / NEXT_AGENT_PROMPT.

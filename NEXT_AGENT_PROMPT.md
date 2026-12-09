@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-09 · **Version:** 1.13.0 · **Branch:** `main`
+**Last updated:** 2026-12-09 · **Version:** 1.14.0 · **Branch:** `main`
 
 ---
 
@@ -104,6 +104,10 @@ creators list with checkbox / photo or initials / name + @handle / platform / fo
 filter keeping selection, lime checked rows, header select-visible, "Linked" rows (no duplicates), live "N selected" and
 "Link Selected (N)". Opened from the details Link Creator button and the new right-click "Link Creator" item, which
 always targets the right-clicked asset. Tests in `tests/test_link_creators.py`; 182 tests pass.
+
+**v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,
+"N followers" or —, lime checkboxes, selection kept across searches); Save persists link + unlink, Cancel discards.
+Tests in `tests/test_asset_linked_picker.py`; 188 tests pass.
 
 **In progress:** Instagram session looked limited on 2026-12-06 (HTTP 302): owner should Test Instagram in Settings and
 refresh cookies if needed, then Retry Failed. Next P1: wire the Video Manager page to `library_store`. Ask the owner
