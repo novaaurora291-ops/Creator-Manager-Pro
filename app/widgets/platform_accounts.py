@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QSize, Qt, QThread, Signal
-from PySide6.QtGui import QCursor, QIcon
+from PySide6.QtGui import QCursor, QFont, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -11,9 +11,11 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -144,6 +146,149 @@ class CookieEditor(QPlainTextEdit):
         if text.strip():
             self.pasted.emit(text)
 
+    focusLeft = None  # v1.17.0: set by the card (back to the masked view when typing left the editor empty)
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        if callable(self.focusLeft):
+            self.focusLeft()
+
+
+# v1.17.0: the two cookies shown (masked) in each Credential Setup box, in this order when present
+DISPLAY_COOKIES = {
+    "instagram": ("sessionid", "csrftoken", "ds_user_id"),
+    "tiktok": ("sessionid", "tt_csrf_token", "sid_tt", "sessionid_ss"),
+    "youtube": ("SID", "LOGIN_INFO", "__Secure-1PSID", "__Secure-3PSID", "HSID"),
+    "facebook": ("c_user", "xs", "datr"),
+}
+MASK = "\u2022" * 13  # fixed length: never hints at the real value length
+
+
+def display_pairs(platform: str, cookies: list, limit: int = 2) -> list[tuple[str, str]]:
+    """(name, value) of the cookies shown in the Credential Setup box: preferred names first, then required ones,
+    then the rest. Values are only for the Show toggle; the default view masks them."""
+    values: dict[str, str] = {}
+    for cookie in cookies or []:
+        name = str(cookie.get("name") or "")
+        if name and name not in values and cookie.get("value"):
+            values[name] = str(cookie.get("value"))
+    required = [name for group in platform_sessions.REQUIRED.get(platform, ()) for name in group]
+    order: list[str] = []
+    for name in (*DISPLAY_COOKIES.get(platform, ()), *required, *values):
+        if name in values and name not in order:
+            order.append(name)
+    return [(name, values[name]) for name in order[:limit]]
+
+
+class SavedCookieView(QFrame):
+    """v1.17.0: saved (or under-test) cookie names with masked values + an eye "Show / Hide" toggle.
+
+    Ctrl+V / context-menu Paste here emit `pasted` (same auto-test flow as the editor); typing switches to the editor.
+    Revealed values are re-masked by the card whenever it leaves the screen."""
+
+    pasted = Signal(str)
+    revealToggled = Signal(bool)
+    typingStarted = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("SavedCookieView")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(QCursor(Qt.CursorShape.IBeamCursor))
+        self.setToolTip("Saved cookies (encrypted). Press Ctrl+V to paste new cookies.")
+        self._pairs: list[tuple[str, str]] = []
+        self.revealed = False
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(14, 6, 8, 6)
+        layout.setSpacing(10)
+        self.lines = QLabel()
+        self.lines.setObjectName("SavedCookieLines")
+        font = QFont("Consolas")
+        font.setStyleHint(QFont.StyleHint.Monospace)
+        font.setPointSize(10)
+        self.lines.setFont(font)
+        self.lines.setTextFormat(Qt.TextFormat.PlainText)
+        self.lines.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.lines.setMinimumWidth(0)
+        layout.addWidget(self.lines, stretch=1)
+        self.reveal_button = QPushButton("Show")
+        self.reveal_button.setObjectName("CookieRevealButton")
+        self.reveal_button.setIcon(icon("eye", "#171717", 16))
+        self.reveal_button.setIconSize(QSize(16, 16))
+        self.reveal_button.setFixedHeight(32)
+        self.reveal_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.reveal_button.setToolTip("Show / hide the cookie values for this platform only")
+        self.reveal_button.clicked.connect(lambda: self.set_revealed(not self.revealed))
+        layout.addWidget(self.reveal_button, alignment=Qt.AlignmentFlag.AlignVCenter)
+
+    def set_pairs(self, pairs: list[tuple[str, str]]) -> None:
+        self._pairs = list(pairs)
+        self._render()
+
+    @property
+    def names(self) -> list[str]:
+        return [name for name, _value in self._pairs]
+
+    @property
+    def shown_text(self) -> str:
+        """What is on screen right now (masked unless revealed)."""
+        return self._text(self.lines.width() or 10_000)
+
+    def set_revealed(self, revealed: bool) -> None:
+        revealed = bool(revealed)
+        changed = revealed != self.revealed
+        self.revealed = revealed
+        self.reveal_button.setText("Hide" if revealed else "Show")
+        self.reveal_button.setIcon(icon("eye-off" if revealed else "eye", "#171717", 16))
+        self._render()
+        if changed:
+            self.revealToggled.emit(revealed)
+
+    def _text(self, width: int) -> str:
+        metrics = self.lines.fontMetrics()
+        out = []
+        for name, value in self._pairs:
+            prefix = f"{name} = "
+            if not self.revealed:
+                out.append(prefix + MASK)
+                continue
+            room = max(20, width - metrics.horizontalAdvance(prefix))
+            out.append(prefix + metrics.elidedText(value, Qt.TextElideMode.ElideMiddle, room))
+        return "\n".join(out)
+
+    def _render(self) -> None:
+        self.lines.setText(self._text(self.lines.width() or 10_000))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.revealed:
+            self._render()
+
+    def mousePressEvent(self, event) -> None:
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
+        super().mousePressEvent(event)
+
+    def _paste(self) -> None:
+        text = QApplication.clipboard().text() if QApplication.instance() else ""
+        if text.strip():
+            self.pasted.emit(text)
+
+    def keyPressEvent(self, event) -> None:
+        if event.matches(QKeySequence.StandardKey.Paste):
+            self._paste()
+            return
+        text = event.text()
+        if text and text.isprintable() and not event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):
+            self.typingStarted.emit(text)
+            return
+        super().keyPressEvent(event)
+
+    def contextMenuEvent(self, event) -> None:
+        menu = QMenu(self)
+        menu.addAction("Paste new cookies", self._paste)
+        menu.addAction("Hide values" if self.revealed else "Show values", lambda: self.set_revealed(not self.revealed))
+        menu.exec(event.globalPos())
+
 
 class PlatformAccountCard(QFrame):
     """Platform card (Settings > Platform Accounts, v1.9.0 layout).
@@ -173,6 +318,7 @@ class PlatformAccountCard(QFrame):
         self._thread: SessionTestThread | None = None
         self._candidate: CandidateTestThread | None = None  # v1.16.0 auto-test of new cookies (before saving)
         self._candidate_text = ""
+        self._candidate_cookies: list = []
         self._generation = 0  # bumped by Clear / a newer paste: older test results are ignored
         self._notice = ""
         self.setObjectName("PlatformAccountCard")
@@ -244,7 +390,18 @@ class PlatformAccountCard(QFrame):
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.editor.setTabChangesFocus(True)
         self.editor.textChanged.connect(self._editor_changed)
-        layout.addWidget(self.editor)
+        self.editor.focusLeft = self._editor_focus_left
+        # v1.17.0: saved cookie names + masked values (Show / Hide) in the same box as the editor
+        self.cookie_view = SavedCookieView()
+        self.cookie_view.pasted.connect(self._editor_pasted)
+        self.cookie_view.typingStarted.connect(self._start_typing)
+        self.cookie_stack = QStackedWidget()
+        self.cookie_stack.setObjectName("CookieStack")
+        self.cookie_stack.setFixedHeight(62)
+        self.cookie_stack.addWidget(self.editor)
+        self.cookie_stack.addWidget(self.cookie_view)
+        self._typing = False
+        layout.addWidget(self.cookie_stack)
         self.message = QLabel()
         self.message.setObjectName("CardInlineMessage")
         self.message.setWordWrap(True)
@@ -353,6 +510,51 @@ class PlatformAccountCard(QFrame):
         self.editor.setPlaceholderText(
             "Saved cookies (encrypted) — paste new to replace" if cookies else "Paste cookies here…"
         )
+        self._refresh_cookie_view(cookies)
+
+    def _refresh_cookie_view(self, saved: list | None = None) -> None:
+        """Editor or masked view: cookies under test, else the saved cookies, else the empty editor."""
+        if saved is None:
+            saved = platform_sessions.load_cookies(self.spec.key)
+        pairs: list[tuple[str, str]] = []
+        if self._candidate is not None and self._candidate_cookies:
+            pairs = display_pairs(self.spec.key, self._candidate_cookies)
+        elif saved and not self._typing:
+            pairs = display_pairs(self.spec.key, saved)
+        if pairs:
+            if pairs != self.cookie_view._pairs:
+                self.cookie_view.set_revealed(False)
+            self.cookie_view.set_pairs(pairs)
+            self.cookie_stack.setCurrentWidget(self.cookie_view)
+        else:
+            self.cookie_view.set_revealed(False)
+            self.cookie_view.set_pairs([])
+            self.cookie_stack.setCurrentWidget(self.editor)
+
+    @property
+    def showing_saved_view(self) -> bool:
+        return self.cookie_stack.currentWidget() is self.cookie_view
+
+    def mask_values(self) -> None:
+        """Hide revealed cookie values again (leaving the screen, Clear, a new paste)."""
+        self.cookie_view.set_revealed(False)
+
+    def hideEvent(self, event) -> None:
+        self.mask_values()
+        super().hideEvent(event)
+
+    def _start_typing(self, text: str) -> None:
+        """Typing in the masked view switches to the editor (hand-entered cookies are tested on paste/import)."""
+        self._typing = True
+        self.mask_values()
+        self.cookie_stack.setCurrentWidget(self.editor)
+        self.editor.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.editor.insertPlainText(text)
+
+    def _editor_focus_left(self) -> None:
+        if self._typing and not self.editor.toPlainText().strip():
+            self._typing = False
+            self._refresh_cookie_view()
 
     @property
     def status_line(self) -> str:
@@ -442,6 +644,9 @@ class PlatformAccountCard(QFrame):
             return False
         self._generation += 1
         self._candidate_text = text
+        self._candidate_cookies = cookies
+        self._typing = False
+        self.mask_values()
         thread = CandidateTestThread(self.spec.key, cookies, self._generation)
         self._track(thread)
         thread.tested.connect(self._on_candidate_tested)
@@ -469,6 +674,7 @@ class PlatformAccountCard(QFrame):
         if generation != self._generation:
             return  # cancelled by Clear or replaced by a newer paste
         self._candidate = None
+        self._candidate_cookies = []
         self.test_button.setEnabled(self._thread is None)
         kept = " Saved cookies kept." if platform_sessions.has_cookies(self.spec.key) else ""
         if result.status != platform_sessions.ALIVE:
@@ -510,6 +716,9 @@ class PlatformAccountCard(QFrame):
         self._generation += 1  # results of running tests are ignored from now on
         self._candidate = None
         self._candidate_text = ""
+        self._candidate_cookies = []
+        self._typing = False
+        self.mask_values()
         if self._thread is not None:
             try:
                 self._thread.tested.disconnect(self._on_tested)

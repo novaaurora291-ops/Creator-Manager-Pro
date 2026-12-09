@@ -209,6 +209,38 @@ def analyze_links(text: str, exists: Callable[[str, str], bool] | None = None) -
     return report
 
 
+def clipboard_entries(text: str) -> list[str]:
+    """v1.17.0 Quick Add: link-like pieces of clipboard text (anything with a dot or a slash).
+
+    Plain words around the links ("check these:") are ignored; link-like pieces that are not creator profile
+    links (a post URL, google.com/…) stay in so they are reported as invalid with a short reason."""
+    return [piece for piece in split_entries(text) if "." in piece.strip(".") or "/" in piece]
+
+
+def link_for_row_display(row) -> str:
+    """'@handle' for an import queue row (falls back to '' when the row's link can't be parsed)."""
+    try:
+        return detect_link(getattr(row, "url", "") or getattr(row, "raw", "")).display_handle
+    except LinkError:
+        return ""
+
+
+def short_reason(entry: LinkEntry) -> str:
+    """One short reason for a skipped Quick Add entry."""
+    if entry.link is None:
+        error = entry.error or "Invalid link"
+        if error.startswith("Not an Instagram"):
+            return "not a supported platform"
+        if "post / reel" in error or "video links" in error:
+            return "not a profile link"
+        return error[0].lower() + error[1:]
+    if entry.duplicate == "list":
+        return "repeated in the clipboard"
+    if entry.duplicate == "saved":
+        return "already in Creators"
+    return ""
+
+
 # ---------------------------------------------------------------- files
 def _cells_from_xlsx(path: Path) -> list[str]:
     from openpyxl import load_workbook

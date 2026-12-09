@@ -216,6 +216,34 @@ QPushButton#AddCreatorButton, QPushButton#OpenCreatorButton {
     font-weight: 600;
 }
 QPushButton#AddCreatorButton:hover, QPushButton#OpenCreatorButton:hover { background: #C9F348; }
+/* v1.17.0 Quick Add */
+QPushButton#QuickAddButton {
+    background: #FFFFFF;
+    color: #171717;
+    border: 1px solid #DCDCD3;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+}
+QPushButton#QuickAddButton:hover { background: #F6F7F0; border-color: #C8DF9F; }
+QPushButton#QuickAddButton:pressed { background: #EEF0E6; }
+QProgressBar#QuickAddProgress { background: #ECECE5; border: none; border-radius: 3px; }
+QProgressBar#QuickAddProgress::chunk { background: #C4F25A; border-radius: 3px; }
+QProgressBar#QuickAddProgress[state="failed"]::chunk { background: #E8A39A; }
+QLabel#QuickAddStatus { color: #77776F; font-size: 11px; }
+QFrame#QuickAddNotice { background: #F7F7F2; border: 1px solid #E5E5DE; border-radius: 8px; }
+QFrame#QuickAddNotice[kind="error"] { background: #FDF3F1; border-color: #F0CFC9; }
+QLabel#QuickAddNoticeText { color: #55554E; font-size: 11px; }
+QFrame#QuickAddNotice[kind="error"] QLabel#QuickAddNoticeText { color: #A3392C; }
+QToolButton#QuickAddNoticeClose { border: none; background: transparent; color: #77776F; font-size: 15px; padding: 0 4px; }
+QToolButton#QuickAddNoticeClose:hover { color: #171717; }
+QFrame#CreatorCard[pending="true"] { background: #FFFFFF; border: 1px solid #E8E8E1; }
+QFrame#CreatorCard[pending="true"]:hover { border: 1px solid #E8E8E1; }
+QFrame#PendingBadge { background: #F2F2ED; border-radius: 7px; }
+QLabel#PendingBadgeText { color: #8B8B82; font-size: 11px; font-weight: 600; background: transparent; }
+QFrame#SkeletonBar { background: #EBEBE5; border-radius: 5px; }
+QFrame#SkeletonBarLight { background: #F2F2EE; border-radius: 3px; }
 QPushButton#SecondaryButton {
     background: #FFFFFF;
     border: 1px solid #E5E5DE;
@@ -1014,6 +1042,18 @@ QLabel#PlatformCardStatusLine { font-size: 13px; color: #55554E; }
 QLabel#CredentialSetupTitle { font-size: 15px; font-weight: 700; }
 QLabel#CredentialFormats { font-size: 12px; color: #55554E; }
 QPlainTextEdit#CookieEditor { font-size: 12px; padding: 8px 12px; border-radius: 8px; }
+/* v1.17.0 masked saved cookies + Show / Hide */
+QFrame#SavedCookieView { background: #FFFFFF; border: 1px solid #DDDDD4; border-radius: 8px; }
+QFrame#SavedCookieView:focus { border-color: #B6D878; }
+QLabel#SavedCookieLines { color: #171717; background: transparent; }
+QPushButton#CookieRevealButton {
+    background: #FFFFFF;
+    border: 1px solid #DDDDD4;
+    border-radius: 7px;
+    padding: 0 12px;
+    font-size: 12px;
+}
+QPushButton#CookieRevealButton:hover { background: #F4F5EE; }
 QFrame#PlatformAccountCard QPushButton#CardButton,
 QFrame#PlatformAccountCard QPushButton#CardPrimaryButton {
     font-size: 12px;

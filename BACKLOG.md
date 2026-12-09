@@ -90,3 +90,6 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 
 - [ ] [P3] [assets] Linked-creator photo refresh: Instagram profile fetch needs a live IG session (dead on 2026-12-08); generic IG photos stay initials until cookies are refreshed.
 - [ ] [P3] [settings] Platform Accounts: typing cookies by hand (no paste) is not auto-tested; use Test? (currently Test only checks saved cookies).
+- [ ] [P3] [creators] Quick Add uses the shared import queue settings (workers, Gemini, Review before saving): with
+      "Review before saving" on, rows wait in Add Creator > Auto Import ("waiting for review"). No per-row Retry on the
+      skeleton; failed links are listed in the notice (Retry Failed in the Auto Import tab).

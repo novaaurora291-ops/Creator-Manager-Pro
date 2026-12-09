@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-09
-**Version:** 1.16.0
+**Version:** 1.17.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -51,7 +51,19 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.15.0 linked-creator photos + v1.16.0 cookie auto-test (2026-12-09)
+## Last change — v1.17.0 Creators Quick Add + masked cookies Show / Hide (2026-12-09)
+- Files: `app/pages/creators.py` (Quick Add button, `quick_add`, batch state, `pending_cards`, progress row + notice,
+  `queue_factory`, `_fresh_ids` shown first), `app/widgets/creator_cards.py` (`Spinner`, `PendingCreatorCard`),
+  `app/services/import_links.py` (`clipboard_entries`, `short_reason`, `link_for_row_display`),
+  `app/widgets/platform_accounts.py` (`DISPLAY_COOKIES`, `display_pairs`, `SavedCookieView`, `cookie_stack`,
+  `mask_values`, `hideEvent`), `app/styles/theme.qss` (Quick Add + masked view blocks), new `tests/test_quick_add.py`,
+  `tests/test_platform_accounts.py`.
+- Live check (copy of the real db, Gemini off): clipboard with 7 links -> 2 queued, 5 skipped (3 already in Creators,
+  1 post link, 1 repeated); Think With Yash saved with photo (1.3M) and shown first, a fake TikTok handle failed
+  "not found"; skeleton + "Adding 2/2" captured mid-run. Platform Accounts: all 4 cards show masked names, Show
+  reveals one platform only, leaving the screen masks again; the owner's real saved cookies list the expected names.
+
+## Previous change — v1.15.0 linked-creator photos + v1.16.0 cookie auto-test (2026-12-09)
 - v1.15.0 files: new `app/services/creator_photos.py`, `app/widgets/assets.py` (`set_creator_photo_index`,
   `linked_creator_pixmap`, `LinkedCreatorAvatar`, `round_photo` 3x), `app/pages/assets.py` (`update_creator_photos`,
   `_PhotoEmitter`, `photo_refresher`), new `tests/test_asset_creator_photos.py`.

@@ -4,6 +4,25 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.17.0] - 2026-12-09 — Creators Quick Add + masked saved cookies (owner's mockups)
+### Added
+- Creators header: white **Quick Add** button (clipboard icon) left of Add Creator. It reads one or more creator links
+  from the clipboard (`import_links.clipboard_entries`: link-like pieces only), skips invalid / repeated / already-saved
+  links with a short reason (`short_reason`), and queues the rest on the shared app-wide import queue (same Auto Import
+  flow: fetch, photo, optional Gemini, save). Each in-flight link shows a skeleton card at the start of the grid
+  (`PendingCreatorCard`: "Fetching..." / "Analyzing..." / "Saving..." / "Queued" badge with spinner, spinner in the avatar
+  slot, grey bars); the real card replaces it at the start of the grid when the row is saved. Live progress bar +
+  "Adding n/N from clipboard..." (actual batch numbers; a second Quick Add while running joins the batch), then
+  "Added X of N from clipboard · Y failed"; skipped / failed reasons in a dismissible notice. `quickAddFinished` signal.
+- Settings > Platform Accounts: each Credential Setup box shows the saved cookie names with masked values
+  (`SavedCookieView`, two key cookies per platform, fixed-length mask) and an eye **Show / Hide** toggle that reveals
+  only that platform's values; the card re-masks whenever it leaves the screen (`hideEvent`), on a new paste and on
+  Clear. Ctrl+V / context-menu Paste on the masked view run the same auto-test; typing switches to the editor. Cookies
+  under test show masked too; a failed test returns to the old saved cookies (masked).
+### Tests
+- New `tests/test_quick_add.py` (6 tests: parsing, single link, bulk + duplicates + invalid + failed fetch + join batch,
+  empty clipboard, skeleton in list mode); 4 new masked-view tests in `tests/test_platform_accounts.py`.
+
 ## [1.16.0] - 2026-12-09 — Platform Accounts: auto-test cookies, no Save, instant Clear
 ### Changed
 - Settings > Platform Accounts cards (`app/widgets/platform_accounts.py`): Save button removed. Ctrl+V (any paste into

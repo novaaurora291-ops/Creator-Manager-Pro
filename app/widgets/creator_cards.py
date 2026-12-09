@@ -1,5 +1,5 @@
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -180,3 +180,175 @@ class CreatorCard(QFrame):
         if event.button() == Qt.MouseButton.LeftButton:
             self.selected.emit(self.creator.username)
         super().mouseReleaseEvent(event)
+
+
+class Spinner(QWidget):
+    """Small indeterminate spinner (rotating arc). The timer only runs while the widget is visible."""
+
+    def __init__(self, size: int = 28, color: str = "#9A9A90", track: str = "#E7E7E0", width: float = 3.0,
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setFixedSize(size, size)
+        self._angle = 0
+        self._color = QColor(color)
+        self._track = QColor(track)
+        self._width = width
+        self._timer = QTimer(self)
+        self._timer.setInterval(40)
+        self._timer.timeout.connect(self._tick)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    @property
+    def spinning(self) -> bool:
+        return self._timer.isActive()
+
+    def _tick(self) -> None:
+        self._angle = (self._angle + 12) % 360
+        self.update()
+
+    def showEvent(self, event) -> None:
+        self._timer.start()
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        margin = self._width / 2 + 1
+        rect = QRectF(margin, margin, self.width() - 2 * margin, self.height() - 2 * margin)
+        pen = QPen(self._track, self._width)
+        painter.setPen(pen)
+        painter.drawEllipse(rect)
+        pen.setColor(self._color)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.drawArc(rect, int(-self._angle * 16), int(100 * 16))
+
+
+PENDING_BADGES = {
+    "queued": "Queued",
+    "fetching": "Fetching...",
+    "analyzing": "Analyzing...",
+    "saving": "Saving...",
+}
+
+
+class PendingCreatorCard(QFrame):
+    """v1.17.0 Quick Add: skeleton card shown at the start of the grid while a clipboard link is being imported."""
+
+    def __init__(self, row_id: int, url: str, status: str = "queued", list_mode: bool = False,
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        self.row_id = row_id
+        self.url = url
+        self.list_mode = list_mode
+        self.setObjectName("CreatorCard")
+        self.setProperty("pending", True)
+        self.setToolTip(url)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.badge_spinner = Spinner(11, "#8B8B82", "#E4E4DC", 1.6)
+        self.badge_text = QLabel()
+        self.badge_text.setObjectName("PendingBadgeText")
+        self.badge = QFrame()
+        self.badge.setObjectName("PendingBadge")
+        badge_layout = QHBoxLayout(self.badge)
+        badge_layout.setContentsMargins(7, 3, 9, 3)
+        badge_layout.setSpacing(5)
+        badge_layout.addWidget(self.badge_spinner)
+        badge_layout.addWidget(self.badge_text)
+        self.badge.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.spinner = Spinner(22 if list_mode else 28, "#A5A59C", "#E9E9E2", 3.0)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._build_list() if list_mode else self._build_grid())
+        self.set_status(status)
+
+    @staticmethod
+    def _bar(width: int, height: int = 9, object_name: str = "SkeletonBar") -> QFrame:
+        bar = QFrame()
+        bar.setObjectName(object_name)
+        bar.setFixedSize(width, height)
+        return bar
+
+    def _statistics(self) -> QWidget:
+        widget = QWidget()
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        for label in ("Videos", "Pending", "Total Views"):
+            group = QVBoxLayout()
+            group.setSpacing(1)
+            value = QLabel("0")
+            value.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            value.setStyleSheet("font-size:14px;font-weight:700;color:#C4C4BB;")
+            group.addWidget(value)
+            text = QLabel(label)
+            text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            text.setStyleSheet("font-size:11px;color:#C4C4BB;")
+            group.addWidget(text)
+            layout.addLayout(group, stretch=1)
+        return widget
+
+    def _avatar_slot(self, size: int) -> QFrame:
+        slot = QFrame()
+        slot.setObjectName("SkeletonAvatar")
+        slot.setFixedSize(size, size)
+        slot.setStyleSheet(f"QFrame#SkeletonAvatar {{ background:#F3F3EE; border-radius:{size // 2}px; }}")
+        inner = QHBoxLayout(slot)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.addWidget(self.spinner, alignment=Qt.AlignmentFlag.AlignCenter)
+        return slot
+
+    def _build_grid(self) -> QWidget:
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(12, 10, 10, 12)
+        layout.setSpacing(2)
+        top = QHBoxLayout()
+        top.addWidget(self.badge)
+        top.addStretch()
+        spacer = QWidget()
+        spacer.setFixedSize(32, 32)
+        top.addWidget(spacer)
+        layout.addLayout(top)
+        layout.addWidget(self._avatar_slot(72), alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addSpacing(16)
+        layout.addWidget(self._bar(100, 11), alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addSpacing(8)
+        layout.addWidget(self._bar(108, 6, "SkeletonBarLight"), alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch()
+        layout.addWidget(self._statistics())
+        self.setFixedHeight(250)
+        return content
+
+    def _build_list(self) -> QWidget:
+        content = QWidget()
+        layout = QHBoxLayout(content)
+        layout.setContentsMargins(14, 10, 12, 10)
+        layout.setSpacing(13)
+        layout.addWidget(self._avatar_slot(54))
+        bars = QVBoxLayout()
+        bars.setSpacing(8)
+        bars.addStretch()
+        bars.addWidget(self._bar(140, 11))
+        bars.addWidget(self._bar(90, 6, "SkeletonBarLight"))
+        bars.addStretch()
+        layout.addLayout(bars, stretch=1)
+        layout.addWidget(self.badge, alignment=Qt.AlignmentFlag.AlignVCenter)
+        statistics = self._statistics()
+        statistics.setMinimumWidth(245)
+        statistics.setMaximumWidth(300)
+        layout.addWidget(statistics, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.setFixedHeight(102)
+        return content
+
+    @property
+    def badge_label(self) -> str:
+        return self.badge_text.text()
+
+    def set_status(self, status: str) -> None:
+        self.status = status
+        self.badge_text.setText(PENDING_BADGES.get(status, "Fetching..."))

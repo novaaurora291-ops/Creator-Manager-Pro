@@ -210,6 +210,17 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - Handles resolve through `CreatorPhotoIndex(saved_creators())`, set by `AssetsPage.update_creator_photos()` at the
   start of `refresh_table()`. Draw with `linked_creator_pixmap(handle, size)`; never call the network on the UI thread.
 
+## Creators Quick Add (v1.17.0)
+- `CreatorsPage.quick_add(text=None)` -> `clipboard_entries` -> `analyze_links(exists=duplicate_message)`; only valid
+  links reach `queue.add_links`. Batch = `self._batch` (ids / done / added / failed / skipped); rows settle in
+  `_settle_row` from `rowChanged` / `rowsReset`. Skeletons live in `pending_cards` (row id -> `PendingCreatorCard`) and
+  are placed first by `_gallery_items()`; never delete them in `refresh_gallery`. Tests set `page.queue_factory`.
+
+## Masked saved cookies (v1.17.0)
+- `cookie_stack` switches the editor and `SavedCookieView`; `_refresh_cookie_view` picks candidate (under test) ->
+  saved -> empty editor. Values only appear after Show; `mask_values()` on hide / paste / Clear. Never put values in
+  tooltips or logs.
+
 ## Platform Accounts auto-test (v1.16.0)
 - New cookies: `save_cookies()` parses -> `CandidateTestThread` -> `_on_candidate_tested` saves only on ALIVE. Bump
   `_generation` to cancel. Saved cookies are never touched by a failed test.

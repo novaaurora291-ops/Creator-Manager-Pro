@@ -352,6 +352,110 @@ class PlatformAccountsWiringTests(unittest.TestCase):
         self.assertFalse(ps.has_cookies("tiktok"))  # the cancelled test never saves
         self.assertIn("Not Set Up", card.status.text())
 
+    # ---------------------------------------------------------------- v1.17.0 masked view + Show / Hide
+    def test_saved_cookies_show_masked_and_reveal_only_that_platform(self):
+        from app.services import platform_sessions as ps
+        from app.widgets.platform_accounts import MASK
+
+        ps.save_cookies("tiktok", JSON_TIKTOK)
+        ps.save_cookies("facebook", NETSCAPE_FB)
+        tiktok, facebook = self.card("tiktok"), self.card("facebook")
+        for card in (tiktok, facebook):
+            card.resize(620, 260)
+            card.show()
+        self.app.processEvents()
+        self.assertTrue(tiktok.showing_saved_view)
+        self.assertEqual(tiktok.cookie_view.names, ["sessionid", "tt_csrf_token"])
+        self.assertEqual(facebook.cookie_view.names, ["c_user", "xs"])
+        self.assertEqual(tiktok.cookie_view.shown_text, f"sessionid = {MASK}\ntt_csrf_token = {MASK}")
+        self.assertNotIn("fake-tt-session-0001", tiktok.cookie_view.toolTip())
+        self.assertEqual(tiktok.cookie_view.reveal_button.text(), "Show")
+        tiktok.cookie_view.reveal_button.click()
+        self.assertEqual(tiktok.cookie_view.reveal_button.text(), "Hide")
+        self.assertIn("fake-tt-session-0001", tiktok.cookie_view.shown_text)
+        self.assertNotIn("100000000000001", facebook.cookie_view.shown_text)  # other platform stays masked
+        self.assertIn(MASK, facebook.cookie_view.shown_text)
+        tiktok.hide()  # leaving the screen masks again
+        self.assertFalse(tiktok.cookie_view.revealed)
+        self.assertNotIn("fake-tt-session-0001", tiktok.cookie_view.shown_text)
+        self.assertEqual(tiktok.cookie_view.reveal_button.text(), "Show")
+
+    def test_ctrl_v_on_masked_view_autotests_and_failure_keeps_saved_view(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        from app.services import platform_sessions as ps
+
+        ps.save_cookies("tiktok", JSON_TIKTOK)
+        before = ps.load_cookies("tiktok")
+        card = self.card("tiktok")
+        card.show()
+        self.app.processEvents()
+        card.cookie_view.set_revealed(True)
+        other = JSON_TIKTOK.replace("fake-tt-session", "other-tt-session")
+        QApplication.clipboard().setText(other)
+        with mock.patch("app.services.platform_sessions.urllib_fetch", fetch_returning(response(429))):
+            QTest.keyClick(card.cookie_view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+            self.assertTrue(card.is_testing)
+            self.assertIn("Testing", card.status.text())
+            self.assertFalse(card.cookie_view.revealed)  # a new paste masks again
+            self.assertNotIn("other-tt-session", card.cookie_view.shown_text)
+            self.wait_idle(card)
+        self.assertIn("Not saved:", card.message.text())
+        self.assertEqual(ps.load_cookies("tiktok"), before)
+        self.assertTrue(card.showing_saved_view)  # old saved cookies, masked
+        card.cookie_view.set_revealed(True)
+        self.assertIn("fake-tt-session-0001", card.cookie_view.shown_text)
+
+    def test_clear_during_test_masks_and_shows_empty_editor(self):
+        import threading
+
+        from app.services import platform_sessions as ps
+
+        ps.save_cookies("tiktok", JSON_TIKTOK)
+        gate = threading.Event()
+        ok = fetch_returning(response(200, TIKTOK_OK))
+
+        def slow(url, headers, data=None):
+            gate.wait(5)
+            return ok(url, headers, data)
+
+        card = self.card("tiktok")
+        card.show()
+        self.app.processEvents()
+        card.cookie_view.set_revealed(True)
+        with mock.patch("app.services.platform_sessions.urllib_fetch", slow):
+            card.load_cookie_text(JSON_TIKTOK.replace("fake-tt-session", "new-tt-session"))
+            card.save_cookies()
+            self.assertTrue(card.is_testing)
+            card.clear_button.click()
+            self.assertFalse(card.is_testing)
+            self.assertFalse(card.showing_saved_view)
+            self.assertFalse(card.cookie_view.revealed)
+            self.assertEqual(card.editor.toPlainText(), "")
+            self.assertIn("Not Set Up", card.status.text())
+            gate.set()
+            deadline = time.time() + 3
+            while time.time() < deadline:
+                self.app.processEvents()
+                time.sleep(0.02)
+        self.assertFalse(ps.has_cookies("tiktok"))
+        self.assertFalse(card.showing_saved_view)
+
+    def test_typing_on_masked_view_switches_to_editor(self):
+        from PySide6.QtTest import QTest
+
+        from app.services import platform_sessions as ps
+
+        ps.save_cookies("tiktok", JSON_TIKTOK)
+        card = self.card("tiktok")
+        card.show()
+        self.app.processEvents()
+        QTest.keyClicks(card.cookie_view, "s")
+        self.assertFalse(card.showing_saved_view)
+        self.assertEqual(card.editor.toPlainText(), "s")
+
 
 @requires_qt
 class GeminiBarTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QToolButton,
@@ -35,10 +36,18 @@ from app.storage.creator_store import (
     store_local_photo,
 )
 from app.resources.icons import icon
+from app.services import import_queue as iq
+from app.services.import_links import LinkReport, analyze_links, clipboard_entries, link_for_row_display, short_reason
+from app.storage import import_queue_store as qs
 from app.widgets.advanced_filter import AdvancedFilterPanel, AdvancedFilterState
 from app.widgets.common import IconLabel
-from app.widgets.creator_cards import CreatorCard
+from app.widgets.creator_cards import CreatorCard, PendingCreatorCard
 from app.widgets.creator_details import CreatorDetailsPanel
+
+
+def _short(text: str, limit: int = 70) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 class GalleryContainer(QWidget):
@@ -49,6 +58,11 @@ class GalleryContainer(QWidget):
 class CreatorsPage(QWidget):
     navigateRequested = Signal(str)
     filterRequested = Signal()
+    quickAddFinished = Signal(dict)  # v1.17.0: summary of a finished Quick Add batch
+
+    # v1.17.0 Quick Add uses the app-wide import queue (same flow as Add Creator > Auto Import). Tests swap it.
+    queue_factory = staticmethod(iq.import_queue)
+    QUICK_HIDE_MS = 6000
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -71,6 +85,14 @@ class CreatorsPage(QWidget):
         self._body_mode = ""
         self._top_columns = 0
         self._controls_compact: bool | None = None
+        # v1.17.0 Quick Add state
+        self.quick_queue: iq.ImportQueue | None = None
+        self.pending_cards: dict[int, PendingCreatorCard] = {}
+        self._fresh_ids: list[int] = []  # creators added by Quick Add this session, newest first (shown first)
+        self._batch: dict = self._new_batch()
+        self._quick_hide = QTimer(self)
+        self._quick_hide.setSingleShot(True)
+        self._quick_hide.timeout.connect(self._hide_quick_progress)
 
         self.outer_layout = QVBoxLayout(self)
         self.outer_layout.setContentsMargins(20, 16, 20, 22)
@@ -108,6 +130,13 @@ class CreatorsPage(QWidget):
         self.add_button.setFixedHeight(40)
         self.add_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.add_button.clicked.connect(self.open_add_dialog)
+        self.quick_add_button = QPushButton("  Quick Add")
+        self.quick_add_button.setObjectName("QuickAddButton")
+        self.quick_add_button.setIcon(icon("clipboard", "#171717", 18))
+        self.quick_add_button.setFixedHeight(40)
+        self.quick_add_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.quick_add_button.setToolTip("Add one or more creator links copied to the clipboard")
+        self.quick_add_button.clicked.connect(lambda: self.quick_add())
 
         self.view_switch = QFrame()
         self.view_switch.setObjectName("ViewSwitch")
@@ -206,6 +235,42 @@ class CreatorsPage(QWidget):
         self.advanced_chip_scroll.setWidget(active_chips)
         self.advanced_chip_scroll.setVisible(False)
         self.outer_layout.addWidget(self.advanced_chip_scroll)
+
+        self.quick_progress_row = QWidget()
+        self.quick_progress_row.setObjectName("QuickAddProgressRow")
+        progress_layout = QHBoxLayout(self.quick_progress_row)
+        progress_layout.setContentsMargins(0, 0, 0, 0)
+        progress_layout.setSpacing(14)
+        self.quick_progress = QProgressBar()
+        self.quick_progress.setObjectName("QuickAddProgress")
+        self.quick_progress.setTextVisible(False)
+        self.quick_progress.setRange(0, 1000)
+        self.quick_progress.setFixedHeight(6)
+        progress_layout.addWidget(self.quick_progress, stretch=1)
+        self.quick_status = QLabel()
+        self.quick_status.setObjectName("QuickAddStatus")
+        progress_layout.addWidget(self.quick_status)
+        self.quick_progress_row.setVisible(False)
+        self.outer_layout.addWidget(self.quick_progress_row)
+
+        self.quick_notice = QFrame()
+        self.quick_notice.setObjectName("QuickAddNotice")
+        notice_layout = QHBoxLayout(self.quick_notice)
+        notice_layout.setContentsMargins(12, 7, 6, 7)
+        notice_layout.setSpacing(8)
+        self.quick_notice_text = QLabel()
+        self.quick_notice_text.setObjectName("QuickAddNoticeText")
+        self.quick_notice_text.setWordWrap(True)
+        notice_layout.addWidget(self.quick_notice_text, stretch=1)
+        dismiss = QToolButton()
+        dismiss.setObjectName("QuickAddNoticeClose")
+        dismiss.setText("×")
+        dismiss.setToolTip("Dismiss")
+        dismiss.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        dismiss.clicked.connect(lambda: self.quick_notice.setVisible(False))
+        notice_layout.addWidget(dismiss, alignment=Qt.AlignmentFlag.AlignTop)
+        self.quick_notice.setVisible(False)
+        self.outer_layout.addWidget(self.quick_notice)
 
         self.result_count = QLabel()
         self.result_count.setObjectName("CreatorResultCount")
@@ -358,6 +423,9 @@ class CreatorsPage(QWidget):
             self.gallery_layout.removeWidget(card)
             card.deleteLater()
         self.cards = []
+        if self._fresh_ids:
+            rank = {creator_id: index for index, creator_id in enumerate(self._fresh_ids)}
+            visible = sorted(visible, key=lambda creator: rank.get(creator.id, len(rank)))
         for creator in visible:
             card = CreatorCard(creator, self.view_mode == "list")
             card.selected.connect(self.select_creator)
@@ -368,15 +436,21 @@ class CreatorsPage(QWidget):
         self.gallery_scroll.verticalScrollBar().setValue(0)
         self.refresh_details()
 
+    def _gallery_items(self) -> list[QWidget]:
+        pending = [self.pending_cards[row_id] for row_id in self._batch["ids"] if row_id in self.pending_cards]
+        return [*pending, *self.cards]
+
     def _arrange_gallery(self) -> None:
-        for card in self.cards:
+        items = self._gallery_items()
+        for card in items:
             self.gallery_layout.removeWidget(card)
         self.gallery_layout.removeWidget(self.empty_widget)
         columns = 1 if self.view_mode == "list" else self._gallery_columns
-        if self.cards:
+        if items:
             self.empty_widget.setVisible(False)
-            for index, card in enumerate(self.cards):
+            for index, card in enumerate(items):
                 self.gallery_layout.addWidget(card, *divmod(index, columns))
+                card.setVisible(True)
         else:
             self.gallery_layout.addWidget(self.empty_widget, 0, 0, 1, columns)
             self.empty_widget.setVisible(True)
@@ -384,7 +458,7 @@ class CreatorsPage(QWidget):
             self.gallery_layout.setColumnStretch(column, 1 if column < columns else 0)
         for row in range(self.gallery_layout.rowCount() + 1):
             self.gallery_layout.setRowStretch(row, 0)
-        occupied_rows = (len(self.cards) + columns - 1) // columns if self.cards else 1
+        occupied_rows = (len(items) + columns - 1) // columns if items else 1
         self.gallery_layout.setRowStretch(occupied_rows, 1)
         self.gallery_layout.invalidate()
         self.gallery_container.updateGeometry()
@@ -522,6 +596,8 @@ class CreatorsPage(QWidget):
         self.view_mode = mode
         self.grid_button.setChecked(mode == "grid")
         self.list_button.setChecked(mode == "list")
+        self._drop_pending_cards()  # rebuilt in the new mode
+        self._sync_pending_cards(arrange=False)
         self.refresh_gallery()
         self._apply_layout(self.width())
 
@@ -605,6 +681,206 @@ class CreatorsPage(QWidget):
         if self.isVisible() and not any(isinstance(w, CreatorDialog) and w.isVisible() for w in QApplication.topLevelWidgets()):
             self.reload_creators(select=self.selected_username)
 
+    # ------------------------------------------------------------------ v1.17.0 Quick Add
+    @staticmethod
+    def _new_batch() -> dict:
+        return {"ids": [], "done": set(), "added": 0, "review": 0, "failed": [], "skipped": []}
+
+    def _queue(self) -> iq.ImportQueue:
+        if self.quick_queue is None:
+            self.quick_queue = self.queue_factory()
+            self.quick_queue.rowChanged.connect(self._quick_row_changed)
+            self.quick_queue.rowsReset.connect(self._quick_rows_reset)
+        return self.quick_queue
+
+    @property
+    def quick_running(self) -> bool:
+        batch = self._batch
+        return len(batch["done"]) < len(batch["ids"])
+
+    def _exists(self, platform: str, username: str) -> bool:
+        return self.duplicate_message(platform, username) is not None
+
+    def quick_add(self, text: str | None = None) -> dict:
+        """Import the creator links on the clipboard through the shared import queue.
+
+        Invalid and duplicate links are skipped with a short reason; every valid link gets a skeleton card at the
+        start of the grid until its row finishes. Returns {"queued", "skipped"} (used by tests)."""
+        if text is None:
+            text = QApplication.clipboard().text() if QApplication.instance() else ""
+        if not self.quick_running:
+            self._batch = self._new_batch()
+        self._quick_hide.stop()
+        if not text.strip():
+            self._show_quick_notice("Clipboard is empty — copy one or more creator links first.", "error")
+            return {"queued": 0, "skipped": []}
+        entries = clipboard_entries(text)
+        if not entries:
+            self._show_quick_notice("No creator links found in the clipboard.", "error")
+            return {"queued": 0, "skipped": []}
+        report = analyze_links("\n".join(entries), self._exists)
+        skipped = [(entry.link.display_handle if entry.link else entry.raw, short_reason(entry))
+                   for entry in report.entries if not (entry.link and not entry.duplicate)]
+        valid = LinkReport([entry for entry in report.entries if entry.link and not entry.duplicate])
+        queued_ids: list[int] = []
+        if valid.entries:
+            queue = self._queue()
+            queue.add_links(valid)
+            for row in queue.rows[-len(valid.entries):]:
+                if row.status == qs.QUEUED:
+                    queued_ids.append(row.id)
+                else:
+                    reason = "already in the import queue" if row.status == qs.DUPLICATE else (row.error or row.status)
+                    skipped.append((row.raw, reason))
+        self._batch["skipped"].extend(skipped)
+        self._batch["ids"].extend(queued_ids)
+        if queued_ids:
+            queue = self._queue()
+            if queue.state != iq.RUNNING:
+                queue.start()
+            self._sync_pending_cards()
+        self._refresh_quick_ui()
+        return {"queued": len(queued_ids), "skipped": skipped}
+
+    def _row_label(self, row) -> str:
+        link = link_for_row_display(row)
+        return link or row.raw or row.url
+
+    def _quick_row_changed(self, row_id: int) -> None:
+        batch = self._batch
+        if row_id not in batch["ids"] or row_id in batch["done"]:
+            return
+        row = self.quick_queue.row(row_id) if self.quick_queue else None
+        self._settle_row(row_id, row)
+
+    def _quick_rows_reset(self) -> None:
+        if self.quick_queue is None:
+            return
+        for row_id in list(self._batch["ids"]):
+            if row_id not in self._batch["done"]:
+                self._settle_row(row_id, self.quick_queue.row(row_id))
+
+    def _settle_row(self, row_id: int, row) -> None:
+        batch = self._batch
+        if row is None:
+            batch["done"].add(row_id)
+            batch["failed"].append((f"row {row_id}", "removed from the import queue"))
+        elif row.status == qs.QUEUED or row.status in qs.IN_FLIGHT:
+            card = self.pending_cards.get(row_id)
+            if card is not None:
+                card.set_status(row.status)
+            self._refresh_quick_ui()
+            return
+        else:
+            batch["done"].add(row_id)
+            label = self._row_label(row)
+            if row.status in (qs.ADDED, qs.UPDATED):
+                batch["added"] += 1
+                if row.creator_id is not None:
+                    self._fresh_ids.insert(0, row.creator_id)
+            elif row.status == qs.READY:
+                batch["review"] += 1
+            elif row.status == qs.DUPLICATE:
+                batch["skipped"].append((label, "already in Creators"))
+            elif row.status == qs.SKIPPED_MIN:
+                batch["skipped"].append((label, "below the minimum followers"))
+            elif row.status == qs.CANCELLED:
+                batch["failed"].append((label, "stopped"))
+            else:
+                reason = " ".join((row.error or "").split())
+                if label and reason.lower().startswith(label.lower()):
+                    reason = reason[len(label):].strip(" :-—")
+                batch["failed"].append((label, _short(reason) or "fetch failed"))
+        self._remove_pending_card(row_id)
+        if row is not None and row.status in (qs.ADDED, qs.UPDATED):
+            self.reload_creators(select=self.selected_username)
+        else:
+            self._arrange_gallery()
+        self._refresh_quick_ui()
+
+    def _sync_pending_cards(self, arrange: bool = True) -> None:
+        queue = self.quick_queue
+        for row_id in self._batch["ids"]:
+            if row_id in self._batch["done"] or row_id in self.pending_cards:
+                continue
+            row = queue.row(row_id) if queue else None
+            card = PendingCreatorCard(row_id, row.url if row else "", row.status if row else "queued",
+                                      self.view_mode == "list")
+            self.pending_cards[row_id] = card
+        if arrange:
+            self._arrange_gallery()
+            self.gallery_scroll.verticalScrollBar().setValue(0)
+
+    def _remove_pending_card(self, row_id: int) -> None:
+        card = self.pending_cards.pop(row_id, None)
+        if card is not None:
+            self.gallery_layout.removeWidget(card)
+            card.hide()
+            card.deleteLater()
+
+    def _drop_pending_cards(self) -> None:
+        for row_id in list(self.pending_cards):
+            self._remove_pending_card(row_id)
+
+    def _refresh_quick_ui(self) -> None:
+        batch = self._batch
+        total = len(batch["ids"])
+        done = len(batch["done"])
+        if total and done < total:
+            in_flight = sum(1 for card in self.pending_cards.values() if card.status in qs.IN_FLIGHT)
+            self.quick_status.setText(f"Adding {min(done + 1, total)}/{total} from clipboard...")
+            self.quick_progress.setValue(int(1000 * (done + 0.5 * in_flight) / total))
+            self.quick_progress.setProperty("state", "running")
+            self.quick_progress_row.setVisible(True)
+            self.quick_add_button.setToolTip("Add more clipboard links to the current batch")
+        elif total:
+            text = f"Added {batch['added']} of {total} from clipboard"
+            if batch["review"]:
+                text += f" · {batch['review']} waiting for review"
+            if batch["failed"]:
+                text += f" · {len(batch['failed'])} failed"
+            self.quick_status.setText(text)
+            self.quick_progress.setValue(1000)
+            self.quick_progress.setProperty("state", "failed" if batch["failed"] and not batch["added"] else "done")
+            self.quick_progress_row.setVisible(True)
+            self.quick_add_button.setToolTip("Add one or more creator links copied to the clipboard")
+            if not batch.get("finished"):
+                batch["finished"] = True
+                self._quick_hide.start(self.QUICK_HIDE_MS)
+                self.quickAddFinished.emit({key: (list(value) if isinstance(value, (set, list)) else value)
+                                            for key, value in batch.items() if key != "finished"})
+        else:
+            self.quick_progress_row.setVisible(False)
+        self.quick_progress.style().unpolish(self.quick_progress)
+        self.quick_progress.style().polish(self.quick_progress)
+        self._refresh_quick_notice()
+
+    def _refresh_quick_notice(self) -> None:
+        batch = self._batch
+        parts = []
+        for title, items in (("Skipped", batch["skipped"]), ("Failed", batch["failed"])):
+            if items:
+                shown = ", ".join(f"{_short(label, 40)} ({reason})" for label, reason in items[:4])
+                more = f" +{len(items) - 4} more" if len(items) > 4 else ""
+                parts.append(f"{title} {len(items)}: {shown}{more}")
+        if parts:
+            full = "\n".join(f"{label} — {reason}" for label, reason in batch["skipped"] + batch["failed"])
+            self._show_quick_notice("  •  ".join(parts), "error" if batch["failed"] else "info", full)
+        else:
+            self.quick_notice.setVisible(False)
+
+    def _show_quick_notice(self, text: str, kind: str = "info", tooltip: str = "") -> None:
+        self.quick_notice.setProperty("kind", kind)
+        self.quick_notice.style().unpolish(self.quick_notice)
+        self.quick_notice.style().polish(self.quick_notice)
+        self.quick_notice_text.setText(text)
+        self.quick_notice_text.setToolTip(tooltip)
+        self.quick_notice.setVisible(True)
+
+    def _hide_quick_progress(self) -> None:
+        if not self.quick_running:
+            self.quick_progress_row.setVisible(False)
+
     def open_edit_dialog(self, username: str) -> None:
         creator = self._creator(username)
         if not creator:
@@ -676,20 +952,22 @@ class CreatorsPage(QWidget):
         if compact == self._controls_compact:
             return
         self._controls_compact = compact
-        widgets = (self.add_button, self.view_switch, self.search, self.filter_button)
+        widgets = (self.quick_add_button, self.add_button, self.view_switch, self.search, self.filter_button)
         for widget in widgets:
             self.controls_layout.removeWidget(widget)
         if compact:
-            self.controls_layout.addWidget(self.add_button, 0, 0)
-            self.controls_layout.addWidget(self.view_switch, 0, 1)
-            self.controls_layout.addWidget(self.filter_button, 0, 2)
-            self.controls_layout.addWidget(self.search, 1, 0, 1, 3)
+            self.controls_layout.addWidget(self.quick_add_button, 0, 0)
+            self.controls_layout.addWidget(self.add_button, 0, 1)
+            self.controls_layout.addWidget(self.view_switch, 0, 2)
+            self.controls_layout.addWidget(self.filter_button, 0, 3)
+            self.controls_layout.addWidget(self.search, 1, 0, 1, 4)
             self.search.setMaximumWidth(16777215)
         else:
-            self.controls_layout.addWidget(self.add_button, 0, 0)
-            self.controls_layout.addWidget(self.view_switch, 0, 1)
-            self.controls_layout.addWidget(self.search, 0, 2)
-            self.controls_layout.addWidget(self.filter_button, 0, 3)
+            self.controls_layout.addWidget(self.quick_add_button, 0, 0)
+            self.controls_layout.addWidget(self.add_button, 0, 1)
+            self.controls_layout.addWidget(self.view_switch, 0, 2)
+            self.controls_layout.addWidget(self.search, 0, 3)
+            self.controls_layout.addWidget(self.filter_button, 0, 4)
             self.search.setMaximumWidth(260)
 
     def _set_body_mode(self, side_by_side: bool) -> None:
