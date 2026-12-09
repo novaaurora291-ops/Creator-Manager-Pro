@@ -82,3 +82,26 @@ QPushButton#VideoImportPrimary {
 }
 QPushButton#VideoImportPrimary:hover { background: #B7EA2A; }
 QPushButton#VideoImportPrimary:disabled { background: #E6F5C4; color: #8A8A80; }
+
+/* v1.22.0: "Assign unmatched" searchable creator picker (app/widgets/creator_picker.py). The popup is a child
+   window of the trigger, so it inherits these rules from the dialog. */
+QPushButton#CreatorPickerTrigger {
+    background: #FFFFFF; border: 1px solid #D5D5CD; border-radius: 8px; text-align: left; padding: 0;
+}
+QPushButton#CreatorPickerTrigger:hover { border-color: #B9D97A; }
+QPushButton#CreatorPickerTrigger:focus, QPushButton#CreatorPickerTrigger:pressed { border-color: #A7D33C; }
+QPushButton#CreatorPickerTrigger:disabled { background: #F6F6F2; border-color: #E3E3DC; }
+QLabel#CreatorPickerText { background: transparent; font-size: 13px; font-weight: 600; color: #1A1A17; }
+QLabel#CreatorPickerText[placeholder="true"] { font-weight: 400; color: #77776F; }
+QPushButton#CreatorPickerTrigger:disabled QLabel#CreatorPickerText { color: #9A9A92; }
+QFrame#CreatorPickerPopup {
+    background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 12px;
+}
+QLineEdit#CreatorPickerSearch {
+    background: #F7F7F3; border: 1px solid #E3E3DC; border-radius: 8px; padding: 0 8px 0 2px;
+    font-size: 13px; color: #1A1A17;
+}
+QLineEdit#CreatorPickerSearch:focus { border-color: #A7D33C; background: #FFFFFF; }
+QListWidget#CreatorPickerList { background: transparent; border: none; outline: none; }
+QListWidget#CreatorPickerList::item { border: none; }
+QLabel#CreatorPickerEmpty { background: transparent; font-size: 12px; color: #8A8A80; }

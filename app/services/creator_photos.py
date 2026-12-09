@@ -42,11 +42,19 @@ class CreatorPhotoIndex:
         creator = self.creator(handle)
         if creator is None:
             return LinkedPhoto(text, text.lstrip("@") or "?")
-        name = (getattr(creator, "display_name", "") or "").strip() or text.lstrip("@")
-        path = getattr(creator, "photo_path", "") or ""
-        if path and not Path(path).is_file():
-            path = ""
-        return LinkedPhoto(text, name, path, int(getattr(creator, "avatar", 0) or 0), getattr(creator, "id", None))
+        return creator_photo(creator, text)
+
+
+def creator_photo(creator, handle: str = "") -> LinkedPhoto:
+    """Name / saved photo / palette / id of one saved creator object (v1.22.0: also used by the creator picker,
+    which resolves each creator by its own row - so same-name or same-handle creators keep their own picture)."""
+    key = handle_key(handle or getattr(creator, "username", ""))
+    text = "@" + key if key else str(handle or "")
+    name = (getattr(creator, "display_name", "") or "").strip() or text.lstrip("@") or "?"
+    path = getattr(creator, "photo_path", "") or ""
+    if path and not Path(path).is_file():
+        path = ""
+    return LinkedPhoto(text, name, path, int(getattr(creator, "avatar", 0) or 0), getattr(creator, "id", None))
 
 
 def is_generic_photo(path: str) -> bool:

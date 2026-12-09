@@ -364,11 +364,15 @@ class VideosPage(QWidget):
         self.refresh_all()
 
     def creator_options(self) -> list[vi.CreatorOption]:
-        return [
-            vi.CreatorOption(normalize_username(creator.username), display_username(creator.username),
-                             creator.platform, creator.id)
-            for creator in self._saved_creators()
-        ]
+        from app.services.creator_photos import creator_photo
+
+        options = []
+        for creator in self._saved_creators():
+            photo = creator_photo(creator)   # v1.22.0: name + photo + palette for the searchable picker
+            options.append(vi.CreatorOption(normalize_username(creator.username), display_username(creator.username),
+                                            creator.platform, creator.id, name=photo.name,
+                                            photo_path=photo.photo_path, palette=photo.palette))
+        return options
 
     def import_excel(self, path: str = "") -> None:
         if not path:

@@ -499,11 +499,62 @@ def format_count(value: int | None) -> str:
 # ---------------------------------------------------------------------------------------- creators
 @dataclass(frozen=True)
 class CreatorOption:
-    """A saved creator the dialog can match / offer in the dropdown."""
+    """A saved creator the dialog can match / offer in the dropdown.
+
+    v1.22.0: ``name`` / ``photo_path`` / ``palette`` feed the searchable picker (display only: they take no part in
+    equality, so a creator is still identified by its key, platform and saved ``creator_id``).
+    """
     key: str            # normalized username
     username: str       # "@name"
     platform: str
     creator_id: int | None = None
+    name: str = field(default="", compare=False)          # display name ("" -> the handle without @)
+    photo_path: str = field(default="", compare=False)    # saved profile photo (creator_photos)
+    palette: int = field(default=0, compare=False)        # initials-circle colours when there is no photo
+
+    @property
+    def label(self) -> str:
+        return (self.name or "").strip() or self.username.lstrip("@") or self.key
+
+
+SHORT_PLATFORMS = {"Instagram": "IG", "TikTok": "TikTok", "YouTube": "YT", "Facebook": "FB"}
+
+
+def short_platform(platform: str) -> str:
+    return SHORT_PLATFORMS.get(platform, platform)
+
+
+def creator_search_rank(option: CreatorOption, query: str) -> int | None:
+    """How well ``option`` matches a picker search (lower = better), None when it does not match.
+
+    Matches the display name (any part, case-insensitive) and the username with or without a leading "@"
+    (``normalize_username``). Handle / name starts rank before matches in the middle.
+    """
+    text = (query or "").strip().lower()
+    if not text:
+        return 0
+    handle = normalize_username(text)
+    if not handle:
+        return 0          # just "@" typed: everything still matches
+    name = option.label.lower()
+    if handle and option.key.startswith(handle):
+        return 0
+    if name.startswith(text) or (handle and name.startswith(handle)):
+        return 1
+    if any(word.startswith(handle or text) for word in re.split(r"[\s._-]+", name) if word):
+        return 2
+    if handle and handle in option.key:
+        return 3
+    if text in name or handle in name or handle in re.sub(r"[\s._-]+", "", name):
+        return 4          # "alikhan" also finds "Ali Khan"
+    return None
+
+
+def filter_creators(options: list[CreatorOption], query: str) -> list[CreatorOption]:
+    """Picker search: matching creators, best first (stable, so equal ranks keep the list order)."""
+    ranked = [(rank, position, option) for position, option in enumerate(options)
+              if (rank := creator_search_rank(option, query)) is not None]
+    return [option for _rank, _position, option in sorted(ranked, key=lambda item: (item[0], item[1]))]
 
 
 def creator_key_from_text(value: str) -> str:

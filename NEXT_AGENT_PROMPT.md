@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-10 · **Version:** 1.21.0 · **Branch:** `main`
+**Last updated:** 2026-12-10 · **Version:** 1.22.0 · **Branch:** `main`
 
 ---
 
@@ -125,6 +125,13 @@ Tests `tests/test_creator_selection.py`, `tests/test_link_manage.py`.
 Platform creator match, duplicates (library + in-file) skipped and guarded again in `VideosPage.save_import`, dialog
 redesigned to the mockup with scoped styles `app/styles/video_import.qss` (lazy row widgets for big files), Video
 Manager pagination `1 2 3 4 … N`. Tests `tests/test_video_import_downloader.py`.
+**v1.22.0:** Import Excel "Assign unmatched" = searchable creator picker (`app/widgets/creator_picker.py`): popup below
+the trigger, search "Search name or @username..." (`video_import.filter_creators`: display name + username with /
+without @), rows = avatar (photo / initials via `creator_photos.creator_photo` + `widgets.assets.avatar_pixmap`) with
+platform badge, bold name, grey "@handle • IG"; Up / Down / Enter / Esc / click; selection by creator ID
+(`select_creator_id`, `VideoImportDialog._option_index`). The picker keeps the QComboBox-like API, so
+`apply_bulk_creator` is unchanged. Tests `tests/test_creator_picker.py`; full suite 269 tests, 269 passed, 0 failed, 0 skipped.
+Open question for the owner: use the same picker for the per-row Creator dropdowns too?
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,

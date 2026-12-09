@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-10
-**Version:** 1.21.0
+**Version:** 1.22.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -43,6 +43,8 @@
   Link to Asset (pick one saved asset; group or single target; duplicates skipped; My Assets refreshes at once).
 - Video Manager Import Excel (v1.19.0, polished v1.21.0): downloader export headers, 3M / 11.7K counts, Profile +
   Platform creator match, editable mapping, duplicates skipped; imported videos live in `library_store.videos`.
+  v1.22.0: "Assign unmatched" is a searchable creator picker (name / @handle, avatar + platform badge, keyboard,
+  selection by creator ID).
 
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
@@ -55,7 +57,24 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.21.0 Video Manager Import Excel polish (2026-12-10)
+## Last change — v1.22.0 Import Excel "Assign unmatched" searchable creator picker (2026-12-10)
+- Owner request: rebuild the "Select creator…" dropdown next to "Assign unmatched" (no mockup image was supplied; built
+  from the written description): popup directly below the trigger, search box with magnifying glass + placeholder
+  "Search name or @username...", rows = small round avatar (photo or initials) with platform logo on its corner, bold
+  name, grey "@handle • IG"; search by name and username (with / without @); click or Enter picks, Up / Down move,
+  Esc closes; preview updates at once; selection by creator ID (same-name creators stay apart).
+- Files: new `app/widgets/creator_picker.py`; `app/widgets/video_import.py` (bulk picker, `_option_index` by creator
+  ID); `app/services/video_import.py` (`CreatorOption.name / photo_path / palette` + `label`, `short_platform`,
+  `creator_search_rank`, `filter_creators`); `app/services/creator_photos.py` (`creator_photo`); `app/pages/videos.py`
+  (`creator_options` fills name / photo / palette); `app/styles/video_import.qss` (picker block); new
+  `tests/test_creator_picker.py`.
+- Tests: full suite 269 tests, 269 passed, 0 failed, 0 skipped (`python -m unittest discover -s tests`, offscreen, temp CMP_DATA_DIR; the real
+  creators.db was not touched). Offscreen render checked (popup, trigger, filtered list); not yet clicked through by
+  the owner on the real screen.
+- Per-row Creator dropdowns in the preview table are unchanged (plain combos) — ask the owner if they want the
+  picker there too.
+
+## Previous change — v1.21.0 Video Manager Import Excel polish (2026-12-10)
 - Files: `app/services/video_import.py` (`clean_header`, `_known_header_hits` header-row scan, `is_index_column`,
   `parse_metric`, Profile + Platform `match_creator`, `url_key` host prefixes, `CORE_FIELDS` / `OPTIONAL_FIELDS`,
   `ImportRow.duplicate`, summary `selected`), `app/widgets/video_import.py` (mockup layout, chips, Assign unmatched,

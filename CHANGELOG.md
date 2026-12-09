@@ -4,6 +4,29 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.22.0] - 2026-12-10 — Import Excel "Assign unmatched": searchable creator picker
+### Added
+- New `app/widgets/creator_picker.py` (`CreatorPicker` trigger + `CreatorPickerPopup` + `CreatorRowDelegate`): clicking
+  "Select creator…" opens a compact, scrollable popup directly below the trigger with a search box (magnifying-glass
+  icon, placeholder "Search name or @username..."). Each row: small round avatar (saved photo, or initials circle)
+  with the platform logo on its corner, bold display name, grey "@handle • IG" (short platform label). Up / Down move
+  the highlight, Enter or a click picks, Esc closes; the chosen creator has a green check and is highlighted on reopen.
+- Search by display name and by username, with or without "@" (`video_import.filter_creators` /
+  `creator_search_rank`, uses `creator_store.normalize_username`); handle / name starts rank first; "alikhan" also
+  finds "Ali Khan".
+- `CreatorOption` gains display-only `name`, `photo_path`, `palette` (not part of equality) + `label`;
+  `video_import.short_platform()`. `creator_photos.creator_photo(creator)` resolves one creator's name / photo /
+  palette / id (used by `VideosPage.creator_options()`; `CreatorPhotoIndex.lookup` now reuses it, same result).
+- New `tests/test_creator_picker.py` (name search, @handle search with / without @, same-name creators picked by ID,
+  keyboard Up / Down / Enter / Esc, click pick, avatar photo / initials + badge, assigning unmatched rows + save).
+### Changed
+- "Assign unmatched" uses the picker (keeps the QComboBox-like API: `count` / `itemText` / `currentData` /
+  `setCurrentIndex` / `currentIndexChanged`, plus `activated` and `select_creator_id`); the assignment logic
+  (`apply_bulk_creator`) is unchanged and the preview updates at once. Creator combos are matched by saved creator ID
+  (`VideoImportDialog._option_index`), so two creators with the same name / handle are never mixed up.
+- Picker styles appended to `app/styles/video_import.qss` (theme.qss untouched). The per-row Creator dropdowns are
+  unchanged.
+
 ## [1.21.0] - 2026-12-10 — Video Manager Import Excel polish (downloader headers, counts, creator match, mapping, duplicates)
 ### Added
 - Downloader export format (`# | Title | URL | Views | Likes | Profile | Platform | Status`) maps exactly: Title ->

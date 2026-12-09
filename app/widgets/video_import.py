@@ -16,6 +16,8 @@ Layout (v1.21.0)::
 * Rows whose creator matched a saved creator (Profile + Platform) are ticked and Ready. Rows without a creator start
   unticked ("Needs creator"); picking a creator in the row (or "Assign unmatched") ticks them.
 * Duplicates (URL already in the library, or repeated in the file) are marked "Duplicate" and never imported.
+* v1.22.0: "Assign unmatched" is a searchable picker (``app/widgets/creator_picker.py``): search name or @username,
+  avatar + platform badge per creator, Up / Down / Enter / Esc; the choice is kept by saved creator ID.
 
 Logic lives in ``app/services/video_import.py``; styles in ``app/styles/video_import.qss`` (scoped to this dialog).
 """
@@ -47,6 +49,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.pages.creator_dialog import CreatorComboBox
+from app.widgets.creator_picker import CreatorPicker
 from app.resources.icons import icon, pixmap
 from app.services import video_import as vi
 from app.widgets.common import Pill
@@ -324,10 +327,11 @@ class VideoImportDialog(QDialog):
         bulk_label = QLabel("Assign unmatched:")
         bulk_label.setObjectName("VideoImportFieldLabel")
         head.addWidget(bulk_label)
-        self.bulk_creator = self._creator_combo(None, placeholder=ASSIGN_PLACEHOLDER)
-        self.bulk_creator.setFixedSize(230, 36)
+        self.bulk_creator = CreatorPicker(self.options, ASSIGN_PLACEHOLDER)   # v1.22.0 searchable picker
+        self.bulk_creator.setFixedSize(250, 36)
         self.bulk_creator.setToolTip("Give every row that has no creator yet this creator (and tick it)")
         self.bulk_creator.currentIndexChanged.connect(lambda _=0: self.apply_bulk_creator())
+        self.bulk_creator.activated.connect(lambda _=0: self.apply_bulk_creator())   # same creator picked again
         head.addWidget(self.bulk_creator)
         layout.addLayout(head)
 
@@ -445,11 +449,24 @@ class VideoImportDialog(QDialog):
             if option not in listed:
                 combo.addItem(f"{option.username} · {SHORT_PLATFORM.get(option.platform, option.platform)}", option)
         if current is not None:
-            for index in range(combo.count()):
-                if combo.itemData(index) == current:
-                    combo.setCurrentIndex(index)
-                    break
+            index = self._option_index(combo, current)
+            if index >= 0:
+                combo.setCurrentIndex(index)
         return combo
+
+    @staticmethod
+    def _option_index(combo, option: vi.CreatorOption) -> int:
+        """Index of ``option`` in a creator combo, matched by saved creator ID first (same-name creators differ)."""
+        for index in range(combo.count()):
+            data = combo.itemData(index)
+            if data is None:
+                continue
+            if option.creator_id is not None and data.creator_id is not None:
+                if data.creator_id == option.creator_id:
+                    return index
+            elif data == option:
+                return index
+        return -1
 
     # ------------------------------------------------------------------ mapping
     def _fill_mapping_combos(self) -> None:
@@ -769,10 +786,9 @@ class VideoImportDialog(QDialog):
             combo, check = self.creator_combos[position], self.checks[position]
             if combo is not None:
                 combo.blockSignals(True)
-                for index in range(combo.count()):
-                    if combo.itemData(index) == option:
-                        combo.setCurrentIndex(index)
-                        break
+                index = self._option_index(combo, option)
+                if index >= 0:
+                    combo.setCurrentIndex(index)
                 combo.blockSignals(False)
                 check.blockSignals(True)
                 check.setChecked(True)

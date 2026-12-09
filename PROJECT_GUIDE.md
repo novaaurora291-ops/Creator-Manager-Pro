@@ -66,6 +66,8 @@ app/
     bulk_import.py          Add Creator > Auto Import (v1.10.0): URL Queue (text box + queued URL list) | Import Results
                             table + Import Settings / Gemini Analysis cards, footer
     asset_import.py         Add Asset > Auto Import tab: URLs box, Gemini Auto-Analyze toggle, Detected Assets table, Edit dialog
+    creator_picker.py       Searchable creator picker (v1.22.0): CreatorPicker trigger + popup (search, avatar + platform
+                            badge, name, "@handle • IG"), Up / Down / Enter / Esc, choice kept by creator ID
   resources/brand_logos.py  Full-colour Instagram / TikTok / YouTube / Facebook logos as inline SVG (BrandLogo, brand_pixmap)
   services/
     import_links.py         Bulk import link parsing: platform detection, handle normalisation, duplicates, xlsx/csv/txt
@@ -94,6 +96,7 @@ tests/test_bulk_import.py   Bulk import: link detection, duplicates, files, pars
 tests/test_bulk_import_v110.py  Auto Import v1.10.0 layout: Add to Queue / Paste / Import File / Clear, URL list, settings
                             persistence (Saving mode, Gemini, Headless), hidden options, footer actions
 tests/test_asset_import.py  Add Asset Auto Import: parsing, fetch/Gemini jobs, dialog rows + statuses, edit, save, page refresh
+tests/test_creator_picker.py  Import Excel "Assign unmatched" picker: name / @handle search, same-name by ID, keyboard, assign
 ```
 
 ## 4. Navigation
@@ -315,3 +318,11 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   (CORE_FIELDS + "Optional fields" = OPTIONAL_FIELDS), right preview with filter chips + Assign unmatched; rows without
   a creator start unticked; rows > `EAGER_ROWS` (60) get their widgets built when scrolled into view. Styles live in
   `app/styles/video_import.qss` (set on the dialog, not in theme.qss). Video Manager pagination: `VideosPage.page_numbers`.
+- v1.22.0: "Assign unmatched" = `app/widgets/creator_picker.py` `CreatorPicker` (QComboBox-like API kept, so
+  `apply_bulk_creator` is unchanged; `activated` re-applies the same creator). Popup = `Qt.Popup` frame below the
+  trigger: `QLineEdit` search ("Search name or @username...", search icon action) + `QListWidget` painted by
+  `CreatorRowDelegate` (`creator_avatar()` = `widgets.assets.avatar_pixmap` photo / initials + `brand_pixmap` corner
+  badge). Search = `video_import.filter_creators` (display name + username with / without @ via `normalize_username`).
+  `CreatorOption.name / photo_path / palette` (display only, `compare=False`) come from
+  `creator_photos.creator_photo(creator)` in `VideosPage.creator_options()`. Selection is by `creator_id`
+  (`select_creator_id`, `VideoImportDialog._option_index`).

@@ -8,6 +8,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P1] [videos] Video Manager "Import Excel" — real import with mapping preview + creator match (v1.19.0).
 - [x] [P1] [videos] Import Excel polish: downloader headers, 3M/11.7K counts, Profile + Platform match, editable mapping,
       duplicate marks, mockup layout (v1.21.0).
+- [x] [P2] [videos] Import Excel "Assign unmatched": searchable creator picker (name / @handle search, avatar + platform
+      badge, keyboard, selection by creator ID) (v1.22.0).
+- [ ] [P3] [videos] Import Excel: the per-row Creator dropdowns are still plain combos; they could reuse
+      `CreatorPicker` (owner to decide - one picker per row costs more widgets on big files).
+- [ ] [P3] [videos] Imported videos store the creator by username (`VideoRecord.creator_username`), not by creator ID,
+      so two saved creators with the same handle on different platforms share one creator filter entry.
 - [ ] [P3] [videos] Import Excel: no "remember my mapping" per file layout; mapping is detected again each time.
 - [ ] [P3] [videos] Import Excel: a creator missing from Creators can only be assigned to an existing creator; add
       "Create @handle" from the preview row (would call the Add Creator flow).
