@@ -286,3 +286,8 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 ## Dashboard tiles + brand legend (v1.18.0)
 - Platform Distribution legend uses BrandLogo icons (22 px), counts right-aligned (PlatformDistributionCard.legend_rows).
 - Recent Creators: CreatorGalleryCard tile, CARD_HEIGHT 200 px, 5 columns when gallery width >= 760 px (3 from 480). followers_text() gives '125K Followers'. Tests: tests/test_dashboard_layout.py.
+
+## Video Manager Import Excel (v1.19.0)
+- app/services/video_import.py: read_sheet -> detect_mapping (header words + sample values) -> build_rows (parse counts/status, match creators, duplicates) -> to_records.
+- app/widgets/video_import.py: VideoImportDialog (mapping combos, preview table, per-row creator combo, bulk apply). Import disabled until every ticked row has a creator.
+- VideosPage.save_import writes library_store.videos and reloads; saved rows have Video.saved_id and persist edits/deletes.

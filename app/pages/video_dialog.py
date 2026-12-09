@@ -20,11 +20,11 @@ from app.pages.creator_dialog import CreatorComboBox
 
 
 class VideoDialog(QDialog):
-    def __init__(self, video: Video | None = None, parent: QWidget | None = None):
+    def __init__(self, video: Video | None = None, parent: QWidget | None = None, creators: list[Creator] | None = None):
         super().__init__(parent)
         self.video = video
         self.editing = video is not None
-        self.creators = list(CREATOR_RECORDS)
+        self.creators = list(creators) if creators else list(CREATOR_RECORDS)
         self.setObjectName("VideoDialog")
         self.setModal(True)
         self.setWindowTitle("Edit Video" if self.editing else "Add Video")

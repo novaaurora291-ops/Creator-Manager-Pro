@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-09 · **Version:** 1.18.0 · **Branch:** `main`
+**Last updated:** 2026-12-09 · **Version:** 1.19.0 · **Branch:** `main`
 
 ---
 
@@ -113,6 +113,8 @@ skip / fail reasons) and Platform Accounts masked saved cookies with a per-platf
 Tests in `tests/test_quick_add.py` + `tests/test_platform_accounts.py`.
 **v1.17.1:** import queue dedups before creating rows (no Duplicate rows for creators already queued / failed / done);
 rate-limited rows retry (same row) only after a 120 s cooldown; Quick Add inline Retry Failed.
+**v1.19.0:** Video Manager Import Excel is real (`app/services/video_import.py`, `app/widgets/video_import.py`,
+`tests/test_video_import.py`); imported videos live in `library_store.videos`. Demo rows still show beside them.
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,

@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import datetime
 from math import ceil
 
 from PySide6.QtCore import QSize, Qt
@@ -7,6 +8,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
     QDialog,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -21,10 +23,23 @@ from PySide6.QtWidgets import (
 )
 
 from app.data.sample_data import AUDIO_TYPES, CREATOR_NICHES, HAIR_NICHES
-from app.data.video_data import DOWNLOAD_STATUSES, UPLOAD_STATUSES, VIDEO_CREATORS, VIDEO_RECORDS, Video
+from app.data.sample_data import CREATOR_RECORDS
+from app.data.video_data import (
+    DOWNLOAD_STATUSES,
+    SAVED_VIDEO_CREATORS,
+    SAVED_VIDEO_OFFSET,
+    UPLOAD_STATUSES,
+    VIDEO_RECORDS,
+    Video,
+    creator_for,
+)
 from app.pages.creator_dialog import CreatorComboBox
 from app.pages.video_dialog import VideoDialog
 from app.resources.icons import icon
+from app.services import video_import as vi
+from app.services.import_links import parse_count
+from app.storage.creator_store import creator_store, display_username, normalize_username
+from app.storage.library_store import library_store
 from app.widgets.common import IconLabel
 from app.widgets.video_details import VideoDetailsPanel
 from app.widgets.video_preview import FocusVideoPreview
@@ -36,6 +51,7 @@ class VideosPage(QWidget):
         super().__init__(parent)
         self.setObjectName("VideosPage")
         self.videos = [replace(video) for video in VIDEO_RECORDS]
+        self.videos.extend(self._load_saved_videos())
         self.filters = {key: "All" for key in ("creator", "niche", "sub_niche", "audio", "download", "upload")}
         self.search_text = ""
         self.active_tab = "All Videos"
@@ -68,7 +84,7 @@ class VideosPage(QWidget):
         title = QLabel("Video Manager")
         title.setObjectName("PageTitle")
         heading_layout.addWidget(title)
-        subtitle = QLabel("Manage your videos, demo downloads and upload tracking in one place.")
+        subtitle = QLabel("Manage your videos, downloads and upload tracking in one place.")
         subtitle.setObjectName("PageSubtitle")
         subtitle.setWordWrap(True)
         heading_layout.addWidget(subtitle)
@@ -82,7 +98,8 @@ class VideosPage(QWidget):
         self.import_button.setIcon(icon("file", size=18))
         self.import_button.setFixedHeight(40)
         self.import_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.import_button.clicked.connect(self.show_import_demo)
+        self.import_button.setToolTip("Import videos from an Excel / CSV file (any column names or order)")
+        self.import_button.clicked.connect(self.import_excel)
         controls_layout.addWidget(self.import_button)
         self.add_button = QPushButton("  Add Video")
         self.add_button.setObjectName("AddCreatorButton")
@@ -135,7 +152,7 @@ class VideosPage(QWidget):
         self.filter_layout = QHBoxLayout(content)
         self.filter_layout.setContentsMargins(0, 0, 0, 0)
         self.filter_layout.setSpacing(8)
-        usernames = list(dict.fromkeys(video.username for video in self.videos))
+        usernames = self._creator_usernames()
         niches = [niche for niche in CREATOR_NICHES if any(video.niche == niche for video in self.videos)]
         sub_niches = [name for names in HAIR_NICHES.values() for name in names]
         self.filter_combos = {
@@ -278,6 +295,133 @@ class VideosPage(QWidget):
         self.focus_preview.showDetailsRequested.connect(self.show_video_details)
         self.outer_layout.addLayout(self.body_layout, stretch=1)
 
+    # ------------------------------------------------------------------ saved videos (v1.19.0)
+    @staticmethod
+    def _saved_creators() -> list:
+        try:
+            return creator_store().list_creators()
+        except Exception:  # noqa: BLE001 - a broken DB must not break the page
+            return []
+
+    def _load_saved_videos(self) -> list[Video]:
+        """Videos saved in library_store (Excel import, later syncs) as Video rows for the table."""
+        creators = self._saved_creators()
+        SAVED_VIDEO_CREATORS.clear()
+        for creator in creators:
+            SAVED_VIDEO_CREATORS[display_username(creator.username)] = creator
+        try:
+            records = library_store().list_videos()
+        except Exception:  # noqa: BLE001
+            return []
+        videos = []
+        for record in records:
+            username = display_username(record.creator_username) or "@unknown"
+            creator = creator_for(username)
+            created = record.created_at[:10]
+            try:
+                created = datetime.fromisoformat(record.created_at).strftime("%d %b %Y")
+            except ValueError:
+                pass
+            videos.append(Video(
+                identifier=SAVED_VIDEO_OFFSET + record.id,
+                caption=record.title,
+                username=username,
+                niche=record.niche or creator.niche,
+                sub_niches=tuple(creator.sub_niches),
+                audio_types=tuple(creator.audio_types),
+                platform=record.platform or creator.platform,
+                country=creator.country,
+                views=vi.format_count(record.views) or "0",
+                likes=vi.format_count(record.likes) or "0",
+                url=record.url,
+                download_status=record.download_status if record.download_status in DOWNLOAD_STATUSES else "Pending",
+                upload_status=record.upload_status if record.upload_status in UPLOAD_STATUSES else "Pending",
+                date_added=created,
+                thumbnail=creator.avatar,
+                duration="",
+                saved_id=record.id,
+                photo_path=creator.photo_path,
+            ))
+        return videos
+
+    def _creator_usernames(self) -> list[str]:
+        return list(dict.fromkeys(video.username for video in self.videos))
+
+    def refresh_creator_filter(self) -> None:
+        combo = self.filter_combos["creator"]
+        current = self.filters["creator"]
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItems(["All Creators", *self._creator_usernames()])
+        combo.setCurrentText(current if current != "All" else "All Creators")
+        if combo.currentText() != current:
+            self.filters["creator"] = "All"
+        combo.blockSignals(False)
+
+    def reload_saved_videos(self) -> None:
+        self.videos = [video for video in self.videos if video.saved_id is None] + self._load_saved_videos()
+        self.refresh_creator_filter()
+        self.refresh_all()
+
+    def creator_options(self) -> list[vi.CreatorOption]:
+        return [
+            vi.CreatorOption(normalize_username(creator.username), display_username(creator.username),
+                             creator.platform, creator.id)
+            for creator in self._saved_creators()
+        ]
+
+    def import_excel(self, path: str = "") -> None:
+        if not path:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Import Videos from Excel", "", "Spreadsheets (*.xlsx *.xlsm *.csv);;All files (*)")
+        if not path:
+            return
+        try:
+            sheet = vi.read_sheet(path)
+        except Exception as error:  # noqa: BLE001
+            QMessageBox.warning(self, "Import Excel", f"Could not read this file.\n\n{error}")
+            return
+        existing = {vi.url_key(record.url) for record in library_store().list_videos() if record.url}
+        dialog = self.make_import_dialog(path, sheet, existing)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        self.save_import(dialog.ready_rows(), path)
+
+    def make_import_dialog(self, path: str, sheet, existing: set[str]):
+        from app.widgets.video_import import VideoImportDialog
+
+        return VideoImportDialog(path, self.creator_options(), existing, self, sheet=sheet)
+
+    def save_import(self, rows: list[vi.ImportRow], path: str = "") -> int:
+        niches = {normalize_username(c.username): c.niche for c in self._saved_creators()}
+        records = vi.to_records(rows, niches)
+        store = library_store()
+        for record in records:
+            store.add_video(record)
+        if records:
+            creators = sorted({record.creator_username for record in records})
+            store.log_sync("Videos", f"{len(records)} videos imported from {path.split('/')[-1].split(chr(92))[-1]}"
+                           f" ({len(creators)} creator{'s' if len(creators) != 1 else ''})")
+        self.reload_saved_videos()
+        if len({record.creator_username for record in records}) == 1:
+            self.filter_combos["creator"].setCurrentText(records[0].creator_username)  # show that creator's videos
+        self.last_import_count = len(records)
+        return len(records)
+
+    def _persist(self, video: Video) -> None:
+        if video.saved_id is None:
+            return
+        library_store().update_video(
+            video.saved_id,
+            title=video.caption,
+            url=video.url,
+            creator_username=video.username,
+            views=parse_count(video.views) or 0,
+            likes=parse_count(video.likes) or 0,
+            download_status=video.download_status,
+            upload_status=video.upload_status,
+        )
+
     def _video(self, identifier: int) -> Video | None:
         return next((video for video in self.videos if video.identifier == identifier), None)
 
@@ -358,6 +502,7 @@ class VideosPage(QWidget):
         while self.page_buttons_layout.count():
             item = self.page_buttons_layout.takeAt(0)
             if item.widget():
+                item.widget().hide()  # v1.19.0: no ghost page buttons while deleteLater is pending
                 item.widget().deleteLater()
         previous = self._page_button("‹", self.current_page > 1)
         previous.clicked.connect(lambda: self.go_to_page(self.current_page - 1))
@@ -470,10 +615,14 @@ class VideosPage(QWidget):
 
     def _replace_video(self, updated: Video) -> None:
         self.videos = [updated if video.identifier == updated.identifier else video for video in self.videos]
+        self._persist(updated)
 
     def bulk_download(self) -> None:
         selected = self.table.checked_ids
         self.videos = [replace(video, download_status="Downloaded") if video.identifier in selected else video for video in self.videos]
+        for video in self.videos:
+            if video.identifier in selected:
+                self._persist(video)
         self.refresh_all()
 
     def bulk_upload(self) -> None:
@@ -483,6 +632,9 @@ class VideosPage(QWidget):
             if video.identifier in selected else video
             for video in self.videos
         ]
+        for video in self.videos:
+            if video.identifier in selected:
+                self._persist(video)
         self.refresh_all()
 
     def download_video(self, identifier: int) -> None:
@@ -502,15 +654,17 @@ class VideosPage(QWidget):
         if video:
             QMessageBox.information(self, "Demo Source URL", f"{video.url}\n\nNo external page was opened in this GUI-only demo.")
 
-    def show_import_demo(self) -> None:
-        QMessageBox.information(self, "Demo Excel Import", "Excel import is a demo placeholder. No file will be read or imported.")
+    def _dialog_creators(self) -> list:
+        saved = [replace(c, username=display_username(c.username)) for c in self._saved_creators()]
+        names = {c.username for c in saved}
+        return saved + [c for c in CREATOR_RECORDS if c.username not in names]
 
     def open_add_dialog(self) -> None:
-        dialog = VideoDialog(parent=self)
+        dialog = VideoDialog(parent=self, creators=self._dialog_creators())
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()
-        creator = VIDEO_CREATORS[values["username"]]
+        creator = creator_for(values["username"])
         identifier = max((video.identifier for video in self.videos), default=0) + 1
         video = Video(
             identifier=identifier,
@@ -536,21 +690,22 @@ class VideosPage(QWidget):
         video = self._video(identifier)
         if not video:
             return
-        dialog = VideoDialog(video, self)
+        dialog = VideoDialog(video, self, creators=self._dialog_creators())
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         values = dialog.values()
-        creator = VIDEO_CREATORS[values["username"]]
+        creator = creator_for(values["username"])
         updated = replace(
             video,
             **values,
             niche=creator.niche,
             sub_niches=creator.sub_niches,
             audio_types=creator.audio_types,
-            platform=creator.platform,
+            platform=creator.platform if video.saved_id is None else video.platform,
             country=creator.country,
         )
         self._replace_video(updated)
+        self.refresh_creator_filter()
         self.selected_video_id = identifier
         self.refresh_all()
 
@@ -561,13 +716,16 @@ class VideosPage(QWidget):
         answer = QMessageBox.question(
             self,
             "Delete Video",
-            f"Remove this demo video from the current session?\n\n{video.caption}",
+            (f"Delete this saved video?\n\n{video.caption}" if video.saved_id is not None
+             else f"Remove this demo video from the current session?\n\n{video.caption}"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
         self.videos = [item for item in self.videos if item.identifier != identifier]
+        if video.saved_id is not None:
+            library_store().delete_video(video.saved_id)
         self.table.checked_ids.discard(identifier)
         if self.selected_video_id == identifier:
             self.selected_video_id = None

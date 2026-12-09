@@ -26,9 +26,24 @@ class Video:
     thumbnail: int
     duration: str
     favorite: bool = False
+    saved_id: int | None = None   # v1.19.0: id in library_store.videos (None = demo row)
+    photo_path: str = ""          # saved creator's local photo
+
+
+SAVED_VIDEO_OFFSET = 100_000  # identifiers of saved videos = offset + library id (never clash with demo ids)
 
 
 VIDEO_CREATORS: dict[str, Creator] = {creator.username: creator for creator in CREATOR_RECORDS}
+SAVED_VIDEO_CREATORS: dict[str, Creator] = {}  # filled by the Video Manager from creators.db ("@name" -> Creator)
+
+
+def creator_for(username: str) -> Creator:
+    """Demo creator, saved creator, or a plain placeholder so a row never crashes on an unknown handle."""
+    found = VIDEO_CREATORS.get(username) or SAVED_VIDEO_CREATORS.get(username)
+    if found is not None:
+        return found
+    return Creator(username=username, niche="", followers="", views="0", videos=0, pending=0, avatar=0,
+                   country="Unknown", source="manual")
 
 _VIDEO_SEEDS = [
     ("Protective style for summer", "@braid.queen", "1.2M", "87.4K", "Downloaded", "Pending"),

@@ -4,6 +4,26 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.19.0] - 2026-12-10 — Video Manager: real Import Excel
+### Added
+- `app/services/video_import.py`: reads .xlsx / .xlsm / .csv (sheet "Videos" first, else the best-scoring sheet;
+  header row optional), auto-detects Title, Video URL, Views, Likes, Status, Upload Status, Creator and Platform from
+  header words AND sample values (any column names / order; bigger-number column = Views), parses 3M / 11.7K /
+  38,200, maps status words (done / posted / error ...) to Download + Upload status, matches creators against
+  saved creators (exact handle / profile URL / TikTok @handle in the video URL = matched; close names = "Check
+  creator" with suggestions; none = "Choose creator"), flags "Already saved" / "Duplicate in file" / missing fields.
+- `app/widgets/video_import.py` `VideoImportDialog`: editable Column Mapping (Auto / Manual / Not found badges,
+  Reset to detected), Preview of every row with parsed values, per-row creator dropdown, "Creator for unmatched
+  rows" + Apply, include tick boxes, summary; Import stays disabled until every ticked row has a creator.
+### Changed
+- Video Manager: Import Excel opens a file picker + the dialog; imported rows are saved in `library_store.videos`
+  (one combined list), shown beside the demo rows after restart, and the creator filter lists their creators
+  (single-creator imports switch the filter to that creator). Download / upload / edit / delete on saved rows
+  persist. `creator_for()` replaces direct `VIDEO_CREATORS[...]` lookups (unknown handles no longer crash).
+- Fixed ghost page buttons in the Video Manager pagination.
+### Tests
+- New `tests/test_video_import.py` (11 tests).
+
 ## [1.18.0] - 2026-12-09 — Dashboard: brand icons + Recent Creators tiles (owner's mockup)
 ### Changed
 - Platform Distribution legend: Instagram / Facebook / YouTube / TikTok brand icons (`BrandLogo`, 22 px) replace the

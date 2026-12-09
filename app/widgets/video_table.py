@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.data.video_data import VIDEO_CREATORS, Video
+from app.data.video_data import Video, creator_for
 from app.resources.artwork import video_thumbnail
 from app.resources.icons import icon
 from app.widgets.avatar import Avatar
@@ -137,17 +137,17 @@ class VideoTable(QTableWidget):
             caption.setStyleSheet("font-size:12px;font-weight:600;")
             self.setCellWidget(row, 3, caption)
 
-            creator = VIDEO_CREATORS[video.username]
+            creator = creator_for(video.username)
             creator_widget = QWidget()
             creator_widget.setObjectName("VideoCell")
             creator_layout = QHBoxLayout(creator_widget)
             creator_layout.setContentsMargins(4, 0, 4, 0)
             creator_layout.setSpacing(6)
-            creator_layout.addWidget(Avatar(20, creator.avatar), alignment=Qt.AlignmentFlag.AlignVCenter)
+            creator_layout.addWidget(Avatar(20, creator.avatar, video.photo_path or creator.photo_path or None), alignment=Qt.AlignmentFlag.AlignVCenter)
             creator_layout.addWidget(ElidedLabel(video.username), stretch=1, alignment=Qt.AlignmentFlag.AlignVCenter)
             self.setCellWidget(row, 4, creator_widget)
 
-            niche = video.niche
+            niche = video.niche or "—"
             pill = Pill(NICHE_SHORT_NAMES.get(niche, niche), *NICHE_COLORS.get(niche, ("#F0F0E9", "#626258")))
             pill.setToolTip(niche)
             self.setCellWidget(row, 5, self._wrapped(pill))
@@ -160,8 +160,8 @@ class VideoTable(QTableWidget):
             url = ElidedLabel(video.url.replace("https://www.", "").replace("http://www.", ""))
             url.setStyleSheet("font-size:11px;color:#668E39;")
             self.setCellWidget(row, 8, url)
-            self.setCellWidget(row, 9, self._wrapped(Pill(video.download_status, *STATUS_COLORS[video.download_status])))
-            self.setCellWidget(row, 10, self._wrapped(Pill(video.upload_status, *STATUS_COLORS[video.upload_status])))
+            self.setCellWidget(row, 9, self._wrapped(Pill(video.download_status, *STATUS_COLORS.get(video.download_status, ("#F1F1EC", "#55554E")))))
+            self.setCellWidget(row, 10, self._wrapped(Pill(video.upload_status, *STATUS_COLORS.get(video.upload_status, ("#F1F1EC", "#55554E")))))
             self.setCellWidget(row, 11, self._row_actions(video.identifier))
         self._updating = False
         self.update_select_all()

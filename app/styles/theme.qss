@@ -1244,3 +1244,36 @@ QLabel#PickerName { background: transparent; font-size: 14px; font-weight: 700; 
 QLabel#PickerHandle { background: transparent; font-size: 12px; color: #55554E; }
 QLabel#PickerFollowers { background: transparent; font-size: 13px; font-weight: 600; color: #1A1A17; padding-right: 6px; }
 QLabel#PickerEmpty { background: transparent; font-size: 12px; color: #77776F; }
+
+/* ---- Video Manager > Import Excel dialog (v1.19.0) ---- */
+QDialog#VideoImportDialog { background: #F7F6F0; }
+QLabel#VideoImportTitle { font-size: 24px; font-weight: 800; color: #111111; }
+QLabel#VideoImportFile { font-size: 13px; color: #6A6A62; }
+QFrame#VideoImportCard { background: #FFFFFF; border: 1px solid #E3E3DC; border-radius: 14px; }
+QLabel#VideoImportCardTitle { background: transparent; font-size: 16px; font-weight: 700; color: #111111; }
+QLabel#VideoImportHint { background: transparent; font-size: 12px; color: #77776F; }
+QLabel#VideoImportFieldLabel { background: transparent; font-size: 12px; font-weight: 600; color: #1A1A17; }
+QLabel#VideoImportBadge { border-radius: 7px; padding: 1px 7px; font-size: 10px; font-weight: 700; }
+QLabel#VideoImportBadge[state="auto"] { background: #E7FBD2; color: #4E7A26; }
+QLabel#VideoImportBadge[state="manual"] { background: #E1F4FD; color: #3486A0; }
+QLabel#VideoImportBadge[state="missing"] { background: #F1F1EC; color: #8A8A80; }
+QComboBox#VideoImportCombo, QComboBox#VideoImportCreatorCombo {
+    background: #FFFFFF; border: 1px solid #D5D5CD; border-radius: 8px; padding-left: 10px; padding-right: 28px;
+    font-size: 12px; color: #1A1A17;
+}
+QComboBox#VideoImportCombo:focus, QComboBox#VideoImportCreatorCombo:focus { border-color: #A7D33C; }
+QComboBox#VideoImportCombo::drop-down, QComboBox#VideoImportCreatorCombo::drop-down { border: none; width: 26px; }
+QComboBox#VideoImportCreatorCombo:disabled { background: #F6F6F2; color: #A3A39B; }
+QPushButton#VideoImportLinkButton {
+    background: transparent; border: none; color: #5A7F35; font-size: 12px; font-weight: 600; padding: 4px 6px;
+}
+QPushButton#VideoImportLinkButton:hover { color: #3E5F1E; text-decoration: underline; }
+QTableWidget#VideoImportTable {
+    background: #FFFFFF; border: 1px solid #E8E8E1; border-radius: 10px; font-size: 12px; color: #1A1A17;
+}
+QTableWidget#VideoImportTable::item { border-bottom: 1px solid #F0F0EA; padding-left: 6px; }
+QTableWidget#VideoImportTable QHeaderView::section {
+    background: #F4F4F1; border: none; border-bottom: 1px solid #E3E3DC; padding: 8px 6px;
+    font-size: 12px; font-weight: 700; color: #1A1A17;
+}
+QLabel#VideoImportSummary { font-size: 13px; font-weight: 600; color: #3B3B35; }

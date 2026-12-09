@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-09
-**Version:** 1.18.0
+**Version:** 1.19.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -51,7 +51,16 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.18.0 Dashboard brand icons + Recent Creators tiles (2026-12-09)
+## Last change — v1.19.0 Video Manager real Import Excel (2026-12-10)
+- New `app/services/video_import.py` (detect / parse / match) + `app/widgets/video_import.py` (preview dialog).
+- `app/pages/videos.py`: `import_excel()`, `save_import()`, saved videos from `library_store` (ids offset
+  `SAVED_VIDEO_OFFSET`), `refresh_creator_filter()`, `_persist()`. `app/data/video_data.py`: `creator_for()`,
+  `SAVED_VIDEO_CREATORS`, Video.saved_id / photo_path. `VideoDialog(creators=...)`.
+- Verified on the PC with a 7-row xlsx (headers Link / Caption / Account / Plays / Hearts / Status): all fields
+  auto-detected, 3M / 11.7K parsed, 3 matched + 3 needing a creator + 1 duplicate; after picks 6 imported and the
+  @ali.reels filter showed only its 2 videos.
+
+## Previous change — v1.18.0 Dashboard brand icons + Recent Creators tiles (2026-12-09)
 - Files: `app/pages/dashboard.py` (brand legend, gallery 5 columns from 760 px), `app/widgets/creators.py`
   (`followers_text`, `CreatorGalleryCard` rebuilt), `app/styles/theme.qss` (Recent Creators / legend block),
   new `tests/test_dashboard_layout.py`. Screenshots rendered on the PC at 1660 and 1400 px: tiles 176 / 212 px wide.
