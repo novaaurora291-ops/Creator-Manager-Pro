@@ -2,6 +2,7 @@ from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QCursor, QFontMetrics
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.resources.icons import icon
 from app.widgets.common import Card
 from app.widgets.gemini_bar import GeminiBar
@@ -30,8 +32,8 @@ class PlatformSection(Card):
         self.gemini_card: QWidget | None = None  # the Gemini bar sits below this container since v1.9.0
         self.cards_grid = QGridLayout()
         self.cards_grid.setContentsMargins(0, 0, 0, 0)
-        self.cards_grid.setHorizontalSpacing(12)
-        self.cards_grid.setVerticalSpacing(12)
+        self.cards_grid.setHorizontalSpacing(ui_scale.DESIGN_TOKENS["space"])  # v1.30.0: 1rem gaps
+        self.cards_grid.setVerticalSpacing(ui_scale.DESIGN_TOKENS["space"])
 
     def set_cards(self, cards: list[QWidget], gemini_card: QWidget | None = None) -> None:
         self.cards = cards
@@ -39,8 +41,19 @@ class PlatformSection(Card):
         self._columns = 0
         self.reflow(self.width())
 
+    CARD_MIN_WIDTH = 374        # v1.30.0: design px; 2 columns from TWO_COLUMN_WIDTH, 4 in one row on wide windows
+    MAX_COLUMNS = 4
+
+    def columns_for(self, width: int) -> int:
+        """Balanced card columns (1, 2 or 4) for a section ``width`` in real px."""
+        design = ui_scale.design_width(width)
+        if design < self.TWO_COLUMN_WIDTH:
+            return 1
+        columns = ui_scale.grid_columns(design, self.CARD_MIN_WIDTH, ui_scale.DESIGN_TOKENS["space"], self.MAX_COLUMNS)
+        return 4 if columns >= 4 and len(self.cards) == 4 else 2
+
     def reflow(self, width: int) -> None:
-        columns = 2 if width >= self.TWO_COLUMN_WIDTH else 1
+        columns = self.columns_for(width)
         if columns == self._columns or not self.cards:
             return
         self._columns = columns
@@ -53,7 +66,7 @@ class PlatformSection(Card):
         if self.gemini_card is not None:
             gemini_row = (len(self.cards) + columns - 1) // columns
             self.cards_grid.addWidget(self.gemini_card, gemini_row, 0, 1, columns)
-        for column in range(2):
+        for column in range(self.MAX_COLUMNS):
             self.cards_grid.setColumnStretch(column, 1 if column < columns else 0)
 
     def resizeEvent(self, event) -> None:
@@ -127,8 +140,42 @@ class SettingsPage(QWidget):
             layout.addWidget(button)
             self.settings_tabs[label] = button
         layout.addStretch()
+        layout.addWidget(self._build_ui_scale_control())
         scroll.setWidget(content)
         self.outer_layout.addWidget(scroll)
+
+    def _build_ui_scale_control(self) -> QWidget:
+        """v1.30.0: Settings > Interface size (zoom on top of the automatic, window-width based scale)."""
+        box = QWidget()
+        box.setObjectName("UiScaleControl")
+        row = QHBoxLayout(box)
+        row.setContentsMargins(8, 0, 0, 0)
+        row.setSpacing(8)
+        label = QLabel("Interface size")
+        label.setObjectName("MutedText")
+        row.addWidget(label)
+        self.ui_scale_combo = QComboBox()
+        self.ui_scale_combo.setObjectName("FilterComboBox")
+        self.ui_scale_combo.setToolTip(
+            "Text and controls follow the window width automatically (13-18 px base) and Windows display scaling;"
+            " pick a size to make everything smaller or larger on top of that."
+        )
+        current = ui_scale.load_zoom()
+        for text, zoom in ui_scale.ZOOM_CHOICES:
+            self.ui_scale_combo.addItem(text, zoom)
+            if abs(zoom - current) < 1e-6:
+                self.ui_scale_combo.setCurrentIndex(self.ui_scale_combo.count() - 1)
+        self.ui_scale_combo.setFixedHeight(34)
+        self.ui_scale_combo.currentIndexChanged.connect(
+            lambda index: ui_scale.set_user_zoom(float(self.ui_scale_combo.itemData(index)))
+        )
+        row.addWidget(self.ui_scale_combo)
+        return box
+
+    def apply_ui_scale(self, _width: int = 0) -> None:
+        """v1.30.0: the shared UI factor changed - re-pick the platform card columns for the new design width."""
+        self.platform_section._columns = 0
+        self.platform_section.reflow(self.platform_section.width())
 
     def _build_platform_section(self) -> Card:
         section = PlatformSection()

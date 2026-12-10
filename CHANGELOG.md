@@ -6,7 +6,7 @@
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
 ## [1.31.0] - 2026-12-11 — Asset Details Linked Creators: unlink "×" badge + open creator in Creators
-(v1.30.0 is reserved for the parallel responsive / HiDPI work.)
+(v1.30.0 = the parallel responsive / HiDPI work, entry below.)
 ### Added
 - My Assets > Asset Details > Linked Creators (owner mockup `image-6f01eaaa049a.webp`): every linked avatar has a
   small circular "×" badge over its top-right corner (`app/widgets/assets.py` `UnlinkBadge`: vector-painted, white
@@ -23,6 +23,36 @@ All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Adde
 - "×" never triggers the navigation (the badge is a button above the avatar and eats its own clicks). Manage unchanged.
 - Tests `tests/test_v131_linked_creators.py` (15). Full suite 353 tests, 353 passed, 0 failed, 0 skipped.
 
+## [1.30.0] - 2026-12-11 - Responsive / HiDPI layout (one shared UI scale)
+### Added
+- `app/ui_scale.py`: one scale system for the whole app. Design tokens in design px at a 13 px base font; the base font
+  follows the window like CSS `clamp(13px, 0.85vw, 18px)` and becomes one factor (x Settings > "Interface size" zoom:
+  Auto / 90 % / 110 % / 125 %), quantised to 0.05 and applied debounced after resizes (`UiScaler`): scoped scaled QSS,
+  fixed / min / max sizes, icon sizes, margins and spacing are scaled from remembered design values (no drift).
+- Windows display scaling (100 / 125 / 150 / 175 / 200 %) handled by Qt: high-DPI on, PassThrough rounding
+  (`ui_scale.configure_high_dpi`, escape hatch `CMP_DPI_ROUNDING=floor`); icons / artwork / avatars / thumbnails
+  rendered at the device-pixel ratio (sharp on HiDPI).
+- Tests `tests/test_v130_responsive.py` (token maths, live scaler on the real main window, min/max panel widths,
+  grid columns, no clipped key controls, My Assets narrow column).
+### Changed
+- Breakpoints use design widths: left nav grows on wide windows (max 288 design px), Details panels stay between
+  their min / max widths, Creators / My Assets card grids gain columns on wide windows (`grid_columns`; Creators card
+  min 215 px), Video Manager caption column stretches and rows scale, Settings platform cards balanced 1 / 2 / 4
+  columns (4 in one row on wide windows). Minimum window 900 x 640.
+- My Assets at a narrow list column (Details open on a small window): icon-only header buttons, filter chips 2 x 2,
+  search below the two combos, summary cards scroll with the asset cards (no overlap / clipping at 900 x 640).
+### Fixed
+- Filter dropdowns (`QComboBox#FilterComboBox`, incl. the v1.29 Filter Creators panel) no longer reserve the chevron
+  twice (padding-right 28 px + 26 px drop-down) - "All Countries" / "All Platforms" were clipped at 900 x 640.
+- Filter Creators panel (v1.29) follows the shared UI scale: its width is 350-390 design px (`ui_scale.px`) and it
+  re-fits when the factor changes - sub-niche / audio labels were elided ("Buzz & Crop...") at 1920 x 1080 and maximized.
+- v1.31 Linked Creators tiles (Asset Details) follow the shared UI scale: avatar, "x" unlink badge (its x stroke too)
+  and the tile host are sized with `ui_scale.px` and re-fit on factor changes - the scaler alone grew the badge but
+  not its host, which clipped it on wide windows.
+- `tests/test_v130_responsive.py` points the offscreen platform at the Windows fonts (real text metrics when the
+  module runs on its own).
+- Verified on the real screen at 900 x 640 with QT_SCALE_FACTOR 1.5 and 2, at 1920 x 1080 (100 %) and maximized
+  (2560 x 1440 monitor) - My Assets (incl. Linked Creators x badges), Settings, Filter Creators.
 ## [1.29.0] - 2026-12-11 — DB-backed niche taxonomy + Filter Creators panel redesign
 ### Added
 - DB-backed niche taxonomy: 10 main niches (Barber Cuts, Braids & Locs, Hair Styling, Kids Hairstyles, Transformations,

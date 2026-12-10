@@ -188,7 +188,7 @@ the DB; original texts never rewritten). Read it ONLY via `niche_taxonomy.get_ta
 `record_sub_slugs` / `resolve_sub_slug`. Filter Creators panel rebuilt to the owner's mockup (`advanced_filter.py` +
 `filter_controls.py`): `AdvancedFilterState.main_niche` = "All" / niche slug / raw unmatched text, `sub_niches` = sub
 slugs (`raw:<text>` for unmatched). Tests `tests/test_v129_filter_taxonomy.py` (10); full suite 338/338 passed; verified on the real screen.
-**v1.31.0** (v1.30.0 = reserved for the parallel responsive / HiDPI branch): My Assets > Asset Details > Linked Creators.
+**v1.31.0** (v1.30.0 = responsive / HiDPI, merged after it): My Assets > Asset Details > Linked Creators.
 Each avatar is a `LinkedCreatorTile` (`app/widgets/assets.py`): `UnlinkBadge` "×" (vector-painted, tooltip "Unlink
 @handle") over the avatar's top-right corner -> `unlinkRequested` -> `AssetDetailsPanel.unlinkCreatorRequested(id,
 handle)` -> `AssetsPage.confirm_unlink_creator` (`UnlinkCreatorDialog` Cancel / Unlink; Unlink -> `unlink_creators`,
@@ -206,6 +206,8 @@ Sub-Niches combo and the table in sync. Next planned: DB-backed taxonomy (10 mai
 Creators filter panel — swap `get_taxonomy()`'s body. Tests `tests/test_v127_niche_cascade.py` (12); full suite 328/328 passed; verified on the
 real screen at 1280x760 and maximized.
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
+
+**v1.30.0:** responsive / HiDPI - `app/ui_scale.py` is the one scale system: write sizes in design px, use `ui_scale.design_width()` for breakpoints, `ui_scale.px()` for sizes set in code, `ui_scale.set_no_scale()` for widgets you size yourself; `grid_columns()` / `details_width()` for grids and Details panels. Keep the 900 x 640 minimum window clip-free (check at QT_SCALE_FACTOR 1.5 and 2; `tests/test_v130_responsive.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,
 "N followers" or —, lime checkboxes, selection kept across searches); Save persists link + unlink, Cancel discards.

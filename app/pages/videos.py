@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.data.niche_taxonomy import (
     ALL_SUB_NICHES,
     all_sub_niches,
@@ -278,6 +279,7 @@ class VideosPage(QWidget):
         self.body_layout.setContentsMargins(0, 0, 0, 0)
         self.body_layout.setHorizontalSpacing(14)
         self.body_layout.setVerticalSpacing(14)
+        ui_scale.set_no_scale(self.body_layout)  # v1.30.0: gaps set in _apply_layout with ui_scale.px()
         self.table_panel = QWidget()
         table_layout = QVBoxLayout(self.table_panel)
         table_layout.setContentsMargins(0, 0, 0, 0)
@@ -336,6 +338,8 @@ class VideosPage(QWidget):
         self.details.deleteRequested.connect(self.delete_video)
         self.focus_preview = FocusVideoPreview(self)
         self.focus_preview.showDetailsRequested.connect(self.show_video_details)
+        ui_scale.set_no_scale(self.details_scroll)  # v1.30.0: widths set in _apply_layout (min/max, ui_scale.px)
+        ui_scale.set_no_scale(self.focus_preview)
         self.outer_layout.addLayout(self.body_layout, stretch=1)
 
     # ------------------------------------------------------------------ saved videos (v1.19.0)
@@ -899,18 +903,23 @@ class VideosPage(QWidget):
         self.body_layout.setColumnStretch(1, 0)
 
     def _apply_layout(self, width: int) -> None:
+        # v1.30.0: breakpoints / Details width in design px (shared ui_scale), real sizes via ui_scale.px()
+        width = ui_scale.design_width(width)
+        px = ui_scale.px
+        gap = ui_scale.DESIGN_TOKENS["space"]
         side_by_side = width >= 1050
         details_open = not self.details_scroll.isHidden() or not self.focus_preview.isHidden()
-        details_width = 380 if width >= 1250 else 350
+        details_width = ui_scale.details_width(width - 40, minimum=350, maximum=460, min_main=600)
         self._set_top_columns(2 if width >= 1180 else 1)
         self._set_body_mode(side_by_side)
-        self.body_layout.setHorizontalSpacing(14 if side_by_side and details_open else 0)
-        self.body_layout.setVerticalSpacing(14 if not side_by_side and details_open else 0)
+        self.body_layout.setHorizontalSpacing(px(gap) if side_by_side and details_open else 0)
+        self.body_layout.setVerticalSpacing(px(gap) if not side_by_side and details_open else 0)
         self.body_layout.setRowStretch(0, 1)
         self.body_layout.setRowStretch(1, 1 if not side_by_side and details_open else 0)
+        self.table.apply_ui_scale()
         if side_by_side:
-            self.details_scroll.setFixedWidth(details_width)
-            self.focus_preview.setFixedWidth(details_width)
+            self.details_scroll.setFixedWidth(px(details_width))
+            self.focus_preview.setFixedWidth(px(details_width))
         else:
             self.details_scroll.setMinimumWidth(0)
             self.details_scroll.setMaximumWidth(16777215)

@@ -168,7 +168,7 @@ class RecentCreatorsCard(Card):
 
         self.gallery = QGridLayout()
         self.gallery.setContentsMargins(0, 0, 0, 0)
-        self.gallery.setSpacing(10)
+        self.gallery.setSpacing(13)  # v1.30.0: 1rem gap (scaled with the UI)
         self.cards = [CreatorGalleryCard(creator) for creator in CREATORS]
         self._columns = 0
         layout.addLayout(self.gallery)
@@ -183,9 +183,9 @@ class RecentCreatorsCard(Card):
             self.gallery.removeWidget(card)
         for index, card in enumerate(self.cards):
             self.gallery.addWidget(card, *divmod(index, columns))
-        for column in range(5):
+        for column in range(max(5, len(self.cards))):
             self.gallery.setColumnStretch(column, 1 if column < columns else 0)
         rows = (len(self.cards) + columns - 1) // columns
         height = CreatorGalleryCard.CARD_HEIGHT
-        self.setFixedHeight(64 + rows * height + (rows - 1) * 10)
+        self.setFixedHeight(64 + rows * height + (rows - 1) * 13)
         self.updateGeometry()

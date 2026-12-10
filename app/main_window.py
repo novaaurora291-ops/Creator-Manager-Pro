@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.data.sample_data import DEMO, NAVIGATION
 from app.pages.assets import AssetsPageContainer
 from app.pages.creators import CreatorsPageContainer
@@ -71,8 +72,10 @@ class HeaderBar(QFrame):
         self.search.setClearButtonEnabled(True)
         self.search.setFixedHeight(36)
         self.search.setMaximumWidth(550)
-        search_icon = IconLabel("search", 18, "#77776F", self.search)
-        search_icon.move(12, 9)
+        ui_scale.set_no_scale(self.search)  # v1.30.0: sized in set_window_width with ui_scale.px()
+        ui_scale.set_no_scale(self.brand)
+        self.search_icon = IconLabel("search", 18, "#77776F", self.search)
+        self.search_icon.move(12, 9)
         layout.addWidget(self.search, stretch=1)
         layout.addStretch()
 
@@ -124,17 +127,22 @@ class HeaderBar(QFrame):
         return button
 
     def set_window_width(self, width: int) -> None:
+        width = ui_scale.design_width(width)  # v1.30.0: breakpoints in design px (the UI may be scaled)
         mode = "full" if width >= 1400 else "reduced" if width >= 1120 else "compact"
         self.profile_text.setVisible(mode == "full" or mode == "reduced" and width >= 1240)
-        if mode == self._display_mode:
+        key = (mode, ui_scale.current_factor())
+        if key == self._display_mode:
             return
-        self._display_mode = mode
+        self._display_mode = key
         compact = mode == "compact"
-        self.brand.setFixedWidth(310 if mode == "full" else 260 if mode == "reduced" else 52)
+        px = ui_scale.px
+        self.brand.setFixedWidth(px(310 if mode == "full" else 260 if mode == "reduced" else 52))
         self.brand_name.setVisible(not compact)
         self.version.setVisible(mode == "full")
-        self.search.setMinimumWidth(220 if mode == "full" else 170 if mode == "reduced" else 140)
-        self.search.setMaximumWidth(550 if mode == "full" else 450 if mode == "reduced" else 400)
+        self.search.setFixedHeight(px(36))
+        self.search.setMinimumWidth(px(220 if mode == "full" else 170 if mode == "reduced" else 140))
+        self.search.setMaximumWidth(px(550 if mode == "full" else 450 if mode == "reduced" else 400))
+        self.search_icon.move(px(12), (px(36) - self.search_icon.height()) // 2)
 
     def set_maximized(self, maximized: bool) -> None:
         self.maximize_button.setIcon(icon("restore" if maximized else "maximize", size=17))
@@ -252,16 +260,22 @@ class Sidebar(QFrame):
         layout.addStretch()
         self.storage = StorageCard()
         layout.addWidget(self.storage)
+        ui_scale.set_no_scale(self)  # v1.30.0: width / margins set in set_window_width with ui_scale.px()
         self.set_window_width(1680)
 
     def set_window_width(self, width: int) -> None:
+        width = ui_scale.design_width(width)  # v1.30.0: design px; nav width grows with wide windows (max 288)
         mode = "compact" if width < 1180 else "narrow" if width < 1500 else "wide"
-        if mode == self._display_mode:
+        nav = ui_scale.nav_width(width)
+        key = (mode, nav, ui_scale.current_factor())
+        if key == self._display_mode:
             return
-        self._display_mode = mode
+        self._display_mode = key
         compact = mode == "compact"
-        self.setFixedWidth(74 if compact else 218 if mode == "narrow" else 252)
-        self.layout().setContentsMargins(6 if compact else 11, 12, 6 if compact else 11, 14)
+        px = ui_scale.px
+        self.setFixedWidth(px(nav))
+        self.layout().setContentsMargins(px(6 if compact else 11), px(12), px(6 if compact else 11), px(14))
+        self.layout().setSpacing(px(4))
         for key, button in self.buttons.items():
             button.setText("" if compact else self.labels[key])
             button.setProperty("compact", compact)
@@ -330,7 +344,7 @@ class WindowShadow(QWidget):
 
     def _render(self) -> QPixmap:
         ratio = self.devicePixelRatioF()
-        key = (self.width(), self.height(), ratio)
+        key = (self.width(), self.height(), ratio, ui_scale.current_factor())
         if self._cache is not None and self._cache_key == key:
             return self._cache
         pixmap = QPixmap(int(self.width() * ratio), int(self.height() * ratio))
@@ -359,7 +373,7 @@ class WindowShadow(QWidget):
         p.save()
         p.setClipPath(shape)
         p.fillRect(body, QColor("#F7F6F0"))
-        p.fillRect(QRectF(body.left(), body.top(), body.width(), 61), QColor("#FFFFFF"))
+        p.fillRect(QRectF(body.left(), body.top(), body.width(), ui_scale.px(61)), QColor("#FFFFFF"))
         p.restore()
         # hairline edge
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -446,6 +460,28 @@ class MainWindow(QMainWindow):
 
         self.window_shadow = WindowShadow(self)
         self._apply_window_shape()
+        ui_scale.set_no_scale(self.window_shadow, "all")
+        scaler = ui_scale.scaler()
+        if scaler is not None:
+            # v1.30.0: header, left nav and every page carry the scaled QSS themselves (hidden pages restyle when shown)
+            for scope in (self.header, self.sidebar, *(self.stack.widget(i) for i in range(self.stack.count()))):
+                scaler.register_scope(scope)
+            scaler.changed.connect(self._on_ui_scale_changed)
+
+    def _on_ui_scale_changed(self, _factor: float) -> None:
+        """v1.30.0: the shared UI factor changed - re-run every responsive layout with the new design widths."""
+        self.header.set_window_width(self.width())
+        self.sidebar.set_window_width(self.width())
+        for index in range(self.stack.count()):
+            container = self.stack.widget(index)
+            page = getattr(container, "page", container)
+            relayout = getattr(page, "apply_ui_scale", None) or getattr(page, "_apply_layout", None)
+            if relayout is None:
+                continue
+            try:
+                relayout(page.width())
+            except TypeError:
+                relayout()
 
     # ----- floating window frame (rounded corners + soft shadow)
     def _apply_window_shape(self) -> None:
@@ -511,6 +547,7 @@ class MainWindow(QMainWindow):
         self.resize_grip.raise_()
         self.header.set_window_width(self.width())
         self.sidebar.set_window_width(self.width())
+        ui_scale.notify_window_width(self.width())  # v1.30.0: fluid base font, debounced
         if hasattr(self, "window_shadow"):
             self._sync_frame()
 

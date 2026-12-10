@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.data.asset_data import (
     ASSET_PLATFORMS,
     ASSET_RECORDS,
@@ -471,7 +472,9 @@ class AssetsPage(QWidget):
 
     FILTER_TABS = ("All Assets", "Monetized", "Non-Monetized", "Pending")
     DETAILS_WIDTH = 380
-    CARD_SPACING = 12
+    CARD_SPACING = 13           # v1.30.0: 1rem gap (design px, scaled with the UI)
+    DETAILS_MAX_WIDTH = 460     # v1.30.0: Details panel grows with wide windows (min DETAILS_WIDTH)
+    MAX_CARD_COLUMNS = 6
 
     def __init__(self, parent: QWidget | None = None, store=None):
         super().__init__(parent)
@@ -551,13 +554,25 @@ class AssetsPage(QWidget):
         row.addWidget(self.add_button, alignment=Qt.AlignmentFlag.AlignTop)
         self.outer.addLayout(row)
 
+    def _set_header_compact(self, compact: bool) -> None:
+        """v1.30.0: very narrow main area (Details open on a small window): icon-only header buttons, no clipping."""
+        for button, text in ((self.import_button, "  Import Assets"), (self.add_button, "  Add Asset")):
+            button.setText("" if compact else text)
+            button.setToolTip(text.strip() if compact else "")
+
     # ----- six summary cards
     def _build_stats(self) -> None:
-        self.stats_grid = QGridLayout()
+        # v1.30.0: the summary cards live in their own box so a narrow list column (2 stat columns) can scroll
+        # them with the asset cards instead of squeezing everything at the 900 x 640 minimum window
+        self.stats_box = QWidget()
+        self.stats_box.setObjectName("AssetStatsBox")
+        self.stats_grid = QGridLayout(self.stats_box)
+        self.stats_grid.setContentsMargins(0, 0, 0, 0)
         self.stats_grid.setHorizontalSpacing(12)
         self.stats_grid.setVerticalSpacing(12)
         self.stat_cards: list[AssetStatCard] = []
-        self.outer.addLayout(self.stats_grid)
+        self._stats_scrolling = False
+        self.outer.addWidget(self.stats_box)
 
     def _stat_specs(self) -> list[dict]:
         total = len(self.assets)
@@ -600,6 +615,20 @@ class AssetsPage(QWidget):
         for column in range(6):
             self.stats_grid.setColumnStretch(column, 1 if column < columns else 0)
 
+    def _set_stats_scrolling(self, scrolling: bool) -> None:
+        """v1.30.0: narrow list column -> the summary cards scroll with the asset cards (top of the grid host)."""
+        if scrolling == self._stats_scrolling or not hasattr(self, "cards_host"):
+            return
+        self._stats_scrolling = scrolling
+        host_layout = self.cards_host.layout()
+        if scrolling:
+            self.outer.removeWidget(self.stats_box)
+            host_layout.insertWidget(0, self.stats_box)
+        else:
+            host_layout.removeWidget(self.stats_box)
+            self.outer.insertWidget(1, self.stats_box)  # header row, stats, filters, cards
+        self.stats_box.show()
+
     # ----- filters
     def _build_filters(self) -> None:
         self.filter_bar = QFrame()
@@ -610,9 +639,10 @@ class AssetsPage(QWidget):
         self.filter_grid.setVerticalSpacing(8)
 
         self.chips = QWidget()
-        chips_layout = QHBoxLayout(self.chips)
-        chips_layout.setContentsMargins(0, 0, 0, 0)
-        chips_layout.setSpacing(8)
+        self.chips_grid = QGridLayout(self.chips)  # v1.30.0: 4 in a row, 2 x 2 when the list column is narrow
+        self.chips_grid.setContentsMargins(0, 0, 0, 0)
+        self.chips_grid.setSpacing(8)
+        self._chip_columns = 0
         self.tab_group = QButtonGroup(self)
         self.tab_group.setExclusive(True)
         self.tab_buttons: dict[str, QPushButton] = {}
@@ -626,24 +656,23 @@ class AssetsPage(QWidget):
             button.clicked.connect(lambda checked=False, value=label: self.set_tab(value))
             self.tab_group.addButton(button)
             self.tab_buttons[label] = button
-            chips_layout.addWidget(button)
+        self._place_chips(len(self.FILTER_TABS))
 
         self.tools = QWidget()
-        tools_layout = QHBoxLayout(self.tools)
-        tools_layout.setContentsMargins(0, 0, 0, 0)
-        tools_layout.setSpacing(8)
+        self.tools_grid = QGridLayout(self.tools)  # v1.30.0: search drops below the two combos when narrow
+        self.tools_grid.setContentsMargins(0, 0, 0, 0)
+        self.tools_grid.setSpacing(8)
+        self._tools_stacked: bool | None = None
         self.platform_combo = CreatorComboBox()
         self.platform_combo.setObjectName("FilterComboBox")
         self.platform_combo.addItems(["All Platforms", *ASSET_PLATFORMS])
         self.platform_combo.setFixedSize(138, 36)
         self.platform_combo.currentTextChanged.connect(self.set_platform)
-        tools_layout.addWidget(self.platform_combo)
         self.type_combo = CreatorComboBox()
         self.type_combo.setObjectName("FilterComboBox")
         self.type_combo.addItems(["All Asset Types", *ASSET_TYPES])
         self.type_combo.setFixedSize(150, 36)
         self.type_combo.currentTextChanged.connect(self.set_type)
-        tools_layout.addWidget(self.type_combo)
         self.search = QLineEdit()
         self.search.setObjectName("CreatorSearch")
         self.search.setPlaceholderText("Search assets...")
@@ -653,8 +682,42 @@ class AssetsPage(QWidget):
         search_icon = IconLabel("search", 18, "#77776F", self.search)
         search_icon.move(12, 9)
         self.search.textChanged.connect(self.set_search)
-        tools_layout.addWidget(self.search, stretch=1)
+        self._place_tools(False)
         self.outer.addWidget(self.filter_bar)
+
+    def _place_chips(self, columns: int) -> None:
+        """v1.30.0: lay the filter chips out in ``columns`` columns (4 = one row, 2 = 2 x 2)."""
+        if columns == self._chip_columns:
+            return
+        self._chip_columns = columns
+        buttons = [self.tab_buttons[label] for label in self.FILTER_TABS]
+        for button in buttons:
+            self.chips_grid.removeWidget(button)
+        for index, button in enumerate(buttons):
+            self.chips_grid.addWidget(button, index // columns, index % columns)
+        for column in range(len(buttons)):
+            self.chips_grid.setColumnStretch(column, 1 if column < columns and columns < len(buttons) else 0)
+
+    def _chips_row_width(self) -> int:
+        """Design px the chips need in a single row."""
+        real = sum(button.minimumWidth() for button in self.tab_buttons.values())  # font metrics: real px
+        return ui_scale.design_width(real) + 8 * (len(self.tab_buttons) - 1)
+
+    def _place_tools(self, stacked: bool) -> None:
+        """v1.30.0: [platform][type][search] in one row, or the search on its own row below the combos."""
+        if stacked == self._tools_stacked:
+            return
+        self._tools_stacked = stacked
+        for widget in (self.platform_combo, self.type_combo, self.search):
+            self.tools_grid.removeWidget(widget)
+        self.tools_grid.addWidget(self.platform_combo, 0, 0)
+        self.tools_grid.addWidget(self.type_combo, 0, 1)
+        if stacked:
+            self.tools_grid.addWidget(self.search, 1, 0, 1, 3)
+            self.tools_grid.setColumnStretch(2, 1)
+        else:
+            self.tools_grid.addWidget(self.search, 0, 2)
+            self.tools_grid.setColumnStretch(2, 1)
 
     def _place_filters(self, wrapped: bool) -> None:
         if wrapped == self._filter_wrapped:
@@ -730,6 +793,7 @@ class AssetsPage(QWidget):
         self.details_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.details_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.details_scroll.setFixedWidth(self.DETAILS_WIDTH)
+        ui_scale.set_no_scale(self.details_scroll)  # v1.30.0: width set in _apply_layout (min/max, ui_scale.px)
         self.details = AssetDetailsPanel()
         self.details_scroll.setWidget(self.details)
         self.details.backRequested.connect(self.hide_details)
@@ -790,6 +854,8 @@ class AssetsPage(QWidget):
         for label, button in self.tab_buttons.items():
             button.setText(f"{label} ({counts[label]})")
             button.setMinimumWidth(metrics.horizontalAdvance(button.text()) + 30)
+        if hasattr(self, "details_scroll"):  # counts changed the chip widths: re-pick one row vs 2 x 2
+            self._place_chips(len(self.FILTER_TABS) if self._main_width() >= self._chips_row_width() else 2)
 
         records = self._filtered()
         visible = {a.identifier for a in records}
@@ -1388,17 +1454,28 @@ class AssetsPage(QWidget):
             )
 
     # ----- responsive layout
+    def _details_width(self) -> int:
+        """v1.30.0: Details panel width in design px (between DETAILS_WIDTH and DETAILS_MAX_WIDTH)."""
+        page = ui_scale.design_width(self.width() or 1400) - (20 + 16)
+        return ui_scale.details_width(page, minimum=self.DETAILS_WIDTH, maximum=self.DETAILS_MAX_WIDTH)
+
     def _main_width(self) -> int:
+        # v1.30.0: design px (the UI may be scaled by the shared ui_scale factor)
         margins = 20 + 16
-        details = 0 if self.details_scroll.isHidden() else self.DETAILS_WIDTH + 16
-        return max(0, (self.width() or 1400) - margins - details)
+        details = 0 if self.details_scroll.isHidden() else self._details_width() + 16
+        return max(0, ui_scale.design_width(self.width() or 1400) - margins - details)
 
     def _apply_layout(self) -> None:
         width = self._main_width()
-        self._place_stats(6 if width >= 860 else 3)
+        self.details_scroll.setFixedWidth(ui_scale.px(self._details_width()))
+        self._set_header_compact(width < 600)
+        self._place_stats(6 if width >= 860 else 3 if width >= 520 else 2)
+        self._set_stats_scrolling(width < 520)
         self._place_filters(width < 900)
+        self._place_chips(len(self.FILTER_TABS) if width >= self._chips_row_width() else 2)
+        self._place_tools(width < 138 + 150 + 150 + 16)  # combos + min search + gaps
         available = max(0, width - 8)  # room for the vertical scrollbar
-        columns = max(1, min(4, (available + self.CARD_SPACING) // (AssetCard.MIN_WIDTH + self.CARD_SPACING)))
+        columns = ui_scale.grid_columns(available, AssetCard.MIN_WIDTH, self.CARD_SPACING, self.MAX_CARD_COLUMNS)
         self._place_cards(columns)
 
     def minimumSizeHint(self):

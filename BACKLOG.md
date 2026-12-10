@@ -95,6 +95,9 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 ## Technical debt / possible bugs
 - [ ] [P3] [assets] Linked Creators: a handle that is not a saved creator (demo assets' fictional creators) cannot be
       opened in Creators (short notice instead); no undo after Unlink (re-link via Manage).
+- Responsive (v1.30.0): moving the window between two real monitors with different DPI was not tested on hardware
+  (only QT_SCALE_FACTOR 1.5 / 2 on one 100 % screen). `clipped_controls` in the tests only checks a control's own
+  width, not clipping by its parent - verify new layouts on screen.
 - [ ] [P2] [gemini] Gemini Web Chat often answers "Sorry, something went wrong" / "I encountered an error" or times out
       (seen live 2026-12-03 for most prompts, even "2+2"; only very short echo prompts always work). Bulk import retries
       (12/30/60 s) and marks the row Failed with the reason; Retry Failed works later. Owner: Re-login Gemini Web Chat
@@ -134,6 +137,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P2] [assets] Asset Details Linked Creators: "×" unlink badge on each avatar with Cancel / Unlink confirm (saved
       at once, counts + card refresh, creator kept); avatar / @handle opens the creator in Creators (paged, details
       open) (2026-12-11, v1.31.0).
+- v1.30.0 responsive / HiDPI layout: shared UI scale, fluid base font, Interface size zoom, balanced grids,
+  min window 900 x 640, My Assets narrow-column wrap, Filter dropdown chevron padding fix.
 - [x] [P1] [assets] My Assets real YouTube channel sync: Channel ID saved, Sync Now (public RSS), dated snapshots with
       source + time, views "—" when missing, Last Sync, Stale on failure, 24h gain from two dated counts (2026-12-09, v1.12.0).
 - [x] [P2] [assets] My Assets multi-select: drag box, Ctrl+click, checkbox on selected cards, right-click Select All /

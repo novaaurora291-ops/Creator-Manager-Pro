@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.data import niche_taxonomy
 from app.data.sample_data import (
     AUDIO_NON_VOICE_OVER,
@@ -113,7 +114,7 @@ class FilterComboBox(QComboBox):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         color = QColor("#171717") if self.isEnabled() else QColor("#A3A39B")
         painter.setPen(QPen(color, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        center = QPointF(self.width() - 16, self.height() / 2)
+        center = QPointF(self.width() - ui_scale.px(16), self.height() / 2)  # v1.30.0: inside the scaled padding
         if self.view().isVisible():
             painter.drawLine(center + QPointF(-4, 2), center + QPointF(0, -2))
             painter.drawLine(center + QPointF(0, -2), center + QPointF(4, 2))
@@ -146,6 +147,9 @@ class AdvancedFilterPanel(QFrame):
         self._closing = False
         self._target_geometry = QRect()
         self.setMinimumWidth(280)
+        scaler = ui_scale.scaler()
+        if scaler is not None:
+            scaler.changed.connect(self._on_ui_scale_changed)  # v1.30.0: re-fit the open panel to the new factor
 
         shadow = QGraphicsDropShadowEffect(self)
         shadow.setBlurRadius(28)
@@ -451,9 +455,16 @@ class AdvancedFilterPanel(QFrame):
         self.setGeometry(self._geometry_for_host())
         self.raise_()
 
+    def _on_ui_scale_changed(self, _factor: float) -> None:
+        self.sync_geometry()
+
     def _geometry_for_host(self) -> QRect:
+        # v1.30.0: widths in design px (the shared UI factor scales the panel's fonts / paddings), real px via ui_scale.px
+        px = ui_scale.px
         available_width = self.parentWidget().width()
-        width = min(390, max(350, int(available_width * 0.32)))
-        width = min(width, max(280, available_width - 24))
-        height = max(220, self.parentWidget().height() - 24)
-        return QRect(available_width - width - 12, 12, width, height)
+        design_available = ui_scale.design_width(available_width)
+        design = min(390, max(350, int(design_available * 0.32)))
+        width = min(px(design), max(px(280), available_width - px(24)))
+        margin = px(12)
+        height = max(px(220), self.parentWidget().height() - 2 * margin)
+        return QRect(available_width - width - margin, margin, width, height)

@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen,
 from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
 from PySide6.QtWidgets import QWidget
 
+from app import ui_scale
 from app.services import video_media
 
 THUMB_SIZE = QSize(64, 44)          # cell thumbnail (logical px)
@@ -267,12 +268,16 @@ class ThumbnailCell(QWidget):
 
     def __init__(self, placeholder: QPixmap, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setFixedSize(THUMB_SIZE)
+        self.apply_ui_scale()
         self.setMouseTracking(True)
         self.placeholder = placeholder
         self.pixmap: QPixmap | None = None
         self.key = ""
         self._hover = False
+
+    def apply_ui_scale(self) -> None:
+        """v1.30.0: the thumbnail grows with the shared UI factor (64x44 design px)."""
+        self.setFixedSize(ui_scale.px(THUMB_SIZE.width()), ui_scale.px(THUMB_SIZE.height()))
 
     def set_image(self, image: QImage | None) -> None:
         self.pixmap = QPixmap.fromImage(image) if image is not None and not image.isNull() else None
@@ -323,10 +328,11 @@ class ThumbnailCell(QWidget):
         path = QPainterPath()
         path.addRoundedRect(rect, 6, 6)
         painter.setClipPath(path)
-        if self.pixmap is not None:
-            painter.drawPixmap(rect, self.pixmap, QRectF(self.pixmap.rect()))
-        else:
-            painter.drawPixmap(rect, self.placeholder, QRectF(self.placeholder.rect()))
+        # v1.30.0: keep the aspect ratio (centre crop, like CSS object-fit: cover) instead of stretching
+        source = self.pixmap if self.pixmap is not None else self.placeholder
+        ratio = source.devicePixelRatio() or 1.0
+        crop = ui_scale.cover_source_rect(source.width() / ratio, source.height() / ratio, rect.width(), rect.height())
+        painter.drawPixmap(rect, source, QRectF(crop[0] * ratio, crop[1] * ratio, crop[2] * ratio, crop[3] * ratio))
         painter.setClipping(False)
         play = self.play_rect()
         painter.setPen(QPen(QColor(255, 255, 255, 235), 1.4))

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.data.sample_data import (
     AUDIO_VOICE_OVER,
     CREATOR_CATEGORIES,
@@ -331,6 +332,7 @@ class CreatorsPage(QWidget):
         self.body_layout.setContentsMargins(0, 0, 0, 0)
         self.body_layout.setHorizontalSpacing(14)
         self.body_layout.setVerticalSpacing(14)
+        ui_scale.set_no_scale(self.body_layout)  # v1.30.0: gaps set in _apply_layout with ui_scale.px()
 
         self.gallery_scroll = QScrollArea()
         self.gallery_scroll.setObjectName("CreatorGalleryScroll")
@@ -343,8 +345,8 @@ class CreatorsPage(QWidget):
         self.gallery_container.setMinimumWidth(0)
         self.gallery_layout = QGridLayout(self.gallery_container)
         self.gallery_layout.setContentsMargins(0, 0, 0, 0)
-        self.gallery_layout.setHorizontalSpacing(12)
-        self.gallery_layout.setVerticalSpacing(12)
+        self.gallery_layout.setHorizontalSpacing(ui_scale.DESIGN_TOKENS["space"])  # v1.30.0: 1rem gaps
+        self.gallery_layout.setVerticalSpacing(ui_scale.DESIGN_TOKENS["space"])
         self.gallery_scroll.setWidget(self.gallery_container)
         # v1.23.0: gallery panel = cards grid + pagination bar centred directly under it (details panel excluded)
         self.gallery_panel = QWidget()
@@ -390,6 +392,7 @@ class CreatorsPage(QWidget):
         self.details_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.details_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.details_scroll.setMinimumSize(0, 0)
+        ui_scale.set_no_scale(self.details_scroll)  # v1.30.0: width set in _apply_layout (min/max, ui_scale.px)
         self.details = CreatorDetailsPanel()
         self.details.setMinimumWidth(0)
         self.details_scroll.setWidget(self.details)
@@ -553,7 +556,7 @@ class CreatorsPage(QWidget):
         else:
             self.gallery_layout.addWidget(self.empty_widget, 0, 0, 1, columns)
             self.empty_widget.setVisible(True)
-        for column in range(6):
+        for column in range(max(6, self.MAX_GALLERY_COLUMNS)):
             self.gallery_layout.setColumnStretch(column, 1 if column < columns else 0)
         for row in range(self.gallery_layout.rowCount() + 1):
             self.gallery_layout.setRowStretch(row, 0)
@@ -1349,34 +1352,37 @@ class CreatorsPage(QWidget):
             self.body_layout.setColumnStretch(0, 1)
             self.body_layout.setColumnStretch(1, 0)
 
+    MAX_GALLERY_COLUMNS = 8
+    GALLERY_CARD_MIN = 215      # design px: narrowest grid card (keeps the old 4/5/6 column breakpoints, 7-8 on wide)
+
     def _apply_layout(self, width: int) -> None:
+        # v1.30.0: breakpoints / panel widths in design px (shared ui_scale), real sizes via ui_scale.px()
+        width = ui_scale.design_width(width)
+        px = ui_scale.px
+        gap = ui_scale.DESIGN_TOKENS["space"]
         side_by_side = width >= 1000
         details_open = not self.details_scroll.isHidden()
-        details_width = 390 if width >= 1250 else 360
+        details_width = ui_scale.details_width(width - 40, minimum=360, maximum=460)
         self._set_top_columns(2 if width >= 1180 else 1)
         self._set_controls_compact(width < 650)
         self._set_body_mode(side_by_side)
-        self.body_layout.setHorizontalSpacing(14 if side_by_side and details_open else 0)
-        self.body_layout.setVerticalSpacing(14 if not side_by_side and details_open else 0)
+        self.body_layout.setHorizontalSpacing(px(gap) if side_by_side and details_open else 0)
+        self.body_layout.setVerticalSpacing(px(gap) if not side_by_side and details_open else 0)
         self.body_layout.setRowStretch(0, 1)
         self.body_layout.setRowStretch(1, 1 if not side_by_side and details_open else 0)
         if side_by_side:
-            self.details_scroll.setFixedWidth(details_width)
+            self.details_scroll.setFixedWidth(px(details_width))
         else:
             self.details_scroll.setMinimumWidth(0)
             self.details_scroll.setMaximumWidth(16777215)
 
         available_width = width - 40
         if side_by_side and details_open:
-            available_width -= details_width + 14
+            available_width -= details_width + gap
         if self.view_mode == "list":
             columns = 1
-        elif not details_open and available_width >= 1380:
-            columns = 6
-        elif not details_open and available_width >= 1140:
-            columns = 5
         else:
-            columns = 4 if available_width >= 900 else 3 if available_width >= 620 else 2 if available_width >= 420 else 1
+            columns = ui_scale.grid_columns(available_width, self.GALLERY_CARD_MIN, gap, self.MAX_GALLERY_COLUMNS)
         self._gallery_columns = columns
         self._arrange_gallery()
         self.outer_layout.invalidate()

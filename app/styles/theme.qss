@@ -455,7 +455,8 @@ QLabel#FilterCheckIcon { background: transparent; }
 QScrollArea#SubNicheScroll { background: transparent; border: none; }
 QScrollArea#SubNicheScroll > QWidget > QWidget { background: transparent; }
 QComboBox#FilterComboBox QAbstractItemView { font-size: 11px; }
-QComboBox#FilterComboBox { padding-right: 28px; }
+/* v1.30.0: ::drop-down already reserves the chevron; the old 28px padding-right doubled it and clipped "All Countries" at 900x640 */
+QComboBox#FilterComboBox { padding-right: 4px; }
 QComboBox#FilterComboBox::drop-down { border: none; width: 26px; }
 QComboBox#FilterComboBox::down-arrow { width: 0; height: 0; }
 QScrollArea#CreatorFormScroll, QScrollArea#CreatorFormScroll > QWidget > QWidget { background: #FFFFFF; }

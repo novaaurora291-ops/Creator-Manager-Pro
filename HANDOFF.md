@@ -7,7 +7,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-11
-**Version:** 1.31.0 (v1.30.0 reserved for the parallel responsive / HiDPI work)
+**Version:** 1.31.0 (includes v1.30.0 responsive / HiDPI)
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -74,6 +74,9 @@
 - 2026-12-10: the owner's Instagram TEST account cookies were saved into the real Platform Accounts settings
   (Connected); settings backup in `<data dir>/settings_backups/settings_before_v124_ig_cookie_20261210_183322.json`.
 
+- v1.30.0: responsive / HiDPI layout - one shared UI scale (`app/ui_scale.py`), fluid base font,
+  Settings > Interface size zoom, balanced grids, min window 900 x 640, sharp HiDPI icons.
+
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
   for Retry Failed once Gemini works again (owner: Re-login in Settings or add a Gemini API key).
@@ -101,6 +104,25 @@
   `C:\Users\Public\cmp_v131_shots\v131_*.png`.
 - Tests: full suite 353 tests, 353 passed, 0 failed, 0 skipped (`python -m unittest discover -s tests`, offscreen, fresh temp CMP_DATA_DIR; real data not touched).
 - Note: built in worktree `cmp_wt_linked` in parallel with the responsive / HiDPI branch (v1.30.0).
+
+## Previous change — v1.30.0 Responsive / HiDPI layout (2026-12-11)
+- Owner request: the app must look right on any monitor / Windows display scale, from the 900 x 640 minimum window
+  to 4K, without clipped text.
+- Files: new `app/ui_scale.py`, `tests/test_v130_responsive.py`; edited `main.py`, `app/main_window.py`,
+  `app/pages/{dashboard,creators,videos,assets,settings,creator_dialog}.py`,
+  `app/widgets/{creators,video_table,video_thumbs,avatar,bulk_import,gemini_bar}.py`, `app/resources/{icons,artwork}.py`,
+  `app/styles/theme.qss` (FilterComboBox padding), `tests/test_smoke.py` (platform cards 4-in-a-row on wide windows).
+- How: sizes in code / QSS are design px; `ui_scale` turns the window width into one factor (clamp(13px, 0.85vw, 18px)
+  / 13 x user zoom) and rescales QSS + widget sizes; Qt handles Windows DPI (PassThrough). New page code: breakpoints
+  with `ui_scale.design_width()`, sizes set in code with `ui_scale.px()`, widgets sized by hand get
+  `ui_scale.set_no_scale()`.
+- Filter Creators panel (`app/widgets/advanced_filter.py`): width in design px (350-390) via `ui_scale.px`, re-fits
+  on `UiScaler.changed`. v1.31 Linked Creators tiles (`app/widgets/assets.py` `LinkedCreatorTile._fit`, `UnlinkBadge`)
+  likewise (avatar, x badge, host; opted out of the automatic scaling with `set_no_scale(..., "all")`).
+- Released after v1.31.0 (rebased onto it); CHANGELOG keeps 1.31.0 above 1.30.0.
+- Verified on the real screen (temp demo data) at 900 x 640 with QT_SCALE_FACTOR 1.5 / 2, at 1920 x 1080 (100 %) and
+  maximized (2560 x 1440 monitor): My Assets, Settings (incl. Gemini bar), Filter Creators panel - no clipping. Not tested: dragging the window between two real monitors
+  with different DPI.
 
 ## Previous change — v1.29.0 DB-backed niche taxonomy + Filter Creators panel (2026-12-11)
 - Owner request (mockup `image-642123c8fb15.webp`): Filter Creators panel under Creator Status with Audio Type,

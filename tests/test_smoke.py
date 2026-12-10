@@ -392,7 +392,9 @@ class GuiSmokeTests(unittest.TestCase):
             container.resize(1680, 900)
             self.app.processEvents()
             section = page.platform_section.cards_grid
-            self.assertEqual(section.getItemPosition(section.indexOf(page.platform_cards["facebook"]))[:2], (1, 1))
+            # v1.30.0: wide windows put all four platform cards in one row (balanced 1 / 2 / 4 columns)
+            expected = (0, 3) if page.platform_section.columns_for(page.platform_section.width()) == 4 else (1, 1)
+            self.assertEqual(section.getItemPosition(section.indexOf(page.platform_cards["facebook"]))[:2], expected)
         finally:
             container.close()
             container.deleteLater()

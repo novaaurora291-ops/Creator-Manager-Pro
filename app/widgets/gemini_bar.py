@@ -463,7 +463,9 @@ class GeminiBar(QFrame):
         return title + self.options_block.sizeHint().width() + self.actions_block.sizeHint().width() + 2 * 16 + 40
 
     def _reflow(self, width: int) -> None:
-        mode = "row" if width >= self._needed_width() else "two-rows"
+        two_rows_width = self.options_block.sizeHint().width() + self.actions_block.sizeHint().width() + 2 * 16 + 24
+        # v1.30.0: very narrow (minimum window / large UI scale): options and actions on their own rows (no clipping)
+        mode = "row" if width >= self._needed_width() else "two-rows" if width >= two_rows_width else "three-rows"
         if mode == self._layout_mode:
             return
         self._layout_mode = mode
@@ -473,10 +475,14 @@ class GeminiBar(QFrame):
             self.grid.addWidget(self.title_block, 0, 0)
             self.grid.addWidget(self.options_block, 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
             self.grid.addWidget(self.actions_block, 0, 2, alignment=Qt.AlignmentFlag.AlignRight)
-        else:
+        elif mode == "two-rows":
             self.grid.addWidget(self.title_block, 0, 0, 1, 3)
             self.grid.addWidget(self.options_block, 1, 0, alignment=Qt.AlignmentFlag.AlignLeft)
             self.grid.addWidget(self.actions_block, 1, 1, 1, 2, alignment=Qt.AlignmentFlag.AlignRight)
+        else:
+            self.grid.addWidget(self.title_block, 0, 0, 1, 3)
+            self.grid.addWidget(self.options_block, 1, 0, 1, 3, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.grid.addWidget(self.actions_block, 2, 0, 1, 3, alignment=Qt.AlignmentFlag.AlignLeft)
         self.grid.setColumnStretch(0, 1)
         self.grid.invalidate()
         self.updateGeometry()  # the page re-measures its height (one row vs two rows)

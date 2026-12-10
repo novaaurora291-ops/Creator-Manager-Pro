@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.resources.brand_logos import BrandLogo
 from app.data.sample_data import ACTIVITIES, DEMO, PLATFORMS, STATISTICS, TASKS
 from app.widgets.charts import ActivityBarChart, DonutChart
@@ -247,8 +248,8 @@ class DashboardPage(QWidget):
 
         self.statistics_layout = QGridLayout()
         self.statistics_layout.setContentsMargins(0, 0, 0, 0)
-        self.statistics_layout.setHorizontalSpacing(10)
-        self.statistics_layout.setVerticalSpacing(12)
+        self.statistics_layout.setHorizontalSpacing(ui_scale.DESIGN_TOKENS["space"])  # v1.30.0: 1rem gaps
+        self.statistics_layout.setVerticalSpacing(ui_scale.DESIGN_TOKENS["space"])
         self.stat_cards = [StatCard(data) for data in STATISTICS]
         self._statistics_columns = 0
         outer.addLayout(self.statistics_layout)
@@ -381,12 +382,15 @@ class DashboardPage(QWidget):
             self.body_layout.setColumnStretch(1, 0)
 
     def _apply_layout(self, width: int) -> None:
+        width = ui_scale.design_width(width)  # v1.30.0: breakpoints in design px (the UI may be scaled)
         mode = "wide" if width >= 1300 else "medium" if width >= 820 else "narrow"
         statistics_columns = 6 if mode == "wide" else 3 if width >= 1000 else 2 if width >= 560 else 1
         chart_columns = 2 if mode == "wide" or width >= 850 else 1
         insights_columns = 1 if mode == "wide" or width < 950 else 2
         gallery_width = width - 40 - (404 if mode == "wide" else 0)
-        gallery_columns = 5 if gallery_width >= 760 else 3 if gallery_width >= 480 else 2 if gallery_width >= 360 else 1
+        gallery_columns = ui_scale.grid_columns(
+            gallery_width, 140, ui_scale.DESIGN_TOKENS["space"], max_columns=max(1, len(self.recent_creators.cards))
+        )
         self._set_header_columns(2 if width >= 720 else 1)
         self._set_statistics_columns(statistics_columns)
         self._set_chart_columns(chart_columns)

@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from app.ui_scale import render_scale
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QBrush,
@@ -130,7 +131,7 @@ def _draw_portrait(painter: QPainter, index: int, size: float) -> None:
 
 @lru_cache(maxsize=128)
 def avatar(index: int, size: int = 64, rounded: bool = True) -> QPixmap:
-    scale = 2
+    scale = int(render_scale())  # v1.30.0: sharp on 125-300 % displays / scaled UI
     image = QPixmap(size * scale, size * scale)
     image.setDevicePixelRatio(scale)
     image.fill(Qt.GlobalColor.transparent)
@@ -150,7 +151,7 @@ def avatar(index: int, size: int = 64, rounded: bool = True) -> QPixmap:
 
 @lru_cache(maxsize=64)
 def video_thumbnail(index: int, width: int = 62, height: int = 34) -> QPixmap:
-    scale = 2
+    scale = int(render_scale())  # v1.30.0: sharp on 125-300 % displays / scaled UI
     image = QPixmap(width * scale, height * scale)
     image.setDevicePixelRatio(scale)
     image.fill(Qt.GlobalColor.transparent)
@@ -186,7 +187,7 @@ def instagram_badge(size: int = 18) -> QPixmap:
 
     from app.resources.icons import _svg
 
-    scale = 2
+    scale = int(render_scale())  # v1.30.0: sharp on 125-300 % displays / scaled UI
     image = QPixmap(size * scale, size * scale)
     image.setDevicePixelRatio(scale)
     image.fill(Qt.GlobalColor.transparent)

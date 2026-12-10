@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.data.asset_data import (
     ASSET_STATUS_COLORS,
     MONETIZATION_COLORS,
@@ -276,7 +277,8 @@ class UnlinkBadge(QAbstractButton):
         super().__init__(parent)
         self.handle = handle
         self.setObjectName("LinkedCreatorUnlink")
-        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setFixedSize(ui_scale.px(self.SIZE), ui_scale.px(self.SIZE))
+        ui_scale.set_no_scale(self, "all")  # v1.30.0: sized by LinkedCreatorTile._fit with ui_scale.px
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.setToolTip(f"Unlink {handle}")
         self.setAccessibleName(f"Unlink {handle}")
@@ -284,7 +286,7 @@ class UnlinkBadge(QAbstractButton):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
     def sizeHint(self) -> QSize:
-        return QSize(self.SIZE, self.SIZE)
+        return QSize(self.width(), self.height())
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
@@ -297,11 +299,12 @@ class UnlinkBadge(QAbstractButton):
         painter.setPen(QPen(border, 1.0))
         painter.setBrush(fill)
         painter.drawEllipse(circle)
-        pen = QPen(QColor("#111111" if hovered or pressed else "#2A2A25"), 1.6)
+        k = max(1.0, self.width() / self.SIZE)  # v1.30.0: the x grows with the badge (shared UI scale)
+        pen = QPen(QColor("#111111" if hovered or pressed else "#2A2A25"), 1.6 * k)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
         centre = circle.center()
-        arm = 3.6
+        arm = 3.6 * k
         painter.drawLine(QPointF(centre.x() - arm, centre.y() - arm), QPointF(centre.x() + arm, centre.y() + arm))
         painter.drawLine(QPointF(centre.x() + arm, centre.y() - arm), QPointF(centre.x() - arm, centre.y() + arm))
         painter.end()
@@ -335,12 +338,14 @@ class LinkedCreatorTile(QWidget):
         layout.setSpacing(3)
         self.host = QWidget()
         self.host.setObjectName("LinkedCreatorAvatarHost")
-        side = self.AVATAR + 2 * self.PAD
-        self.host.setFixedSize(side, self.AVATAR + self.PAD)
-        self.avatar = LinkedCreatorAvatar(username, self.AVATAR, parent=self.host)
-        self.avatar.move(self.PAD, self.PAD)
+        self.avatar = LinkedCreatorAvatar(username, ui_scale.px(self.AVATAR), parent=self.host)
         self.unlink_button = UnlinkBadge(username, self.host)
-        self.unlink_button.move(self.PAD + self.AVATAR - UnlinkBadge.SIZE + 5, self.PAD - 6)
+        for widget in (self.host, self.avatar):
+            ui_scale.set_no_scale(widget, "all")
+        self._fit()
+        scaler = ui_scale.scaler()
+        if scaler is not None:
+            scaler.changed.connect(self._fit)  # v1.30.0: avatar, badge and host follow the shared UI factor
         self.unlink_button.raise_()
         self.unlink_button.clicked.connect(lambda *_: self.unlinkRequested.emit(self.username))
         layout.addWidget(self.host, alignment=Qt.AlignmentFlag.AlignHCenter)
@@ -355,6 +360,19 @@ class LinkedCreatorTile(QWidget):
             target.installEventFilter(self)
         creator = VIDEO_CREATORS.get(username)
         self.setToolTip(f"{username} · {creator.niche}" if creator else username)
+
+    def _fit(self, *_args) -> None:
+        """v1.30.0: avatar / badge / host in design px (AVATAR, PAD, badge SIZE) -> real px with ui_scale.px."""
+        px = ui_scale.px
+        avatar, pad, badge_side = px(self.AVATAR), px(self.PAD), px(UnlinkBadge.SIZE)
+        self.host.setFixedSize(avatar + 2 * pad, avatar + pad)
+        if self.avatar.width() != avatar:
+            self.avatar.setFixedSize(avatar, avatar)
+            pixmap, self.avatar.is_photo = linked_creator_pixmap(self.username, avatar)
+            self.avatar.setPixmap(pixmap)
+        self.avatar.move(pad, pad)
+        self.unlink_button.setFixedSize(badge_side, badge_side)
+        self.unlink_button.move(pad + avatar - badge_side + px(5), pad - px(6))
 
     def _set_handle_hover(self, hovered: bool) -> None:
         colour = "#4E7A26" if hovered else "#44443E"

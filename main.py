@@ -9,6 +9,7 @@ from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtWebView import QtWebView
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from app import ui_scale
 from app.instagram_session import WEBVIEW2_APPLICATION, WEBVIEW2_ORGANIZATION, find_native_webview2_plugin
 from app.main_window import MainWindow
 from app.resources.icons import icon
@@ -16,9 +17,12 @@ from app.webview2_mobile import configure_mobile_emulation
 
 
 def main() -> int:
-    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
-        Qt.HighDpiScaleFactorRoundingPolicy.RoundPreferFloor
-    )
+    # v1.30.0: honour Windows display scaling exactly (125 % / 150 % / 175 %), see app/ui_scale.py.
+    # Escape hatch: CMP_DPI_ROUNDING=floor restores the old RoundPreferFloor behaviour.
+    if os.environ.get("CMP_DPI_ROUNDING", "").lower() == "floor":
+        QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.RoundPreferFloor)
+    else:
+        ui_scale.configure_high_dpi()
     QApplication.setOrganizationName(WEBVIEW2_ORGANIZATION)
     QApplication.setApplicationName(WEBVIEW2_APPLICATION)
     configure_mobile_emulation()
@@ -44,7 +48,9 @@ def main() -> int:
         page_file = styles / page_qss
         if page_file.is_file():
             stylesheet += "\n" + page_file.read_text(encoding="utf-8")
-    app.setStyleSheet(stylesheet)
+    # v1.30.0: one scale system - the design QSS is regenerated for the window's fluid factor (clamp(13px, 0.85vw,
+    # 18px) base font x Settings > Interface size) and re-applied, debounced, when the main window resizes.
+    ui_scale.install(app, stylesheet, window_width=1680)
 
     window = MainWindow()
     window.show()

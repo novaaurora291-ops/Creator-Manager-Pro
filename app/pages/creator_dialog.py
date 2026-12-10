@@ -450,6 +450,7 @@ class CreatorDialog(QDialog):
             self.pages.addWidget(scroll)
             outer.addWidget(self.pages, stretch=1)
             self.footers = QStackedWidget()
+            self.footers.setProperty("cmpNoScale", "size")  # v1.30.0: height measured from its scaled content
             self.footers.addWidget(self.bulk.footer)
             self.footers.addWidget(footer)
             self.footers.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)

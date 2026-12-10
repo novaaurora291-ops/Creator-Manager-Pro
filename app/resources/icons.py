@@ -114,19 +114,34 @@ def _svg(name: str, color: str) -> QByteArray:
     return QByteArray(markup.encode("utf-8"))
 
 
-@lru_cache(maxsize=256)
-def pixmap(name: str, color: str = "#171717", size: int = 20) -> QPixmap:
-    scale = 2
-    image = QPixmap(size * scale, size * scale)
+ICON_SCALES = (1.0, 2.0, 3.0, 4.0)   # v1.30.0: QIcon variants so 100 %-300 % displays and a scaled UI stay sharp
+
+
+@lru_cache(maxsize=1024)
+def render_svg(name: str, color: str, size: int, scale: float) -> QPixmap:
+    """The SVG drawn straight at ``size * scale`` device pixels (never an upscaled bitmap)."""
+    pixels = max(1, int(round(size * scale)))
+    image = QPixmap(pixels, pixels)
     image.setDevicePixelRatio(scale)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
     QSvgRenderer(_svg(name, color)).render(painter, QRectF(0, 0, size, size))
     painter.end()
     return image
 
 
+def pixmap(name: str, color: str = "#171717", size: int = 20) -> QPixmap:
+    """Icon pixmap of ``size`` logical px at the sharpest screen's device-pixel ratio x the UI factor (min 2x)."""
+    from app.ui_scale import render_scale
+
+    return render_svg(name, color, size, render_scale())
+
+
 @lru_cache(maxsize=256)
 def icon(name: str, color: str = "#171717", size: int = 20) -> QIcon:
-    return QIcon(pixmap(name, color, size))
+    result = QIcon()
+    for scale in ICON_SCALES:
+        result.addPixmap(render_svg(name, color, size, scale))
+    return result

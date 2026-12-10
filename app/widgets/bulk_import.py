@@ -163,6 +163,7 @@ class Pill(QFrame):
     def __init__(self, text: str = "", kind: str = "skipped", icon_name: str = "", parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("QueuePill")
+        self.setProperty("cmpNoScale", "size")  # v1.30.0: width measured from its (already scaled) text
         self.setFixedHeight(26)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         row = QHBoxLayout(self)

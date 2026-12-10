@@ -3,6 +3,7 @@ from PySide6.QtGui import QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QLabel, QWidget
 
 from app.resources.artwork import avatar, instagram_badge
+from app.ui_scale import cover_source_rect
 
 
 class Avatar(QWidget):
@@ -43,7 +44,9 @@ class Avatar(QWidget):
         clip = QPainterPath()
         clip.addEllipse(QRectF(self.rect()))
         painter.setClipPath(clip)
-        painter.drawPixmap(self.rect(), source, source.rect())
+        # v1.30.0: keep the photo's aspect ratio (centre crop, like CSS object-fit: cover) instead of stretching it
+        x, y, w, h = cover_source_rect(source.width(), source.height(), self.width(), self.height())
+        painter.drawPixmap(QRectF(self.rect()), source, QRectF(x, y, w, h))
         painter.end()
 
 

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.data.video_data import Video, creator_for
 from app.resources.artwork import video_thumbnail
 from app.resources.icons import icon
@@ -83,8 +84,15 @@ class VideoTable(QTableWidget):
     editRequested = Signal(int)
     deleteRequested = Signal(int)
 
+    ROW_HEIGHT = 56  # design px (v1.30.0: scaled with the shared UI factor)
+    # v1.30.0: Niche 92 -> 100 and Download Status 102 -> 112 design px ("Barber Cuts" / "Downloading" pills fit)
+    FIXED_COLUMNS = {0: CHECK_COLUMN_WIDTH, 1: 28, 2: 72, 4: 136, 5: 100, 6: 54, 7: 54, 8: 88, 9: 112, 10: 96, 11: 112}
+    CAPTION_MIN = 120
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self._scale_factor = ui_scale.current_factor()
+        ui_scale.set_no_scale(self)  # v1.30.0: rows / columns sized by apply_ui_scale() + column_widths()
         self.videos: list[Video] = []
         self.checked_ids: set[int] = set()
         self._updating = False
@@ -151,7 +159,7 @@ class VideoTable(QTableWidget):
         self.videos = list(videos)
         self.setRowCount(len(self.videos))
         for row, video in enumerate(self.videos):
-            self.setRowHeight(row, 56)
+            self.setRowHeight(row, ui_scale.px(self.ROW_HEIGHT))
             checkbox = sized_checkbox()
             checkbox.setChecked(video.identifier in self.checked_ids)
             checkbox.toggled.connect(lambda checked, identifier=video.identifier: self._set_checked(identifier, checked))
@@ -287,11 +295,29 @@ class VideoTable(QTableWidget):
         self.set_videos(self.videos, self._start_index)
         self.selectionChanged.emit()
 
+    def column_widths(self, viewport_width: int) -> dict[int, int]:
+        """v1.30.0: fixed columns scale with the UI; the Caption column takes all the extra width (min 120 design px,
+        below that the table scrolls horizontally inside its panel)."""
+        px = ui_scale.px
+        widths = {column: px(width) for column, width in self.FIXED_COLUMNS.items()}
+        widths[3] = max(px(self.CAPTION_MIN), viewport_width - sum(widths.values()) - px(16))
+        return widths
+
+    def apply_ui_scale(self) -> None:
+        """Re-apply row heights / column widths when the shared UI factor changed."""
+        factor = ui_scale.current_factor()
+        if factor == self._scale_factor:
+            return
+        self._scale_factor = factor
+        for row in range(self.rowCount()):
+            self.setRowHeight(row, ui_scale.px(self.ROW_HEIGHT))
+        for cell in self.thumb_cells.values():
+            cell.apply_ui_scale()
+        self.resize_columns()
+
     def resize_columns(self) -> None:
-        fixed = {0: CHECK_COLUMN_WIDTH, 1: 28, 2: 72, 4: 136, 5: 92, 6: 54, 7: 54, 8: 88, 9: 102, 10: 96, 11: 112}
-        for column, width in fixed.items():
+        for column, width in self.column_widths(self.viewport().width()).items():
             self.setColumnWidth(column, width)
-        self.setColumnWidth(3, max(120, self.viewport().width() - sum(fixed.values()) - 16))
         self._place_select_all()
 
     def _place_select_all(self) -> None:
