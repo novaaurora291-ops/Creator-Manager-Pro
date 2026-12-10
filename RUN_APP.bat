@@ -19,7 +19,7 @@ if not exist ".venv\Scripts\python.exe" (
 set "PY=.venv\Scripts\python.exe"
 
 rem ---- 2) install requirements if anything is missing (PySide6, Playwright, ...)
-"%PY%" -c "import PySide6, playwright, openpyxl" >nul 2>&1
+"%PY%" -c "import PySide6, playwright, openpyxl, yt_dlp" >nul 2>&1
 if errorlevel 1 (
     echo Installing requirements, one time only ...
     "%PY%" -m pip install --upgrade pip >nul

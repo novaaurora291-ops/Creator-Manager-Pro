@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from app.data.video_data import Video
 from app.resources.icons import icon
 from app.widgets.common import ElidedLabel, IconLabel, Pill
-from app.widgets.video_preview import VideoPreview
+from app.widgets.video_player import InlineVideoPlayer
 from app.widgets.video_table import STATUS_COLORS
 
 
@@ -79,8 +79,9 @@ class VideoDetailsPanel(QFrame):
         header.addWidget(back)
         layout.addLayout(header)
 
-        self.preview = VideoPreview()
-        self.preview.playRequested.connect(lambda: self._emit(self.playRequested))
+        # v1.24.0: Play Video plays inside this panel; the WebView2 Reel preview is the fallback only.
+        self.preview = InlineVideoPlayer()
+        self.preview.fallbackRequested.connect(lambda: self._emit(self.playRequested))
         layout.addWidget(self.preview)
         self.caption = QLabel()
         self.caption.setWordWrap(True)
@@ -251,6 +252,11 @@ class VideoDetailsPanel(QFrame):
         button.clicked.connect(lambda: self._emit(signal))
         return button
 
+    def play_inline(self) -> None:
+        """Play the shown video in the panel's player (row Play button / thumbnail Play icon)."""
+        if self.video is not None:
+            self.preview.play()
+
     def _emit(self, signal: Signal) -> None:
         if self.video is not None:
             signal.emit(self.video.identifier)
@@ -278,11 +284,11 @@ class VideoDetailsPanel(QFrame):
     def set_video(self, video: Video | None) -> None:
         self.video = video
         if video is None:
-            self.preview.clear()
+            self.preview.set_video(None)
             self.stack.setCurrentWidget(self.empty_page)
             return
         self.stack.setCurrentWidget(self.content)
-        self.preview.set_video(video.platform, video.url, video.duration)
+        self.preview.set_video(video)
         self.caption.setText(video.caption)
         self.caption_text.setText(video.caption)
         self.source_url.setText(video.url)

@@ -93,7 +93,9 @@ CREATE TABLE IF NOT EXISTS deleted_demo_assets (
 # Columns added after v1.4.0 (Excel Sync, v1.7.0). Added to old databases with ALTER TABLE on open.
 _MIGRATIONS = {
     "videos": (("niche", "TEXT NOT NULL DEFAULT ''"), ("published_date", "TEXT NOT NULL DEFAULT ''"),
-               ("notes", "TEXT NOT NULL DEFAULT ''")),
+               ("notes", "TEXT NOT NULL DEFAULT ''"),
+               # v1.24.0: downloaded video file used by the Video Details player + table thumbnails
+               ("local_path", "TEXT NOT NULL DEFAULT ''")),
     "assets": (("asset_type", "TEXT NOT NULL DEFAULT ''"), ("linked_creators", "TEXT NOT NULL DEFAULT ''"),
                ("notes", "TEXT NOT NULL DEFAULT ''"),
                # v1.8.0: My Assets page fields (Add Asset dialog: Auto Import + Manual Add)
@@ -130,6 +132,7 @@ class VideoRecord:
     niche: str = ""
     published_date: str = ""   # ISO date (yyyy-mm-dd) or ""
     notes: str = ""
+    local_path: str = ""       # v1.24.0: downloaded video file ('' = not on disk)
     id: int | None = None
 
     @property

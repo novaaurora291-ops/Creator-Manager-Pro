@@ -20,6 +20,7 @@ from app.resources.icons import icon
 from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, Pill
 from app.widgets.niche_fields import AccentCheckBox
+from app.widgets.video_thumbs import ThumbnailCell, thumbnail_provider
 
 
 NICHE_SHORT_NAMES = {
@@ -46,8 +47,35 @@ STATUS_COLORS = {
 }
 
 
+CHECK_COLUMN_WIDTH = 40     # v1.24.0: room for the whole 18 px box + padding (was 28 px and clipped)
+CHECK_BOX_SIZE = 18         # FilterCheckBox indicator 16 px + 1 px border on each side
+
+
+class CheckCell(QWidget):
+    """Row checkbox centred (both axes) in its cell, fixed to the indicator size so no border is clipped."""
+
+    def __init__(self, checkbox: QCheckBox, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("VideoCell")
+        self.checkbox = checkbox
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(checkbox, alignment=Qt.AlignmentFlag.AlignCenter)
+
+
+def sized_checkbox() -> AccentCheckBox:
+    checkbox = AccentCheckBox()
+    checkbox.setObjectName("FilterCheckBox")
+    checkbox.setProperty("boxOnly", True)
+    checkbox.setFixedSize(CHECK_BOX_SIZE, CHECK_BOX_SIZE)
+    checkbox.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+    return checkbox
+
+
 class VideoTable(QTableWidget):
     videoSelected = Signal(int)
+    playRequested = Signal(int)     # v1.24.0: Actions Play button + thumbnail Play icon -> play in Video Details
     selectionChanged = Signal()
     openRequested = Signal(int)
     downloadRequested = Signal(int)
@@ -80,12 +108,18 @@ class VideoTable(QTableWidget):
         self.setMinimumSize(0, 0)
         self.cellClicked.connect(self._cell_clicked)
 
-        self.select_all = AccentCheckBox(self.horizontalHeader())
-        self.select_all.setObjectName("FilterCheckBox")
+        self.select_all = sized_checkbox()
+        self.select_all.setParent(self.horizontalHeader())
         self.select_all.setToolTip("Select all videos on this page")
         self.select_all.stateChanged.connect(self._toggle_page)
         self.select_all.show()
         self.select_all.raise_()
+        self.horizontalHeader().sectionResized.connect(lambda *_: self._place_select_all())
+        self.horizontalHeader().geometriesChanged.connect(self._place_select_all)
+        self.horizontalScrollBar().valueChanged.connect(lambda *_: self._place_select_all())
+        self.thumb_cells: dict[int, ThumbnailCell] = {}
+        self.thumbnails = thumbnail_provider()
+        self.thumbnails.ready.connect(self._thumbnail_ready)
 
     @staticmethod
     def _wrapped(widget: QWidget) -> QWidget:
@@ -113,25 +147,29 @@ class VideoTable(QTableWidget):
         self._start_index = start_index
         scroll_value = self.verticalScrollBar().value()
         self.setRowCount(0)
+        self.thumb_cells = {}
         self.videos = list(videos)
         self.setRowCount(len(self.videos))
         for row, video in enumerate(self.videos):
             self.setRowHeight(row, 56)
-            checkbox = AccentCheckBox()
-            checkbox.setObjectName("FilterCheckBox")
+            checkbox = sized_checkbox()
             checkbox.setChecked(video.identifier in self.checked_ids)
             checkbox.toggled.connect(lambda checked, identifier=video.identifier: self._set_checked(identifier, checked))
-            self.setCellWidget(row, 0, self._wrapped(checkbox))
+            self.setCellWidget(row, 0, CheckCell(checkbox))
 
             number = QTableWidgetItem(str(start_index + row + 1))
             number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.setItem(row, 1, number)
 
-            thumbnail = QLabel()
-            thumbnail.setPixmap(video_thumbnail(video.thumbnail, 62, 40))
-            thumbnail.setFixedSize(64, 42)
+            thumbnail = ThumbnailCell(video_thumbnail(video.thumbnail, 64, 44))
             thumbnail.setToolTip(video.caption)
-            self.setCellWidget(row, 2, self._wrapped(thumbnail))
+            thumbnail.playClicked.connect(lambda identifier=video.identifier: self.playRequested.emit(identifier))
+            key = self.thumbnails.request(video.url, video.local_path, video.thumbnail_url, video.thumbnail_path)
+            thumbnail.key = key
+            if key and self.thumbnails.image(key) is not None:
+                thumbnail.set_image(self.thumbnails.image(key))
+            self.thumb_cells[video.identifier] = thumbnail
+            self.setCellWidget(row, 2, self._thumb_wrapped(thumbnail))
 
             caption = ElidedLabel(video.caption)
             caption.setStyleSheet("font-size:12px;font-weight:600;")
@@ -168,14 +206,28 @@ class VideoTable(QTableWidget):
         self.resize_columns()
         self.verticalScrollBar().setValue(min(scroll_value, self.verticalScrollBar().maximum()))
 
+    @staticmethod
+    def _thumb_wrapped(widget: QWidget) -> QWidget:
+        container = QWidget()
+        container.setObjectName("VideoCell")
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(widget, alignment=Qt.AlignmentFlag.AlignCenter)
+        return container
+
+    def _thumbnail_ready(self, key: str, image) -> None:
+        for cell in self.thumb_cells.values():
+            if cell.key == key:
+                cell.set_image(image)
+
     def _row_actions(self, identifier: int) -> QWidget:
         widget = QWidget()
         widget.setObjectName("VideoCell")
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(1, 0, 1, 0)
         layout.setSpacing(3)
-        play = self._action_button("play", "Open source URL")
-        play.clicked.connect(lambda: self.openRequested.emit(identifier))
+        play = self._action_button("play", "Play video in Video Details")
+        play.clicked.connect(lambda: self.playRequested.emit(identifier))
         layout.addWidget(play)
         download = self._action_button("download", "Download demo video")
         download.clicked.connect(lambda: self.downloadRequested.emit(identifier))
@@ -236,11 +288,19 @@ class VideoTable(QTableWidget):
         self.selectionChanged.emit()
 
     def resize_columns(self) -> None:
-        fixed = {0: 28, 1: 28, 2: 66, 4: 136, 5: 92, 6: 54, 7: 54, 8: 88, 9: 102, 10: 96, 11: 112}
+        fixed = {0: CHECK_COLUMN_WIDTH, 1: 28, 2: 72, 4: 136, 5: 92, 6: 54, 7: 54, 8: 88, 9: 102, 10: 96, 11: 112}
         for column, width in fixed.items():
             self.setColumnWidth(column, width)
         self.setColumnWidth(3, max(120, self.viewport().width() - sum(fixed.values()) - 16))
-        self.select_all.move(7, (self.horizontalHeader().height() - 16) // 2)
+        self._place_select_all()
+
+    def _place_select_all(self) -> None:
+        """Header Select-All box centred in column 0 exactly like the row boxes (follows scroll / resize)."""
+        header = self.horizontalHeader()
+        x = header.sectionViewportPosition(0) + (header.sectionSize(0) - self.select_all.width()) // 2
+        y = (header.height() - self.select_all.height()) // 2
+        self.select_all.move(x, max(0, y))
+        self.select_all.setVisible(header.sectionViewportPosition(0) + header.sectionSize(0) > 0)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

@@ -25,7 +25,15 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [videos] Import Excel: no "remember my mapping" per file layout; mapping is detected again each time.
 - [ ] [P3] [videos] Import Excel: a creator missing from Creators can only be assigned to an existing creator; add
       "Create @handle" from the preview row (would call the Add Creator flow).
-- [ ] [P3] [videos] Imported videos have no thumbnail (creator avatar shown); a fetch of the Reel thumbnail is not built.
+- [x] [P3] [videos] Real video thumbnails (local-file frame / platform thumbnail, disk cache, async) + Play icon (v1.24.0).
+- [x] [P1] [videos] Video Details player really plays in the panel (local file or yt-dlp stream with saved cookies;
+      Instagram fallback = Reel preview) (v1.24.0).
+- [x] [P2] [videos] Header + row checkboxes clipped in the Video Manager table -> 40 px column, equal centred boxes (v1.24.0).
+- [ ] [P3] [videos] Thumbnail disk cache (`<data dir>/video_thumbnails`) has no size limit / eviction; failed rows are
+      retried only after a restart (no "refresh thumbnail" action).
+- [ ] [P3] [videos] In-panel player: DASH-only sources (no progressive file) play without audio; no fullscreen / 9:16
+      enlarge button; Facebook / TikTok streams depend on yt-dlp support and saved cookies (Instagram verified).
+- [ ] [P3] [deps] `yt-dlp` needs regular updates when platforms change (pip install -U yt-dlp).
 - [ ] [P2] [videos] Hide / remove the 32 demo videos once real imports are in use (owner to decide).
 - [ ] [P3] [videos] "Add Video" still adds a session-only demo row; save it to library_store too.
 - [x] [P1] [data] Video Manager reads `library_store` videos (v1.19.0; Excel Sync + Import Excel rows show there). My Assets is wired since v1.8.0.
@@ -33,7 +41,9 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [assets] No UI yet to bring back deleted demo assets (`library_store().restore_deleted_demo_assets()` exists);
       no Shift+click range select and no Ctrl+A shortcut on My Assets (drag / Ctrl+click / right-click Select All only).
 - [ ] [P3] [assets] Add Asset Auto Import: unknown followers are saved as 0 (column is INTEGER NOT NULL); the 'Import Assets' header button is still a demo placeholder.
-- [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded").
+- [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded"). Since
+      v1.24.0 the player / thumbnails already use `videos.local_path` or `<data dir>/video_downloads/<media_key>.<ext>`,
+      so a downloader only has to write the file there (`video_media.resolve_stream` gives the direct URL).
 - [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).
 - [ ] [P2] [settings] Settings tabs: General, Download, Upload, Storage, Appearance, Notifications, Advanced (disabled).
 - [ ] [P3] [dashboard] Date range button and statistics wired to real data.

@@ -268,6 +268,7 @@ class VideosPage(QWidget):
         self.table.videoSelected.connect(self.select_video)
         self.table.selectionChanged.connect(self.update_bulk_bar)
         self.table.openRequested.connect(self.open_source)
+        self.table.playRequested.connect(self.play_video)
         self.table.downloadRequested.connect(self.download_video)
         self.table.uploadRequested.connect(self.mark_uploaded)
         self.table.editRequested.connect(self.open_edit_dialog)
@@ -365,6 +366,9 @@ class VideosPage(QWidget):
                 duration="",
                 saved_id=record.id,
                 photo_path=creator.photo_path,
+                local_path=record.local_path,
+                thumbnail_url=record.thumbnail_url,
+                thumbnail_path=record.thumbnail_path,
             ))
         return videos
 
@@ -638,6 +642,7 @@ class VideosPage(QWidget):
         if video is None:
             return
         self.selected_video_id = identifier
+        self.details.preview.stop()
         self.details_scroll.hide()
         self.focus_preview.show()
         self.focus_preview.play(video.platform, video.url)
@@ -647,6 +652,14 @@ class VideosPage(QWidget):
         self.focus_preview.stop()
         self.details_scroll.show()
         self._apply_layout(self.width())
+
+    def play_video(self, identifier: int) -> None:
+        """v1.24.0: row Play button / thumbnail Play icon -> select the row and play it inside Video Details."""
+        if self._video(identifier) is None:
+            return
+        self.select_video(identifier)
+        if self.details.video is not None and self.details.video.identifier == identifier:
+            self.details.play_inline()
 
     def select_video(self, identifier: int) -> None:
         self.show_video_details()
@@ -658,6 +671,7 @@ class VideosPage(QWidget):
 
     def clear_selection(self) -> None:
         self.focus_preview.stop()
+        self.details.preview.stop()
         self.selected_video_id = None
         self.details_scroll.hide()
         self.refresh_details()

@@ -28,6 +28,9 @@ class Video:
     favorite: bool = False
     saved_id: int | None = None   # v1.19.0: id in library_store.videos (None = demo row)
     photo_path: str = ""          # saved creator's local photo
+    local_path: str = ""          # v1.24.0: downloaded video file (library_store videos.local_path)
+    thumbnail_url: str = ""       # v1.24.0: platform thumbnail URL saved with the video (optional)
+    thumbnail_path: str = ""      # v1.24.0: local thumbnail image saved with the video (optional)
 
 
 SAVED_VIDEO_OFFSET = 100_000  # identifiers of saved videos = offset + library id (never clash with demo ids)

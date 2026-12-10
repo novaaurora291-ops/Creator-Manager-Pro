@@ -4,6 +4,36 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.24.0] - 2026-12-10 — Video Manager real thumbnails, visible checkboxes, in-panel Video Details player
+### Added
+- Thumbnail column shows each video's real thumbnail (new `app/widgets/video_thumbs.py`): memory cache -> disk cache
+  `<data dir>/video_thumbnails/<key>.jpg` (192x132 JPEG, centre crop) -> a frame ~1 s into the downloaded local file
+  (`FrameGrabber`: QMediaPlayer + QVideoSink, Qt's bundled FFmpeg, one file at a time) -> the platform thumbnail of
+  the Source URL (saved `thumbnail_url`, else yt-dlp metadata with the matching Platform Accounts cookies; 3 worker
+  threads, 8 MB cap, https only). Everything async; the old drawn artwork is the placeholder while loading and when
+  no thumbnail exists (demo rows). A small Play icon is centred on every thumbnail; clicking it emits the same
+  `VideoTable.playRequested` as the Actions-column Play button (clicks elsewhere still select the row).
+- Video Details "Play Video" now plays inside the panel (new `app/widgets/video_player.py` `InlineVideoPlayer`):
+  QMediaPlayer + QAudioOutput, frames painted from a QVideoSink by a plain widget (no native video window), minimal
+  dark controls (play/pause, seek slider, time, mute, volume, stop). Source: the downloaded local file
+  (`Video.local_path` / new `library_store.videos.local_path` column, or `<data dir>/video_downloads/<media_key>.<ext>`,
+  e.g. `ig_<shortcode>.mp4`); otherwise the Source URL is resolved on a worker thread to a direct progressive stream
+  (new `app/services/video_media.py` `resolve_stream`, yt-dlp, Platform Accounts cookies handed over in memory only,
+  25 min cache). If resolution or playback fails: "Can't play this video here" + the reason, Try Again and — for
+  Instagram Reels — "Open Reel Preview" (the previous WebView2 phone-frame preview). Selecting another video, Back to
+  List, opening the Reel preview or leaving the page stops playback.
+- `tests/test_v124_video_media.py` (14 tests) + `tests/video_fixture.py` (pure-Python MJPEG AVI writer, decoded by Qt).
+  Full suite: 294 tests, 294 passed, 0 failed, 0 skipped.
+- Dependency: `yt-dlp>=2025.1` (requirements.txt); `RUN_APP.bat` installs requirements when `yt_dlp` is missing.
+### Changed
+- Checkbox column 28 -> 40 px; header Select-All and row checkboxes are the same fixed 18x18 box (16 px indicator +
+  border), centred horizontally and vertically, all four borders visible; the header box follows column resize /
+  horizontal scroll. Select-All / per-row behaviour unchanged (no partial state, as before).
+- Actions-column Play button: "Open source URL" demo popup -> selects the row and plays it in Video Details
+  (`VideosPage.play_video`). The Source URL card / "Open Source URL" quick action keep their old behaviour.
+- `Video` gains `local_path`, `thumbnail_url`, `thumbnail_path` (filled from `library_store` rows).
+- Styles: `theme.qss` v1.24.0 block (InlineVideoPlayer, slider, time labels, `FilterCheckBox[boxOnly="true"]`).
+
 ## [1.23.0] - 2026-12-10 — Creators pagination bar + Video Manager "All Creators" multi-select dropdown
 ### Added
 - Creators: pagination bar centred directly under the cards grid (new shared `app/widgets/pagination.py`:

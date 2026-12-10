@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-10 · **Version:** 1.23.0 · **Branch:** `main`
+**Last updated:** 2026-12-10 · **Version:** 1.24.0 · **Branch:** `main`
 
 ---
 
@@ -141,6 +141,23 @@ Video Manager "All Creators" = `app/widgets/creator_filter.py` `CreatorFilterBut
 `VideosPage.selected_creators`, ticks kept across searches, QComboBox-like `setCurrentText` kept). Tests
 `tests/test_v123_pagination_creator_filter.py`; full suite 280 tests, 280 passed, 0 failed, 0 skipped.
 Open questions for the owner: remember page size / creator ticks after a restart?
+**v1.24.0:** Video Manager real thumbnails + visible checkboxes + in-panel player. Thumbnails
+(`app/widgets/video_thumbs.py` `VideoThumbnailProvider` / `FrameGrabber` / `ThumbnailCell`): memory -> disk cache
+`<data dir>/video_thumbnails/<key>.jpg` -> frame of the downloaded local file (QMediaPlayer + QVideoSink) -> platform
+thumbnail of the Source URL (saved `thumbnail_url` or yt-dlp metadata with the Platform Accounts cookies, worker
+threads); placeholder artwork while loading / for demo rows; small centred Play icon = same `VideoTable.playRequested`
+as the Actions Play button. Checkbox column 40 px, header Select-All + row boxes 18x18, centred, fully drawn.
+Video Details "Play Video" plays inside the panel (`app/widgets/video_player.py` `InlineVideoPlayer`: play/pause,
+seek slider, time, mute, volume, stop): local file (`Video.local_path` / `library_store.videos.local_path`, or
+`<data dir>/video_downloads/<media_key>.<ext>`) or a stream resolved by `app/services/video_media.py`
+`resolve_stream` (yt-dlp, cookies in memory only, progressive format preferred). Resolution failure -> clear message,
+Try Again, and for Instagram Reels "Open Reel Preview" (= old WebView2 FocusVideoPreview). New selection / Back to
+List / hide stops playback. New dependency `yt-dlp` (requirements.txt; RUN_APP.bat installs it when missing).
+Remote thumbnails are off in offscreen test runs unless `CMP_ONLINE_MEDIA=1`. Tests `tests/test_v124_video_media.py`
+(14, real MJPEG AVI fixture from `tests/video_fixture.py`). Full suite 294 tests, 294 passed, 0 failed, 0 skipped.
+Live (PC, temp data): real Instagram Reel resolved with the saved IG session and played in the panel (position advancing);
+local downloaded file played; 4/4 real thumbnails.
+Open questions for the owner: keep the Actions Play = play in panel? Build the real downloader next?
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,
@@ -148,8 +165,8 @@ Open questions for the owner: remember page size / creator ticks after a restart
 Tests in `tests/test_asset_linked_picker.py`; 188 tests pass.
 
 **In progress:** Instagram session looked limited on 2026-12-06 (HTTP 302): owner should Test Instagram in Settings and
-refresh cookies if needed, then Retry Failed. Owner still has to click through v1.23.0 on the real screen (only
-offscreen-rendered so far). Video Manager already reads `library_store` (v1.19.0). Ask the owner
+refresh cookies if needed, then Retry Failed. Owner still has to click through v1.23.0 and v1.24.0 on the real screen (only
+offscreen-rendered so far; v1.24.0 real Instagram stream + local playback verified offscreen on the PC). Video Manager already reads `library_store` (v1.19.0). Ask the owner
 whether to remove the demo assets from My Assets, and whether Auto Import needs a "Clear queue" action.
 
 **Next task after that:** P2 items from `BACKLOG.md`.

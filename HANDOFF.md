@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-10
-**Version:** 1.23.0
+**Version:** 1.24.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -49,6 +49,11 @@
   Prev / Next, lime active page, "30 / page" selector; back to page 1 on search / filter / page-size change).
   Video Manager "All Creators" is a multi-select dropdown (search, checkbox + serial + avatar/badge + @username,
   OR filter, ticks kept across searches, "All Creators" resets).
+- v1.24.0: Video Manager thumbnails are real (local-file frame or platform thumbnail, disk cache, async, Play icon on
+  each thumbnail), checkbox column fixed (40 px, equal centred 18 px boxes), and Video Details plays the video inside
+  the panel (local file, else yt-dlp stream with the saved platform cookies; Instagram fallback = old Reel preview).
+- 2026-12-10: the owner's Instagram TEST account cookies were saved into the real Platform Accounts settings
+  (Connected); settings backup in `<data dir>/settings_backups/settings_before_v124_ig_cookie_20261210_183322.json`.
 
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
@@ -61,7 +66,35 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.23.0 Creators pagination bar + Video Manager "All Creators" multi-select (2026-12-10)
+## Last change — v1.24.0 Video Manager real thumbnails + visible checkboxes + in-panel player (2026-12-10)
+- Owner request (two reference screenshots): real thumbnail per row with a small centred Play icon that triggers the
+  row's Play action; header + row checkboxes fully visible and centred; the circled Video Details player must really
+  play (local downloaded file, else stream from the Source URL with the Platform Accounts cookies; old "opens the
+  Reel" behaviour only as a fallback with a clear message). Also: add the owner's Instagram TEST cookie to Platform
+  Accounts.
+- Files: new `app/services/video_media.py` (media keys, local file lookup, thumb cache paths, in-memory platform
+  cookies, `pick_format`, `resolve_stream`, `fetch_image_bytes`, `remote_media_enabled`), new
+  `app/widgets/video_thumbs.py` (`VideoThumbnailProvider`, `FrameGrabber`, `ThumbnailCell`, `thumbnail_provider()`),
+  new `app/widgets/video_player.py` (`InlineVideoPlayer`, `FrameView`), `app/widgets/video_table.py` (`CheckCell`,
+  `sized_checkbox`, `playRequested`, thumbnail cells, `_place_select_all`), `app/widgets/video_details.py` (player +
+  `play_inline`), `app/pages/videos.py` (`play_video`, stop on Reel preview / Back to List, local/thumbnail fields),
+  `app/data/video_data.py` (`local_path`, `thumbnail_url`, `thumbnail_path`), `app/storage/library_store.py`
+  (`videos.local_path` migration), `app/styles/theme.qss`, `requirements.txt` (yt-dlp), `RUN_APP.bat`, new
+  `tests/test_v124_video_media.py`, new `tests/video_fixture.py`.
+- Decision (Play semantics): the Actions Play button used to show the demo "Source URL" popup; it now selects the row
+  and plays in Video Details, the same as the thumbnail Play icon and the panel's Play Video. Open Source URL stays.
+- Tests: full suite 294 tests, 294 passed, 0 failed, 0 skipped (`python -m unittest discover -s tests`, offscreen,
+  fresh temp CMP_DATA_DIR, 691 s; the real creators.db was not touched).
+- Live on the PC (temp data dir `C:\Users\Public\cmp_v124_live_data`, Instagram cookies copied in memory from the real
+  Platform Accounts settings): 4 saved Instagram reels (NASA DeTUk4sDSp- downloaded locally, natgeo Dgayao6B9VA /
+  Deo3af3k8JJ / DemLxMGgoL_) -> 4/4 real thumbnails fetched + cached; natgeo Dgayao6B9VA (not downloaded) resolved
+  with the IG session and played in the panel (PlayingState, position 0 -> 2923 ms in 3 s, 720x1280 frames, 58 s);
+  the local NASA file played (0 -> 2923 ms, 718x1276). Screenshots: `C:\Users\Public\cmp_v124_shots\`.
+- Not done / caveats: Download Video still only flips the status (no real downloader writes files yet; a file placed
+  in `video_downloads/<media_key>.mp4` or a `local_path` is picked up); DASH-only pages play video without audio;
+  thumbnail disk cache has no eviction; Facebook / TikTok streams depend on yt-dlp support + saved cookies.
+
+## Previous change — v1.23.0 Creators pagination bar + Video Manager "All Creators" multi-select (2026-12-10)
 - Owner request (with two reference screenshots): (1) Creators pagination bar at the bottom-centre of the cards grid,
   live counter, Prev / Next, lime active page, "30 / page"; 34 creators -> "Showing 1–30 of 34 creators" on page 1 and
   "Showing 31–34 of 34 creators" on page 2; reset to page 1 on search / filter / page-size change. (2) Video Manager
@@ -386,6 +419,8 @@
 - Docs, tests, RUN_TESTS.bat, SYNC_FROM_GITHUB.bat added; all 8 tests pass on Windows (Python 3.12.1).
 
 ## Next steps (suggested order — confirm with owner)
+0. Owner: click a thumbnail Play icon and the Video Details Play Video on the real screen (v1.24.0, verified
+   offscreen only); confirm the Actions Play button should play in the panel (it did show a demo popup before).
 1. Instagram: Test in Settings; if not Connected, paste fresh cookies; then Retry Failed on the bulk / Add Asset rows.
 2. Ask the owner whether the Auto Import tab needs a "Clear queue" action (Clear is text-box only since v1.10.0) and
    whether a third Saving mode is wanted.

@@ -606,6 +606,22 @@ QToolButton#VideoPreviewControl {
 }
 QToolButton#VideoPreviewControl:hover { background: #405B1D; border-color: #668E39; }
 QToolButton#VideoPreviewControl:disabled { background: transparent; border-color: transparent; }
+/* v1.24.0: Video Details in-panel player + square row checkboxes */
+QFrame#InlineVideoPlayer { background: #171717; border: 1px solid #171717; border-radius: 6px; }
+QFrame#InlinePlayerPage, QFrame#InlinePlayerMessage { background: #0B0E0C; border: 0; border-radius: 6px; }
+QLabel#InlinePlayerStatus { color: #F2F2F2; font-size: 12px; background: transparent; }
+QLabel#InlinePlayerTime { color: #E6E6DF; font-size: 10px; background: transparent; }
+QSlider#InlinePlayerSlider { background: transparent; min-height: 16px; }
+QSlider#InlinePlayerSlider::groove:horizontal { height: 4px; background: #404038; border-radius: 2px; }
+QSlider#InlinePlayerSlider::sub-page:horizontal { background: #D7FF59; border-radius: 2px; }
+QSlider#InlinePlayerSlider::handle:horizontal {
+    width: 10px;
+    height: 10px;
+    margin: -3px 0;
+    border-radius: 5px;
+    background: #D7FF59;
+}
+QCheckBox#FilterCheckBox[boxOnly="true"] { spacing: 0px; padding: 0px; margin: 0px; }
 QProgressBar#VideoPreviewLoading {
     background: #404038;
     border: none;

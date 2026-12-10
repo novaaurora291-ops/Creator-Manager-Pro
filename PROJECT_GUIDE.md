@@ -53,7 +53,12 @@ app/
     advanced_filter.py      Slide-in AdvancedFilterPanel + AdvancedFilterState
     niche_fields.py         SubNicheSelector, AudioTypeSelector
     video_table.py, videos.py, video_details.py         Video table and details
-    video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2
+    video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2 (v1.24.0: fallback only);
+                            VideoPreview = the black poster (Play Video + hint) reused by InlineVideoPlayer
+    video_player.py         InlineVideoPlayer (v1.24.0): Video Details in-panel QMediaPlayer (local file or resolved
+                            stream), FrameView (QVideoSink frames painted by a plain widget), controls, error page
+    video_thumbs.py         Video table thumbnails (v1.24.0): VideoThumbnailProvider (memory/disk cache, local-file
+                            FrameGrabber, remote worker jobs), ThumbnailCell (frame + centred Play icon)
     reel_thumbnail.py       Async thumbnail loader (host allow-list, 8 MB cap), poster/play button
     assets.py               Asset cards, platform logos, earnings chart, AssetDetailsPanel
     platform_accounts.py    PlatformAccountCard (brand logo, status line + pill, always-visible Credential Setup: editor,
@@ -74,6 +79,8 @@ app/
                             page_bounds, showing_text, page_numbers (also used by VideosPage.page_numbers)
   resources/brand_logos.py  Full-colour Instagram / TikTok / YouTube / Facebook logos as inline SVG (BrandLogo, brand_pixmap)
   services/
+    video_media.py          Video Manager media (v1.24.0): media_key, local_video_path, thumb cache paths,
+                            platform_cookies (memory only), pick_format, resolve_stream (yt-dlp), fetch_image_bytes
     import_links.py         Bulk import link parsing: platform detection, handle normalisation, duplicates, xlsx/csv/txt
     platform_profiles.py    Real profile fetchers: Instagram (session), TikTok (headless browser), YouTube (public), Facebook (session)
     excel_template.py       Workbook layout: 4 sheets, headers, validation, conditional formatting, autofilter; create_template()
@@ -103,6 +110,8 @@ tests/test_asset_import.py  Add Asset Auto Import: parsing, fetch/Gemini jobs, d
 tests/test_creator_picker.py  Import Excel "Assign unmatched" picker: name / @handle search, same-name by ID, keyboard, assign
 tests/test_v123_pagination_creator_filter.py  Creators pagination (34 creators: counter, Prev / Next, reset to page 1)
                             + Video Manager creator multi-select (search, OR filter, ticks across searches, All reset)
+tests/test_v124_video_media.py  Thumbnails (local frame, cache, remote mocked, Play icon), checkbox geometry, in-panel
+                            player (local plays, stream mocked, failure + fallback, page row Play); fixture video_fixture.py
 ```
 
 ## 4. Navigation
@@ -346,3 +355,21 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   -> `selected_creators` (OR match in `_filtered_videos`). QComboBox-like `currentText` / `setCurrentText` /
   `setCurrentIndex` kept for `save_import`, `clear_filters` and tests. Avatars: `creator_filter.filter_avatar`
   (saved photo -> `creator_picker.creator_avatar`; no photo -> `artwork.avatar` portrait + brand badge).
+
+## Video Manager thumbnails + in-panel player (v1.24.0)
+- Sources per row: `video_media.local_video_path(url, Video.local_path)` (column `library_store.videos.local_path`, or
+  `<data dir>/video_downloads/<media_key>.<ext>`; `media_key` = `ig_<shortcode>` for Instagram, else `v_<sha1[:16]>`).
+- Thumbnails: `VideoTable.set_videos` -> `thumbnail_provider().request(url, local_path, thumbnail_url, thumbnail_path)`
+  -> `ready(key, QImage)` -> `ThumbnailCell.set_image`. Order: memory -> `<data dir>/video_thumbnails/<key>.jpg` ->
+  saved local thumbnail -> `FrameGrabber` (local file) -> `_RemoteThumbJob` (saved `thumbnail_url` or
+  `resolve_stream(url).thumbnail_url`, then `fetch_image_bytes`). Failures are remembered per session (placeholder).
+  Remote fetches are skipped when `QT_QPA_PLATFORM=offscreen` (tests) unless `CMP_ONLINE_MEDIA=1`, or with
+  `CMP_OFFLINE_MEDIA=1`.
+- Play: thumbnail Play icon + Actions Play -> `VideoTable.playRequested` -> `VideosPage.play_video` (select row ->
+  `VideoDetailsPanel.play_inline`). Poster Play Video -> `InlineVideoPlayer.play`: local file, else
+  `_ResolveJob(resolve_stream)` on the global QThreadPool -> `QMediaPlayer.setSource(stream)`. Errors -> message page
+  (Try Again clears the stream cache; "Open Reel Preview" -> `fallbackRequested` -> `VideoDetailsPanel.playRequested`
+  -> `VideosPage.show_focus_preview` = the WebView2 phone frame, unchanged).
+- Cookies: `video_media.platform_cookies(platform)` decrypts the Platform Accounts cookies (DPAPI) and hands them to
+  `yt_dlp.YoutubeDL.cookiejar` in memory; no cookie file is written and errors never echo URLs.
+
