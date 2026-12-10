@@ -351,7 +351,7 @@ class InlinePlayerTests(unittest.TestCase):
             panel.set_video(_video(920, local_path=self.green))
             player = panel.preview
             self.assertEqual(player.state, "idle")
-            self.assertIn("Downloaded", player.poster.hint.text())
+            self.assertTrue(player.poster.hint.isHidden())        # v1.25.0: no subtitle under "Play Video"
             self.assertTrue(player.poster.play_button.isEnabled())
             player.poster.play_button.click()
             self.assertEqual(player.source_kind, "local")
@@ -380,7 +380,7 @@ class InlinePlayerTests(unittest.TestCase):
         resolver = mock.Mock(return_value=StreamInfo(True, stream, "", "t", 5.0))
         with mock.patch("app.widgets.video_player.InlineVideoPlayer.resolver", resolver):
             panel.set_video(_video(930, "https://www.instagram.com/reel/STREAMtest1/"))
-            self.assertIn("Streams here", panel.preview.poster.hint.text())
+            self.assertTrue(panel.preview.poster.hint.isHidden())  # v1.25.0: no "Streams here" subtitle
             panel.play_inline()
             self.assertEqual(panel.preview.source_kind, "stream")
             self._assert_playing(panel.preview)

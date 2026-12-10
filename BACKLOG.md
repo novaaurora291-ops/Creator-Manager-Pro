@@ -31,8 +31,19 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P2] [videos] Header + row checkboxes clipped in the Video Manager table -> 40 px column, equal centred boxes (v1.24.0).
 - [ ] [P3] [videos] Thumbnail disk cache (`<data dir>/video_thumbnails`) has no size limit / eviction; failed rows are
       retried only after a restart (no "refresh thumbnail" action).
-- [ ] [P3] [videos] In-panel player: DASH-only sources (no progressive file) play without audio; no fullscreen / 9:16
-      enlarge button; Facebook / TikTok streams depend on yt-dlp support and saved cookies (Instagram verified).
+- [x] [P1] [videos] Video Details seek bar: click / drag did not move the video (QSlider ms range + pageStep 10) ->
+      `SeekSlider` click-to-position, drag scrub, no positionChanged fight; durations verified (v1.25.0).
+- [x] [P2] [videos] Player Stop button removed; Expand / Collapse inside the Video Details panel (details hidden,
+      header + Back to List kept, playback state kept); translucent overlay control bar (v1.25.0).
+- [x] [P2] [videos] Video Details idle preview shows the selected video's real blurred thumbnail + ▶ + "Play Video"
+      only (subtitle removed), updates on selection change (v1.25.0).
+- [ ] [P3] [videos] In-panel player: DASH-only sources (no progressive file) play without audio; Expand is inside the
+      panel only (no OS fullscreen); control bar never auto-hides (covers the bottom 40 px of the video); Facebook /
+      TikTok streams depend on yt-dlp support and saved cookies (Instagram verified, Facebook verified at player level).
+- [ ] [P3] [videos] Poster background uses the 192x132 table thumbnail cache (fine blurred; a sharper poster would need
+      a larger cached image).
+- [ ] [P3] [data] The real creators.db in `%LOCALAPPDATA%\CreatorManagerPro\NativeWebView2PreviewTest` had 0 videos on
+      2026-12-10 while the owner's screenshots show 687 videos: confirm which data dir / copy the owner runs.
 - [ ] [P3] [deps] `yt-dlp` needs regular updates when platforms change (pip install -U yt-dlp).
 - [ ] [P2] [videos] Hide / remove the 32 demo videos once real imports are in use (owner to decide).
 - [ ] [P3] [videos] "Add Video" still adds a session-only demo row; save it to library_store too.

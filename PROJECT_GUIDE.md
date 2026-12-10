@@ -54,9 +54,10 @@ app/
     niche_fields.py         SubNicheSelector, AudioTypeSelector
     video_table.py, videos.py, video_details.py         Video table and details
     video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2 (v1.24.0: fallback only);
-                            VideoPreview = the black poster (Play Video + hint) reused by InlineVideoPlayer
+                            (VideoPreview poster no longer used since v1.25.0: PlayerPoster replaced it)
     video_player.py         InlineVideoPlayer (v1.24.0): Video Details in-panel QMediaPlayer (local file or resolved
-                            stream), FrameView (QVideoSink frames painted by a plain widget), controls, error page
+                            stream), FrameView (QVideoSink frames painted by a plain widget), controls, error page;
+                            v1.25.0: PlayerPoster (real blurred thumbnail), SeekSlider, overlay bar, Expand/Collapse
     video_thumbs.py         Video table thumbnails (v1.24.0): VideoThumbnailProvider (memory/disk cache, local-file
                             FrameGrabber, remote worker jobs), ThumbnailCell (frame + centred Play icon)
     reel_thumbnail.py       Async thumbnail loader (host allow-list, 8 MB cap), poster/play button
@@ -373,3 +374,19 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - Cookies: `video_media.platform_cookies(platform)` decrypts the Platform Accounts cookies (DPAPI) and hands them to
   `yt_dlp.YoutubeDL.cookiejar` in memory; no cookie file is written and errors never echo URLs.
 
+## Video Details player v1.25.0 (control bar, Expand / Collapse, seek, poster)
+- Poster: `PlayerPoster.set_video(video)` -> `thumbnail_provider().request(...)` (same cache as the table); memory hit
+  is shown at once, otherwise the dark placeholder until `ready(key, image)` for the current `thumb_key` (others are
+  ignored). `blurred_background` = downscale/upscale blur + 96/255 black tint; painted cover-cropped in the rounded box.
+- Bar: `_PlayerPage.resizeEvent` puts `FrameView` + status under the whole page and `InlinePlayerControls` (40 px,
+  translucent) on its bottom edge. Order: play, time, `SeekSlider`, total, mute, volume, Expand/Collapse.
+- Seek: `SeekSlider` emits `scrubbed(ms)` while pressed (player: `_seeking`, label follows, throttled live
+  `setPosition`) and `seekRequested(ms)` on release -> `InlineVideoPlayer.seek` (sets slider + label to the target,
+  `_pending_seek` ignores positions > 1.2 s away for up to 2.5 s). Keyboard / wheel = `actionTriggered` -> seek.
+- Expand: `set_expanded(True)` = min 280 px / max unlimited / Expanding policy -> `expandedChanged` ->
+  `VideoDetailsPanel._set_expanded` hides `details_body` and scrolls the details scroll area to the top; the panel's
+  scroll area (widgetResizable) then gives the player the rest of the viewport height. Collapse = fixed 280 px again.
+  `stop()` / `show_error()` collapse, so Back to List / new selection / hide always leave expanded mode.
+- Reconnect: a stream error / InvalidMedia during stream playback triggers one `play(force_refresh=True, resume_at=pos)`
+  (cache cleared, re-resolved, position + paused state restored on LoadedMedia); `_awaiting_stream` ignores late
+  errors of the dropped source.

@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-10
-**Version:** 1.24.0
+**Version:** 1.25.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -52,6 +52,10 @@
 - v1.24.0: Video Manager thumbnails are real (local-file frame or platform thumbnail, disk cache, async, Play icon on
   each thumbnail), checkbox column fixed (40 px, equal centred 18 px boxes), and Video Details plays the video inside
   the panel (local file, else yt-dlp stream with the saved platform cookies; Instagram fallback = old Reel preview).
+- v1.25.0: Video Details player has a translucent overlay control bar (Play/Pause, time, lime seek bar, total, mute +
+  volume, Expand / Collapse; no Stop), a working seek bar (click = jump, drag = scrub), Expand inside the panel (details
+  hidden, header + Back to List kept, same media = position / state kept) and an idle poster with the selected video's
+  real blurred thumbnail + Play icon + "Play Video" only.
 - 2026-12-10: the owner's Instagram TEST account cookies were saved into the real Platform Accounts settings
   (Connected); settings backup in `<data dir>/settings_backups/settings_before_v124_ig_cookie_20261210_183322.json`.
 
@@ -66,7 +70,47 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.24.0 Video Manager real thumbnails + visible checkboxes + in-panel player (2026-12-10)
+## Last change — v1.25.0 Video Details player: control bar, Expand / Collapse, seek fix, thumbnail poster (2026-12-10)
+- Owner request (3 reference screenshots): remove Stop, add white Expand icon at the bar's right; Expand fills the Video
+  Details panel from under the header to the bottom (aspect kept, details hidden, header + Back to List visible), white
+  inward-arrows Collapse restores everything; dark translucent bar in both modes; fix the seek bar (click / drag did not
+  move the video) and the total time; idle preview = selected video's real thumbnail (blur + tint, cover crop) with ▶
+  + "Play Video" only (no "Streams here from the Source URL" subtitle), updating on selection change.
+- Files: `app/widgets/video_player.py` (`PlayerPoster`, `blurred_background`, `SeekSlider`, `_PlayerPage` overlay
+  layout, `InlineVideoPlayer.set_expanded / toggle_expanded / expandedChanged`, seek state `_pending_seek` /
+  `_scrubbed` / `_seek_released` / `_show_position`, duration fallback, `_reconnect`), `app/widgets/video_details.py`
+  (`details_body`, `_set_expanded`, `expanded`, `back_button`, `header_title`), `app/services/video_media.py`
+  (`pick_format`: no `fragments`, Facebook "hd" preferred), `app/resources/icons.py` (`expand`, `collapse`),
+  `app/styles/theme.qss` (v1.25.0 block), `tests/test_v124_video_media.py` (subtitle assertions -> hidden),
+  new `tests/test_v125_player.py` (12 tests).
+- Seek root cause: UI, not the media. The QSlider had a millisecond range with the default pageStep 10; a groove click
+  was a page step (+10 ms) and `actionTriggered` then called `setPosition(current + 10 ms)` -> "nothing happens";
+  dragging only worked when grabbing the 10 px handle. Probing on the PC showed every source seekable
+  (`isSeekable() True`) with exact `setPosition`: local MP4, Instagram progressive MP4 (yt-dlp `…v-0`, not DASH),
+  Facebook progressive "sd"/"hd". Durations were correct (43 828 / 58 089 / 81 870 / 522 560 ms); the owner's
+  "0:24 / 0:24" screenshot looks like a 24 s clip near its end (could not open that Facebook row: the creators.db
+  in `%LOCALAPPDATA%\CreatorManagerPro\NativeWebView2PreviewTest` holds 0 videos, so the owner's 687 videos live in
+  another data dir).
+- Live on the PC (temp data dir `C:\Users\Public\cmp_v125_live_data`, Instagram cookies copied in memory only;
+  slider clicked with real mouse events at the pixel nearest 0:24 / 0:10 / 0:18; "frame" = startTime of the first
+  decoded frame after the seek):
+  local NASA DeTUk4sDSp- (43.8 s) normal: 24221→24221 (frame 24200), 9804→9804 (9833), 17877→17877 (17900);
+  expanded: 24001→24001 (24033), 9913→9913 (9933), 17740→17740 (17766).
+  Instagram stream natgeo Dgayao6B9VA (58.1 s) normal: 23694→23694 (23732), 9936→9936 (9968), 18344→18344 (18727);
+  expanded: 24204→24204 (24232), 9682→9682 (9718), 17980→17980 (18018). Every seek: new frame rendered, time label and
+  slider matched. Expand while playing: position unchanged and still advancing, same QMediaPlayer + source; pause ->
+  Collapse: still paused at the same ms; Back to List while expanded -> collapsed, details visible, idle.
+  One earlier run hit a transient CDN timeout on the stream after the first seek (FFmpeg tcp error -138) -> added the
+  one-time re-resolve + resume (`_reconnect`); the rerun was clean.
+- Screenshots (PC `C:\Users\Public\cmp_v125_shots\`): idle poster with real thumbnail, normal bar, normal + expanded
+  after seek to 0:18 (local + stream), expanded view.
+- Tests: full suite 306 tests, 306 passed, 0 failed, 0 skipped (`python -m unittest discover -s tests`, offscreen,
+  fresh temp CMP_DATA_DIR, 656 s; the real creators.db was not touched). New: `tests/test_v125_player.py` (12).
+- Caveats: verified offscreen on the PC (not clicked by the owner on the real screen yet); the bar is always visible
+  (no auto-hide) and covers the bottom 40 px of the video; expanded is inside the panel, not OS fullscreen; Facebook
+  seek verified at the player level only (no Facebook row in the reachable data).
+
+## Previous change — v1.24.0 Video Manager real thumbnails + visible checkboxes + in-panel player (2026-12-10)
 - Owner request (two reference screenshots): real thumbnail per row with a small centred Play icon that triggers the
   row's Play action; header + row checkboxes fully visible and centred; the circled Video Details player must really
   play (local downloaded file, else stream from the Source URL with the Platform Accounts cookies; old "opens the

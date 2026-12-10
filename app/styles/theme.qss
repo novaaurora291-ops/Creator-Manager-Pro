@@ -621,6 +621,35 @@ QSlider#InlinePlayerSlider::handle:horizontal {
     border-radius: 5px;
     background: #D7FF59;
 }
+/* v1.25.0: player poster (real blurred thumbnail), translucent overlay control bar, Expand / Collapse */
+QFrame#PlayerPoster { background: transparent; border: 0; }
+QLabel#PlayerPosterTitle { color: #FFFFFF; font-size: 18px; font-weight: 700; background: transparent; }
+QLabel#PlayerPosterHint { color: #E6E6DF; font-size: 11px; background: transparent; }
+QFrame#InlinePlayerControls {
+    background: rgba(8, 10, 8, 190);
+    border: 0;
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
+}
+QFrame#InlinePlayerControls QLabel#InlinePlayerTime { color: #F2F2EC; font-size: 11px; background: transparent; }
+QSlider#InlinePlayerVolume { background: transparent; min-height: 16px; }
+QSlider#InlinePlayerVolume::groove:horizontal { height: 4px; background: #5A5A52; border-radius: 2px; }
+QSlider#InlinePlayerVolume::sub-page:horizontal { background: #D7FF59; border-radius: 2px; }
+QSlider#InlinePlayerVolume::handle:horizontal {
+    width: 10px;
+    height: 10px;
+    margin: -3px 0;
+    border-radius: 5px;
+    background: #D7FF59;
+}
+QFrame#InlinePlayerControls QSlider#InlinePlayerSlider::groove:horizontal { background: #5A5A52; }
+QToolButton#InlinePlayerExpand {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 4px;
+}
+QToolButton#InlinePlayerExpand:hover { background: rgba(255, 255, 255, 40); border-color: rgba(255, 255, 255, 70); }
 QCheckBox#FilterCheckBox[boxOnly="true"] { spacing: 0px; padding: 0px; margin: 0px; }
 QProgressBar#VideoPreviewLoading {
     background: #404038;

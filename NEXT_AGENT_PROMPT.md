@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-10 · **Version:** 1.24.0 · **Branch:** `main`
+**Last updated:** 2026-12-10 · **Version:** 1.25.0 · **Branch:** `main`
 
 ---
 
@@ -158,6 +158,17 @@ Remote thumbnails are off in offscreen test runs unless `CMP_ONLINE_MEDIA=1`. Te
 Live (PC, temp data): real Instagram Reel resolved with the saved IG session and played in the panel (position advancing);
 local downloaded file played; 4/4 real thumbnails.
 Open questions for the owner: keep the Actions Play = play in panel? Build the real downloader next?
+**v1.25.0:** Video Details player (`app/widgets/video_player.py`): `PlayerPoster` idle state = the selected row's real
+thumbnail from `thumbnail_provider()` (blurred + tinted, cover crop, async, stale results ignored) + Play icon + "Play
+Video" only; control bar `InlinePlayerControls` = translucent overlay at the video's bottom (Play/Pause, time,
+`SeekSlider`, total, mute, volume, Expand/Collapse; Stop removed); `set_expanded(True)` grows the same widget and
+`VideoDetailsPanel._set_expanded` hides `details_body` (header + Back to List stay), no media reload; `stop()` /
+`show_error()` / new selection / Back to List collapse. Seek fix root cause: QSlider ms range + default pageStep 10 ->
+a groove click moved 10 ms; `SeekSlider` jumps to the clicked point, drags scrub, release seeks, positionChanged
+ignored while dragging / until a pending seek lands. Streams that drop are re-resolved once and resumed
+(`_reconnect`). `pick_format` skips `fragments`, prefers Facebook "hd". Tests `tests/test_v125_player.py` (12).
+Full suite 306 tests, 306 passed, 0 failed, 0 skipped. Live (PC, temp data): seeks 0:24 / 0:10 / 0:18 landed exactly (decoded frame within 0.4 s) on a local
+file and the Instagram Reel stream, in normal and expanded view; expand/collapse kept position and play/pause.
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,
@@ -165,7 +176,7 @@ Open questions for the owner: keep the Actions Play = play in panel? Build the r
 Tests in `tests/test_asset_linked_picker.py`; 188 tests pass.
 
 **In progress:** Instagram session looked limited on 2026-12-06 (HTTP 302): owner should Test Instagram in Settings and
-refresh cookies if needed, then Retry Failed. Owner still has to click through v1.23.0 and v1.24.0 on the real screen (only
+refresh cookies if needed, then Retry Failed. Owner still has to click through v1.23.0, v1.24.0 and v1.25.0 on the real screen (only
 offscreen-rendered so far; v1.24.0 real Instagram stream + local playback verified offscreen on the PC). Video Manager already reads `library_store` (v1.19.0). Ask the owner
 whether to remove the demo assets from My Assets, and whether Auto Import needs a "Clear queue" action.
 

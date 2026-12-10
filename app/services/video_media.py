@@ -171,14 +171,17 @@ def pick_format(formats: list[dict]) -> tuple[str, bool]:
     """
     def playable(item: dict) -> bool:
         protocol = str(item.get("protocol") or "https")
-        return bool(item.get("url")) and protocol in ("https", "http") and str(item.get("ext") or "mp4") != "mhtml"
+        # Single seekable file only: HLS / DASH-segment / fragmented formats are excluded (v1.25.0: no fragments).
+        return bool(item.get("url")) and protocol in ("https", "http") and str(item.get("ext") or "mp4") != "mhtml" \
+            and not item.get("fragments")
 
     candidates = [item for item in formats or [] if playable(item)]
     progressive = [item for item in candidates if item.get("vcodec") != "none" and item.get("acodec") != "none"
                    and not str(item.get("format_id") or "").startswith("dash")]
     if progressive:
+        # Facebook lists progressive "sd" / "hd" without heights: prefer "hd" (v1.25.0; was the first = "sd").
         best = max(progressive, key=lambda item: (int(item.get("height") or 0) <= 1920, item.get("height") or 0,
-                                                    item.get("tbr") or 0))
+                                                    str(item.get("format_id") or "") == "hd", item.get("tbr") or 0))
         return best["url"], True
     video_only = [item for item in candidates if item.get("vcodec") not in (None, "none")]
     if video_only:

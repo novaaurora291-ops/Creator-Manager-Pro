@@ -4,6 +4,42 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.25.0] - 2026-12-10 — Video Details player: new control bar, Expand / Collapse, working seek bar, thumbnail poster
+### Added
+- Expand / Collapse in the Video Details player (`InlineVideoPlayer.set_expanded`, white Expand icon at the right of
+  the control bar; white inward-arrows Collapse while expanded). Expanded = the same player widget grows from under
+  the "Video Details" header to the bottom of the panel (video letterboxed, aspect ratio kept); caption, status pills,
+  creator details, Views / Likes / Date cards, Caption, Source URL and Quick Actions are hidden (`VideoDetailsPanel.
+  details_body`); the header and Back to List stay visible and working. The media is never reloaded or recreated, so
+  position and play / pause state are kept. Back to List, another selection, an error or leaving the page collapses.
+- Idle poster (`PlayerPoster`): the selected video's real thumbnail (same `thumbnail_provider()` memory / disk cache as
+  the table) as a full-cover, centre-cropped, lightly blurred and dark-tinted background inside the existing rounded
+  280 px box; white circular Play icon + only "Play Video". Updates immediately on selection change (cached) or when
+  the async load lands (dark placeholder until then); results for a previous row are ignored.
+- Streams that drop mid-play (CDN timeout / expired signed link) are re-resolved once and resume at the same position
+  (`InlineVideoPlayer._reconnect`); a second failure shows the usual error page.
+- Icons `expand`, `collapse`. Tests `tests/test_v125_player.py` (12). Full suite: 306 tests, 306 passed, 0 failed, 0 skipped.
+### Changed
+- Control bar is a dark translucent overlay on the bottom of the video in both modes: Play/Pause, current time, lime
+  seek bar, total time, mute + volume, Expand / Collapse. The Stop button was removed (Back to List / another row
+  still stop playback).
+- Poster subtitles removed ("Streams here from the Source URL", "Downloaded video — plays here", "Preview unavailable
+  — Play opens the Reel"); only rows that cannot play at all show "No playable video for this row".
+- `video_media.pick_format`: formats with `fragments` are never picked (single seekable file only); Facebook's
+  progressive "hd" now wins over "sd" when yt-dlp reports no heights (was the first = "sd").
+### Fixed
+- Seek bar: clicking did nothing visible and dragging only worked when grabbing the 10 px handle. Root cause: the
+  plain QSlider used a millisecond range with QSlider's default pageStep (10), and a groove click is a page step on
+  this style -> the click moved by 10 ms and `actionTriggered` called `setPosition(current + 10 ms)`. Players were
+  seekable all along (Instagram / Facebook progressive MP4 and local files report `isSeekable() == True` and land on
+  `setPosition` exactly). New `SeekSlider`: click jumps to the clicked point (`QStyle.sliderValueFromPosition` on the
+  groove), drag scrubs (throttled live seek every 140 ms), release commits; positionChanged no longer moves the slider
+  while dragging, and a pending seek ignores stale positions until the player lands (2.5 s guard). Keyboard / wheel
+  steps are 1 s / 5 s.
+- Duration / total time: always taken from `durationChanged` (measured correct: 43.8 s local, 58.1 s Reel, 81.9 s /
+  522.6 s Facebook); yt-dlp's duration is used until the stream reports one, and the slider maximum grows instead of
+  pinning the handle if a source never reports a duration.
+
 ## [1.24.0] - 2026-12-10 — Video Manager real thumbnails, visible checkboxes, in-panel Video Details player
 ### Added
 - Thumbnail column shows each video's real thumbnail (new `app/widgets/video_thumbs.py`): memory cache -> disk cache

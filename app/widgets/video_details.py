@@ -68,6 +68,7 @@ class VideoDetailsPanel(QFrame):
         layout.setSpacing(9)
         header = QHBoxLayout()
         title = QLabel("Video Details")
+        self.header_title = title
         title.setStyleSheet("font-size:18px;font-weight:700;")
         header.addWidget(title)
         header.addStretch()
@@ -76,13 +77,22 @@ class VideoDetailsPanel(QFrame):
         back.setIcon(icon("arrow-left", size=16))
         back.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         back.clicked.connect(self.backRequested)
+        self.back_button = back
         header.addWidget(back)
         layout.addLayout(header)
 
         # v1.24.0: Play Video plays inside this panel; the WebView2 Reel preview is the fallback only.
         self.preview = InlineVideoPlayer()
         self.preview.fallbackRequested.connect(lambda: self._emit(self.playRequested))
+        self.preview.expandedChanged.connect(self._set_expanded)
         layout.addWidget(self.preview)
+        # v1.25.0: everything below the player lives in one body widget, hidden while the player is expanded.
+        outer_layout = layout
+        self.details_body = QWidget()
+        layout = QVBoxLayout(self.details_body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(9)
+        outer_layout.addWidget(self.details_body)
         self.caption = QLabel()
         self.caption.setWordWrap(True)
         self.caption.setStyleSheet("font-size:14px;font-weight:700;")
@@ -152,6 +162,20 @@ class VideoDetailsPanel(QFrame):
         delete = self._button("  Delete Video", "DangerButton", "trash", self.deleteRequested, "#C64D4D")
         layout.addWidget(delete)
         return widget
+
+    @property
+    def expanded(self) -> bool:
+        return self.preview.expanded
+
+    def _set_expanded(self, expanded: bool) -> None:
+        """Expanded player: video from under the header to the panel bottom; details hidden, header kept."""
+        self.details_body.setVisible(not expanded)
+        self.updateGeometry()
+        scroll = self.parentWidget()
+        while scroll is not None and not hasattr(scroll, "verticalScrollBar"):
+            scroll = scroll.parentWidget()
+        if scroll is not None:
+            scroll.verticalScrollBar().setValue(0)
 
     @staticmethod
     def _stat_card(icon_name: str, caption: str) -> tuple[QFrame, ElidedLabel]:
