@@ -5,6 +5,34 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.29.0] - 2026-12-11 — DB-backed niche taxonomy + Filter Creators panel redesign
+### Added
+- DB-backed niche taxonomy: 10 main niches (Barber Cuts, Braids & Locs, Hair Styling, Kids Hairstyles, Transformations,
+  Comedy & Skits, Fashion & Beauty, Lifestyle & Food, Fitness, Tech & Gaming) with 83 sub-niches and Lucide icon names,
+  seeded from `app/data/niches_taxonomy.json` into `creators.db` by `app/storage/taxonomy_store.py` (tables `niches`,
+  `sub_niches`, `niche_aliases`, `taxonomy_meta`, `creator_niche_links`, `creator_sub_niche_links`,
+  `video_niche_links`). Runs whenever `creator_store` / `library_store` open a database; idempotent upsert by slug
+  (seed SHA-256 in `taxonomy_meta`), links recomputed only when missing or their source texts changed.
+- Migration of existing assignments into the link tables WITHOUT rewriting the stored niche / sub-niche texts
+  (legacy_map + legacy_sub_map of the JSON, inferred `SUB_ALIASES`, keyword fallback; unmatched stays visible).
+- Bundled Lucide icons (`app/resources/lucide/`, 96 SVGs, ISC licence) + `app/resources/lucide_icons.py` (recoloured,
+  rendered at the screen's device pixel ratio).
+- Filter Creators panel rebuilt to the owner's mockup (`app/widgets/advanced_filter.py`, new
+  `app/widgets/filter_controls.py` `IconCheck` / `SubNicheList`): under Creator Status two-column rows Audio Type
+  (mic Voice-over Creator | music-note Non Voice-over / Aesthetic), Country (globe All Countries) | Platform (layers
+  All Platforms), Favorites (star Favorite Creators Only) | Main Niche (tag All Niches + 10 DB niches with icons);
+  dropdowns with a painted chevron. Sub-Niches: search + two-column list (checkbox, Lucide icon, live creator count).
+- Tests `tests/test_v129_filter_taxonomy.py` (10; full suite 338 tests, 338 passed, 0 failed, 0 skipped): seed idempotency, migration keeps texts + assignments, edits
+  followed, Creator equality ignores loaded links, get_taxonomy reads the DB (JSON fallback), sub-list filtered by
+  Main Niche + incompatible ticks cleared, search keeps ticks, live counts, Apply / Reset, Video Manager cascade reads
+  DB names + saved-video links.
+### Changed
+- `app/data/niche_taxonomy.py::get_taxonomy()` reads the database (cached per DB path; bundled JSON only as fallback).
+  Creators and Video Manager filter through the same mapping (`matches_main_niche`, `record_sub_slugs`).
+- Main Niche "All Niches" lists every sub-niche; a specific niche shows only its sub-niches and unticks incompatible
+  ones. Creator / Video dataclasses carry `niche_slug` / `sub_niche_slugs` (DB links, `compare=False`).
+- Video Manager "All Niches" cascade shows the 10 DB niches, each with its own sub-niche flyout (FLYOUT_WIDTH 248).
+  `tests/test_v127_niche_cascade.py` updated for the 10-niche menu (Braids & Locs / Hair Styling flyouts).
 ## [1.27.0] - 2026-12-10 — Video Manager "All Niches" cascading menu
 ### Added
 - "All Niches" filter is a cascading menu (`app/widgets/niche_filter.py`, `NicheFilterButton` + `NicheCascadePopup`,

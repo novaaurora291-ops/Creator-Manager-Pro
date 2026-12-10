@@ -50,7 +50,8 @@ app/
     charts.py               DonutChart, ActivityBarChart (QPainter)
     avatar.py               Avatar / CreatorAvatar
     creators.py, creator_cards.py, creator_details.py   Creator cards, badges, details panel
-    advanced_filter.py      Slide-in AdvancedFilterPanel + AdvancedFilterState
+    advanced_filter.py      Slide-in Filter Creators panel (v1.29 mockup layout) + AdvancedFilterState
+    filter_controls.py      IconCheck (checkbox + Lucide icon + text) and SubNicheList (search + two-column list, counts)
     niche_fields.py         SubNicheSelector, AudioTypeSelector
     video_table.py, videos.py, video_details.py         Video table and details
     video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2 (v1.24.0: fallback only);
@@ -96,6 +97,9 @@ app/
                             video_snapshots + asset_metrics (YouTube sync, v1.12.0);
                             assets has page columns since
                             v1.8.0 (handle, niche, country, email, status, avatar_path, page_type, page_monetization)
+    taxonomy_store.py       v1.29 niche taxonomy tables (niches / sub_niches / niche_aliases / taxonomy_meta) seeded from
+                            app/data/niches_taxonomy.json + niche link tables for creators / videos; ensure(path) is
+                            idempotent and runs whenever creator_store / library_store open creators.db
     import_queue_store.py   Persistent queue: tables import_queue / import_queue_meta in creators.db (resume after restart)
   resources/
     icons.py                Inline SVG icon set -> QIcon/QPixmap
@@ -390,6 +394,21 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   -> `VideosPage.show_focus_preview` = the WebView2 phone frame, unchanged).
 - Cookies: `video_media.platform_cookies(platform)` decrypts the Platform Accounts cookies (DPAPI) and hands them to
   `yt_dlp.YoutubeDL.cookiejar` in memory; no cookie file is written and errors never echo URLs.
+
+## DB-backed niche taxonomy + Filter Creators v1.29.0
+- Source of truth: `creators.db` tables `niches` (slug, name, icon, sort_order), `sub_niches` (slug, niche_slug, name,
+  icon, sort_order), `niche_aliases` (kind niche|sub_niche, old text -> slug). Seeded from
+  `app/data/niches_taxonomy.json` (+ `niche_taxonomy.SUB_ALIASES`) by `taxonomy_store.seed` (upsert by slug, skipped when
+  the seed hash in `taxonomy_meta` is unchanged). Icons are Lucide names (`app/resources/lucide/<name>.svg`).
+- Links: `creator_niche_links` (creator_id, niche_slug NULL = unmatched, source texts, method),
+  `creator_sub_niche_links` (creator_id, sub_niche_slug PK), `video_niche_links` (video_id, niche_slug). Recomputed
+  only when the source texts change (or once after a seed change). Stored texts are never rewritten.
+- Mapping rules (`niche_taxonomy.resolve_niche`): legacy hair niche + mapped sub-niches -> sub-niche parent; exact
+  name / slug; legacy_map; keyword; parent of first mapped sub-niche; else unmatched (extra filter row).
+- Readers: `get_taxonomy()` (DB, cached per path, `invalidate_cache()` after writes; JSON seed fallback),
+  `matches_main_niche(record, slug|label|raw)`, `record_niche_slug` / `record_sub_slugs` (loaded links first),
+  `resolve_sub_slug`. Creators: `AdvancedFilterState.main_niche` slug, `sub_niches` slugs (`raw:<text>` unmatched).
+  Video Manager: `filters["niche"]` = niche label (unchanged API), saved videos carry `niche_slug`.
 
 ## Niche taxonomy + "All Niches" cascade v1.27.0
 - `app/data/niche_taxonomy.py` is the single source of main niches (`NicheGroup`: label, icon, stored niches it covers,

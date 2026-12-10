@@ -93,6 +93,7 @@ class CreatorStore:
         with self._connect() as db:
             db.executescript(_SCHEMA)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        _ensure_taxonomy(self.path)
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path)
@@ -154,11 +155,22 @@ class CreatorStore:
             "joined": creator.joined,
         }
 
+    def _with_links(self, creators: list[Creator]) -> list[Creator]:
+        """Attach the DB niche links (taxonomy_store) - kept in sync with the stored niche texts."""
+        try:
+            from app.storage import taxonomy_store
+
+            links = taxonomy_store.creator_links(self.path)
+        except Exception:  # noqa: BLE001 - niche links are an add-on; never block loading creators
+            return creators
+        return [replace(creator, niche_slug=links[creator.id][0], sub_niche_slugs=links[creator.id][1])
+                if creator.id in links else creator for creator in creators]
+
     # ------------------------------------------------------------------ queries
     def list_creators(self) -> list[Creator]:
         with self._connect() as db:
             rows = db.execute("SELECT * FROM creators ORDER BY id").fetchall()
-        return [self._to_creator(row) for row in rows]
+        return self._with_links([self._to_creator(row) for row in rows])
 
     def count(self) -> int:
         with self._connect() as db:
@@ -167,7 +179,7 @@ class CreatorStore:
     def get(self, creator_id: int) -> Creator | None:
         with self._connect() as db:
             row = db.execute("SELECT * FROM creators WHERE id = ?", (creator_id,)).fetchone()
-        return self._to_creator(row) if row else None
+        return self._with_links([self._to_creator(row)])[0] if row else None
 
     def find_duplicate(self, platform: str, username: str, exclude_id: int | None = None) -> Creator | None:
         key = normalize_username(username)
@@ -236,6 +248,16 @@ class CreatorStore:
             return json.loads(row["ai_analysis"]) if row and row["ai_analysis"] else {}
         except ValueError:
             return {}
+
+
+def _ensure_taxonomy(path: Path) -> None:
+    """Seed the niche taxonomy + migrate niche links whenever a database is opened (idempotent, see taxonomy_store)."""
+    try:
+        from app.storage import taxonomy_store
+
+        taxonomy_store.ensure(path)
+    except Exception as error:  # noqa: BLE001 - the app must still open when the taxonomy step fails
+        print(f"[taxonomy] seed/migration skipped: {error}")
 
 
 def store_local_photo(source_path: str, platform: str, username: str) -> str:

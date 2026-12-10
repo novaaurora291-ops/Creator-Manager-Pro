@@ -448,6 +448,16 @@ QCheckBox#FilterCheckBox::indicator:checked {
     border: 1px solid #B4D969;
 }
 QCheckBox#FilterCheckBox::indicator:disabled { background: #F0F0E9; }
+/* v1.29 Filter Creators: icon checkboxes, two-column rows, sub-niche list */
+QWidget#FilterPairs, QWidget#SubNicheOptions { background: transparent; }
+QLabel#FilterCheckText { background: transparent; font-size: 11px; color: #1A1A17; }
+QLabel#FilterCheckIcon { background: transparent; }
+QScrollArea#SubNicheScroll { background: transparent; border: none; }
+QScrollArea#SubNicheScroll > QWidget > QWidget { background: transparent; }
+QComboBox#FilterComboBox QAbstractItemView { font-size: 11px; }
+QComboBox#FilterComboBox { padding-right: 28px; }
+QComboBox#FilterComboBox::drop-down { border: none; width: 26px; }
+QComboBox#FilterComboBox::down-arrow { width: 0; height: 0; }
 QScrollArea#CreatorFormScroll, QScrollArea#CreatorFormScroll > QWidget > QWidget { background: #FFFFFF; }
 
 QWidget#VideosPage, QFrame#VideosContainer { background: #F7F6F0; }

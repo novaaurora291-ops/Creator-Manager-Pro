@@ -1,7 +1,22 @@
+"""Creators "Filter Creators" side panel (v1.29 layout = owner's mockup ``image-642123c8fb15``).
+
+    Creator Status   [ ] Active (N)  [ ] Paused (N)  [ ] Pending (N)
+    Audio Type       [ ] (mic) Voice-over Creator  | [ ] (music) Non Voice-over / Aesthetic
+    Country | Platform        (globe) All Countries v | (layers) All Platforms v
+    Favorites | Main Niche    [ ] (star) Favorite Creators Only | (tag) All Niches v   <- 10 DB niches with icons
+    Sub-Niches       [Search sub-niches...]  + two-column scrollable list: [ ] (icon) Name (N)
+                                  Reset Filters | Apply Filters
+
+Main niches / sub-niches / icons come from the DB taxonomy (``app.data.niche_taxonomy``), creators are matched with
+its mapping (``matches_main_niche`` / ``record_sub_slugs``), counts are live creator counts. ``AdvancedFilterState``
+keeps ``main_niche`` = "All" / niche slug / unmatched stored niche text and ``sub_niches`` = sub-niche slugs
+(``raw:<text>`` for stored sub-niches no taxonomy entry covers).
+"""
+
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRect, Qt, Signal
-from PySide6.QtGui import QColor, QCursor
+from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QPropertyAnimation, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -18,15 +33,94 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.data import niche_taxonomy
 from app.data.sample_data import (
+    AUDIO_NON_VOICE_OVER,
+    AUDIO_TYPES,
+    AUDIO_VOICE_OVER,
     CREATOR_PLATFORMS,
     CREATOR_STATUSES,
-    HAIR_NICHES,
     Creator,
 )
+from app.resources import lucide_icons
 from app.resources.icons import icon
-from app.widgets.niche_fields import AccentCheckBox, AudioTypeSelector, SubNicheSelector
+from app.widgets.filter_controls import IconCheck, SubNicheEntry, SubNicheList
+from app.widgets.niche_fields import AccentCheckBox
 
+RAW_PREFIX = "raw:"   # sub-niche filter key of a stored sub-niche text no taxonomy entry covers
+
+
+def sub_niche_counts(creators) -> dict[str, int]:
+    """Live creator count per sub-niche key (DB slug; "raw:<text>" for unmatched stored sub-niches)."""
+    counts: dict[str, int] = {}
+    for creator in creators:
+        keys = set(niche_taxonomy.record_sub_slugs(creator))
+        keys |= {RAW_PREFIX + text for text in creator.sub_niches
+                 if text and niche_taxonomy.resolve_sub_slug(text) is None}
+        for key in keys:
+            counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def creator_has_sub_niche(creator, keys) -> bool:
+    """OR over the ticked sub-niches (slugs / raw texts)."""
+    if not keys:
+        return True
+    slugs = set(niche_taxonomy.record_sub_slugs(creator))
+    for key in keys:
+        if key.startswith(RAW_PREFIX):
+            if key[len(RAW_PREFIX):] in creator.sub_niches:
+                return True
+        elif key in slugs:
+            return True
+    return False
+
+
+def filter_label(group: str, value: str) -> str:
+    """Chip text for a main niche slug / sub-niche key."""
+    if group == "main_niche":
+        found = niche_taxonomy.group_by_slug(value)
+        return found.label if found else value
+    if group == "sub_niches":
+        if value.startswith(RAW_PREFIX):
+            return value[len(RAW_PREFIX):]
+        sub = niche_taxonomy.sub_niche_by_slug(value)
+        return sub.name if sub else value
+    return value
+
+
+class _AudioPair:
+    """Audio Type row: the two icon checkboxes, with the old AudioTypeSelector API."""
+
+    def __init__(self, voice_over: IconCheck, non_voice_over: IconCheck):
+        self.voice_over, self.non_voice_over = voice_over, non_voice_over
+
+    def audio_types(self) -> tuple[str, ...]:
+        selected = {AUDIO_VOICE_OVER: self.voice_over.isChecked(), AUDIO_NON_VOICE_OVER: self.non_voice_over.isChecked()}
+        return tuple(value for value in AUDIO_TYPES if selected[value])
+
+    def set_audio_types(self, values) -> None:
+        self.voice_over.setChecked(AUDIO_VOICE_OVER in values)
+        self.non_voice_over.setChecked(AUDIO_NON_VOICE_OVER in values)
+
+
+class FilterComboBox(QComboBox):
+    """Filter panel dropdown: QSS look + a painted chevron (the stylesheet hides Qt's own arrow), as in the mockup."""
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt name
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = QColor("#171717") if self.isEnabled() else QColor("#A3A39B")
+        painter.setPen(QPen(color, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        center = QPointF(self.width() - 16, self.height() / 2)
+        if self.view().isVisible():
+            painter.drawLine(center + QPointF(-4, 2), center + QPointF(0, -2))
+            painter.drawLine(center + QPointF(0, -2), center + QPointF(4, 2))
+        else:
+            painter.drawLine(center + QPointF(-4, -2), center + QPointF(0, 2))
+            painter.drawLine(center + QPointF(0, 2), center + QPointF(4, -2))
+        painter.end()
 
 @dataclass(frozen=True)
 class AdvancedFilterState:
@@ -86,32 +180,44 @@ class AdvancedFilterPanel(QFrame):
             status_layout.addWidget(checkbox, 0, index)
         self._add_section("Creator Status", status_widget)
 
-        self.main_niche = QComboBox()
+        # v1.29 (owner's mockup): three compact two-column rows under Creator Status
+        pairs = QWidget()
+        pairs.setObjectName("FilterPairs")
+        grid = QGridLayout(pairs)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(8)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        self.voice_over = IconCheck("Voice-over Creator", "mic")
+        self.non_voice_over = IconCheck("Non Voice-over / Aesthetic", "music", wrap=True)
+        self.audio = _AudioPair(self.voice_over, self.non_voice_over)
+        grid.addWidget(self._title("Audio Type"), 0, 0, 1, 2)
+        grid.addWidget(self.voice_over, 1, 0)
+        grid.addWidget(self.non_voice_over, 1, 1)
+        self.country = self._combo("globe")
+        self.platform = self._combo("layers")
+        grid.addWidget(self._title("Country"), 2, 0)
+        grid.addWidget(self._title("Platform"), 2, 1)
+        grid.addWidget(self.country, 3, 0)
+        grid.addWidget(self.platform, 3, 1)
+        self.favorites = IconCheck("Favorite Creators Only", "star", wrap=True)
+        self.main_niche = self._combo("tag")
         self.main_niche.setObjectName("FilterComboBox")
-        self.main_niche.addItems(["All Niches", *HAIR_NICHES])
-        self.main_niche.setMinimumHeight(37)
-        self._add_section("Main Niche", self.main_niche)
+        self._fill_main_niches([])
+        grid.addWidget(self._title("Favorites"), 4, 0)
+        grid.addWidget(self._title("Main Niche"), 4, 1)
+        grid.addWidget(self.favorites, 5, 0)
+        grid.addWidget(self.main_niche, 5, 1)
+        for row in (2, 4):
+            grid.setRowMinimumHeight(row, 22)
+        self.content_layout.addWidget(pairs)
 
-        self.sub_niches = SubNicheSelector(searchable=True)
-        self._add_section("Sub-Niches", self.sub_niches)
-        self.main_niche.currentTextChanged.connect(self._main_niche_changed)
-
-        self.audio = AudioTypeSelector()
-        self._add_section("Audio Type", self.audio)
-
-        self.country = QComboBox()
-        self.country.setObjectName("FilterComboBox")
-        self.country.setMinimumHeight(37)
-        self._add_section("Country", self.country)
-
-        self.platform = QComboBox()
-        self.platform.setObjectName("FilterComboBox")
-        self.platform.setMinimumHeight(37)
-        self._add_section("Platform", self.platform)
-
-        self.favorites = self._checkbox("Favorite Creators Only")
-        self._add_section("Favorites", self.favorites)
-        self.content_layout.addStretch()
+        self.sub_niches = SubNicheList()
+        self.sub_niches.set_entries(self._sub_entries([]))
+        self.content_layout.addWidget(self._title("Sub-Niches"))
+        self.content_layout.addWidget(self.sub_niches, stretch=1)
+        self.main_niche.currentIndexChanged.connect(self._main_niche_changed)
         self.scroll.setWidget(content)
         outer.addWidget(self.scroll, stretch=1)
         outer.addWidget(self._build_footer())
@@ -171,36 +277,79 @@ class AdvancedFilterPanel(QFrame):
         reset.setObjectName("SecondaryButton")
         reset.setFixedHeight(38)
         reset.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        reset.clicked.connect(self.reset_draft)
+        reset.clicked.connect(self.reset_filters)
         layout.addWidget(reset, stretch=1)
         apply = QPushButton("Apply Filters")
         apply.setObjectName("PrimaryButton")
         apply.setFixedHeight(38)
         apply.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         apply.clicked.connect(self._apply)
+        self.reset_button, self.apply_button = reset, apply
         layout.addWidget(apply, stretch=1)
         return footer
 
     def _add_section(self, title: str, widget: QWidget) -> None:
-        label = QLabel(title)
-        label.setObjectName("FilterSectionTitle")
-        self.content_layout.addWidget(label)
+        self.content_layout.addWidget(self._title(title))
         self.content_layout.addWidget(widget)
 
-    def _main_niche_changed(self, niche: str) -> None:
-        value = "All" if niche == "All Niches" else niche
-        self.sub_niches.set_main_niche(value)
+    @staticmethod
+    def _title(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setObjectName("FilterSectionTitle")
+        return label
+
+    @staticmethod
+    def _combo(icon_name: str) -> QComboBox:
+        combo = FilterComboBox()
+        combo.setObjectName("FilterComboBox")
+        combo.setMinimumHeight(37)
+        combo.setMinimumWidth(60)
+        combo.setIconSize(QSize(16, 16))
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(6)
+        combo.setProperty("filterIcon", icon_name)
+        combo.view().setMinimumWidth(210)
+        combo.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        return combo
+
+    # ------------------------------------------------------------------ taxonomy (DB, app.data.niche_taxonomy)
+    @staticmethod
+    def _sub_entries(creators: list[Creator]) -> list[SubNicheEntry]:
+        entries = [SubNicheEntry(sub.slug, sub.name, sub.icon, group.key)
+                   for group in niche_taxonomy.get_taxonomy() for sub in (group.subs or ())]
+        known = {entry.key for entry in entries}
+        raw: dict[str, None] = {}
+        for creator in creators:   # stored sub-niches no taxonomy entry covers stay visible (listed under All Niches)
+            for text in creator.sub_niches:
+                if text and niche_taxonomy.resolve_sub_slug(text) is None:
+                    raw.setdefault(text, None)
+        entries += [SubNicheEntry(RAW_PREFIX + text, text, "tag", "") for text in raw if RAW_PREFIX + text not in known]
+        return entries
+
+    def _fill_main_niches(self, creators: list[Creator]) -> None:
+        selected = self.main_niche.currentData() or "All"
+        self.main_niche.blockSignals(True)
+        self.main_niche.clear()
+        self.main_niche.addItem(lucide_icons.icon("tag", size=16), "All Niches", "All")
+        for group in niche_taxonomy.get_taxonomy():
+            self.main_niche.addItem(lucide_icons.icon(group.icon, size=16), group.label, group.key)
+        for text in niche_taxonomy.extra_records_niches(creators):   # unmatched stored niches stay reachable
+            self.main_niche.addItem(lucide_icons.icon("tag", size=16), text, text)
+        index = self.main_niche.findData(selected)
+        self.main_niche.setCurrentIndex(index if index >= 0 else 0)
+        self.main_niche.blockSignals(False)
+
+    def _main_niche_changed(self, _index: int = 0) -> None:
+        self.sub_niches.set_main_niche(self.main_niche.currentData() or "All")
 
     def update_creators(self, creators: list[Creator]) -> None:
         for status, checkbox in self.status_checkboxes.items():
             count = sum(creator.status == status for creator in creators)
             checkbox.setText(f"{status} ({count})")
-        sub_niche_counts = {
-            name: sum(name in creator.sub_niches for creator in creators)
-            for names in HAIR_NICHES.values()
-            for name in names
-        }
-        self.sub_niches.set_counts(sub_niche_counts)
+        self._fill_main_niches(creators)
+        self.sub_niches.set_entries(self._sub_entries(creators))
+        self.sub_niches.set_main_niche(self.main_niche.currentData() or "All")
+        self.sub_niches.set_counts(sub_niche_counts(creators))
         self._set_available_values(
             self.country,
             "All Countries",
@@ -212,9 +361,11 @@ class AdvancedFilterPanel(QFrame):
     @staticmethod
     def _set_available_values(combo: QComboBox, all_label: str, values: list[str]) -> None:
         selected = combo.currentText()
+        art = lucide_icons.icon(combo.property("filterIcon") or "tag", size=16)
         combo.blockSignals(True)
         combo.clear()
-        combo.addItems([all_label, *values])
+        for value in [all_label, *values]:
+            combo.addItem(art, value)
         index = combo.findText(selected)
         combo.setCurrentIndex(index if index >= 0 else 0)
         combo.blockSignals(False)
@@ -222,9 +373,15 @@ class AdvancedFilterPanel(QFrame):
     def set_state(self, state: AdvancedFilterState) -> None:
         for status, checkbox in self.status_checkboxes.items():
             checkbox.setChecked(status in state.statuses)
-        self.main_niche.setCurrentText("All Niches" if state.main_niche == "All" else state.main_niche)
-        self._main_niche_changed(self.main_niche.currentText())
-        self.sub_niches.set_sub_niches(state.sub_niches)
+        index = self.main_niche.findData(state.main_niche or "All")
+        if index < 0 and state.main_niche not in ("", "All"):   # a niche name instead of its slug
+            group = niche_taxonomy.group_by_label(state.main_niche)
+            index = self.main_niche.findData(group.key) if group else -1
+        self.main_niche.blockSignals(True)
+        self.main_niche.setCurrentIndex(max(0, index))
+        self.main_niche.blockSignals(False)
+        self._main_niche_changed()
+        self.sub_niches.set_checked(state.sub_niches)
         self.audio.set_audio_types(state.audio_types)
         self.country.setCurrentText(state.country if state.country != "All" else "All Countries")
         self.platform.setCurrentText(state.platform if state.platform != "All" else "All Platforms")
@@ -233,8 +390,8 @@ class AdvancedFilterPanel(QFrame):
     def state(self) -> AdvancedFilterState:
         return AdvancedFilterState(
             statuses=tuple(status for status, checkbox in self.status_checkboxes.items() if checkbox.isChecked()),
-            main_niche="All" if self.main_niche.currentText() == "All Niches" else self.main_niche.currentText(),
-            sub_niches=self.sub_niches.sub_niches(),
+            main_niche=self.main_niche.currentData() or "All",
+            sub_niches=self.sub_niches.checked(),
             audio_types=self.audio.audio_types(),
             country="All" if self.country.currentText() in ("", "All Countries") else self.country.currentText(),
             platform="All" if self.platform.currentText() in ("", "All Platforms") else self.platform.currentText(),
@@ -242,8 +399,14 @@ class AdvancedFilterPanel(QFrame):
         )
 
     def reset_draft(self) -> None:
+        self.sub_niches.search.clear()
         self.set_state(AdvancedFilterState())
         self.scroll.verticalScrollBar().setValue(0)
+
+    def reset_filters(self) -> None:
+        """Reset Filters: every control back to its default AND the creators grid unfiltered (panel stays open)."""
+        self.reset_draft()
+        self.applied.emit(self.state())
 
     def _apply(self) -> None:
         self.applied.emit(self.state())

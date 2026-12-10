@@ -6,8 +6,8 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-10
-**Version:** 1.27.0
+**Last updated:** 2026-12-11
+**Version:** 1.29.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -64,6 +64,10 @@
 - v1.27.0: Video Manager "All Niches" is a cascading menu (icons, pale-lime hover, Hair & Beauty sub-niche flyout,
   heights clamped to the app window); sub-niche pick filters + syncs the All Sub-Niches control both ways. Niches,
   sub-niches and icons come from one module: `app/data/niche_taxonomy.py::get_taxonomy()`.
+- v1.29.0: niche taxonomy lives in the database (10 main niches, 83 sub-niches, Lucide icons; `taxonomy_store`
+  seeds + migrates idempotently, original niche texts untouched). Filter Creators panel rebuilt to the owner's mockup
+  (Audio Type / Country | Platform / Favorites | Main Niche rows, searchable two-column Sub-Niches list with icons and
+  live counts). Creators and Video Manager use the same DB mapping.
 - 2026-12-10: the owner's Instagram TEST account cookies were saved into the real Platform Accounts settings
   (Connected); settings backup in `<data dir>/settings_backups/settings_before_v124_ig_cookie_20261210_183322.json`.
 
@@ -78,7 +82,30 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.27.0 Video Manager "All Niches" cascading menu (2026-12-10)
+## Last change — v1.29.0 DB-backed niche taxonomy + Filter Creators panel (2026-12-11)
+- Owner request (mockup `image-642123c8fb15.webp`): Filter Creators panel under Creator Status with Audio Type,
+  Country | Platform, Favorites | Main Niche rows and a searchable Sub-Niches list (checkbox, Lucide icon, live
+  count); All Niches shows all sub-niches, a niche shows only its own and clears incompatible ticks; Creators and Video
+  Manager share one DB-backed taxonomy.
+- Files: new `app/data/niches_taxonomy.json`, `app/storage/taxonomy_store.py`, `app/resources/lucide/` (+ LICENSE),
+  `app/resources/lucide_icons.py`, `app/widgets/filter_controls.py`, `tests/test_v129_filter_taxonomy.py`; rewritten
+  `app/data/niche_taxonomy.py`, `app/widgets/advanced_filter.py`; edited `app/pages/creators.py`, `app/pages/videos.py`,
+  `app/widgets/niche_filter.py`, `app/data/sample_data.py`, `app/data/video_data.py`, `app/storage/creator_store.py`,
+  `app/storage/library_store.py`, `app/styles/theme.qss`, `tests/test_v127_niche_cascade.py`.
+- Data safety: stored `creators.niche` / `sub_niches` / `videos.niche` are never rewritten; mappings live in link tables
+  (NULL niche_slug = unmatched -> keeps its own text and an extra filter row). Seed rows are never deleted.
+- Migration dry run on a COPY of `%LOCALAPPDATA%\CreatorManagerPro\NativeWebView2PreviewTest` (original hash checked
+  unchanged): 14 creators -> Barber Cuts 8, Comedy & Skits 3, Transformations 1, Hair Styling 1, Lifestyle & Food 1,
+  unmatched 0; 5 sub-niche links; 0 videos. Second run: 0 updates. No data folder with ~687 videos exists on this PC
+  (every creators.db on all drives was checked; only test / temp copies) -> still open, see BACKLOG.
+- Verified ON THE REAL SCREEN (temp demo data: 14 creators with legacy niches, 28 saved videos; ~2.6 s pauses, real
+  pointer glides): panel opened, search "braid" -> 5 subs, Box Braids ticked during search kept after clearing,
+  Main Niche Braids & Locs -> only its 10 subs and Taper/Fade unticked, Twists + Dreadlocks ticked, Apply -> 3
+  creators + chips, Reset -> 14 creators (panel stays open); Video Manager cascade: 10 niches, Braids & Locs flyout,
+  Dreadlocks -> 5 rows. Screenshots `C:\Users\Public\cmp_v129_shots\v129_*.png`.
+- Tests: full suite 338 tests, 338 passed, 0 failed, 0 skipped (`python -m unittest discover -s tests`, offscreen, fresh temp CMP_DATA_DIR, 857 s; real data not touched).
+
+## Previous change — v1.27.0 Video Manager "All Niches" cascading menu (2026-12-10)
 - Owner request (mockup `image-605bb3ce7548.webp`): menu under the All Niches button, outline icons, pale lime hover +
   chevron, flyout of Hair & Beauty sub-niches right of the row (slim scrollbar, lime selected), sub-niche pick filters
   and syncs All Sub-Niches, "All Hair Sub-Niches" clears only the sub-niche, "All Niches" resets both, heights inside

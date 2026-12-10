@@ -25,10 +25,11 @@ from PySide6.QtWidgets import (
 from app.data.niche_taxonomy import (
     ALL_SUB_NICHES,
     all_sub_niches,
-    extra_niches,
+    extra_records_niches,
     group_for_sub_niche,
     is_group,
-    niche_matches,
+    matches_main_niche,
+    sub_niche_matches,
     sub_niches_for,
 )
 from app.data.sample_data import AUDIO_TYPES
@@ -162,10 +163,10 @@ class VideosPage(QWidget):
         return button
 
     def _niche_filter(self) -> NicheFilterButton:
-        """v1.27.0: "All Niches" cascading menu (niche groups + Hair & Beauty sub-niche flyout)."""
+        """v1.27.0: "All Niches" cascading menu; v1.29: the 10 DB niches, each with its sub-niche flyout."""
         button = NicheFilterButton()
         button.setFixedSize(180, 36)
-        button.set_extra_niches(extra_niches(video.niche for video in self.videos))
+        button.set_extra_niches(extra_records_niches(self.videos))
         button.selectionChanged.connect(self.set_niche_selection)
         return button
 
@@ -353,6 +354,7 @@ class VideosPage(QWidget):
             SAVED_VIDEO_CREATORS[display_username(creator.username)] = creator
         try:
             records = library_store().list_videos()
+            niche_links = library_store().video_niche_slugs()   # v1.29: DB niche links (taxonomy_store)
         except Exception:  # noqa: BLE001
             return []
         videos = []
@@ -386,6 +388,7 @@ class VideosPage(QWidget):
                 local_path=record.local_path,
                 thumbnail_url=record.thumbnail_url,
                 thumbnail_path=record.thumbnail_path,
+                niche_slug=niche_links.get(record.id) if record.niche else None,
             ))
         return videos
 
@@ -405,7 +408,7 @@ class VideosPage(QWidget):
         """Extra niche rows follow the videos; a selected extra niche that has no videos left resets to All."""
         button = self.filter_combos["niche"]
         button.blockSignals(True)
-        button.set_extra_niches(extra_niches(video.niche for video in self.videos))
+        button.set_extra_niches(extra_records_niches(self.videos))
         button.blockSignals(False)
         if (button.niche, button.sub_niche) != (self.filters["niche"], self.filters["sub_niche"]):
             self.filters["niche"], self.filters["sub_niche"] = button.niche, button.sub_niche
@@ -497,9 +500,9 @@ class VideosPage(QWidget):
         for video in self.videos:
             if self.selected_creators and video.username not in self.selected_creators:
                 continue  # v1.23.0: several ticked creators = their videos together (OR)
-            if not niche_matches(video.niche, self.filters["niche"]):
-                continue  # v1.27.0: niche filter = display group (Hair & Beauty covers the hair categories)
-            if self.filters["sub_niche"] != "All" and self.filters["sub_niche"] not in video.sub_niches:
+            if not matches_main_niche(video, self.filters["niche"]):
+                continue  # v1.29: niche filter = DB taxonomy niche (same mapping as the Creators filter)
+            if not sub_niche_matches(video, self.filters["sub_niche"]):
                 continue
             if self.filters["audio"] != "All" and self.filters["audio"] not in video.audio_types:
                 continue

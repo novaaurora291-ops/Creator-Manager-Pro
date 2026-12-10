@@ -22,7 +22,8 @@ Clicking the "All Niches" filter button opens a white menu directly below it, le
 
 ``NicheFilterButton`` keeps the small QComboBox API the Video Manager uses (``currentText`` / ``setCurrentText`` /
 ``setCurrentIndex(0)`` / ``count`` / ``itemText``). Rows, sub-niches and icons all come from
-``app.data.niche_taxonomy.get_taxonomy()`` (the one central taxonomy accessor).
+``app.data.niche_taxonomy.get_taxonomy()`` (the one central taxonomy accessor; since v1.29 read from the database:
+10 main niches, each with its sub-niches and a chevron, Lucide icons drawn at the screen's device pixel ratio).
 Styles: ``app/styles/theme.qss`` (``NicheFilter`` block).
 """
 
@@ -43,10 +44,10 @@ from PySide6.QtWidgets import (
 
 from app.data import niche_taxonomy
 from app.data.niche_taxonomy import ALL_NICHES, group_by_label, group_for_niche, group_for_sub_niche, is_group
-from app.resources.icons import pixmap
+from app.resources import lucide_icons
 
 MENU_WIDTH = 232
-FLYOUT_WIDTH = 222
+FLYOUT_WIDTH = 248            # v1.29: room for "All Fashion & Beauty Sub-Niches"
 ROW_HEIGHT = 34
 SUB_ROW_HEIGHT = 28
 PANEL_PAD = 6                 # inner padding of each white panel
@@ -108,7 +109,7 @@ class _MenuDelegate(QStyledItemDelegate):
             weight = QFont.Weight.DemiBold if selected or active else QFont.Weight.Normal
             icon_name = index.data(ICON_ROLE) or "tag"
             icon_size = 19
-            art = pixmap(icon_name, "#171717", icon_size)
+            art = lucide_icons.pixmap(icon_name, "#171717", icon_size, painter.device().devicePixelRatioF())
             text_left = rect.x() + 44
         if fill:
             painter.setPen(Qt.PenStyle.NoPen)

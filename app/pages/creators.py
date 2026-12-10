@@ -40,7 +40,8 @@ from app.resources.icons import icon
 from app.services import import_queue as iq
 from app.services.import_links import LinkReport, analyze_links, clipboard_entries, link_for_row_display, short_reason
 from app.storage import import_queue_store as qs
-from app.widgets.advanced_filter import AdvancedFilterPanel, AdvancedFilterState
+from app.data.niche_taxonomy import matches_main_niche
+from app.widgets.advanced_filter import AdvancedFilterPanel, AdvancedFilterState, creator_has_sub_niche, filter_label
 from app.widgets.common import IconLabel
 from app.widgets.creator_cards import CreatorCard, PendingCreatorCard
 from app.widgets.creator_details import CreatorDetailsPanel
@@ -453,8 +454,8 @@ class CreatorsPage(QWidget):
             if (ignore_category or self.category == "All" or creator.niche == self.category)
             and (not self.favorites_only or creator.favorite)
             and (not filters.statuses or creator.status in filters.statuses)
-            and (filters.main_niche == "All" or creator.niche == filters.main_niche)
-            and (not filters.sub_niches or any(value in creator.sub_niches for value in filters.sub_niches))
+            and matches_main_niche(creator, filters.main_niche)   # v1.29: DB taxonomy mapping
+            and creator_has_sub_niche(creator, filters.sub_niches)
             and (not filters.audio_types or any(value in creator.audio_types for value in filters.audio_types))
             and (filters.country == "All" or creator.country == filters.country)
             and (filters.platform == "All" or creator.platform == filters.platform)
@@ -777,8 +778,8 @@ class CreatorsPage(QWidget):
         entries: list[tuple[str, str, str]] = []
         entries.extend(("statuses", value, value) for value in filters.statuses)
         if filters.main_niche != "All":
-            entries.append(("main_niche", filters.main_niche, filters.main_niche))
-        entries.extend(("sub_niches", value, value) for value in filters.sub_niches)
+            entries.append(("main_niche", filters.main_niche, filter_label("main_niche", filters.main_niche)))
+        entries.extend(("sub_niches", value, filter_label("sub_niches", value)) for value in filters.sub_niches)
         entries.extend(
             ("audio_types", value, "Voice-over" if value == AUDIO_VOICE_OVER else value)
             for value in filters.audio_types

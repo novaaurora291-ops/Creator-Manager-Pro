@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, fields, replace
 from datetime import datetime
 from pathlib import Path
 
-from app.storage.creator_store import data_dir
+from app.storage.creator_store import _ensure_taxonomy, data_dir
 
 MONETIZATION_STATUSES = ("Monetized", "Not Monetized", "Suspended")
 SYNC_STATUSES = ("Success", "Failed")
@@ -210,6 +210,7 @@ class LibraryStore:
                 for name, definition in columns:
                     if name not in existing:
                         db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+        _ensure_taxonomy(self.path)
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path)
@@ -260,6 +261,15 @@ class LibraryStore:
 
     def list_videos(self) -> list[VideoRecord]:
         return [self._to_video(row) for row in self._rows("SELECT * FROM videos ORDER BY id")]
+
+    def video_niche_slugs(self) -> dict[int, str]:
+        """Saved video id -> mapped main niche slug ("" = unmatched) from ``video_niche_links`` (synced first)."""
+        try:
+            from app.storage import taxonomy_store
+
+            return taxonomy_store.video_links(self.path)
+        except Exception:  # noqa: BLE001 - niche links are an add-on; the page maps on the fly instead
+            return {}
 
     def update_video(self, video_id: int, **changes) -> VideoRecord | None:
         self._update("videos", VideoRecord, video_id, changes)

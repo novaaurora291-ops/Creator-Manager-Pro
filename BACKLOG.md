@@ -31,10 +31,16 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P2] [videos] Header + row checkboxes clipped in the Video Manager table -> 40 px column, equal centred boxes (v1.24.0).
 - [x] [P2] [videos] Video Manager "All Niches" cascading menu (icons, hover + chevron, Hair & Beauty sub-niche flyout,
       window-clamped heights, two-way sync with All Sub-Niches, reset semantics) (v1.27.0).
-- [ ] [P2] [data] DB-backed niche taxonomy (10 main niches + sub-niches, Lucide icons) shared by the Creators filter
-      panel and Video Manager: replace `niche_taxonomy.get_taxonomy()`; only Hair & Beauty has sub-niches today.
-- [ ] [P3] [videos] Niche cascade: selection not remembered after a restart; the Creators page niche filter still uses
-      the raw stored niches (not the taxonomy groups).
+- [x] [P2] [data] DB-backed niche taxonomy (10 main niches, 83 sub-niches, Lucide icons) shared by the Creators
+      Filter Creators panel and Video Manager; migration into link tables keeps the original texts (v1.29.0).
+- [x] [P2] [creators] Filter Creators panel to the owner's mockup (Audio Type / Country | Platform / Favorites | Main
+      Niche rows, searchable two-column Sub-Niches with icons + live counts, Apply / Reset) (v1.29.0).
+- [ ] [P3] [videos] Niche cascade: selection not remembered after a restart; the Creators category tabs above the grid
+      still list the raw stored niches ("Protective & Textured"...), not the 10 DB niches (owner to decide).
+- [ ] [P3] [data] Niche taxonomy has no editor UI (add / rename niches = edit `niches_taxonomy.json` or the DB tables);
+      Add / Edit Creator forms still offer the old niche list; "Durags/Bonnets" has no new sub-niche (kept as text).
+- [ ] [P3] [data] A saved video whose own niche text is unmatched takes its creator's first mapped sub-niche's niche
+      (rule 5 in `niche_taxonomy`); review with the owner if that is wanted.
 - [ ] [P3] [videos] Thumbnail disk cache (`<data dir>/video_thumbnails`) has no size limit / eviction; failed rows are
       retried only after a restart (no "refresh thumbnail" action).
 - [x] [P1] [videos] Video Details seek bar: click / drag did not move the video (QSlider ms range + pageStep 10) ->
@@ -50,6 +56,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       a larger cached image).
 - [ ] [P3] [data] The real creators.db in `%LOCALAPPDATA%\CreatorManagerPro\NativeWebView2PreviewTest` had 0 videos on
       2026-12-10 while the owner's screenshots show 687 videos: confirm which data dir / copy the owner runs.
+      2026-12-11: every creators.db on every drive of the PC was listed (outside Temp only test copies; the real one
+      has 14 creators / 0 videos) -> the 687-video data is not on this PC; ask the owner for the folder or a copy.
 - [ ] [P3] [deps] `yt-dlp` needs regular updates when platforms change (pip install -U yt-dlp).
 - [ ] [P2] [videos] Hide / remove the 32 demo videos once real imports are in use (owner to decide).
 - [ ] [P3] [videos] "Add Video" still adds a session-only demo row; save it to library_store too.

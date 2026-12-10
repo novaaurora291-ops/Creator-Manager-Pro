@@ -1,6 +1,6 @@
 """Centralized fictional demo data for the GUI-only application."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 
 DEMO = {
@@ -38,6 +38,11 @@ class Creator:
     language: str = ""
     profile_url: str = ""
     source: str = "demo"  # "demo" | "auto_import" | "manual"
+    # DB niche links (app/storage/taxonomy_store.py) loaded with saved creators; None = not loaded (demo records):
+    # app.data.niche_taxonomy maps the niche / sub_niches texts on the fly with the same rules. "" = unmatched.
+    # Derived data, excluded from == (compare=False) so a stored creator equals the same record built in code.
+    niche_slug: str | None = field(default=None, compare=False)
+    sub_niche_slugs: tuple[str, ...] | None = field(default=None, compare=False)
 
 
 HAIR_NICHES = {

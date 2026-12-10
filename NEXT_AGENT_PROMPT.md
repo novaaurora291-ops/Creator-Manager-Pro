@@ -5,7 +5,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-10 · **Version:** 1.27.0 · **Branch:** `main`
+**Last updated:** 2026-12-11 · **Version:** 1.29.0 · **Branch:** `main`
 
 ---
 
@@ -181,6 +181,13 @@ Tests `tests/test_v126_asset_context_menu.py` (10). Full suite 316 tests, 316 pa
 Verified ON SCREEN (owner watched): real visible window, temp data, driven step by step; real-screen screenshots
 `C:\Users\Public\cmp_v126_shots\live_*.png`. Owner rule: visual checks run the real window visibly (not offscreen) with
 pauses; only the unittest suite stays offscreen.
+**v1.29.0:** niche taxonomy in the DB: `app/storage/taxonomy_store.py` seeds `niches` / `sub_niches` / `niche_aliases`
+from `app/data/niches_taxonomy.json` (10 niches, 83 sub-niches, Lucide icons in `app/resources/lucide/`) and keeps
+`creator_niche_links` / `creator_sub_niche_links` / `video_niche_links` in sync (idempotent, called when a store opens
+the DB; original texts never rewritten). Read it ONLY via `niche_taxonomy.get_taxonomy()` / `matches_main_niche` /
+`record_sub_slugs` / `resolve_sub_slug`. Filter Creators panel rebuilt to the owner's mockup (`advanced_filter.py` +
+`filter_controls.py`): `AdvancedFilterState.main_niche` = "All" / niche slug / raw unmatched text, `sub_niches` = sub
+slugs (`raw:<text>` for unmatched). Tests `tests/test_v129_filter_taxonomy.py` (10); full suite 338/338 passed; verified on the real screen.
 **v1.27.0:** Video Manager "All Niches" cascading menu (`app/widgets/niche_filter.py`: `NicheFilterButton` with a
 QComboBox-like API + `NicheCascadePopup` = menu + flyout in one masked `Qt.Popup`). Rows / icons / sub-niches come
 ONLY from `app/data/niche_taxonomy.py::get_taxonomy()` (+ helpers `group_by_label`, `icon_for`, `group_for_niche`,

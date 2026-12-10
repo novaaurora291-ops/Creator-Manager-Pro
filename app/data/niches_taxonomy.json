@@ -1,0 +1,673 @@
+{
+  "version": 1,
+  "niches": [
+    {
+      "slug": "barber-cuts",
+      "name": "Barber Cuts",
+      "icon": "scissors",
+      "examples": [
+        {
+          "handle": "@vicblends",
+          "platform": "Instagram",
+          "source_url": "https://influencers.feedspot.com/barber_instagram_influencers/"
+        },
+        {
+          "handle": "@mosbarbers1",
+          "platform": "TikTok",
+          "source_url": "https://socialbook.io/post/2026-tiktoks-top-20-barbers-hair-pros-you-need-to-follow"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "taper-fade",
+          "name": "Taper/Fade",
+          "icon": "blend"
+        },
+        {
+          "slug": "burst-fade",
+          "name": "Burst Fade",
+          "icon": "sunrise"
+        },
+        {
+          "slug": "buzz-and-crop",
+          "name": "Buzz & Crop",
+          "icon": "zap"
+        },
+        {
+          "slug": "360-waves",
+          "name": "360 Waves",
+          "icon": "waves"
+        },
+        {
+          "slug": "line-up",
+          "name": "Line-Up",
+          "icon": "ruler"
+        },
+        {
+          "slug": "hair-tattoo",
+          "name": "Hair Tattoo",
+          "icon": "pen-tool"
+        },
+        {
+          "slug": "beard-grooming",
+          "name": "Beard Grooming",
+          "icon": "user-pen"
+        },
+        {
+          "slug": "cut-tutorials",
+          "name": "Cut Tutorials",
+          "icon": "graduation-cap"
+        },
+        {
+          "slug": "barber-asmr",
+          "name": "Barber ASMR",
+          "icon": "headphones"
+        }
+      ]
+    },
+    {
+      "slug": "braids-locs",
+      "name": "Braids & Locs",
+      "icon": "infinity",
+      "examples": [
+        {
+          "handle": "@fleekedbymitch",
+          "platform": "TikTok",
+          "source_url": "https://www.nutcake.com/creators/fleekedbymitch"
+        },
+        {
+          "handle": "@dsybhair",
+          "platform": "TikTok",
+          "source_url": "https://tokranks.com/all/creator/dsybhair"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "box-braids",
+          "name": "Box Braids",
+          "icon": "grid-3x3"
+        },
+        {
+          "slug": "knotless-braids",
+          "name": "Knotless Braids",
+          "icon": "unlink"
+        },
+        {
+          "slug": "cornrows",
+          "name": "Cornrows",
+          "icon": "rows-3"
+        },
+        {
+          "slug": "stitch-braids",
+          "name": "Stitch Braids",
+          "icon": "spool"
+        },
+        {
+          "slug": "heart-braids",
+          "name": "Heart Braids",
+          "icon": "heart"
+        },
+        {
+          "slug": "twists",
+          "name": "Twists",
+          "icon": "repeat-2"
+        },
+        {
+          "slug": "dreadlocks",
+          "name": "Dreadlocks",
+          "icon": "cable"
+        },
+        {
+          "slug": "faux-locs",
+          "name": "Faux Locs",
+          "icon": "link-2"
+        },
+        {
+          "slug": "loc-retwist",
+          "name": "Loc Retwist",
+          "icon": "rotate-ccw"
+        },
+        {
+          "slug": "starter-locs",
+          "name": "Starter Locs",
+          "icon": "sprout"
+        }
+      ]
+    },
+    {
+      "slug": "hair-styling",
+      "name": "Hair Styling",
+      "icon": "brush",
+      "examples": [
+        {
+          "handle": "@andreawiththecurls",
+          "platform": "TikTok",
+          "source_url": "https://www.theroot.com/black-hair-gurus-of-tiktok"
+        },
+        {
+          "handle": "@theesudani",
+          "platform": "TikTok",
+          "source_url": "https://creators.feedspot.com/natural_hair_tiktok_influencers"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "silk-press",
+          "name": "Silk Press",
+          "icon": "flame"
+        },
+        {
+          "slug": "edge-control",
+          "name": "Edge Control",
+          "icon": "feather"
+        },
+        {
+          "slug": "wash-day",
+          "name": "Wash Day",
+          "icon": "droplets"
+        },
+        {
+          "slug": "natural-curls",
+          "name": "Natural Curls",
+          "icon": "tornado"
+        },
+        {
+          "slug": "wigs-and-installs",
+          "name": "Wigs & Installs",
+          "icon": "crown"
+        },
+        {
+          "slug": "sew-ins-and-weaves",
+          "name": "Sew-Ins & Weaves",
+          "icon": "layers"
+        },
+        {
+          "slug": "ponytails-and-updos",
+          "name": "Ponytails & Updos",
+          "icon": "chevrons-up"
+        },
+        {
+          "slug": "hair-color",
+          "name": "Hair Color",
+          "icon": "palette"
+        },
+        {
+          "slug": "hair-growth",
+          "name": "Hair Growth",
+          "icon": "trending-up"
+        }
+      ]
+    },
+    {
+      "slug": "kids-hair",
+      "name": "Kids Hairstyles",
+      "icon": "baby",
+      "examples": [
+        {
+          "handle": "@jogotbraidz",
+          "platform": "TikTok",
+          "source_url": "https://tokranks.com/creator/jogotbraidz"
+        },
+        {
+          "handle": "@mamadoesmyhair",
+          "platform": "TikTok",
+          "source_url": "https://www.tiktok.com/@mamadoesmyhair"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "kids-braids",
+          "name": "Kids Braids",
+          "icon": "ribbon"
+        },
+        {
+          "slug": "beads-and-bobbles",
+          "name": "Beads & Bobbles",
+          "icon": "circle-dot"
+        },
+        {
+          "slug": "puffs-and-ponytails",
+          "name": "Puffs & Ponytails",
+          "icon": "cloud"
+        },
+        {
+          "slug": "toddler-styles",
+          "name": "Toddler Styles",
+          "icon": "smile"
+        },
+        {
+          "slug": "back-to-school",
+          "name": "Back-to-School",
+          "icon": "backpack"
+        },
+        {
+          "slug": "holiday-styles",
+          "name": "Holiday Styles",
+          "icon": "gift"
+        },
+        {
+          "slug": "boys-cuts",
+          "name": "Boys' Cuts",
+          "icon": "user-round"
+        }
+      ]
+    },
+    {
+      "slug": "transformations",
+      "name": "Transformations",
+      "icon": "wand-sparkles",
+      "examples": [
+        {
+          "handle": "@nguyensteadycutting",
+          "platform": "TikTok",
+          "source_url": "https://ttanon.com/@nguyensteadycutting"
+        },
+        {
+          "handle": "@cam_barber",
+          "platform": "TikTok",
+          "source_url": "https://tokgauge.com/@cam_barber"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "before-after",
+          "name": "Before/After",
+          "icon": "columns-2"
+        },
+        {
+          "slug": "big-chop",
+          "name": "Big Chop",
+          "icon": "scissors-line-dashed"
+        },
+        {
+          "slug": "hair-rescue",
+          "name": "Hair Rescue",
+          "icon": "life-buoy"
+        },
+        {
+          "slug": "color-makeover",
+          "name": "Color Makeover",
+          "icon": "paintbrush"
+        },
+        {
+          "slug": "glow-up",
+          "name": "Glow-Up",
+          "icon": "sparkles"
+        },
+        {
+          "slug": "charity-makeover",
+          "name": "Charity Makeover",
+          "icon": "hand-heart"
+        },
+        {
+          "slug": "client-reactions",
+          "name": "Client Reactions",
+          "icon": "smile-plus"
+        }
+      ]
+    },
+    {
+      "slug": "comedy-skits",
+      "name": "Comedy & Skits",
+      "icon": "laugh",
+      "examples": [
+        {
+          "handle": "@kingzaythatruth",
+          "platform": "TikTok",
+          "source_url": "https://tokranks.com/creator/kingzaythatruth"
+        },
+        {
+          "handle": "@keemokazi",
+          "platform": "TikTok",
+          "source_url": "https://www.buzzlytics.io/top/tiktok/comedy"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "skits-and-parody",
+          "name": "Skits & Parody",
+          "icon": "drama"
+        },
+        {
+          "slug": "pet-skits",
+          "name": "Pet Skits",
+          "icon": "dog"
+        },
+        {
+          "slug": "pranks",
+          "name": "Pranks",
+          "icon": "party-popper"
+        },
+        {
+          "slug": "relatable-pov",
+          "name": "Relatable / POV",
+          "icon": "message-circle"
+        },
+        {
+          "slug": "couple-comedy",
+          "name": "Couple Comedy",
+          "icon": "heart-handshake"
+        },
+        {
+          "slug": "family-comedy",
+          "name": "Family Comedy",
+          "icon": "users"
+        },
+        {
+          "slug": "stand-up",
+          "name": "Stand-Up",
+          "icon": "mic"
+        },
+        {
+          "slug": "memes-and-reactions",
+          "name": "Memes & Reactions",
+          "icon": "image-play"
+        }
+      ]
+    },
+    {
+      "slug": "fashion-beauty",
+      "name": "Fashion & Beauty",
+      "icon": "shirt",
+      "examples": [
+        {
+          "handle": "@wisdm8",
+          "platform": "TikTok",
+          "source_url": "https://creators.feedspot.com/fashion_tiktok_influencers/"
+        },
+        {
+          "handle": "@rugawd",
+          "platform": "Instagram",
+          "source_url": "https://www.modash.io/find-influencers/united-states/streetwear-fashion"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "streetwear",
+          "name": "Streetwear",
+          "icon": "tag"
+        },
+        {
+          "slug": "outfit-ideas",
+          "name": "Outfit Ideas",
+          "icon": "layout-grid"
+        },
+        {
+          "slug": "sneakers",
+          "name": "Sneakers",
+          "icon": "footprints"
+        },
+        {
+          "slug": "hauls-and-try-ons",
+          "name": "Hauls & Try-Ons",
+          "icon": "shopping-bag"
+        },
+        {
+          "slug": "jewelry-and-watches",
+          "name": "Jewelry & Watches",
+          "icon": "gem"
+        },
+        {
+          "slug": "makeup",
+          "name": "Makeup",
+          "icon": "paintbrush-vertical"
+        },
+        {
+          "slug": "nails",
+          "name": "Nails",
+          "icon": "hand"
+        },
+        {
+          "slug": "skincare",
+          "name": "Skincare",
+          "icon": "droplet"
+        }
+      ]
+    },
+    {
+      "slug": "lifestyle-food",
+      "name": "Lifestyle & Food",
+      "icon": "utensils-crossed",
+      "examples": [
+        {
+          "handle": "@keith_lee125",
+          "platform": "TikTok",
+          "source_url": "https://tryklint.ai/influencers/food"
+        },
+        {
+          "handle": "@migrationology",
+          "platform": "Instagram",
+          "source_url": "https://influencers.feedspot.com/street_food_instagram_influencers/"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "street-food",
+          "name": "Street Food",
+          "icon": "sandwich"
+        },
+        {
+          "slug": "recipes",
+          "name": "Recipes",
+          "icon": "chef-hat"
+        },
+        {
+          "slug": "food-reviews",
+          "name": "Food Reviews",
+          "icon": "star"
+        },
+        {
+          "slug": "mukbang-and-asmr",
+          "name": "Mukbang & ASMR",
+          "icon": "soup"
+        },
+        {
+          "slug": "travel",
+          "name": "Travel",
+          "icon": "plane"
+        },
+        {
+          "slug": "day-in-the-life",
+          "name": "Day in the Life",
+          "icon": "sun"
+        },
+        {
+          "slug": "home-and-decor",
+          "name": "Home & Decor",
+          "icon": "sofa"
+        },
+        {
+          "slug": "pets-and-animals",
+          "name": "Pets & Animals",
+          "icon": "paw-print"
+        },
+        {
+          "slug": "family-and-parenting",
+          "name": "Family & Parenting",
+          "icon": "users-round"
+        }
+      ]
+    },
+    {
+      "slug": "fitness",
+      "name": "Fitness",
+      "icon": "dumbbell",
+      "examples": [
+        {
+          "handle": "@sam_sulek",
+          "platform": "TikTok",
+          "source_url": "https://tryklint.ai/influencers/tiktok/fitness"
+        },
+        {
+          "handle": "@thebodycoach",
+          "platform": "Instagram",
+          "source_url": "https://influencers.feedspot.com/home_workout_instagram_influencers"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "home-workouts",
+          "name": "Home Workouts",
+          "icon": "house"
+        },
+        {
+          "slug": "gym-training",
+          "name": "Gym Training",
+          "icon": "biceps-flexed"
+        },
+        {
+          "slug": "weight-loss",
+          "name": "Weight Loss",
+          "icon": "scale"
+        },
+        {
+          "slug": "calisthenics",
+          "name": "Calisthenics",
+          "icon": "person-standing"
+        },
+        {
+          "slug": "yoga-and-stretch",
+          "name": "Yoga & Stretch",
+          "icon": "flower-2"
+        },
+        {
+          "slug": "running-and-cardio",
+          "name": "Running & Cardio",
+          "icon": "timer"
+        },
+        {
+          "slug": "meal-prep",
+          "name": "Meal Prep",
+          "icon": "salad"
+        },
+        {
+          "slug": "sports-skills",
+          "name": "Sports Skills",
+          "icon": "trophy"
+        }
+      ]
+    },
+    {
+      "slug": "tech-gaming",
+      "name": "Tech & Gaming",
+      "icon": "gamepad-2",
+      "examples": [
+        {
+          "handle": "@kylekruegerr",
+          "platform": "TikTok",
+          "source_url": "https://mashable.com/top-creators-influencers-mashable-101-2026/techfluencers"
+        },
+        {
+          "handle": "@carterpcs",
+          "platform": "TikTok",
+          "source_url": "https://creators.feedspot.com/technology_tiktok_influencers/"
+        }
+      ],
+      "sub_niches": [
+        {
+          "slug": "tech-reviews",
+          "name": "Tech Reviews",
+          "icon": "smartphone"
+        },
+        {
+          "slug": "unboxing",
+          "name": "Unboxing",
+          "icon": "package-open"
+        },
+        {
+          "slug": "tech-tips-and-hacks",
+          "name": "Tech Tips & Hacks",
+          "icon": "lightbulb"
+        },
+        {
+          "slug": "gadgets",
+          "name": "Gadgets",
+          "icon": "cpu"
+        },
+        {
+          "slug": "ai-and-apps",
+          "name": "AI & Apps",
+          "icon": "bot"
+        },
+        {
+          "slug": "gaming-clips",
+          "name": "Gaming Clips",
+          "icon": "joystick"
+        },
+        {
+          "slug": "pc-and-setups",
+          "name": "PC & Setups",
+          "icon": "monitor"
+        },
+        {
+          "slug": "esports",
+          "name": "Esports",
+          "icon": "swords"
+        }
+      ]
+    }
+  ],
+  "legacy_map": {
+    "Protective & Textured": "braids-locs",
+    "Barber & Modern Cuts": "barber-cuts",
+    "Transformations": "transformations",
+    "Styling & Care": "hair-styling",
+    "Female Kids Styles": "kids-hair",
+    "Comedy": "comedy-skits",
+    "Fashion": "fashion-beauty",
+    "Hair & Beauty": "hair-styling",
+    "Comedy & Skits": "comedy-skits",
+    "Lifestyle": "lifestyle-food",
+    "Tech & Gaming": "tech-gaming",
+    "Fitness": "fitness"
+  },
+  "legacy_sub_map": {
+    "Dreadlocks": "dreadlocks",
+    "Silk Press": "silk-press",
+    "Box Braids": "box-braids",
+    "Twists": "twists",
+    "Taper/Fade": "taper-fade",
+    "360 Waves": "360-waves",
+    "Edge Control": "edge-control",
+    "Line-Up": "line-up",
+    "Hair Tattoo": "hair-tattoo",
+    "Heart Braids": "heart-braids",
+    "Before/After": "before-after",
+    "Skits & Parody": "skits-and-parody",
+    "Tech Reviews": "tech-reviews",
+    "Street Food": "street-food",
+    "Home Workouts": "home-workouts",
+    "Streetwear": "streetwear"
+  },
+  "sources": [
+    "https://creators.feedspot.com/fashion_tiktok_influencers/",
+    "https://creators.feedspot.com/natural_hair_tiktok_influencers",
+    "https://creators.feedspot.com/technology_tiktok_influencers/",
+    "https://docs.riona.ai/api-reference/tiktok/category-list",
+    "https://grin.co/blog/complete-guide-to-tiktok-content-categories",
+    "https://influencermarket.tr/en/categories",
+    "https://influencers.feedspot.com/barber_instagram_influencers/",
+    "https://influencers.feedspot.com/home_workout_instagram_influencers",
+    "https://influencers.feedspot.com/street_food_instagram_influencers/",
+    "https://iqfluence.io/public/top-influencers/natural-hair-influencers",
+    "https://lucide.dev/icons",
+    "https://mashable.com/top-creators-influencers-mashable-101-2026/techfluencers",
+    "https://mixedanalytics.com/blog/list-of-youtube-video-category-ids",
+    "https://socialbook.io/post/2026-tiktoks-top-20-barbers-hair-pros-you-need-to-follow",
+    "https://tokgauge.com/@cam_barber",
+    "https://tokranks.com/all/creator/dsybhair",
+    "https://tokranks.com/creator/jogotbraidz",
+    "https://tokranks.com/creator/kingzaythatruth",
+    "https://tryklint.ai/influencers/food",
+    "https://tryklint.ai/influencers/hair",
+    "https://tryklint.ai/influencers/tiktok/fitness",
+    "https://ttanon.com/@nguyensteadycutting",
+    "https://unpkg.com/lucide-static@1.89.0/icons/",
+    "https://www.besocial.com/",
+    "https://www.buzzlytics.io/top/tiktok/comedy",
+    "https://www.modash.io/find-influencers/united-states/streetwear-fashion",
+    "https://www.nutcake.com/creators/fleekedbymitch",
+    "https://www.theroot.com/black-hair-gurus-of-tiktok",
+    "https://www.tiktok.com/@mamadoesmyhair"
+  ]
+}

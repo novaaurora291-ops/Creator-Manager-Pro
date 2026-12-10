@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.data.sample_data import CREATOR_RECORDS, Creator
 
@@ -31,6 +31,7 @@ class Video:
     local_path: str = ""          # v1.24.0: downloaded video file (library_store videos.local_path)
     thumbnail_url: str = ""       # v1.24.0: platform thumbnail URL saved with the video (optional)
     thumbnail_path: str = ""      # v1.24.0: local thumbnail image saved with the video (optional)
+    niche_slug: str | None = field(default=None, compare=False)  # DB niche link (video_niche_links; "" = unmatched); None = map niche on the fly
 
 
 SAVED_VIDEO_OFFSET = 100_000  # identifiers of saved videos = offset + library id (never clash with demo ids)
