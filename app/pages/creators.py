@@ -580,6 +580,52 @@ class CreatorsPage(QWidget):
         self.details_scroll.verticalScrollBar().setValue(0)
         self._apply_layout(self.width())
 
+    # ----- open a creator from elsewhere (v1.31.0: My Assets > Linked Creators avatar / @handle)
+    def find_creator(self, handle: str) -> Creator | None:
+        """The creator whose username matches `handle` (case / @ insensitive); reloads from the store once when it
+        is not in the current list (e.g. added on another page)."""
+        from app.services.creator_links import handle_key
+
+        key = handle_key(handle)
+        if not key:
+            return None
+        found = next((c for c in self.creators if handle_key(c.username) == key), None)
+        if found is None:
+            self._load_creators()
+            found = next((c for c in self.creators if handle_key(c.username) == key), None)
+        return found
+
+    def show_creator(self, handle: str) -> bool:
+        """Select the creator and open its details panel: filters that hide it are cleared, the grid pages to the
+        page that holds it (v1.23.0 pagination) and scrolls its card into view. Returns False when it is unknown."""
+        from app.services.creator_links import handle_key
+
+        creator = self.find_creator(handle)
+        if creator is None:
+            return False
+        key = handle_key(creator.username)
+        ordered = self._ordered_creators()
+        if not any(handle_key(c.username) == key for c in ordered):
+            self.clear_filters()
+            ordered = self._ordered_creators()
+        index = next((i for i, c in enumerate(ordered) if handle_key(c.username) == key), 0)
+        self.current_page = index // max(1, self.page_size) + 1
+        self.selected_username = creator.username
+        self.details_scroll.setVisible(True)
+        self.refresh_all()
+        self.select_creator(creator.username)
+        card = next((c for c in self.cards if c.creator.username == creator.username), None)
+        if card is not None:
+            QTimer.singleShot(0, lambda: self._scroll_to_card(card))
+        return True
+
+    def _scroll_to_card(self, card) -> None:
+        try:
+            if card in self.cards:
+                self.gallery_scroll.ensureWidgetVisible(card, 0, 12)
+        except RuntimeError:  # card deleted meanwhile
+            pass
+
     def clear_selection(self) -> None:
         self.selected_username = None
         self.details_scroll.hide()

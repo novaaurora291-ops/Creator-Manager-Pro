@@ -3,11 +3,12 @@
 from functools import lru_cache
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -30,6 +31,7 @@ from app.data.asset_data import (
 )
 from app.data.video_data import VIDEO_CREATORS
 from app.resources.icons import _svg, icon
+from app.resources.icons import pixmap as icon_pixmap
 from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, IconLabel, Pill
 from app.widgets.selection import RubberBandHost, SelectCheck, SelectionBand  # noqa: F401 (re-exported)
@@ -260,6 +262,173 @@ class CreatorStack(QWidget):
             more.setAlignment(Qt.AlignmentFlag.AlignCenter)
             more.setGeometry(width - size, 0, size, size)
         self.setToolTip(", ".join(creators) if creators else "No linked creators")
+
+
+# --------------------------------------------------------------------------- Asset Details > Linked Creators (v1.31.0)
+
+class UnlinkBadge(QAbstractButton):
+    """Small circular "×" badge on a linked creator's avatar (top-right). Painted as vectors (antialiased), so it
+    stays crisp at any device pixel ratio. White fill + thin border + dark ×; hover / pressed darken the fill."""
+
+    SIZE = 20
+
+    def __init__(self, handle: str, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.handle = handle
+        self.setObjectName("LinkedCreatorUnlink")
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.setToolTip(f"Unlink {handle}")
+        self.setAccessibleName(f"Unlink {handle}")
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.SIZE, self.SIZE)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hovered = self.underMouse()
+        pressed = self.isDown()
+        fill = QColor("#E9EAE2") if pressed else QColor("#F4F5EE") if hovered else QColor("#FFFFFF")
+        border = QColor("#8E8E86") if hovered or pressed else QColor("#CFCFC7")
+        circle = QRectF(self.rect()).adjusted(1.0, 1.0, -1.0, -1.0)
+        painter.setPen(QPen(border, 1.0))
+        painter.setBrush(fill)
+        painter.drawEllipse(circle)
+        pen = QPen(QColor("#111111" if hovered or pressed else "#2A2A25"), 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        centre = circle.center()
+        arm = 3.6
+        painter.drawLine(QPointF(centre.x() - arm, centre.y() - arm), QPointF(centre.x() + arm, centre.y() + arm))
+        painter.drawLine(QPointF(centre.x() + arm, centre.y() - arm), QPointF(centre.x() - arm, centre.y() + arm))
+        painter.end()
+
+    def enterEvent(self, event) -> None:
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event) -> None:
+        super().leaveEvent(event)
+        self.update()
+
+
+class LinkedCreatorTile(QWidget):
+    """One linked creator in Asset Details: round avatar with the "×" unlink badge over its top-right corner and the
+    @handle below. Avatar / handle click -> `openRequested(handle)`; badge click -> `unlinkRequested(handle)` only
+    (the badge is a button on top of the avatar, so it eats its own clicks and never opens the profile)."""
+
+    openRequested = Signal(str)
+    unlinkRequested = Signal(str)
+
+    AVATAR = 56
+    PAD = 8  # room around the avatar for the badge, avatar stays centred
+
+    def __init__(self, username: str, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.username = username
+        self.setObjectName("LinkedCreatorTile")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(3)
+        self.host = QWidget()
+        self.host.setObjectName("LinkedCreatorAvatarHost")
+        side = self.AVATAR + 2 * self.PAD
+        self.host.setFixedSize(side, self.AVATAR + self.PAD)
+        self.avatar = LinkedCreatorAvatar(username, self.AVATAR, parent=self.host)
+        self.avatar.move(self.PAD, self.PAD)
+        self.unlink_button = UnlinkBadge(username, self.host)
+        self.unlink_button.move(self.PAD + self.AVATAR - UnlinkBadge.SIZE + 5, self.PAD - 6)
+        self.unlink_button.raise_()
+        self.unlink_button.clicked.connect(lambda *_: self.unlinkRequested.emit(self.username))
+        layout.addWidget(self.host, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.name = ElidedLabel(username)
+        self.name.setObjectName("LinkedCreatorHandle")
+        self.name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._set_handle_hover(False)
+        layout.addWidget(self.name)
+        for target in (self.avatar, self.name):
+            target.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            target.setToolTip(f"Open {username} in Creators")
+            target.installEventFilter(self)
+        creator = VIDEO_CREATORS.get(username)
+        self.setToolTip(f"{username} · {creator.niche}" if creator else username)
+
+    def _set_handle_hover(self, hovered: bool) -> None:
+        colour = "#4E7A26" if hovered else "#44443E"
+        underline = "text-decoration:underline;" if hovered else ""
+        self.name.setStyleSheet(f"font-size:10px;color:{colour};{underline}")
+
+    def eventFilter(self, watched, event) -> bool:
+        kind = event.type()
+        if kind == QEvent.Type.Enter:
+            self._set_handle_hover(True)
+        elif kind == QEvent.Type.Leave:
+            self._set_handle_hover(False)
+        elif kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            return True
+        elif kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            if watched.rect().contains(event.position().toPoint()):
+                self.openRequested.emit(self.username)
+            return True
+        return super().eventFilter(watched, event)
+
+
+class UnlinkCreatorDialog(QDialog):
+    """App-style confirm for the Linked Creators "×": "Unlink @creator from this asset?" + Cancel / Unlink."""
+
+    def __init__(self, handle: str, asset_name: str = "", parent: QWidget | None = None):
+        super().__init__(parent)
+        self.handle = handle
+        self.setObjectName("UnlinkCreatorDialog")
+        self.setWindowTitle("Unlink Creator - Creator Manager Pro")
+        self.setModal(True)
+        self.setFixedWidth(400)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(14)
+        top = QHBoxLayout()
+        top.setSpacing(14)
+        badge_icon = QLabel()
+        badge_icon.setObjectName("UnlinkDialogIcon")
+        badge_icon.setFixedSize(44, 44)
+        badge_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge_icon.setPixmap(icon_pixmap("unlink", "#C64D4D", 20))
+        top.addWidget(badge_icon, alignment=Qt.AlignmentFlag.AlignTop)
+        texts = QVBoxLayout()
+        texts.setSpacing(5)
+        title = QLabel("Unlink Creator")
+        title.setObjectName("UnlinkDialogTitle")
+        texts.addWidget(title)
+        self.message = QLabel(f"Unlink {handle} from this asset?")
+        self.message.setObjectName("UnlinkDialogText")
+        self.message.setWordWrap(True)
+        texts.addWidget(self.message)
+        note = QLabel("The creator stays in Creators; only this link is removed"
+                      + (f" from {asset_name}." if asset_name else "."))
+        note.setObjectName("UnlinkDialogNote")
+        note.setWordWrap(True)
+        texts.addWidget(note)
+        top.addLayout(texts, stretch=1)
+        layout.addLayout(top)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
+        buttons.addStretch()
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setObjectName("UnlinkCancelButton")
+        self.unlink_button = QPushButton("Unlink")
+        self.unlink_button.setObjectName("UnlinkConfirmButton")
+        for button in (self.cancel_button, self.unlink_button):
+            button.setFixedHeight(36)
+            button.setMinimumWidth(96)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            buttons.addWidget(button)
+        self.cancel_button.setDefault(True)  # Enter never unlinks by accident
+        self.cancel_button.clicked.connect(self.reject)
+        self.unlink_button.clicked.connect(self.accept)
+        layout.addLayout(buttons)
 
 
 # --------------------------------------------------------------------------- horizontal asset card
@@ -588,6 +757,8 @@ class AssetDetailsPanel(QFrame):
     monetizationRequested = Signal(int)
     linkCreatorRequested = Signal(int)
     syncRequested = Signal(int)  # v1.12.0 YouTube Sync Now
+    unlinkCreatorRequested = Signal(int, str)  # v1.31.0 avatar "×": asset identifier, handle
+    openCreatorRequested = Signal(str)         # v1.31.0 avatar / @handle click: open the creator in Creators
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -894,7 +1065,7 @@ class AssetDetailsPanel(QFrame):
         self.creators_title.setText(f"Linked Creators ({count})")
         self._clear(self.creators_grid)
         for index, username in enumerate(asset.creators):
-            self.creators_grid.addWidget(self._creator_tile(username), index // 4, index % 4)
+            self.creators_grid.addWidget(self._creator_tile(username, asset.identifier), index // 4, index % 4)
         if not asset.creators:
             empty = QLabel("No creators linked yet.")
             empty.setStyleSheet("font-size:11px;color:#77776F;")
@@ -915,17 +1086,9 @@ class AssetDetailsPanel(QFrame):
         self.chart.set_values(values)
         self.monetize_button.setText("  Mark Non-Monetized" if asset.monetization == "Monetized" else "  Mark as Monetized")
 
-    @staticmethod
-    def _creator_tile(username: str) -> QWidget:
-        tile = QWidget()
-        layout = QVBoxLayout(tile)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-        layout.addWidget(LinkedCreatorAvatar(username, 56), alignment=Qt.AlignmentFlag.AlignHCenter)
-        name = ElidedLabel(username)
-        name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        name.setStyleSheet("font-size:10px;color:#44443E;")
-        layout.addWidget(name)
-        creator = VIDEO_CREATORS.get(username)
-        tile.setToolTip(f"{username} · {creator.niche}" if creator else username)
+    def _creator_tile(self, username: str, identifier: int | None = None) -> QWidget:
+        tile = LinkedCreatorTile(username)
+        tile.openRequested.connect(self.openCreatorRequested)
+        if identifier is not None:
+            tile.unlinkRequested.connect(lambda handle, ident=identifier: self.unlinkCreatorRequested.emit(ident, handle))
         return tile

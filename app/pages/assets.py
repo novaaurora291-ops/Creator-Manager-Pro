@@ -467,6 +467,7 @@ class _PhotoEmitter(QObject):
 
 class AssetsPage(QWidget):
     linkedCreatorsChanged = Signal(int)  # v1.20.0: page identifier of an asset whose linked creators changed
+    openCreatorRequested = Signal(str)   # v1.31.0: Linked Creators avatar / @handle -> MainWindow opens it in Creators
 
     FILTER_TABS = ("All Assets", "Monetized", "Non-Monetized", "Pending")
     DETAILS_WIDTH = 380
@@ -738,6 +739,8 @@ class AssetsPage(QWidget):
         self.details.monetizationRequested.connect(self.toggle_monetization)
         self.details.linkCreatorRequested.connect(self.link_creator)
         self.details.syncRequested.connect(self.sync_now)
+        self.details.unlinkCreatorRequested.connect(self.confirm_unlink_creator)
+        self.details.openCreatorRequested.connect(self.openCreatorRequested)
         root.addWidget(self.details_scroll)
 
     def hide_details(self) -> None:
@@ -1314,6 +1317,23 @@ class AssetsPage(QWidget):
         dialog.kind_logo.hide()
         self.last_link_dialog = dialog
         dialog.exec()
+
+    def confirm_unlink_creator(self, identifier: int, handle: str) -> bool:
+        """v1.31.0 Asset Details avatar "×": confirm "Unlink @creator from this asset?" (Cancel / Unlink). Unlink removes
+        only the link (saved at once through `_change_links`, so the section, Basic Information, cards and the app-wide
+        link event refresh); Cancel changes nothing. The creator itself is never deleted. Returns True when unlinked."""
+        from app.widgets.assets import UnlinkCreatorDialog
+
+        asset = self._asset(identifier)
+        if asset is None or not handle:
+            return False
+        dialog = UnlinkCreatorDialog(handle, asset.name, self)
+        self.last_unlink_dialog = dialog
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        dialog.deleteLater()
+        if not accepted:
+            return False
+        return bool(self.unlink_creators(identifier, [handle]))
 
     def link_creators(self, identifier: int, handles) -> int:
         """Add every handle not already linked (case / @ insensitive) and save once. Returns how many were added."""

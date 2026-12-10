@@ -5,6 +5,24 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.31.0] - 2026-12-11 — Asset Details Linked Creators: unlink "×" badge + open creator in Creators
+(v1.30.0 is reserved for the parallel responsive / HiDPI work.)
+### Added
+- My Assets > Asset Details > Linked Creators (owner mockup `image-6f01eaaa049a.webp`): every linked avatar has a
+  small circular "×" badge over its top-right corner (`app/widgets/assets.py` `UnlinkBadge`: vector-painted, white
+  fill, thin border, dark ×, hover / pressed states, pointing hand, tooltip "Unlink @handle", crisp at any DPR).
+- "×" -> app-style confirm `UnlinkCreatorDialog` ("Unlink @creator from this asset?", Cancel (default) / red Unlink).
+  Unlink = `AssetsPage.confirm_unlink_creator` -> existing `unlink_creators` / `_change_links`: link removed and saved
+  at once (library_store; demo assets in memory), avatar gone, "Linked Creators (N)", Basic Information "Linked
+  Creators" row, the asset card and the app-wide link event refresh live. Cancel changes nothing. Creators are never
+  deleted.
+- Avatar or @handle click (pointing hand, handle underlines on hover) -> `AssetsPage.openCreatorRequested` ->
+  `MainWindow.open_creator_profile` -> Creators tab + `CreatorsPage.show_creator(handle)`: case / @ insensitive
+  match, filters that hide it cleared, pages to the creator's page (v1.23.0 pagination), selects it, opens its
+  details panel and scrolls the card into view. Unknown handle (unsaved demo creator) -> short notice, stays on My Assets.
+- "×" never triggers the navigation (the badge is a button above the avatar and eats its own clicks). Manage unchanged.
+- Tests `tests/test_v131_linked_creators.py` (15). Full suite 353 tests, 353 passed, 0 failed, 0 skipped.
+
 ## [1.29.0] - 2026-12-11 — DB-backed niche taxonomy + Filter Creators panel redesign
 ### Added
 - DB-backed niche taxonomy: 10 main niches (Barber Cuts, Braids & Locs, Hair Styling, Kids Hairstyles, Transformations,

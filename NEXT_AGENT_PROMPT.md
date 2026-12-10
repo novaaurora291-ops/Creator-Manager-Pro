@@ -5,7 +5,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-11 · **Version:** 1.29.0 · **Branch:** `main`
+**Last updated:** 2026-12-11 · **Version:** 1.31.0 · **Branch:** `main`
 
 ---
 
@@ -188,6 +188,15 @@ the DB; original texts never rewritten). Read it ONLY via `niche_taxonomy.get_ta
 `record_sub_slugs` / `resolve_sub_slug`. Filter Creators panel rebuilt to the owner's mockup (`advanced_filter.py` +
 `filter_controls.py`): `AdvancedFilterState.main_niche` = "All" / niche slug / raw unmatched text, `sub_niches` = sub
 slugs (`raw:<text>` for unmatched). Tests `tests/test_v129_filter_taxonomy.py` (10); full suite 338/338 passed; verified on the real screen.
+**v1.31.0** (v1.30.0 = reserved for the parallel responsive / HiDPI branch): My Assets > Asset Details > Linked Creators.
+Each avatar is a `LinkedCreatorTile` (`app/widgets/assets.py`): `UnlinkBadge` "×" (vector-painted, tooltip "Unlink
+@handle") over the avatar's top-right corner -> `unlinkRequested` -> `AssetDetailsPanel.unlinkCreatorRequested(id,
+handle)` -> `AssetsPage.confirm_unlink_creator` (`UnlinkCreatorDialog` Cancel / Unlink; Unlink -> `unlink_creators`,
+persisted, everything refreshes via `_change_links`). Avatar / @handle click -> `openRequested` ->
+`AssetDetailsPanel.openCreatorRequested` -> `AssetsPage.openCreatorRequested` -> `MainWindow.open_creator_profile`
+(`window.creators_page` / `window.assets_page`) -> `CreatorsPage.find_creator` / `show_creator` (clears hiding
+filters, pages to it, selects + opens details). Tests `tests/test_v131_linked_creators.py` (15); full suite 353/353 passed;
+verified on the real screen (screenshots `C:\Users\Public\cmp_v131_shots\v131_*.png`).
 **v1.27.0:** Video Manager "All Niches" cascading menu (`app/widgets/niche_filter.py`: `NicheFilterButton` with a
 QComboBox-like API + `NicheCascadePopup` = menu + flyout in one masked `Qt.Popup`). Rows / icons / sub-niches come
 ONLY from `app/data/niche_taxonomy.py::get_taxonomy()` (+ helpers `group_by_label`, `icon_for`, `group_for_niche`,

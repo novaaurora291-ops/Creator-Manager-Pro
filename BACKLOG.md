@@ -93,6 +93,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       copy with one added asset — the picker says "No saved assets yet" until one is added in My Assets.
 
 ## Technical debt / possible bugs
+- [ ] [P3] [assets] Linked Creators: a handle that is not a saved creator (demo assets' fictional creators) cannot be
+      opened in Creators (short notice instead); no undo after Unlink (re-link via Manage).
 - [ ] [P2] [gemini] Gemini Web Chat often answers "Sorry, something went wrong" / "I encountered an error" or times out
       (seen live 2026-12-03 for most prompts, even "2+2"; only very short echo prompts always work). Bulk import retries
       (12/30/60 s) and marks the row Failed with the reason; Retry Failed works later. Owner: Re-login Gemini Web Chat
@@ -129,6 +131,9 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [tests] Add tests per page (filters, add/edit/delete flows) as features become real.
 
 ## Done (recent)
+- [x] [P2] [assets] Asset Details Linked Creators: "×" unlink badge on each avatar with Cancel / Unlink confirm (saved
+      at once, counts + card refresh, creator kept); avatar / @handle opens the creator in Creators (paged, details
+      open) (2026-12-11, v1.31.0).
 - [x] [P1] [assets] My Assets real YouTube channel sync: Channel ID saved, Sync Now (public RSS), dated snapshots with
       source + time, views "—" when missing, Last Sync, Stale on failure, 24h gain from two dated counts (2026-12-09, v1.12.0).
 - [x] [P2] [assets] My Assets multi-select: drag box, Ctrl+click, checkbox on selected cards, right-click Select All /

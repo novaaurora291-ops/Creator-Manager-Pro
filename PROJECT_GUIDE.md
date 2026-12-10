@@ -40,7 +40,8 @@ app/
     assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle;
                             AssetForm (Manual Add / Edit form), AssetDialog (edit), AddAssetDialog (Auto Import + Manual Add tabs).
                             Saved assets = library_store rows (listed first), demo assets stay in memory (deleted demo ids
-                            are remembered in library_store `deleted_demo_assets`); multi-select + right-click menu (v1.11.0, menu rebuilt v1.26.0)
+                            are remembered in library_store `deleted_demo_assets`); multi-select + right-click menu (v1.11.0, menu rebuilt v1.26.0);
+                            Linked Creators unlink "×" + open creator in Creators (v1.31.0)
     settings.py             Settings: tabs (only "Platform Accounts" enabled); Platform Accounts & AI section (header with
                             Cookie Help + Test All Connections, 2x2 platform cards) + Gemini AI bar below it (v1.9.0)
     excel_sync.py           Excel Sync page (connect workbook, Validate Template, preview/conflicts, Sync Now, Auto Update, history)
@@ -279,6 +280,20 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - `LinkCreatorsDialog(asset, creators, parent, link=, unlink=)` = Manage Linked Creators: callbacks save at once and
   return the updated Asset; rows `ManageCreatorRow` (status pill `ManageStatusPill[status]`, `ManageLinkButton` /
   `ManageUnlinkButton`); tabs `ManageTab`; unknown linked handles get a row. Styles: "v1.20.0" blocks in `theme.qss`.
+
+## Asset Details Linked Creators: unlink "×" + open in Creators (v1.31.0)
+- `app/widgets/assets.py`: `LinkedCreatorTile(username)` (avatar host 72x64 with the 56 px `LinkedCreatorAvatar`,
+  `UnlinkBadge` 20 px painted "×" moved over the avatar's top-right corner, `ElidedLabel` handle); signals
+  `openRequested(handle)` (avatar / handle left-click via event filter) and `unlinkRequested(handle)` (badge only).
+  `UnlinkCreatorDialog(handle, asset_name)` = confirm ("Unlink @creator from this asset?", `cancel_button` default,
+  `unlink_button` red). Styles: "v1.31.0" block at the end of `theme.qss`.
+- `AssetDetailsPanel` signals `unlinkCreatorRequested(int, str)` + `openCreatorRequested(str)`; `_creator_tile` is an
+  instance method now (one tile per linked handle in `creators_grid`).
+- `AssetsPage.confirm_unlink_creator(identifier, handle)` -> dialog (`last_unlink_dialog`) -> `unlink_creators`
+  (same `_change_links` path as the Manage dialog). `AssetsPage.openCreatorRequested(str)`.
+- `MainWindow.creators_page` / `assets_page` (the page objects) and `open_creator_profile(handle)`;
+  `CreatorsPage.find_creator(handle)` (case / @ insensitive, reloads the store once) and `show_creator(handle)` (clears
+  filters hiding it, `current_page` = its page, select + details + scroll into view).
 
 ## My Assets cards + right-click menu (v1.26.0)
 - `AssetCard` has no 3-dot button any more; `set_checked(True)` = `[checked="true"]` lime border (2 px `#C6F012`) + tint

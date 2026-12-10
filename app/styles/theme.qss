@@ -1459,3 +1459,22 @@ QPushButton#UnlinkSelectedButton {
 QPushButton#UnlinkSelectedButton:hover { background: #F4F5EE; }
 QPushButton#UnlinkSelectedButton:disabled { color: #A3A39B; border-color: #DDDDD5; }
 QPushButton#LinkSelectedButton { font-size: 15px; }
+
+/* ---- My Assets > Asset Details > Linked Creators unlink "×" + confirm (v1.31.0) ---- */
+QWidget#LinkedCreatorTile, QWidget#LinkedCreatorAvatarHost { background: transparent; }
+QDialog#UnlinkCreatorDialog { background: #FFFFFF; }
+QLabel#UnlinkDialogIcon { background: #FDECEA; border-radius: 22px; }
+QLabel#UnlinkDialogTitle { background: transparent; font-size: 17px; font-weight: 700; color: #111111; }
+QLabel#UnlinkDialogText { background: transparent; font-size: 13px; color: #1A1A17; }
+QLabel#UnlinkDialogNote { background: transparent; font-size: 11px; color: #77776F; }
+QPushButton#UnlinkCancelButton {
+    background: #FFFFFF; border: 1px solid #CFCFC7; border-radius: 8px; padding: 0 18px;
+    font-size: 13px; font-weight: 600; color: #1A1A17;
+}
+QPushButton#UnlinkCancelButton:hover { background: #F4F5EE; }
+QPushButton#UnlinkConfirmButton {
+    background: #C64D4D; border: 1px solid #C64D4D; border-radius: 8px; padding: 0 18px;
+    font-size: 13px; font-weight: 700; color: #FFFFFF;
+}
+QPushButton#UnlinkConfirmButton:hover { background: #B23F3F; border-color: #B23F3F; }
+QPushButton#UnlinkConfirmButton:pressed { background: #9E3535; }

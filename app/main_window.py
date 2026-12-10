@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QSizeGrip,
@@ -425,7 +426,14 @@ class MainWindow(QMainWindow):
             else:
                 page = PlaceholderPage(label, icon_name)
             self.pages[key] = self.stack.addWidget(page)
+            if key == "creators":
+                self.creators_page = page.page
+            elif key == "assets":
+                self.assets_page = page.page
         body.addWidget(self.stack, stretch=1)
+        # v1.31.0: My Assets > Asset Details > Linked Creators avatar / @handle opens that creator in Creators
+        if getattr(self, "assets_page", None) is not None and getattr(self, "creators_page", None) is not None:
+            self.assets_page.openCreatorRequested.connect(self.open_creator_profile)
         outer.addLayout(body, stretch=1)
         self.sidebar.navigationRequested.connect(self.navigate)
 
@@ -476,6 +484,19 @@ class MainWindow(QMainWindow):
             return
         self.stack.setCurrentIndex(self.pages[key])
         self.sidebar.set_current(key)
+
+    def open_creator_profile(self, handle: str) -> bool:
+        """Switch to Creators and open `handle`'s details (selected, on its page). Unknown handle (e.g. a demo
+        asset's creator that was never saved) -> short notice, the user stays on My Assets."""
+        page = getattr(self, "creators_page", None)
+        if page is None:
+            return False
+        if page.find_creator(handle) is None:
+            QMessageBox.information(self, "Creator not found",
+                                    f"{handle} is not saved in Creators yet, so there is no profile to open.")
+            return False
+        self.navigate("creators")
+        return page.show_creator(handle)
 
     def toggle_maximized(self) -> None:
         if self.isMaximized():

@@ -7,7 +7,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-11
-**Version:** 1.29.0
+**Version:** 1.31.0 (v1.30.0 reserved for the parallel responsive / HiDPI work)
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -68,6 +68,9 @@
   seeds + migrates idempotently, original niche texts untouched). Filter Creators panel rebuilt to the owner's mockup
   (Audio Type / Country | Platform / Favorites | Main Niche rows, searchable two-column Sub-Niches list with icons and
   live counts). Creators and Video Manager use the same DB mapping.
+- v1.31.0: My Assets > Asset Details > Linked Creators: each avatar has a circular "×" badge (top-right, tooltip
+  "Unlink @handle") -> confirm "Unlink @creator from this asset?" Cancel / Unlink (saved at once, counts / card
+  refresh, creator kept); avatar or @handle click opens that creator in Creators (right page, selected, details open).
 - 2026-12-10: the owner's Instagram TEST account cookies were saved into the real Platform Accounts settings
   (Connected); settings backup in `<data dir>/settings_backups/settings_before_v124_ig_cookie_20261210_183322.json`.
 
@@ -82,7 +85,24 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.29.0 DB-backed niche taxonomy + Filter Creators panel (2026-12-11)
+## Last change — v1.31.0 Asset Details Linked Creators: unlink "×" + open creator (2026-12-11)
+- Owner request (mockup `image-6f01eaaa049a.webp`; its 3-dot card buttons ignored on purpose, removed in v1.26): "×"
+  badge on each linked creator avatar with an app-style confirm, live + persisted unlink; avatar / @handle opens the
+  creator's profile in Creators (page it, select it, open details); "×" must not navigate; Manage unchanged.
+- Files: `app/widgets/assets.py` (`UnlinkBadge`, `LinkedCreatorTile`, `UnlinkCreatorDialog`, `AssetDetailsPanel`
+  signals + `_creator_tile`), `app/pages/assets.py` (`openCreatorRequested`, `confirm_unlink_creator`, signal wiring),
+  `app/pages/creators.py` (`find_creator`, `show_creator`, `_scroll_to_card`), `app/main_window.py`
+  (`creators_page` / `assets_page`, `open_creator_profile`), `app/styles/theme.qss` (v1.31.0 block), new
+  `tests/test_v131_linked_creators.py` (15 tests).
+- Verified ON THE REAL SCREEN (visible maximized window 2560x1400, temp demo data: 34 creators, asset "The Legend
+  Barber" linked to @bussinchat + @besthaircuts, ~2.6 s pauses): hover "×" (tooltip), "×" -> dialog -> Cancel (still
+  2), "×" -> Unlink (DB "@besthaircuts", "Linked Creators (1)", "1 creator", card updated, 34 creators kept), click
+  @besthaircuts -> Creators page 2/2, @besthaircuts selected + details open. Screenshots
+  `C:\Users\Public\cmp_v131_shots\v131_*.png`.
+- Tests: full suite 353 tests, 353 passed, 0 failed, 0 skipped (`python -m unittest discover -s tests`, offscreen, fresh temp CMP_DATA_DIR; real data not touched).
+- Note: built in worktree `cmp_wt_linked` in parallel with the responsive / HiDPI branch (v1.30.0).
+
+## Previous change — v1.29.0 DB-backed niche taxonomy + Filter Creators panel (2026-12-11)
 - Owner request (mockup `image-642123c8fb15.webp`): Filter Creators panel under Creator Status with Audio Type,
   Country | Platform, Favorites | Main Niche rows and a searchable Sub-Niches list (checkbox, Lucide icon, live
   count); All Niches shows all sub-niches, a niche shows only its own and clears incompatible ticks; Creators and Video
