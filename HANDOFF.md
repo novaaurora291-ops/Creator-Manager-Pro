@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-10
-**Version:** 1.25.0
+**Version:** 1.26.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -56,6 +56,10 @@
   volume, Expand / Collapse; no Stop), a working seek bar (click = jump, drag = scrub), Expand inside the panel (details
   hidden, header + Back to List kept, same media = position / state kept) and an idle poster with the selected video's
   real blurred thumbnail + Play icon + "Play Video" only.
+- v1.26.0: My Assets cards have no 3-dot button; selected cards show a lime border + lime checkbox (top-right); the
+  right-click menu is Select All / Unselect All / Open Asset / Edit Asset / Link / Unlink Creator / Delete Assets (N)
+  with icons and two dividers; Open / Edit are disabled at 40 % when 2+ cards are selected; Link / Unlink works on all
+  selected assets.
 - 2026-12-10: the owner's Instagram TEST account cookies were saved into the real Platform Accounts settings
   (Connected); settings backup in `<data dir>/settings_backups/settings_before_v124_ig_cookie_20261210_183322.json`.
 
@@ -70,7 +74,33 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.25.0 Video Details player: control bar, Expand / Collapse, seek fix, thumbnail poster (2026-12-10)
+## Last change — v1.26.0 My Assets: no 3-dot buttons, lime selected cards, new right-click menu (2026-12-10)
+- Owner request (mockup: two lime-selected cards + right-click menu): remove the cards' 3-dot buttons; selected cards
+  lime border + lime checkbox top-right; right-click keeps the selection; menu Select All, Unselect All, divider, Open
+  Asset, Edit Asset, Link / Unlink Creator, divider, Delete Assets (N) with icons; Open / Edit 40 % + disabled at 2+.
+- Files: `app/widgets/assets.py` (`AssetCard`: `_menu_button` + its 4 signals removed), `app/pages/assets.py`
+  (`selection_menu`, `menu_icon`, `menu_targets`, `_menu_open`, `_menu_edit`, `link_creators_for`,
+  `group_link_asset`, `_change_group_links`, `link_creators_group`), `app/styles/theme.qss` (AssetCardMenu rules
+  removed, disabled item colour rgba(23,23,23,102), divider #E4E4DD), `tests/test_assets_multiselect.py`,
+  `tests/test_link_creators.py` (new order / label), new `tests/test_v126_asset_context_menu.py` (10 tests).
+- Right-click rule chosen (file-manager convention, same as v1.11.0): selected card -> keep the whole selection;
+  unselected card -> select only it (replaces the selection, also when nothing was selected); empty space -> keep.
+- Multi Link / Unlink: the existing Manage Linked Creators dialog opened for the group ("Link to N selected assets");
+  Linked = linked to every selected asset; Link adds to each asset missing it, Unlink removes from all; saved at once.
+- Behaviour changes: Mark as Monetized / Non-Monetized is no longer on the card (details Quick Actions only); "Link
+  Creator" renamed "Link / Unlink Creator", moved below Edit Asset, also offered from empty space (acts on the selection).
+- On-screen verification (owner request: watch it live): the real app window was launched visibly on the owner's
+  desktop (normal Windows platform, maximized, temp `CMP_DATA_DIR` + separate QSettings org so real data stayed
+  untouched) and driven with ~2.6 s pauses: My Assets -> Ctrl+click card 1 -> right-click (menu, "Delete Assets (1)",
+  all enabled) -> Ctrl+click card 2 -> right-click the selected card 2 (selection kept [1, 2], "Delete Assets (2)",
+  Open / Edit disabled at 40 %) -> held ~5 s -> closed. Screenshots of the real screen (`QScreen.grabWindow`, 2560x1400)
+  in PC `C:\Users\Public\cmp_v126_shots\live_00..05_*.png` (`live_02_single_select_menu.png`,
+  `live_04_multi_select_menu.png`). Earlier offscreen renders `01_/02_/03_*.png` are kept there too.
+- Tests: full suite 316 tests, 316 passed, 0 failed, 0 skipped (offscreen, temp CMP_DATA_DIR; real data untouched).
+- Caveats: the demo used demo assets only (temp data); the mockup's rounded menu corners are not reproduced (square
+  QMenu with the theme border, as in v1.11.0).
+
+## Previous change — v1.25.0 Video Details player: control bar, Expand / Collapse, seek fix, thumbnail poster (2026-12-10)
 - Owner request (3 reference screenshots): remove Stop, add white Expand icon at the bar's right; Expand fills the Video
   Details panel from under the header to the bottom (aspect kept, details hidden, header + Back to List visible), white
   inward-arrows Collapse restores everything; dark translucent bar in both modes; fix the seek bar (click / drag did not
@@ -463,6 +493,7 @@
 - Docs, tests, RUN_TESTS.bat, SYNC_FROM_GITHUB.bat added; all 8 tests pass on Windows (Python 3.12.1).
 
 ## Next steps (suggested order — confirm with owner)
+00. Owner: confirm the v1.26.0 multi-asset Link / Unlink rule (Linked = linked to every selected asset).
 0. Owner: click a thumbnail Play icon and the Video Details Play Video on the real screen (v1.24.0, verified
    offscreen only); confirm the Actions Play button should play in the panel (it did show a demo popup before).
 1. Instagram: Test in Settings; if not Connected, paste fresh cookies; then Retry Failed on the bulk / Add Asset rows.

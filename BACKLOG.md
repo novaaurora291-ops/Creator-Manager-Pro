@@ -48,6 +48,13 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P2] [videos] Hide / remove the 32 demo videos once real imports are in use (owner to decide).
 - [ ] [P3] [videos] "Add Video" still adds a session-only demo row; save it to library_store too.
 - [x] [P1] [data] Video Manager reads `library_store` videos (v1.19.0; Excel Sync + Import Excel rows show there). My Assets is wired since v1.8.0.
+- [x] [P2] [assets] My Assets cards: 3-dot buttons removed; selected cards = lime border + top-right lime checkbox;
+      right-click menu Select All / Unselect All / Open Asset / Edit Asset / Link / Unlink Creator / Delete Assets (N)
+      with icons + dividers; Open / Edit disabled at 40 % for 2+; multi-asset Link / Unlink (v1.26.0).
+- [ ] [P3] [assets] Multi-asset Link / Unlink shows a creator as Linked only when every selected asset has it; there is
+      no "partly linked" state (unlinking from one asset only = right-click that asset alone).
+- [ ] [P3] [assets] Right-click menu has no keyboard shortcuts (Ctrl+A / Delete) and no Mark as Monetized entry
+      (still in the details Quick Actions); the window version label still reads v1.0.0 (never bumped).
 - [ ] [P3] [assets] My Assets still mixes the fictional demo assets (in memory) with saved assets — remove the demo rows once the owner confirms.
 - [ ] [P3] [assets] No UI yet to bring back deleted demo assets (`library_store().restore_deleted_demo_assets()` exists);
       no Shift+click range select and no Ctrl+A shortcut on My Assets (drag / Ctrl+click / right-click Select All only).

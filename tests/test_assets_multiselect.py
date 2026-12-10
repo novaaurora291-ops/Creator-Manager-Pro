@@ -182,8 +182,9 @@ class MultiSelectTests(unittest.TestCase):
         self.assertTrue(visible)
         self.assertLess(len(visible), len(page.assets))
         menu = page.selection_menu()
-        self.assertEqual(self._menu_texts(menu), ["Select All", "Unselect All", "Delete Assets (0)"])
-        self.assertEqual(sum(a.isSeparator() for a in menu.actions()), 1)
+        self.assertEqual(self._menu_texts(menu), ["Select All", "Unselect All", "Open Asset", "Edit Asset",
+                                                  "Link / Unlink Creator", "Delete Assets (0)"])  # v1.26.0 order
+        self.assertEqual(sum(a.isSeparator() for a in menu.actions()), 2)
         self.assertFalse(self._action(menu, "Delete").isEnabled())
         self._action(menu, "Select All").trigger()
         self.assertEqual(page.checked_ids, visible)

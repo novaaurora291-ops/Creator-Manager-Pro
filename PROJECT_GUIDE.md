@@ -40,7 +40,7 @@ app/
     assets.py               My Assets: stat cards, filters/tabs, asset cards, details panel, add/edit/delete, monetization toggle;
                             AssetForm (Manual Add / Edit form), AssetDialog (edit), AddAssetDialog (Auto Import + Manual Add tabs).
                             Saved assets = library_store rows (listed first), demo assets stay in memory (deleted demo ids
-                            are remembered in library_store `deleted_demo_assets`); multi-select + right-click menu (v1.11.0)
+                            are remembered in library_store `deleted_demo_assets`); multi-select + right-click menu (v1.11.0, menu rebuilt v1.26.0)
     settings.py             Settings: tabs (only "Platform Accounts" enabled); Platform Accounts & AI section (header with
                             Cookie Help + Test All Connections, 2x2 platform cards) + Gemini AI bar below it (v1.9.0)
     excel_sync.py           Excel Sync page (connect workbook, Validate Template, preview/conflicts, Sync Now, Auto Update, history)
@@ -271,6 +271,19 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - `LinkCreatorsDialog(asset, creators, parent, link=, unlink=)` = Manage Linked Creators: callbacks save at once and
   return the updated Asset; rows `ManageCreatorRow` (status pill `ManageStatusPill[status]`, `ManageLinkButton` /
   `ManageUnlinkButton`); tabs `ManageTab`; unknown linked handles get a row. Styles: "v1.20.0" blocks in `theme.qss`.
+
+## My Assets cards + right-click menu (v1.26.0)
+- `AssetCard` has no 3-dot button any more; `set_checked(True)` = `[checked="true"]` lime border (2 px `#C6F012`) + tint
+  and the `SelectCheck` box alone at the top-right of the badges row (hidden = no space reserved).
+- `AssetsPage.selection_menu(identifier)` (QMenu `AssetSelectionMenu`): Select All, Unselect All, separator, Open Asset,
+  Edit Asset, Link / Unlink Creator, separator, Delete Assets (N). Selection rule: card already selected -> selection
+  kept; unselected card -> selection replaced with it; `None` (empty space) -> unchanged. Targets =
+  `menu_targets()` (= `selected_assets()`), stored as `menu.link_targets` (+ `menu.link_target` when one).
+  Open / Edit enabled only for exactly one target (`_menu_open` / `_menu_edit` -> `open_asset` / `edit_asset`);
+  Link -> `link_creators_for(ids)`: one id -> `link_creator`, 2+ -> `link_creators_group` (LinkCreatorsDialog over
+  `group_link_asset(ids)` = stand-in Asset whose creators are the handles linked to all; callbacks
+  `_change_group_links` run `_change_links` per asset). Delete -> `delete_selected` (bulk confirm).
+- Icons: `AssetsPage.menu_icon(name)` = black 18 px icon + a 40 % Disabled pixmap; disabled text colour in `theme.qss`.
 
 ## My Assets Link Creators (v1.13.0, superseded by v1.20.0 above)
 - `LinkCreatorsDialog(asset, creators)` in `app/widgets/link_creators.py`; creators come from

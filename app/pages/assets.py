@@ -8,13 +8,17 @@ v1.11.0 multi-select: rubber-band drag on empty grid space / Ctrl+click select c
 right-click menu Select All / Unselect All / Delete Assets (N). Single and bulk delete share `_delete_assets`:
 saved assets are deleted from library_store, demo assets are remembered by their stable id in library_store's
 `deleted_demo_assets` table and filtered out of ASSET_RECORDS on every load (so they stay deleted after restart).
+
+v1.26.0: the cards' 3-dot buttons are gone; the right-click menu is Select All, Unselect All, ─, Open Asset,
+Edit Asset, Link / Unlink Creator, ─, Delete Assets (N) (see `selection_menu`).
 """
 
 import threading
 from dataclasses import replace
+from functools import partial
 
 from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QCursor, QFont, QFontMetrics, QKeySequence, QShortcut
+from PySide6.QtGui import QCursor, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -800,10 +804,6 @@ class AssetsPage(QWidget):
         for asset in records:
             card = AssetCard(asset, selected=details_open and asset.identifier == self.selected_id)
             card.clicked.connect(self.select_asset)
-            card.openRequested.connect(self.open_asset)
-            card.editRequested.connect(self.edit_asset)
-            card.monetizationRequested.connect(self.toggle_monetization)
-            card.deleteRequested.connect(self.delete_asset)
             card.toggleRequested.connect(self.toggle_checked)
             card.contextRequested.connect(self.open_selection_menu)
             self.cards.append(card)
@@ -930,25 +930,75 @@ class AssetsPage(QWidget):
         self.checked_ids = base | hit
         self._sync_checks()
 
+    MENU_ICON_COLOR = "#171717"
+    MENU_ICON_SIZE = 18
+    MENU_DISABLED_OPACITY = 0.4  # v1.26.0: Open / Edit at 2+ selected are shown at 40 % (text via theme.qss rgba)
+
+    @classmethod
+    def menu_icon(cls, name: str) -> QIcon:
+        """Black line icon for the right-click menu; its Disabled mode is the same icon at 40 % opacity (instead of
+        Qt's grey-embossed default) so a disabled item's icon and text both read as 40 %."""
+        normal = icon(name, cls.MENU_ICON_COLOR, cls.MENU_ICON_SIZE)
+        source = normal.pixmap(QSize(cls.MENU_ICON_SIZE, cls.MENU_ICON_SIZE), 2.0)
+        faded = QPixmap(source.size())
+        faded.setDevicePixelRatio(source.devicePixelRatio())
+        faded.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(faded)
+        painter.setOpacity(cls.MENU_DISABLED_OPACITY)
+        painter.drawPixmap(0, 0, source)
+        painter.end()
+        result = QIcon(source)
+        result.addPixmap(faded, QIcon.Mode.Disabled)
+        return result
+
+    def _menu_open(self, identifier: int | None, *_args) -> None:
+        if identifier is not None:
+            self.open_asset(identifier)
+
+    def _menu_edit(self, identifier: int | None, *_args) -> None:
+        if identifier is not None:
+            self.edit_asset(identifier)
+
+    def menu_targets(self) -> list[Asset]:
+        """Assets the right-click actions act on: the multi-selection in grid order."""
+        return self.selected_assets()
+
     def selection_menu(self, identifier: int | None = None) -> QMenu:
-        """Right-click menu: Select All, Unselect All, divider, Delete Assets (N). Right-click on a card that is not
-        selected selects only that card first (Explorer-style), so the menu always acts on what is highlighted."""
-        if identifier is not None and identifier not in self.checked_ids:
+        """Right-click menu (v1.26.0, owner mockup), in this order:
+        Select All, Unselect All, ─, Open Asset, Edit Asset, Link / Unlink Creator, ─, Delete Assets (N).
+
+        Selection rule (file-manager style, unchanged since v1.11.0): right-click on a card that is already selected
+        keeps the whole multi-selection; right-click on a card that is not selected replaces the selection with that
+        card (also when nothing was selected); right-click on empty grid space keeps the selection as it is.
+        Open / Edit act on the single selected asset and are disabled (shown at 40 %) when 0 or 2+ are selected;
+        Link / Unlink acts on every selected asset (2+ = one group dialog, see `link_creators_group`); N = live count.
+        """
+        if identifier is not None and identifier not in self.checked_ids and self._asset(identifier) is not None:
             self.set_checked_ids({identifier})
-        count = len(self.checked_ids)
+        targets = self.menu_targets()
+        count = len(targets)
+        target_ids = [a.identifier for a in targets]
+        single = target_ids[0] if count == 1 else None
         menu = QMenu(self)
         menu.setObjectName("AssetSelectionMenu")
-        menu.link_target = identifier  # v1.13.0: Link Creator always acts on the right-clicked asset
-        if identifier is not None and self._asset(identifier) is not None:
-            menu.addAction(icon("user-plus", "#171717", 18), "Link Creator",
-                           lambda target=identifier: self.link_creator(target))
-            menu.addSeparator()
-        select_all = menu.addAction(icon("check-square", "#171717", 18), "Select All", self.select_all)
+        menu.link_targets = list(target_ids)
+        menu.link_target = single if single is not None else (identifier if identifier in target_ids else None)
+        select_all = menu.addAction(self.menu_icon("check-square"), "Select All", self.select_all)
         select_all.setEnabled(bool(self._filtered()))
-        unselect = menu.addAction(icon("square", "#171717", 18), "Unselect All", self.clear_selection)
+        unselect = menu.addAction(self.menu_icon("square"), "Unselect All", self.clear_selection)
         unselect.setEnabled(count > 0)
         menu.addSeparator()
-        delete = menu.addAction(icon("trash", "#171717", 18), f"Delete Assets ({count})", self.delete_selected)
+        open_action = menu.addAction(self.menu_icon("external-link"), "Open Asset",
+                                     partial(self._menu_open, single))
+        open_action.setEnabled(count == 1)
+        edit_action = menu.addAction(self.menu_icon("pencil"), "Edit Asset",
+                                     partial(self._menu_edit, single))
+        edit_action.setEnabled(count == 1)
+        link_action = menu.addAction(self.menu_icon("user-plus"), "Link / Unlink Creator",
+                                     partial(self.link_creators_for, tuple(target_ids)))
+        link_action.setEnabled(count > 0)
+        menu.addSeparator()
+        delete = menu.addAction(self.menu_icon("trash"), f"Delete Assets ({count})", self.delete_selected)
         delete.setEnabled(count > 0)
         return menu
 
@@ -1206,6 +1256,62 @@ class AssetsPage(QWidget):
             asset, self.saved_creators(), self,
             link=lambda handles: self._change_links(identifier, handles, True)[0],
             unlink=lambda handles: self._change_links(identifier, handles, False)[0])
+        self.last_link_dialog = dialog
+        dialog.exec()
+
+    def link_creators_for(self, identifiers, *_args) -> None:
+        """Right-click Link / Unlink Creator: one asset -> the normal Manage Linked Creators dialog; 2+ assets -> the
+        same dialog for the whole group (`link_creators_group`)."""
+        identifiers = [i for i in identifiers if self._asset(i) is not None]
+        if len(identifiers) == 1:
+            self.link_creator(identifiers[0])
+        elif identifiers:
+            self.link_creators_group(identifiers)
+
+    def group_link_asset(self, identifiers) -> Asset | None:
+        """Stand-in Asset for the group dialog: name "N selected assets", creators = the handles linked to EVERY
+        asset in the group (so "Linked" means linked to all; Link adds to the ones missing it, Unlink removes from all)."""
+        from app.services.creator_links import handle_key
+
+        assets = [a for a in (self._asset(i) for i in identifiers) if a is not None]
+        if not assets:
+            return None
+        common = None
+        for asset in assets:
+            keys = {handle_key(h) for h in asset.creators}
+            common = keys if common is None else common & keys
+        creators = tuple(h for h in assets[0].creators if handle_key(h) in (common or set()))
+        return replace(assets[0], identifier=-1, name=f"{len(assets)} selected assets", handle="", platform="",
+                       asset_type="", avatar_path="", creators=creators, store_id=None)
+
+    def _change_group_links(self, identifiers, handles, linking: bool) -> Asset | None:
+        for identifier in identifiers:
+            self._change_links(identifier, handles, linking)
+        return self.group_link_asset(identifiers)
+
+    def link_creators_group(self, identifiers) -> None:
+        """Manage Linked Creators for 2+ selected assets (v1.26.0). Link adds the creators to every selected asset
+        (duplicates skipped per asset); Unlink removes them from every selected asset. Saved at once, like the
+        single-asset dialog."""
+        from app.widgets.link_creators import LinkCreatorsDialog, lime_initials
+
+        identifiers = list(identifiers)
+        group = self.group_link_asset(identifiers)
+        if group is None:
+            return
+        dialog = LinkCreatorsDialog(
+            group, self.saved_creators(), self,
+            link=lambda handles: self._change_group_links(identifiers, handles, True),
+            unlink=lambda handles: self._change_group_links(identifiers, handles, False))
+        dialog.group_ids = list(identifiers)
+        dialog.logo.setPixmap(lime_initials(str(len(identifiers)), 56))
+        dialog.target_label.setText(f'<span style="font-weight:400;color:#2A2A25;">Link to </span>'
+                                    f'<span style="font-weight:600;color:#111111;">{len(identifiers)} selected assets</span>')
+        names = [a.name for a in (self._asset(i) for i in identifiers) if a is not None]
+        shown = ", ".join(names[:3]) + (f" +{len(names) - 3} more" if len(names) > 3 else "")
+        dialog.kind_label.setText(shown)
+        dialog.kind_label.setToolTip("\n".join(names))
+        dialog.kind_logo.hide()
         self.last_link_dialog = dialog
         dialog.exec()
 

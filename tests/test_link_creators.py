@@ -220,7 +220,7 @@ class LinkCreatorsTests(unittest.TestCase):
         page.set_checked_ids({skales, demo.identifier})
         menu = page.selection_menu(urban)  # right-click Urban Cuts while others are selected
         self.widgets.append(menu)
-        actions = [a for a in menu.actions() if a.text() == "Link Creator"]
+        actions = [a for a in menu.actions() if a.text() == "Link / Unlink Creator"]  # renamed in v1.26.0
         self.assertEqual(len(actions), 1)
         self.assertFalse(actions[0].icon().isNull())
         self.assertEqual(menu.link_target, urban)
@@ -241,10 +241,14 @@ class LinkCreatorsTests(unittest.TestCase):
         menu2 = page.selection_menu(skales)
         self.widgets.append(menu2)
         self.assertEqual(menu2.link_target, skales)
-        # empty-space menu has no Link Creator
+        # v1.26.0: the empty-space menu keeps the selection and Link / Unlink acts on it
         menu3 = page.selection_menu(None)
         self.widgets.append(menu3)
-        self.assertNotIn("Link Creator", [a.text() for a in menu3.actions()])
+        self.assertEqual(menu3.link_targets, [skales])
+        page.clear_selection()
+        menu4 = page.selection_menu(None)  # nothing selected: Link / Unlink disabled
+        self.widgets.append(menu4)
+        self.assertFalse(next(a for a in menu4.actions() if a.text() == "Link / Unlink Creator").isEnabled())
 
     def test_card_right_click_opens_menu_for_that_card(self):
         from PySide6.QtCore import QPoint

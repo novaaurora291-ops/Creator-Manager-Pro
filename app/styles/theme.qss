@@ -912,9 +912,6 @@ QLabel#AssetCardPlatform { font-size: 12px; color: #44443E; }
 QLabel#AssetCardStatValue { font-size: 14px; font-weight: 700; }
 QLabel#AssetCardStatCaption { font-size: 10px; color: #77776F; }
 QFrame#AssetCardDivider { background: #F0F0E9; border: none; }
-QToolButton#AssetCardMenu { background: transparent; border: none; border-radius: 6px; }
-QToolButton#AssetCardMenu:hover { background: #F0FFCC; }
-QToolButton#AssetCardMenu::menu-indicator { image: none; width: 0; }
 QFrame#AssetAvatarRing { background: #FFFFFF; border: none; border-radius: 14px; }
 QLabel#AssetMoreCreators {
     background: #F0FFCC;
@@ -1277,9 +1274,9 @@ QMenu#AssetSelectionMenu::item {
     border-radius: 6px;
 }
 QMenu#AssetSelectionMenu::item:selected { background: #F0FFCC; }
-QMenu#AssetSelectionMenu::item:disabled { color: #A3A39B; }
+QMenu#AssetSelectionMenu::item:disabled { color: rgba(23, 23, 23, 102); }  /* v1.26.0: 40 % of #171717 */
 QMenu#AssetSelectionMenu::icon { padding-left: 8px; }
-QMenu#AssetSelectionMenu::separator { height: 1px; background: #ECECE5; margin: 5px 6px; }
+QMenu#AssetSelectionMenu::separator { height: 1px; background: #E4E4DD; margin: 5px 6px; }
 
 /* ---- Link Creators dialog (My Assets, v1.13.0) ---- */
 QDialog#LinkCreatorsDialog { background: #FFFFFF; }

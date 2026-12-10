@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QPushButton,
     QSizePolicy,
     QStackedLayout,
@@ -268,17 +267,15 @@ class CreatorStack(QWidget):
 class AssetCard(QFrame):
     """Horizontal asset card: avatar | badges, name, handle, platform; bottom stats row.
 
-    v1.11.0 multi-select: ``set_checked`` shows the lime checkbox next to the 3-dot button and tints the card;
-    Ctrl+click emits ``toggleRequested``; right-click emits ``contextRequested`` (global position).
+    v1.11.0 multi-select: ``set_checked`` shows the lime checkbox at the card's top-right and gives the card a lime
+    border + tint; Ctrl+click emits ``toggleRequested``; right-click emits ``contextRequested`` (global position).
+    v1.26.0: the per-card 3-dot menu is gone (it reserved no space once removed); every card action lives in the
+    page's right-click menu (``AssetsPage.selection_menu``) and the details panel Quick Actions.
     """
 
     clicked = Signal(int)
     toggleRequested = Signal(int)
     contextRequested = Signal(int, QPoint)
-    openRequested = Signal(int)
-    editRequested = Signal(int)
-    monetizationRequested = Signal(int)
-    deleteRequested = Signal(int)
 
     HEIGHT = 178
     MIN_WIDTH = 300
@@ -319,7 +316,6 @@ class AssetCard(QFrame):
         self.check.hide()
         self.check.clicked.connect(lambda _checked=False: self.toggleRequested.emit(self.asset.identifier))
         badges.addWidget(self.check, alignment=Qt.AlignmentFlag.AlignTop)
-        badges.addWidget(self._menu_button(), alignment=Qt.AlignmentFlag.AlignTop)
         info.addLayout(badges)
         info.addSpacing(6)
         name = ElidedLabel(asset.name)
@@ -372,27 +368,6 @@ class AssetCard(QFrame):
         texts.addWidget(caption_label)
         layout.addLayout(texts)
         return layout
-
-    def _menu_button(self) -> QToolButton:
-        identifier = self.asset.identifier
-        button = QToolButton()
-        button.setObjectName("AssetCardMenu")
-        button.setIcon(icon("more", "#55554E", 16))
-        button.setIconSize(QSize(16, 16))
-        button.setFixedSize(22, 22)
-        button.setToolTip("Asset actions")
-        menu = QMenu(button)
-        menu.addAction("Open Asset", lambda: self.openRequested.emit(identifier))
-        menu.addAction("Edit Asset", lambda: self.editRequested.emit(identifier))
-        menu.addAction(
-            "Mark Non-Monetized" if self.asset.monetization == "Monetized" else "Mark as Monetized",
-            lambda: self.monetizationRequested.emit(identifier),
-        )
-        menu.addSeparator()
-        menu.addAction("Delete Asset", lambda: self.deleteRequested.emit(identifier))
-        button.setMenu(menu)
-        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        return button
 
     def set_selected(self, selected: bool) -> None:
         self.setProperty("selected", selected)

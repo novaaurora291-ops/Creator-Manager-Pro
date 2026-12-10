@@ -4,6 +4,34 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.26.0] - 2026-12-10 — My Assets: no 3-dot buttons, lime selected cards, new right-click menu
+### Added
+- My Assets right-click menu rebuilt to the owner's mockup (`AssetsPage.selection_menu`), in this order with black
+  line icons: Select All (check-square), Unselect All (square), divider, Open Asset (external-link), Edit Asset
+  (pencil), Link / Unlink Creator (user-plus), divider, Delete Assets (N) (trash). N = live selection count ("(1)" for
+  one card). Open / Edit / Link reuse the details panel Quick Actions handlers (`open_asset`, `edit_asset`,
+  `link_creator`); Delete Assets (N) uses the existing bulk confirm flow (`delete_selected` -> `_delete_assets`).
+- With 2+ cards selected, Open Asset and Edit Asset stay visible but are disabled at 40 %: text via
+  `QMenu#AssetSelectionMenu::item:disabled { color: rgba(23, 23, 23, 102) }`, icon via a Disabled-mode pixmap painted
+  at 0.4 opacity (`AssetsPage.menu_icon`). One selected card: everything enabled.
+- Link / Unlink Creator for 2+ selected assets: one "Manage Linked Creators" dialog for the group
+  (`AssetsPage.link_creators_group`, header "Link to N selected assets" + asset names). A creator counts as Linked when
+  it is linked to every selected asset; Link adds it to each selected asset that lacks it (duplicates skipped), Unlink
+  removes it from all of them. Saved at once, like the single-asset dialog.
+- Tests `tests/test_v126_asset_context_menu.py` (10). Full suite: 316 tests, 316 passed, 0 failed, 0 skipped.
+### Changed
+- Right-click selection rule (file-manager style, kept from v1.11.0 and now tested on real context-menu events):
+  right-click a selected card keeps the whole multi-selection; right-click an unselected card replaces the selection
+  with that card (also when nothing was selected); right-click empty grid space keeps the selection. All menu actions
+  act on the selection, so "Link / Unlink Creator" is now also offered from empty space (it was card-only).
+- The menu item "Link Creator" is now "Link / Unlink Creator" and sits after Edit Asset (it used to be first).
+- `tests/test_assets_multiselect.py` / `tests/test_link_creators.py` updated for the new order / label.
+### Removed
+- The 3-dot (more) button on every asset card and its menu (Open / Edit / Mark as Monetized / Delete). No space is
+  reserved for it; the selection checkbox now sits alone in the card's top-right corner. Mark as Monetized /
+  Non-Monetized stays in the details panel Quick Actions. Unused `AssetCard` signals (`openRequested`,
+  `editRequested`, `monetizationRequested`, `deleteRequested`) and the `QToolButton#AssetCardMenu` styles removed.
+
 ## [1.25.0] - 2026-12-10 — Video Details player: new control bar, Expand / Collapse, working seek bar, thumbnail poster
 ### Added
 - Expand / Collapse in the Video Details player (`InlineVideoPlayer.set_expanded`, white Expand icon at the right of

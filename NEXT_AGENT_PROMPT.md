@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-10 · **Version:** 1.25.0 · **Branch:** `main`
+**Last updated:** 2026-12-10 · **Version:** 1.26.0 · **Branch:** `main`
 
 ---
 
@@ -169,6 +169,17 @@ ignored while dragging / until a pending seek lands. Streams that drop are re-re
 (`_reconnect`). `pick_format` skips `fragments`, prefers Facebook "hd". Tests `tests/test_v125_player.py` (12).
 Full suite 306 tests, 306 passed, 0 failed, 0 skipped. Live (PC, temp data): seeks 0:24 / 0:10 / 0:18 landed exactly (decoded frame within 0.4 s) on a local
 file and the Instagram Reel stream, in normal and expanded view; expand/collapse kept position and play/pause.
+**v1.26.0:** My Assets cards lost their 3-dot buttons (no reserved space); selected cards = lime 2 px border + tint +
+lime checkbox top-right. Right-click menu (`AssetsPage.selection_menu`): Select All, Unselect All, ─, Open Asset,
+Edit Asset, Link / Unlink Creator, ─, Delete Assets (N), black icons (check-square, square, external-link, pencil,
+user-plus, trash). Rule: right-click a selected card keeps the multi-selection, an unselected card replaces it, empty
+space keeps it. Open / Edit disabled at 40 % (text rgba + `menu_icon` Disabled pixmap) for 0 or 2+ selected. Link /
+Unlink for 2+ = one group Manage Linked Creators dialog (`link_creators_group`; Linked = linked to all; Link adds to
+every selected asset, Unlink removes from all). Mark as Monetized only in details Quick Actions now.
+Tests `tests/test_v126_asset_context_menu.py` (10). Full suite 316 tests, 316 passed, 0 failed, 0 skipped.
+Verified ON SCREEN (owner watched): real visible window, temp data, driven step by step; real-screen screenshots
+`C:\Users\Public\cmp_v126_shots\live_*.png`. Owner rule: visual checks run the real window visibly (not offscreen) with
+pauses; only the unittest suite stays offscreen.
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,
