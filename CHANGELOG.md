@@ -1,9 +1,34 @@
 
 
+
 # CHANGELOG.md
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.27.0] - 2026-12-10 — Video Manager "All Niches" cascading menu
+### Added
+- "All Niches" filter is a cascading menu (`app/widgets/niche_filter.py`, `NicheFilterButton` + `NicheCascadePopup`,
+  owner's mockup): white menu directly below the button (left edges aligned) with black outline icons — All Niches
+  (grid), Hair & Beauty (scissors), Comedy & Skits (smile), Lifestyle (coffee), Tech & Gaming (gamepad), Fitness
+  (dumbbell); hovered row pale lime, rows with sub-niches carry a right chevron. Hair & Beauty opens a flyout right
+  next to its row (left of the menu when the app window has no room) with a slim scrollbar: All Hair Sub-Niches,
+  Dreadlocks, Silk Press, Box Braids, Twists, Taper/Fade, 360 Waves, Edge Control, then the other hair sub-niches;
+  the selected sub-niche is lime. Both panels are clamped to the space inside the app window and scroll when needed.
+  Keyboard: Up / Down / Right / Left / Enter / Esc.
+- Central niche taxonomy `app/data/niche_taxonomy.py` (`get_taxonomy()`, `group_by_label`, `icon_for`,
+  `group_for_niche`, `group_for_sub_niche`, `sub_niches_for`, `all_sub_niches`, `extra_niches`, `niche_matches`):
+  the menu rows, icons and sub-niches all come from here (ready to be swapped for a DB-backed taxonomy).
+- Icons `scissors`, `smile`, `coffee`, `gamepad`, `dumbbell`. Tests `tests/test_v127_niche_cascade.py` (12). Full suite (after
+  rebase on v1.26.0): 328 tests, 328 passed, 0 failed, 0 skipped.
+### Changed
+- Niche filter semantics: picking a sub-niche sets niche = its group + that sub-niche and filters the table; "All Hair
+  Sub-Niches" clears only the sub-niche; "All Niches" resets both. The All Sub-Niches control lists the selected
+  niche's sub-niches (all of them for All Niches), shows the cascade's sub-niche, and choosing one there updates the
+  cascade (its niche follows). Clear Filters resets both.
+- The niche filter now matches display groups: Hair & Beauty covers the five stored hair categories; stored niches no
+  group covers (Education, Automotive, custom text) get their own extra menu row while videos use them.
+### Fixed
+- "&" in niche names is not turned into a keyboard mnemonic on the button ("Hair & Beauty", not "Hair _Beauty").
 ## [1.26.0] - 2026-12-10 — My Assets: no 3-dot buttons, lime selected cards, new right-click menu
 ### Added
 - My Assets right-click menu rebuilt to the owner's mockup (`AssetsPage.selection_menu`), in this order with black

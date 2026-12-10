@@ -1,10 +1,11 @@
 
 
+
 # NEXT_AGENT_PROMPT.md — paste this to the next AI agent
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-10 · **Version:** 1.26.0 · **Branch:** `main`
+**Last updated:** 2026-12-10 · **Version:** 1.27.0 · **Branch:** `main`
 
 ---
 
@@ -180,6 +181,14 @@ Tests `tests/test_v126_asset_context_menu.py` (10). Full suite 316 tests, 316 pa
 Verified ON SCREEN (owner watched): real visible window, temp data, driven step by step; real-screen screenshots
 `C:\Users\Public\cmp_v126_shots\live_*.png`. Owner rule: visual checks run the real window visibly (not offscreen) with
 pauses; only the unittest suite stays offscreen.
+**v1.27.0:** Video Manager "All Niches" cascading menu (`app/widgets/niche_filter.py`: `NicheFilterButton` with a
+QComboBox-like API + `NicheCascadePopup` = menu + flyout in one masked `Qt.Popup`). Rows / icons / sub-niches come
+ONLY from `app/data/niche_taxonomy.py::get_taxonomy()` (+ helpers `group_by_label`, `icon_for`, `group_for_niche`,
+`group_for_sub_niche`, `sub_niches_for`, `extra_niches`, `niche_matches`). `VideosPage.filters["niche"]` now holds a
+group label ("Hair & Beauty") or an extra stored niche; `set_niche_selection(niche, sub)` keeps the button, the All
+Sub-Niches combo and the table in sync. Next planned: DB-backed taxonomy (10 main niches, Lucide icons) shared with the
+Creators filter panel — swap `get_taxonomy()`'s body. Tests `tests/test_v127_niche_cascade.py` (12); full suite 328/328 passed; verified on the
+real screen at 1280x760 and maximized.
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,

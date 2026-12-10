@@ -529,6 +529,32 @@ QListWidget#CreatorFilterList QScrollBar::handle:vertical { background: #CFCFC5;
 QListWidget#CreatorFilterList QScrollBar::handle:vertical:hover { background: #B4B4AA; }
 QLabel#CreatorFilterEmpty { background: transparent; font-size: 12px; color: #8A8A80; }
 
+/* v1.27.0: Video Manager "All Niches" cascading menu (app/widgets/niche_filter.py) */
+QPushButton#NicheFilterButton {
+    background: #F7F8F1;
+    border: 1px solid #DDDDD4;
+    border-radius: 8px;
+    padding: 0 30px 0 10px;
+    font-size: 11px;
+    text-align: left;
+    color: #171717;
+}
+QPushButton#NicheFilterButton:hover { border-color: #B6D878; }
+QPushButton#NicheFilterButton:pressed, QPushButton#NicheFilterButton:focus { border-color: #A7D33C; }
+QPushButton#NicheFilterButton[active="true"] { background: #F0FAD9; border-color: #B6D878; font-weight: 600; }
+QWidget#NicheCascadePopup { background: transparent; }
+QFrame#NicheMenuPanel, QFrame#NicheFlyoutPanel { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 10px; }
+QListWidget#NicheMenuList, QListWidget#NicheFlyoutList { background: transparent; border: none; outline: none; }
+QListWidget#NicheMenuList::item, QListWidget#NicheFlyoutList::item { border: none; }
+QListWidget#NicheMenuList QScrollBar:vertical, QListWidget#NicheFlyoutList QScrollBar:vertical {
+    width: 5px; margin: 2px 0 2px 2px; background: transparent;
+}
+QListWidget#NicheMenuList QScrollBar::handle:vertical, QListWidget#NicheFlyoutList QScrollBar::handle:vertical {
+    background: #CFCFC5; border-radius: 2px; min-height: 28px;
+}
+QListWidget#NicheMenuList QScrollBar::handle:vertical:hover,
+QListWidget#NicheFlyoutList QScrollBar::handle:vertical:hover { background: #B4B4AA; }
+
 /* v1.23.0: Creators pagination bar under the cards grid (app/widgets/pagination.py) */
 QFrame#PaginationBar { background: transparent; }
 QLabel#PaginationCounter { color: #55554F; font-size: 12px; }

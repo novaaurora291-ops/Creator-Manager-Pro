@@ -76,6 +76,8 @@ app/
                             badge, name, "@handle • IG"), Up / Down / Enter / Esc, choice kept by creator ID
     creator_filter.py       Video Manager "All Creators" multi-select dropdown (v1.23.0): CreatorFilterButton + popup
                             (search, checkbox / serial / avatar + badge / @username rows, OR filter, QComboBox-like API)
+    niche_filter.py         Video Manager "All Niches" cascading menu (v1.27.0): NicheFilterButton (QComboBox-like API)
+                            + NicheCascadePopup (menu + flyout in one masked Qt.Popup, window-clamped, flips left)
     pagination.py           Shared pagination (v1.23.0): PaginationBar (counter, Prev / pages / Next, "30 / page"),
                             page_bounds, showing_text, page_numbers (also used by VideosPage.page_numbers)
   resources/brand_logos.py  Full-colour Instagram / TikTok / YouTube / Facebook logos as inline SVG (BrandLogo, brand_pixmap)
@@ -111,6 +113,8 @@ tests/test_asset_import.py  Add Asset Auto Import: parsing, fetch/Gemini jobs, d
 tests/test_creator_picker.py  Import Excel "Assign unmatched" picker: name / @handle search, same-name by ID, keyboard, assign
 tests/test_v123_pagination_creator_filter.py  Creators pagination (34 creators: counter, Prev / Next, reset to page 1)
                             + Video Manager creator multi-select (search, OR filter, ticks across searches, All reset)
+tests/test_v127_niche_cascade.py  "All Niches" cascade: rows/icons order, placement, flyout side, height clamp, filter
+                            sync both ways, reset semantics, keyboard, extra niche rows, central taxonomy
 tests/test_v124_video_media.py  Thumbnails (local frame, cache, remote mocked, Play icon), checkbox geometry, in-panel
                             player (local plays, stream mocked, failure + fallback, page row Play); fixture video_fixture.py
 ```
@@ -386,6 +390,19 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   -> `VideosPage.show_focus_preview` = the WebView2 phone frame, unchanged).
 - Cookies: `video_media.platform_cookies(platform)` decrypts the Platform Accounts cookies (DPAPI) and hands them to
   `yt_dlp.YoutubeDL.cookiejar` in memory; no cookie file is written and errors never echo URLs.
+
+## Niche taxonomy + "All Niches" cascade v1.27.0
+- `app/data/niche_taxonomy.py` is the single source of main niches (`NicheGroup`: label, icon, stored niches it covers,
+  keywords, sub-niches, "All ... Sub-Niches" label). Read it ONLY through `get_taxonomy()` and the helpers; a future
+  DB-backed taxonomy replaces `get_taxonomy()` only. Stored creator / video niches are unchanged (raw strings); the
+  groups are a display / filter layer (`group_for_niche`: exact member match, then keywords; else an extra row).
+- `VideosPage`: `filters["niche"]` = "All" / group label / extra niche; `filters["sub_niche"]` = "All" / sub-niche.
+  `NicheFilterButton.selectionChanged(niche, sub)` -> `set_niche_selection` -> `_sync_sub_niche_combo` (list = the
+  niche's sub-niches, all for All Niches); the combo's change -> `set_filter("sub_niche")` -> niche follows the
+  sub-niche's group. `reload_saved_videos` -> `refresh_niche_filter` (extra rows follow the videos).
+- Popup geometry (global): menu at button bottom + 4, height = min(content, 12 rows, space to window bottom - 8);
+  flyout top = hovered row top, height = min(content, 8 rows, window height), shifted up to fit; right of the menu,
+  left when it would leave the window. One `Qt.Popup` holds both panels (union geometry + rounded mask).
 
 ## Video Details player v1.25.0 (control bar, Expand / Collapse, seek, poster)
 - Poster: `PlayerPoster.set_video(video)` -> `thumbnail_provider().request(...)` (same cache as the table); memory hit

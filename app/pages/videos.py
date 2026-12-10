@@ -22,7 +22,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.data.sample_data import AUDIO_TYPES, CREATOR_NICHES, HAIR_NICHES
+from app.data.niche_taxonomy import (
+    ALL_SUB_NICHES,
+    all_sub_niches,
+    extra_niches,
+    group_for_sub_niche,
+    is_group,
+    niche_matches,
+    sub_niches_for,
+)
+from app.data.sample_data import AUDIO_TYPES
 from app.data.sample_data import CREATOR_RECORDS
 from app.data.video_data import (
     DOWNLOAD_STATUSES,
@@ -42,6 +51,7 @@ from app.storage.creator_store import creator_store, display_username, normalize
 from app.storage.library_store import library_store
 from app.widgets.common import IconLabel
 from app.widgets.creator_filter import CreatorFilterButton
+from app.widgets.niche_filter import NicheFilterButton
 from app.widgets.pagination import page_numbers as shared_page_numbers
 from app.widgets.video_details import VideoDetailsPanel
 from app.widgets.video_preview import FocusVideoPreview
@@ -151,6 +161,14 @@ class VideosPage(QWidget):
         button.selectionChanged.connect(self.set_creator_filter)
         return button
 
+    def _niche_filter(self) -> NicheFilterButton:
+        """v1.27.0: "All Niches" cascading menu (niche groups + Hair & Beauty sub-niche flyout)."""
+        button = NicheFilterButton()
+        button.setFixedSize(180, 36)
+        button.set_extra_niches(extra_niches(video.niche for video in self.videos))
+        button.selectionChanged.connect(self.set_niche_selection)
+        return button
+
     @staticmethod
     def _creator_filter_options(usernames: list[str]) -> list[vi.CreatorOption]:
         from app.services.creator_photos import creator_photo
@@ -177,12 +195,11 @@ class VideosPage(QWidget):
         self.filter_layout.setContentsMargins(0, 0, 0, 0)
         self.filter_layout.setSpacing(8)
         usernames = self._creator_usernames()
-        niches = [niche for niche in CREATOR_NICHES if any(video.niche == niche for video in self.videos)]
-        sub_niches = [name for names in HAIR_NICHES.values() for name in names]
+        sub_niches = all_sub_niches()
         self.filter_combos = {
             "creator": self._creator_filter(usernames),
-            "niche": self._filter_combo("niche", "All Niches", niches, 180),
-            "sub_niche": self._filter_combo("sub_niche", "All Sub-Niches", sub_niches, 175),
+            "niche": self._niche_filter(),
+            "sub_niche": self._filter_combo("sub_niche", ALL_SUB_NICHES, sub_niches, 175),
             "audio": self._filter_combo("audio", "All Audio Types", list(AUDIO_TYPES), 205),
             "download": self._filter_combo("download", "All Download Status", DOWNLOAD_STATUSES, 180),
             "upload": self._filter_combo("upload", "All Upload Status", UPLOAD_STATUSES, 170),
@@ -384,9 +401,20 @@ class VideosPage(QWidget):
         self.selected_creators = set(button.selected_usernames())
         self.filters["creator"] = self._creator_filter_text()
 
+    def refresh_niche_filter(self) -> None:
+        """Extra niche rows follow the videos; a selected extra niche that has no videos left resets to All."""
+        button = self.filter_combos["niche"]
+        button.blockSignals(True)
+        button.set_extra_niches(extra_niches(video.niche for video in self.videos))
+        button.blockSignals(False)
+        if (button.niche, button.sub_niche) != (self.filters["niche"], self.filters["sub_niche"]):
+            self.filters["niche"], self.filters["sub_niche"] = button.niche, button.sub_niche
+            self._sync_sub_niche_combo()
+
     def reload_saved_videos(self) -> None:
         self.videos = [video for video in self.videos if video.saved_id is None] + self._load_saved_videos()
         self.refresh_creator_filter()
+        self.refresh_niche_filter()
         self.refresh_all()
 
     def creator_options(self) -> list[vi.CreatorOption]:
@@ -469,8 +497,8 @@ class VideosPage(QWidget):
         for video in self.videos:
             if self.selected_creators and video.username not in self.selected_creators:
                 continue  # v1.23.0: several ticked creators = their videos together (OR)
-            if self.filters["niche"] != "All" and video.niche != self.filters["niche"]:
-                continue
+            if not niche_matches(video.niche, self.filters["niche"]):
+                continue  # v1.27.0: niche filter = display group (Hair & Beauty covers the hair categories)
             if self.filters["sub_niche"] != "All" and self.filters["sub_niche"] not in video.sub_niches:
                 continue
             if self.filters["audio"] != "All" and self.filters["audio"] not in video.audio_types:
@@ -582,9 +610,39 @@ class VideosPage(QWidget):
         self.refresh_all()
 
     def set_filter(self, key: str, text: str) -> None:
-        self.filters[key] = "All" if text.startswith("All ") else text
+        value = "All" if text.startswith("All ") else text
+        if key == "sub_niche":
+            # v1.27.0: the All Sub-Niches control and the cascade menu share one selection
+            niche = group_for_sub_niche(value) or self.filters["niche"] if value != "All" else self.filters["niche"]
+            self.set_niche_selection(niche, value)
+            return
+        self.filters[key] = value
         self.current_page = 1
         self.refresh_all()
+
+    def set_niche_selection(self, niche: str, sub_niche: str = "All") -> None:
+        """v1.27.0: niche + sub-niche from the cascade menu or the All Sub-Niches control (kept in sync)."""
+        button = self.filter_combos["niche"]
+        button.blockSignals(True)
+        button.set_selection(niche, sub_niche)
+        button.blockSignals(False)
+        self.filters["niche"], self.filters["sub_niche"] = button.niche, button.sub_niche
+        self._sync_sub_niche_combo()
+        self.current_page = 1
+        self.refresh_all()
+
+    def _sync_sub_niche_combo(self) -> None:
+        """The All Sub-Niches list follows the niche (its sub-niches; every sub-niche for All Niches) and shows the
+        selected sub-niche."""
+        combo = self.filter_combos["sub_niche"]
+        niche, sub = self.filters["niche"], self.filters["sub_niche"]
+        values = all_sub_niches() if niche == "All" else list(sub_niches_for(niche)) if is_group(niche) else []
+        combo.blockSignals(True)
+        if [combo.itemText(i) for i in range(combo.count())] != [ALL_SUB_NICHES, *values]:
+            combo.clear()
+            combo.addItems([ALL_SUB_NICHES, *values])
+        combo.setCurrentText(sub if sub != "All" and sub in values else ALL_SUB_NICHES)
+        combo.blockSignals(False)
 
     def set_creator_filter(self, usernames) -> None:
         """v1.23.0: ticked creators from the "All Creators" dropdown ([] = All Creators)."""
@@ -614,6 +672,7 @@ class VideosPage(QWidget):
             combo.blockSignals(False)
         for key in self.filters:
             self.filters[key] = "All"
+        self._sync_sub_niche_combo()
         self.selected_creators = set()
         self.active_tab = "All Videos"
         self.status_buttons["All Videos"].setChecked(True)

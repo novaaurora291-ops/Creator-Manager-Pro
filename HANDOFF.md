@@ -1,12 +1,13 @@
 
 
+
 # HANDOFF.md — Latest State & Next Steps
 
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-10
-**Version:** 1.26.0
+**Version:** 1.27.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -60,6 +61,9 @@
   right-click menu is Select All / Unselect All / Open Asset / Edit Asset / Link / Unlink Creator / Delete Assets (N)
   with icons and two dividers; Open / Edit are disabled at 40 % when 2+ cards are selected; Link / Unlink works on all
   selected assets.
+- v1.27.0: Video Manager "All Niches" is a cascading menu (icons, pale-lime hover, Hair & Beauty sub-niche flyout,
+  heights clamped to the app window); sub-niche pick filters + syncs the All Sub-Niches control both ways. Niches,
+  sub-niches and icons come from one module: `app/data/niche_taxonomy.py::get_taxonomy()`.
 - 2026-12-10: the owner's Instagram TEST account cookies were saved into the real Platform Accounts settings
   (Connected); settings backup in `<data dir>/settings_backups/settings_before_v124_ig_cookie_20261210_183322.json`.
 
@@ -74,7 +78,33 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.26.0 My Assets: no 3-dot buttons, lime selected cards, new right-click menu (2026-12-10)
+## Last change — v1.27.0 Video Manager "All Niches" cascading menu (2026-12-10)
+- Owner request (mockup `image-605bb3ce7548.webp`): menu under the All Niches button, outline icons, pale lime hover +
+  chevron, flyout of Hair & Beauty sub-niches right of the row (slim scrollbar, lime selected), sub-niche pick filters
+  and syncs All Sub-Niches, "All Hair Sub-Niches" clears only the sub-niche, "All Niches" resets both, heights inside
+  the window, flyout flips left on overflow.
+- Files: new `app/data/niche_taxonomy.py`, new `app/widgets/niche_filter.py`, `app/pages/videos.py` (`_niche_filter`,
+  `set_niche_selection`, `_sync_sub_niche_combo`, `refresh_niche_filter`, `set_filter` sub-niche sync, `niche_matches`
+  in `_filtered_videos`, Clear Filters), `app/resources/icons.py` (5 icons), `app/styles/theme.qss` (NicheFilter
+  block), new `tests/test_v127_niche_cascade.py` (12 tests).
+- Design: both panels live in ONE `Qt.Popup` window (union geometry + window mask, a click in the gap = outside), so
+  pointer moves between menu and flyout need no nested popup grabs; the flyout opens/switches after a 140 ms hover.
+- Mapping decisions (stored data unchanged): Hair & Beauty = the 5 `HAIR_NICHES` categories (+ "Hair & Beauty" /
+  "Hair" / "Beauty"); sub-niches = every `HAIR_NICHES` sub-niche, mockup seven first. Comedy & Skits = Comedy;
+  Lifestyle = Lifestyle, Fashion, Food, Travel, Motivation; Tech & Gaming = Tech, Gaming; Fitness = Fitness, Health.
+  Free-text niches match by keyword; unmatched niches (Education, Automotive, Art & Design, custom) become extra rows
+  ("tag" icon) only while videos use them. Only Hair & Beauty has sub-niches in the data model -> only it has a chevron.
+- Verified ON THE REAL SCREEN (PC, temp data dir seeded with 8 saved videos in Comedy / Lifestyle / Fashion / Tech /
+  Fitness, real pointer glide + clicks, ~2.6 s pauses) at 1280x760 and maximized 2560x1400: menu below the button
+  inside the window, hover opened the flyout, Edge Control -> 3 rows + All Sub-Niches "Edge Control", reopen shows the
+  selection lime, All Hair Sub-Niches -> 32 rows, All Sub-Niches "Box Braids" -> cascade synced (8 rows), All Niches
+  -> 40 rows, Comedy & Skits -> 2 rows. Screenshots `C:\Users\Public\cmp_v127_shots\`.
+- Tests: full suite 328 tests, 328 passed, 0 failed, 0 skipped (`python -m unittest discover -s tests`, offscreen,
+  fresh temp CMP_DATA_DIR, 731 s, after rebase on v1.26.0; real data not touched).
+- Next: the owner plans a DB-backed taxonomy (10 main niches + sub-niches, Lucide icons) shared by the Creators filter
+  panel and Video Manager — replace `get_taxonomy()`'s body; the widgets need no change.
+
+## Previous change — v1.26.0 My Assets: no 3-dot buttons, lime selected cards, new right-click menu (2026-12-10)
 - Owner request (mockup: two lime-selected cards + right-click menu): remove the cards' 3-dot buttons; selected cards
   lime border + lime checkbox top-right; right-click keeps the selection; menu Select All, Unselect All, divider, Open
   Asset, Edit Asset, Link / Unlink Creator, divider, Delete Assets (N) with icons; Open / Edit 40 % + disabled at 2+.

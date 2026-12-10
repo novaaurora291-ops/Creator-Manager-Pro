@@ -29,6 +29,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P1] [videos] Video Details player really plays in the panel (local file or yt-dlp stream with saved cookies;
       Instagram fallback = Reel preview) (v1.24.0).
 - [x] [P2] [videos] Header + row checkboxes clipped in the Video Manager table -> 40 px column, equal centred boxes (v1.24.0).
+- [x] [P2] [videos] Video Manager "All Niches" cascading menu (icons, hover + chevron, Hair & Beauty sub-niche flyout,
+      window-clamped heights, two-way sync with All Sub-Niches, reset semantics) (v1.27.0).
+- [ ] [P2] [data] DB-backed niche taxonomy (10 main niches + sub-niches, Lucide icons) shared by the Creators filter
+      panel and Video Manager: replace `niche_taxonomy.get_taxonomy()`; only Hair & Beauty has sub-niches today.
+- [ ] [P3] [videos] Niche cascade: selection not remembered after a restart; the Creators page niche filter still uses
+      the raw stored niches (not the taxonomy groups).
 - [ ] [P3] [videos] Thumbnail disk cache (`<data dir>/video_thumbnails`) has no size limit / eviction; failed rows are
       retried only after a restart (no "refresh thumbnail" action).
 - [x] [P1] [videos] Video Details seek bar: click / drag did not move the video (QSlider ms range + pageStep 10) ->
