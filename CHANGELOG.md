@@ -4,6 +4,36 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.23.0] - 2026-12-10 — Creators pagination bar + Video Manager "All Creators" multi-select dropdown
+### Added
+- Creators: pagination bar centred directly under the cards grid (new shared `app/widgets/pagination.py`:
+  `PaginationBar`, `page_bounds`, `showing_text`, `page_numbers`): live counter ("Showing 1–30 of 34 creators" /
+  "Showing 31–34 of 34 creators"), Previous / Next arrows (disabled on the first / last page), page number buttons
+  with the lime active page and "…" gaps, and a "30 / page" page-size selector (12 / 24 / 30 / 60 / 100, default 30).
+  `CreatorsPage.current_page / page_size / page_creators() / go_to_page() / next_page() / previous_page() /
+  set_page_size()`. The page resets to 1 when the search, the niche tab, Favorites, the advanced filters / Clear
+  Filters or the page size change. Only the current page's cards are built.
+- Video Manager: "All Creators" filter is a multi-select dropdown (new `app/widgets/creator_filter.py`:
+  `CreatorFilterButton` + `CreatorFilterPopup` + `CreatorFilterDelegate`): opens directly below the button, 320 px
+  wide, full-width "Search creator..." box, slim right scrollbar, first row "All Creators", then rows with checkbox,
+  serial number (1., 2., …), round avatar with the platform badge on its corner (saved photo via the v1.22.0
+  `creator_avatar`, else the same drawn portrait the table uses) and the full @username. Ticked rows get a pale lime
+  highlight and a lime checkbox with a dark tick; the popup stays open for more ticks. Several creators = their videos
+  together (OR). Ticks survive search changes; "All Creators" clears them. Search = `video_import.filter_creators`
+  (username with / without @ and display name).
+- `chevron-left` icon; `tests/test_v123_pagination_creator_filter.py` (11 tests).
+### Changed
+- `CreatorsPage`: the old top-right "Showing X of Y creators" label is hidden (the counter lives in the bar now); the
+  "N selected" row only takes space while it shows something. Multi-select now spans every page of the current
+  results (Select All selects all filtered creators, paging keeps the selection; a filter change still drops creators
+  it hides). Old cards are hidden before `deleteLater`, so no stale cards flash when the page changes.
+- `VideosPage`: `selected_creators` (set of "@name") replaces the single `filters["creator"]` match (that key now just
+  mirrors the choice); `set_creator_filter()`; `refresh_creator_filter()` keeps ticks of creators that still have
+  videos; `clear_filters()` clears the ticks. `CreatorFilterButton` keeps `currentText` / `setCurrentText("@name")` /
+  `setCurrentIndex(0)`, so Import Excel's "show the imported creator" step and older tests work unchanged.
+  `VideosPage.page_numbers` now delegates to the shared `pagination.page_numbers` (same output).
+- Styles: `app/styles/theme.qss` (CreatorFilter + PaginationBar blocks).
+
 ## [1.22.0] - 2026-12-10 — Import Excel "Assign unmatched": searchable creator picker
 ### Added
 - New `app/widgets/creator_picker.py` (`CreatorPicker` trigger + `CreatorPickerPopup` + `CreatorRowDelegate`): clicking

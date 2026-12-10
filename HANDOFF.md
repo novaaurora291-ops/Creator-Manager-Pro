@@ -6,7 +6,7 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-10
-**Version:** 1.22.0
+**Version:** 1.23.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
 ## Current state
@@ -45,6 +45,10 @@
   Platform creator match, editable mapping, duplicates skipped; imported videos live in `library_store.videos`.
   v1.22.0: "Assign unmatched" is a searchable creator picker (name / @handle, avatar + platform badge, keyboard,
   selection by creator ID).
+- v1.23.0: Creators has a pagination bar centred under the cards grid (counter "Showing 1–30 of 34 creators",
+  Prev / Next, lime active page, "30 / page" selector; back to page 1 on search / filter / page-size change).
+  Video Manager "All Creators" is a multi-select dropdown (search, checkbox + serial + avatar/badge + @username,
+  OR filter, ticks kept across searches, "All Creators" resets).
 
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue
@@ -57,7 +61,29 @@
   (Instagram session check answered HTTP 302 on 2026-12-06 ~22:00 PKT) — owner: Test Instagram in Settings, refresh
   cookies if it is not Connected, then Retry Failed.
 
-## Last change — v1.22.0 Import Excel "Assign unmatched" searchable creator picker (2026-12-10)
+## Last change — v1.23.0 Creators pagination bar + Video Manager "All Creators" multi-select (2026-12-10)
+- Owner request (with two reference screenshots): (1) Creators pagination bar at the bottom-centre of the cards grid,
+  live counter, Prev / Next, lime active page, "30 / page"; 34 creators -> "Showing 1–30 of 34 creators" on page 1 and
+  "Showing 31–34 of 34 creators" on page 2; reset to page 1 on search / filter / page-size change. (2) Video Manager
+  "All Creators" dropdown below the button, 310–340 px, full-width "Search creator...", slim scrollbar, "All Creators"
+  first, rows = checkbox / serial / avatar with platform badge / full @username, pale lime selected rows, lime checkbox
+  with dark tick, multi-select OR filter, ticks kept across searches, "All Creators" resets.
+- Files: new `app/widgets/pagination.py`, new `app/widgets/creator_filter.py`, `app/pages/creators.py`
+  (`gallery_panel`, `pagination`, `current_page` / `page_size`, `_ordered_creators`, `page_creators`, `go_to_page`,
+  `set_page_size`, selection across pages, hidden old result label, `_sync_result_row`), `app/pages/videos.py`
+  (`CreatorFilterButton`, `_creator_filter_options`, `selected_creators`, `set_creator_filter`,
+  `refresh_creator_filter`, shared `page_numbers`), `app/resources/icons.py` (`chevron-left`), `app/styles/theme.qss`
+  (CreatorFilter + PaginationBar blocks), new `tests/test_v123_pagination_creator_filter.py` (11 tests).
+- Tests: full suite 280 tests, 280 passed, 0 failed, 0 skipped (`python -m unittest discover -s tests`, offscreen, fresh temp CMP_DATA_DIR; the real
+  creators.db was not touched).
+- Verified offscreen on the PC (temp CMP_DATA_DIR seeded with 34 test creators, widgets grabbed to PNG): Creators
+  page 1 "Showing 1–30 of 34 creators" with lime "1", page 2 "Showing 31–34 of 34 creators" with 4 cards, bar centred
+  under the grid beside the details panel; Video Manager dropdown 320 px directly below the button, "All Creators"
+  first, serial numbers, portrait / photo avatars with the Instagram / platform badge, ticked rows pale lime, search
+  "braid" -> 3 rows, two ticks -> "2 creators" and 6 videos. Matches the owner's reference screenshots in layout.
+  Not clicked through on the real screen by the owner yet.
+
+## Previous change — v1.22.0 Import Excel "Assign unmatched" searchable creator picker (2026-12-10)
 - Owner request: rebuild the "Select creator…" dropdown next to "Assign unmatched" (no mockup image was supplied; built
   from the written description): popup directly below the trigger, search box with magnifying glass + placeholder
   "Search name or @username...", rows = small round avatar (photo or initials) with platform logo on its corner, bold
@@ -363,9 +389,11 @@
 1. Instagram: Test in Settings; if not Connected, paste fresh cookies; then Retry Failed on the bulk / Add Asset rows.
 2. Ask the owner whether the Auto Import tab needs a "Clear queue" action (Clear is text-box only since v1.10.0) and
    whether a third Saving mode is wanted.
-3. P1: wire the Video Manager page to `library_store`; decide whether to drop the demo assets on My Assets.
-4. Ask the owner whether My Assets needs a "Restore deleted demo assets" action, Shift+click range select or Ctrl+A.
-5. Then P2 items from `BACKLOG.md`.
+3. Owner: click through the v1.23.0 Creators pagination and the Video Manager "All Creators" dropdown on the real
+   screen; ask whether the page size and the creator ticks should be remembered after a restart.
+4. Decide whether to drop the demo assets on My Assets and the 32 demo videos in Video Manager.
+5. Ask the owner whether My Assets needs a "Restore deleted demo assets" action, Shift+click range select or Ctrl+A.
+6. Then P2 items from `BACKLOG.md`.
 
 ## Known risks / gotchas
 - Never create `QWebView` eagerly; never make the main window translucent (see `AGENTS.md` §3).

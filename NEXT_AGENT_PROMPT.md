@@ -4,7 +4,7 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-10 · **Version:** 1.22.0 · **Branch:** `main`
+**Last updated:** 2026-12-10 · **Version:** 1.23.0 · **Branch:** `main`
 
 ---
 
@@ -132,6 +132,15 @@ platform badge, bold name, grey "@handle • IG"; Up / Down / Enter / Esc / clic
 (`select_creator_id`, `VideoImportDialog._option_index`). The picker keeps the QComboBox-like API, so
 `apply_bulk_creator` is unchanged. Tests `tests/test_creator_picker.py`; full suite 269 tests, 269 passed, 0 failed, 0 skipped.
 Open question for the owner: use the same picker for the per-row Creator dropdowns too?
+**v1.23.0:** Creators pagination bar centred under the cards grid (`app/widgets/pagination.py` `PaginationBar`,
+`page_bounds`, `showing_text`, shared `page_numbers`): "Showing 1–30 of 34 creators", Prev / Next, lime active page,
+"30 / page" (12/24/30/60/100); `CreatorsPage.current_page / page_size / go_to_page / set_page_size`, reset to page 1
+on search / niche tab / Favorites / advanced filters / Clear Filters / page size; multi-select spans all pages.
+Video Manager "All Creators" = `app/widgets/creator_filter.py` `CreatorFilterButton` (popup 320 px below the button,
+"Search creator...", "All Creators" row, checkbox / serial / avatar + badge / @username, pale lime ticks, OR filter via
+`VideosPage.selected_creators`, ticks kept across searches, QComboBox-like `setCurrentText` kept). Tests
+`tests/test_v123_pagination_creator_filter.py`; full suite 280 tests, 280 passed, 0 failed, 0 skipped.
+Open questions for the owner: remember page size / creator ticks after a restart?
 **v1.18.0:** Dashboard Platform Distribution brand icons + Recent Creators five equal tiles (`tests/test_dashboard_layout.py`).
 
 **v1.14.0:** Edit Asset form uses `LinkedCreatorsPicker` (search name/@handle, live "N selected", avatar/initials,
@@ -139,7 +148,8 @@ Open question for the owner: use the same picker for the per-row Creator dropdow
 Tests in `tests/test_asset_linked_picker.py`; 188 tests pass.
 
 **In progress:** Instagram session looked limited on 2026-12-06 (HTTP 302): owner should Test Instagram in Settings and
-refresh cookies if needed, then Retry Failed. Next P1: wire the Video Manager page to `library_store`. Ask the owner
+refresh cookies if needed, then Retry Failed. Owner still has to click through v1.23.0 on the real screen (only
+offscreen-rendered so far). Video Manager already reads `library_store` (v1.19.0). Ask the owner
 whether to remove the demo assets from My Assets, and whether Auto Import needs a "Clear queue" action.
 
 **Next task after that:** P2 items from `BACKLOG.md`.

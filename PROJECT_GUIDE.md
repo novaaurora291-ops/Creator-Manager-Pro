@@ -68,6 +68,10 @@ app/
     asset_import.py         Add Asset > Auto Import tab: URLs box, Gemini Auto-Analyze toggle, Detected Assets table, Edit dialog
     creator_picker.py       Searchable creator picker (v1.22.0): CreatorPicker trigger + popup (search, avatar + platform
                             badge, name, "@handle • IG"), Up / Down / Enter / Esc, choice kept by creator ID
+    creator_filter.py       Video Manager "All Creators" multi-select dropdown (v1.23.0): CreatorFilterButton + popup
+                            (search, checkbox / serial / avatar + badge / @username rows, OR filter, QComboBox-like API)
+    pagination.py           Shared pagination (v1.23.0): PaginationBar (counter, Prev / pages / Next, "30 / page"),
+                            page_bounds, showing_text, page_numbers (also used by VideosPage.page_numbers)
   resources/brand_logos.py  Full-colour Instagram / TikTok / YouTube / Facebook logos as inline SVG (BrandLogo, brand_pixmap)
   services/
     import_links.py         Bulk import link parsing: platform detection, handle normalisation, duplicates, xlsx/csv/txt
@@ -97,6 +101,8 @@ tests/test_bulk_import_v110.py  Auto Import v1.10.0 layout: Add to Queue / Paste
                             persistence (Saving mode, Gemini, Headless), hidden options, footer actions
 tests/test_asset_import.py  Add Asset Auto Import: parsing, fetch/Gemini jobs, dialog rows + statuses, edit, save, page refresh
 tests/test_creator_picker.py  Import Excel "Assign unmatched" picker: name / @handle search, same-name by ID, keyboard, assign
+tests/test_v123_pagination_creator_filter.py  Creators pagination (34 creators: counter, Prev / Next, reset to page 1)
+                            + Video Manager creator multi-select (search, OR filter, ticks across searches, All reset)
 ```
 
 ## 4. Navigation
@@ -326,3 +332,17 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   `CreatorOption.name / photo_path / palette` (display only, `compare=False`) come from
   `creator_photos.creator_photo(creator)` in `VideosPage.creator_options()`. Selection is by `creator_id`
   (`select_creator_id`, `VideoImportDialog._option_index`).
+
+## Creators pagination + Video Manager creator multi-select (v1.23.0)
+- Creators: `CreatorsPage._build_body` wraps `gallery_scroll` + `PaginationBar` in `gallery_panel` (the bar is
+  centred under the grid, the details panel stays beside it). `refresh_gallery` slices `_ordered_creators()` (filtered,
+  Quick Add's fresh creators first) with `page_bounds(total, current_page, page_size)` and builds cards for that page
+  only; Quick Add skeleton cards show on page 1 only. `set_search` / `set_category` / `set_favorites_only` /
+  `apply_advanced_filters` / `clear_filters` / `set_page_size` set `current_page = 1`. Multi-select keys are checked
+  against `_filtered_creators()` (all pages), so Select All / Link to Asset cover every page of the current results.
+- Video Manager: `filter_combos["creator"]` is a `CreatorFilterButton` (not a QComboBox). Options =
+  `VideosPage._creator_filter_options(usernames)` -> `vi.CreatorOption` (name / photo / palette from
+  `creator_photos.creator_photo(creator_for(username))`). `selectionChanged(list)` -> `VideosPage.set_creator_filter`
+  -> `selected_creators` (OR match in `_filtered_videos`). QComboBox-like `currentText` / `setCurrentText` /
+  `setCurrentIndex` kept for `save_import`, `clear_filters` and tests. Avatars: `creator_filter.filter_avatar`
+  (saved photo -> `creator_picker.creator_avatar`; no photo -> `artwork.avatar` portrait + brand badge).

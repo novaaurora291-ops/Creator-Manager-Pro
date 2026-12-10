@@ -41,6 +41,8 @@ from app.services.import_links import parse_count
 from app.storage.creator_store import creator_store, display_username, normalize_username
 from app.storage.library_store import library_store
 from app.widgets.common import IconLabel
+from app.widgets.creator_filter import CreatorFilterButton
+from app.widgets.pagination import page_numbers as shared_page_numbers
 from app.widgets.video_details import VideoDetailsPanel
 from app.widgets.video_preview import FocusVideoPreview
 from app.widgets.video_table import VideoTable
@@ -53,6 +55,7 @@ class VideosPage(QWidget):
         self.videos = [replace(video) for video in VIDEO_RECORDS]
         self.videos.extend(self._load_saved_videos())
         self.filters = {key: "All" for key in ("creator", "niche", "sub_niche", "audio", "download", "upload")}
+        self.selected_creators: set[str] = set()   # v1.23.0 multi-select creator filter ("@name"s, OR); empty = all
         self.search_text = ""
         self.active_tab = "All Videos"
         self.current_page = 1
@@ -140,6 +143,27 @@ class VideosPage(QWidget):
         combo.currentTextChanged.connect(lambda text, name=key: self.set_filter(name, text))
         return combo
 
+    def _creator_filter(self, usernames: list[str]) -> CreatorFilterButton:
+        """v1.23.0: "All Creators" multi-select dropdown (search, checkboxes, avatars) instead of a plain combo."""
+        button = CreatorFilterButton()
+        button.setFixedSize(165, 36)
+        button.set_creators(self._creator_filter_options(usernames))
+        button.selectionChanged.connect(self.set_creator_filter)
+        return button
+
+    @staticmethod
+    def _creator_filter_options(usernames: list[str]) -> list[vi.CreatorOption]:
+        from app.services.creator_photos import creator_photo
+
+        options = []
+        for username in usernames:
+            creator = creator_for(username)
+            photo = creator_photo(creator, username)
+            options.append(vi.CreatorOption(normalize_username(username), username, creator.platform or "Instagram",
+                                            getattr(creator, "id", None), name=photo.name,
+                                            photo_path=photo.photo_path, palette=photo.palette))
+        return options
+
     def _build_filters(self) -> None:
         self.filter_scroll = QScrollArea()
         self.filter_scroll.setObjectName("VideoFilterScroll")
@@ -156,7 +180,7 @@ class VideosPage(QWidget):
         niches = [niche for niche in CREATOR_NICHES if any(video.niche == niche for video in self.videos)]
         sub_niches = [name for names in HAIR_NICHES.values() for name in names]
         self.filter_combos = {
-            "creator": self._filter_combo("creator", "All Creators", usernames, 165),
+            "creator": self._creator_filter(usernames),
             "niche": self._filter_combo("niche", "All Niches", niches, 180),
             "sub_niche": self._filter_combo("sub_niche", "All Sub-Niches", sub_niches, 175),
             "audio": self._filter_combo("audio", "All Audio Types", list(AUDIO_TYPES), 205),
@@ -348,15 +372,13 @@ class VideosPage(QWidget):
         return list(dict.fromkeys(video.username for video in self.videos))
 
     def refresh_creator_filter(self) -> None:
-        combo = self.filter_combos["creator"]
-        current = self.filters["creator"]
-        combo.blockSignals(True)
-        combo.clear()
-        combo.addItems(["All Creators", *self._creator_usernames()])
-        combo.setCurrentText(current if current != "All" else "All Creators")
-        if combo.currentText() != current:
-            self.filters["creator"] = "All"
-        combo.blockSignals(False)
+        """Re-list the creators; ticks of creators that still have videos are kept."""
+        button = self.filter_combos["creator"]
+        button.blockSignals(True)
+        button.set_creators(self._creator_filter_options(self._creator_usernames()))
+        button.blockSignals(False)
+        self.selected_creators = set(button.selected_usernames())
+        self.filters["creator"] = self._creator_filter_text()
 
     def reload_saved_videos(self) -> None:
         self.videos = [video for video in self.videos if video.saved_id is None] + self._load_saved_videos()
@@ -441,8 +463,8 @@ class VideosPage(QWidget):
         query = self.search_text.lower()
         records = []
         for video in self.videos:
-            if self.filters["creator"] != "All" and video.username != self.filters["creator"]:
-                continue
+            if self.selected_creators and video.username not in self.selected_creators:
+                continue  # v1.23.0: several ticked creators = their videos together (OR)
             if self.filters["niche"] != "All" and video.niche != self.filters["niche"]:
                 continue
             if self.filters["sub_niche"] != "All" and self.filters["sub_niche"] not in video.sub_niches:
@@ -536,20 +558,8 @@ class VideosPage(QWidget):
 
     @staticmethod
     def page_numbers(current: int, total: int) -> list[int | None]:
-        """1 … 4 5 6 … 69 (None = gap). Up to 7 pages are all listed."""
-        if total <= 7:
-            return list(range(1, total + 1))
-        shown = sorted({1, total, *range(max(current - 1, 1), min(current + 1, total) + 1)})
-        if current <= 3:
-            shown = sorted({*range(1, 5), total})
-        elif current >= total - 2:
-            shown = sorted({1, *range(total - 3, total + 1)})
-        result: list[int | None] = []
-        for page in shown:
-            if result and page - result[-1] > 1:
-                result.append(None)
-            result.append(page)
-        return result
+        """1 … 4 5 6 … 69 (None = gap). Up to 7 pages are all listed. (v1.23.0: shared app.widgets.pagination.)"""
+        return shared_page_numbers(current, total)
 
     @staticmethod
     def _page_button(text: str, enabled: bool, checked: bool = False) -> QPushButton:
@@ -572,6 +582,17 @@ class VideosPage(QWidget):
         self.current_page = 1
         self.refresh_all()
 
+    def set_creator_filter(self, usernames) -> None:
+        """v1.23.0: ticked creators from the "All Creators" dropdown ([] = All Creators)."""
+        self.selected_creators = set(usernames)
+        self.filters["creator"] = self._creator_filter_text()
+        self.current_page = 1
+        self.refresh_all()
+
+    def _creator_filter_text(self) -> str:
+        names = sorted(self.selected_creators)
+        return "All" if not names else names[0] if len(names) == 1 else ", ".join(names)
+
     def set_status_tab(self, label: str) -> None:
         self.active_tab = label
         self.status_buttons[label].setChecked(True)
@@ -589,6 +610,7 @@ class VideosPage(QWidget):
             combo.blockSignals(False)
         for key in self.filters:
             self.filters[key] = "All"
+        self.selected_creators = set()
         self.active_tab = "All Videos"
         self.status_buttons["All Videos"].setChecked(True)
         self.current_page = 1

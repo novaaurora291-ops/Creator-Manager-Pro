@@ -44,6 +44,7 @@ from app.widgets.advanced_filter import AdvancedFilterPanel, AdvancedFilterState
 from app.widgets.common import IconLabel
 from app.widgets.creator_cards import CreatorCard, PendingCreatorCard
 from app.widgets.creator_details import CreatorDetailsPanel
+from app.widgets.pagination import DEFAULT_PAGE_SIZE, PaginationBar, page_bounds, showing_text
 from app.widgets.selection import RubberBandHost, band_hits, band_selection, context_targets, toggle_key
 
 
@@ -88,6 +89,9 @@ class CreatorsPage(QWidget):
         self.advanced_filters = AdvancedFilterState()
         self.view_mode = "grid"
         self.cards: list[CreatorCard] = []
+        # v1.23.0 pagination under the cards grid (resets to page 1 when search / filters / page size change)
+        self.current_page = 1
+        self.page_size = DEFAULT_PAGE_SIZE
         # v1.20.0 multi-select (usernames), separate from the Creator Details selection
         self.checked_usernames: set[str] = set()
         self._band_base: set[str] = set()
@@ -314,10 +318,12 @@ class CreatorsPage(QWidget):
         self.result_count.setObjectName("CreatorResultCount")
         self.result_count.setAlignment(Qt.AlignmentFlag.AlignRight)
         result_layout.addWidget(self.result_count)
+        self.result_count.setVisible(False)  # v1.23.0: the live counter lives in the pagination bar now
         self.outer_layout.addWidget(self.result_row)
         self._link_notice_timer = QTimer(self)
         self._link_notice_timer.setSingleShot(True)
-        self._link_notice_timer.timeout.connect(lambda: self.link_notice.setVisible(False))
+        self._link_notice_timer.timeout.connect(lambda: (self.link_notice.setVisible(False), self._sync_result_row()))
+        self.result_row.setVisible(False)
 
     def _build_body(self) -> None:
         self.body_layout = QGridLayout()
@@ -339,6 +345,17 @@ class CreatorsPage(QWidget):
         self.gallery_layout.setHorizontalSpacing(12)
         self.gallery_layout.setVerticalSpacing(12)
         self.gallery_scroll.setWidget(self.gallery_container)
+        # v1.23.0: gallery panel = cards grid + pagination bar centred directly under it (details panel excluded)
+        self.gallery_panel = QWidget()
+        self.gallery_panel.setObjectName("CreatorGalleryPanel")
+        panel_layout = QVBoxLayout(self.gallery_panel)
+        panel_layout.setContentsMargins(0, 0, 0, 0)
+        panel_layout.setSpacing(8)
+        panel_layout.addWidget(self.gallery_scroll, stretch=1)
+        self.pagination = PaginationBar("creators", size=self.page_size)
+        self.pagination.pageRequested.connect(self.go_to_page)
+        self.pagination.pageSizeChanged.connect(self.set_page_size)
+        panel_layout.addWidget(self.pagination, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.gallery_container.bandChanged.connect(self._on_band)
         self.gallery_container.bandFinished.connect(lambda: setattr(self, "_band_base", set(self.checked_usernames)))
         self.gallery_container.emptyClicked.connect(self.unselect_all)
@@ -461,22 +478,42 @@ class CreatorsPage(QWidget):
             self.category_buttons[category].setText(f"{label} ({count})")
         count = sum(creator.favorite for creator in visible)
         self.favorites_button.setText(f"  Favorites ({count})")
-        self.result_count.setText(f"Showing {len(visible)} of {len(self.creators)} creators")
+        _page, start, end, _pages = page_bounds(len(visible), self.current_page, self.page_size)
+        self.result_count.setText(showing_text(len(visible), start, end))
+
+    def _ordered_creators(self) -> list[Creator]:
+        """Filtered creators in grid order (Quick Add's fresh creators first) - all pages."""
+        visible = self._filtered_creators()
+        if self._fresh_ids:
+            rank = {creator_id: index for index, creator_id in enumerate(self._fresh_ids)}
+            visible = sorted(visible, key=lambda creator: rank.get(creator.id, len(rank)))
+        return visible
+
+    def page_creators(self) -> list[Creator]:
+        """Creators on the current page (v1.23.0)."""
+        visible = self._ordered_creators()
+        self.current_page, start, end, _pages = page_bounds(len(visible), self.current_page, self.page_size)
+        return visible[start:end]
+
+    def total_pages(self) -> int:
+        return page_bounds(len(self._filtered_creators()), 1, self.page_size)[3]
 
     def refresh_gallery(self) -> None:
-        visible = self._filtered_creators()
+        ordered = self._ordered_creators()
+        self.current_page, start, end, _pages = page_bounds(len(ordered), self.current_page, self.page_size)
+        visible = ordered[start:end]
         visible_usernames = {creator.username for creator in visible}
         if self.selected_username not in visible_usernames:
             self.selected_username = visible[0].username if visible and not self.details_scroll.isHidden() else None
         for card in self.cards:
             self.gallery_layout.removeWidget(card)
+            card.hide()  # v1.23.0: no stale cards of the previous page while deleteLater is pending
             card.deleteLater()
         self.cards = []
-        if self._fresh_ids:
-            rank = {creator_id: index for index, creator_id in enumerate(self._fresh_ids)}
-            visible = sorted(visible, key=lambda creator: rank.get(creator.id, len(rank)))
-        self.checked_usernames &= {creator.username for creator in visible}  # never keep cards the filters hide
+        # never keep creators the filters hide (v1.23.0: creators on other pages of the same results stay selected)
+        self.checked_usernames &= {creator.username for creator in ordered}
         self._band_base = set(self.checked_usernames)
+        self.pagination.set_state(len(ordered), self.current_page, self.page_size)
         for creator in visible:
             card = CreatorCard(creator, self.view_mode == "list")
             card.selected.connect(self.select_creator)
@@ -493,10 +530,16 @@ class CreatorsPage(QWidget):
 
     def _gallery_items(self) -> list[QWidget]:
         pending = [self.pending_cards[row_id] for row_id in self._batch["ids"] if row_id in self.pending_cards]
+        if self.current_page != 1:  # v1.23.0: Quick Add skeleton cards show on page 1 only
+            pending = []
         return [*pending, *self.cards]
 
     def _arrange_gallery(self) -> None:
         items = self._gallery_items()
+        for card in self.pending_cards.values():
+            if card not in items:
+                self.gallery_layout.removeWidget(card)
+                card.hide()
         for card in items:
             self.gallery_layout.removeWidget(card)
         self.gallery_layout.removeWidget(self.empty_widget)
@@ -549,6 +592,11 @@ class CreatorsPage(QWidget):
         count = len(self.checked_usernames)
         self.selected_count.setText(f"{count} selected")
         self.selected_count.setVisible(count > 0)
+        self._sync_result_row()
+
+    def _sync_result_row(self) -> None:
+        """The "N selected" / link-result row takes space only while it has something to say (v1.23.0)."""
+        self.result_row.setVisible(not self.selected_count.isHidden() or not self.link_notice.isHidden())
 
     def _sync_checks(self) -> None:
         for card in self.cards:
@@ -556,11 +604,11 @@ class CreatorsPage(QWidget):
         self._refresh_selected_count()
 
     def selected_creators(self) -> list[Creator]:
-        """Multi-selected creators in grid order."""
-        return [card.creator for card in self.cards if card.creator.username in self.checked_usernames]
+        """Multi-selected creators in grid order (all pages of the current results)."""
+        return [creator for creator in self._ordered_creators() if creator.username in self.checked_usernames]
 
     def set_checked_usernames(self, usernames) -> None:
-        visible = {card.creator.username for card in self.cards}
+        visible = {creator.username for creator in self._filtered_creators()}  # every page of the current results
         self.checked_usernames = set(usernames) & visible
         self._band_base = set(self.checked_usernames)
         self._sync_checks()
@@ -585,7 +633,7 @@ class CreatorsPage(QWidget):
 
     def link_targets(self, username: str | None) -> list[Creator]:
         """Right-click target set: the whole selection when the card is selected (or on empty space), else that card."""
-        order = [card.creator.username for card in self.cards if card.creator.username in self.checked_usernames]
+        order = [creator.username for creator in self._ordered_creators() if creator.username in self.checked_usernames]
         return [creator for name in context_targets(username, order) if (creator := self._creator(name)) is not None]
 
     def selection_menu(self, username: str | None = None) -> QMenu:
@@ -662,21 +710,46 @@ class CreatorsPage(QWidget):
             text = f"Already linked to {name}"
         self.link_notice.setText(text)
         self.link_notice.setVisible(True)
+        self._sync_result_row()
         self._link_notice_timer.start(6000)
         return len(added)
 
     def set_search(self, text: str) -> None:
         self.search_text = text.strip()
+        self.current_page = 1
         self.refresh_all()
 
     def set_category(self, category: str) -> None:
         self.category = category
         self.category_buttons[category].setChecked(True)
+        self.current_page = 1
         self.refresh_all()
 
     def set_favorites_only(self, enabled: bool) -> None:
         self.favorites_only = enabled
         self.favorites_button.setChecked(enabled)
+        self.current_page = 1
+        self.refresh_all()
+
+    # ----- pagination (v1.23.0)
+    def go_to_page(self, page: int) -> None:
+        page = max(1, min(page, self.total_pages()))
+        if page == self.current_page:
+            self.pagination.set_state(len(self._filtered_creators()), self.current_page, self.page_size)
+            return
+        self.current_page = page
+        self.refresh_all()
+
+    def next_page(self) -> None:
+        self.go_to_page(self.current_page + 1)
+
+    def previous_page(self) -> None:
+        self.go_to_page(self.current_page - 1)
+
+    def set_page_size(self, size: int) -> None:
+        self.page_size = max(1, int(size))
+        self.pagination.set_page_size(self.page_size, emit=False)
+        self.current_page = 1
         self.refresh_all()
 
     def set_status_filter(self, status: str) -> None:
@@ -688,6 +761,7 @@ class CreatorsPage(QWidget):
 
     def apply_advanced_filters(self, state: AdvancedFilterState) -> None:
         self.advanced_filters = state
+        self.current_page = 1
         self.filter_button.setProperty("active", state.is_active())
         self.filter_button.style().unpolish(self.filter_button)
         self.filter_button.style().polish(self.filter_button)
@@ -764,6 +838,7 @@ class CreatorsPage(QWidget):
         self.filter_button.style().unpolish(self.filter_button)
         self.filter_button.style().polish(self.filter_button)
         self._refresh_active_chips()
+        self.current_page = 1
         self.refresh_all()
 
     def set_view_mode(self, mode: str) -> None:
@@ -1214,15 +1289,15 @@ class CreatorsPage(QWidget):
         if mode == self._body_mode:
             return
         self._body_mode = mode
-        self.body_layout.removeWidget(self.gallery_scroll)
+        self.body_layout.removeWidget(self.gallery_panel)
         self.body_layout.removeWidget(self.details_scroll)
         if side_by_side:
-            self.body_layout.addWidget(self.gallery_scroll, 0, 0)
+            self.body_layout.addWidget(self.gallery_panel, 0, 0)
             self.body_layout.addWidget(self.details_scroll, 0, 1)
             self.body_layout.setColumnStretch(0, 1)
             self.body_layout.setColumnStretch(1, 0)
         else:
-            self.body_layout.addWidget(self.gallery_scroll, 0, 0)
+            self.body_layout.addWidget(self.gallery_panel, 0, 0)
             self.body_layout.addWidget(self.details_scroll, 1, 0)
             self.body_layout.setColumnStretch(0, 1)
             self.body_layout.setColumnStretch(1, 0)

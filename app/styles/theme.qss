@@ -503,6 +503,61 @@ QPushButton#VideoPageButton:checked {
 }
 QPushButton#VideoPageButton:disabled { color: #AAA9A0; background: #F7F6F0; }
 
+/* v1.23.0: Video Manager "All Creators" multi-select filter (app/widgets/creator_filter.py) */
+QPushButton#CreatorFilterButton {
+    background: #F7F8F1;
+    border: 1px solid #DDDDD4;
+    border-radius: 8px;
+    padding: 0 30px 0 10px;
+    font-size: 11px;
+    text-align: left;
+    color: #171717;
+}
+QPushButton#CreatorFilterButton:hover { border-color: #B6D878; }
+QPushButton#CreatorFilterButton:pressed, QPushButton#CreatorFilterButton:focus { border-color: #A7D33C; }
+QPushButton#CreatorFilterButton[active="true"] { background: #F0FAD9; border-color: #B6D878; font-weight: 600; }
+QFrame#CreatorFilterPopup { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 12px; }
+QLineEdit#CreatorFilterSearch {
+    background: #FFFFFF; border: 1px solid #E0E0D8; border-radius: 8px; padding: 0 8px 0 2px;
+    font-size: 13px; color: #1A1A17;
+}
+QLineEdit#CreatorFilterSearch:focus { border-color: #A7D33C; }
+QListWidget#CreatorFilterList { background: transparent; border: none; outline: none; }
+QListWidget#CreatorFilterList::item { border: none; }
+QListWidget#CreatorFilterList QScrollBar:vertical { width: 5px; margin: 2px 0 2px 0; background: transparent; }
+QListWidget#CreatorFilterList QScrollBar::handle:vertical { background: #CFCFC5; border-radius: 2px; min-height: 30px; }
+QListWidget#CreatorFilterList QScrollBar::handle:vertical:hover { background: #B4B4AA; }
+QLabel#CreatorFilterEmpty { background: transparent; font-size: 12px; color: #8A8A80; }
+
+/* v1.23.0: Creators pagination bar under the cards grid (app/widgets/pagination.py) */
+QFrame#PaginationBar { background: transparent; }
+QLabel#PaginationCounter { color: #55554F; font-size: 12px; }
+QPushButton#PageNavButton, QPushButton#PageNumberButton {
+    background: #FFFFFF;
+    border: 1px solid #E5E5DE;
+    border-radius: 8px;
+    font-size: 12px;
+    color: #171717;
+}
+QPushButton#PageNavButton:hover, QPushButton#PageNumberButton:hover { background: #F0FFCC; border-color: #C7EC76; }
+QPushButton#PageNumberButton:checked {
+    background: #D7FF59;
+    border-color: #C7EC76;
+    font-weight: 700;
+}
+QPushButton#PageNavButton:disabled { background: #F7F6F0; border-color: #ECECE5; }
+QLabel#PageGap { color: #77776F; font-size: 12px; }
+QComboBox#PageSizeCombo {
+    background: #FFFFFF;
+    border: 1px solid #E5E5DE;
+    border-radius: 8px;
+    padding: 0 26px 0 12px;
+    font-size: 12px;
+}
+QComboBox#PageSizeCombo:hover, QComboBox#PageSizeCombo:focus { border-color: #B6D878; }
+QComboBox#PageSizeCombo::drop-down { border: none; width: 26px; }
+QComboBox#PageSizeCombo::down-arrow { width: 0; height: 0; }
+
 QFrame#VideoCaptionCard, QFrame#VideoSourceCard {
     background: #FBFCF7;
     border: 1px solid #E5E5DE;

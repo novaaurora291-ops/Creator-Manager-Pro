@@ -10,6 +10,14 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       duplicate marks, mockup layout (v1.21.0).
 - [x] [P2] [videos] Import Excel "Assign unmatched": searchable creator picker (name / @handle search, avatar + platform
       badge, keyboard, selection by creator ID) (v1.22.0).
+- [x] [P2] [creators] Creators pagination bar under the cards grid (counter, Prev / Next, lime active page, "30 / page"
+      selector, reset to page 1 on search / filter / page-size change) (v1.23.0).
+- [x] [P2] [videos] Video Manager "All Creators" multi-select dropdown (search, checkbox + serial + avatar/badge +
+      @username, OR filter, ticks kept across searches, "All Creators" reset) (v1.23.0).
+- [ ] [P3] [creators] Pagination: the chosen page size is not remembered after a restart (always 30); no keyboard
+      shortcut for Previous / Next page.
+- [ ] [P3] [videos] "All Creators" dropdown: the ticks are not remembered after a restart, and the other Video Manager
+      filters (niche, status, …) are still single-choice combos.
 - [ ] [P3] [videos] Import Excel: the per-row Creator dropdowns are still plain combos; they could reuse
       `CreatorPicker` (owner to decide - one picker per row costs more widgets on big files).
 - [ ] [P3] [videos] Imported videos store the creator by username (`VideoRecord.creator_username`), not by creator ID,
@@ -37,7 +45,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P3] [assets] Link Creators dialog Unlink — done in v1.20.0 (Manage Linked Creators: row + bulk Unlink).
 - [ ] [P3] [assets] Demo assets keep links in memory only (not saved; Creators > Link to Asset lists saved assets only).
 - [ ] [P3] [creators] Creators multi-select: no Shift+click range and no Ctrl+A; a filter change drops hidden cards from
-      the selection (same as My Assets). Creators that share a username on two platforms share one selection key.
+      the selection (same as My Assets). Since v1.23.0 the selection spans all pages of the current results (the drag
+      box and Ctrl+click act on the cards of the current page). Creators that share a username on two platforms share one selection key.
 - [ ] [P3] [creators] The owner's real data had no saved assets on 2026-12-10, so Link to Asset was verified on a temp
       copy with one added asset — the picker says "No saved assets yet" until one is added in My Assets.
 
