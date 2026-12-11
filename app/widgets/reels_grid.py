@@ -449,6 +449,7 @@ class _OverlayLabel(QLabel):
         super().__init__(parent)
         self.setStyleSheet(f"background: transparent; color: #FFFFFF; font-size: {size}px; font-weight: {weight};")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        ui_scale.set_no_scale(self, "all")   # v1.32.0: geometry is laid out here in fixed px (mockup sizes)
 
 
 class _HandleLabel(QLabel):
@@ -458,6 +459,7 @@ class _HandleLabel(QLabel):
         super().__init__(parent)
         self.full_text = ""
         self.setStyleSheet("background: transparent; color: #FFFFFF; font-size: 14px; font-weight: 700;")
+        ui_scale.set_no_scale(self, "all")
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.setMinimumWidth(0)
 
@@ -716,6 +718,31 @@ class StatusPill(QLabel):
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setFixedHeight(24)
         self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.setMinimumWidth(0)
+        self.full_text = ""
+        ui_scale.set_no_scale(self, "all")   # v1.32.0: card footer is laid out in fixed px
+
+    PADDING = 8
+
+    def full_width(self, text: str | None = None) -> int:
+        """Width the pill needs to show ``text`` (default: its current full text) without eliding."""
+        return self.fontMetrics().horizontalAdvance(self.full_text if text is None else text) + 2 * self.PADDING + 2
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        return QSize(self.full_width(), hint.height())
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        return QSize(min(hint.width(), 2 * self.PADDING + 12), hint.height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self) -> None:
+        room = max(0, self.contentsRect().width())   # QSS padding is already outside contentsRect
+        super().setText(self.fontMetrics().elidedText(self.full_text, Qt.TextElideMode.ElideRight, room))
 
     def set_status(self, status: str, compact: bool = False) -> None:
         colors = STATUS_COLORS.get(status, ("#F1F1EC", "#55554E"))
@@ -724,7 +751,9 @@ class StatusPill(QLabel):
             self.setStyleSheet(f"background: {colors[0]}; color: {colors[1]}; border-radius: 7px; "
                                "padding: 0 8px; font-size: 11px; font-weight: 500;")
         self.status = status
-        self.setText(status_text(self.kind, status, compact))
+        self.full_text = status_text(self.kind, status, compact)
+        self._elide()
+        self.updateGeometry()
         self.setToolTip(f"{self.kind} status: {status}")
 
 
@@ -808,6 +837,8 @@ class ReelCard(QFrame):
     def _update_footer(self) -> None:
         if self.video is None:
             return
+        if self.width() > 1:   # statuses change with the record: re-measure at the current card width
+            self._compact = self.width() < COMPACT_FOOTER_WIDTH or not self._full_pills_fit(self.width())
         self.download_pill.set_status(self.video.download_status, self._compact)
         self.upload_pill.set_status(self.video.upload_status, self._compact)
         favorite = self.video.favorite
@@ -819,10 +850,23 @@ class ReelCard(QFrame):
     def set_card_width(self, width: int) -> None:
         thumb_height = round(width * RATIO)
         self.setFixedSize(width, thumb_height + FOOTER_HEIGHT)
-        compact = width < COMPACT_FOOTER_WIDTH
+        compact = width < COMPACT_FOOTER_WIDTH or not self._full_pills_fit(width)
         if compact != self._compact:
             self._compact = compact
             self._update_footer()
+
+    def _full_pills_fit(self, width: int) -> bool:
+        """True when "Download pending" / "Upload pending" style texts fit beside the four action buttons."""
+        if self.video is None:
+            return True
+        layout = self.footer.layout()
+        margins = layout.contentsMargins()
+        buttons = sum(button.width() for button in self.buttons.values())
+        room = width - margins.left() - margins.right() - buttons - layout.spacing() * (len(self.buttons) + 1)
+        need = sum(pill.full_width(status_text(pill.kind, status))
+                   for pill, status in ((self.download_pill, self.video.download_status),
+                                        (self.upload_pill, self.video.upload_status)))
+        return need <= room
 
     def thumbnail_height(self) -> int:
         return round(self.width() * RATIO)

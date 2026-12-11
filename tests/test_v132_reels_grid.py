@@ -458,9 +458,13 @@ class ReelsGridTests(unittest.TestCase):
         page = self.tag_page()
         card = self.card(page, "zqphoto")
         card.set_card_width(250)
-        self.assertEqual(card.upload_pill.text(), "Pending")
+        self.assertEqual(card.upload_pill.full_text, "Pending")          # may elide below the grid minimum
         self.assertEqual(card.upload_pill.toolTip(), "Upload status: Pending")
+        _app().processEvents()
+        for pill in (card.download_pill, card.upload_pill):                 # never clipped, only elided
+            self.assertLessEqual(pill.fontMetrics().horizontalAdvance(pill.text()), pill.contentsRect().width() + 2)
         card.set_card_width(360)
+        _app().processEvents()                                              # footer layout widens the pills
         self.assertEqual(card.upload_pill.text(), "Upload pending")
 
     def test_favorite_is_saved_for_library_videos(self):
