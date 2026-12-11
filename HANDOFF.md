@@ -6,9 +6,64 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-11
-**Version:** 1.31.0 (includes v1.30.0 responsive / HiDPI)
+**Last updated:** 2026-12-11 19:20 PKT
+**Version:** 1.35.0 (fbf30b5)
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## CURRENT STATE — 2026-12-11 19:20 PKT (wrap-up handoff, low usage) — READ THIS FIRST
+
+**Maqsad:** Creator Manager Pro — a Windows desktop app (Python / PySide6) to track creators across Instagram,
+TikTok, YouTube and Facebook, manage their videos and assets, and analyze them with Gemini, built to the owner's mockups.
+
+**Where**
+- Machine: owner's Windows PC `Team_Hunters_Workstation` (reached by Hark through MCP "mypc" = Desktop Commander,
+  tunnel URL changes when the trycloudflare tunnel restarts; fixed ngrok option in `D:\agent2_tunnel\START_AGENT2_NGROK.bat`).
+- Repo: github.com/novaaurora291-ops/Creator-Manager-Pro (private), pushed as `novaaurora291-ops`.
+- Latest commit: `fbf30b5` = v1.35.0 (2026-12-11 18:49 PKT). origin/main AND origin/feat/creator-details-pagination both = `fbf30b5`.
+- Main clone: `E:\ToolProjects\Creator Manager Pro` (branch main). Worktree: `E:\ToolProjects\cmp_wt_reels`
+  (branch `feat/creator-details-pagination`, clean). Python: main clone `.venv`.
+- No passwords or keys in this file. Cookies / sessions live in the app's Settings > Platform Accounts storage.
+
+**Owner's standing rules (as given across sessions)**
+- Match the owner's mockups exactly; verify on the REAL screen (visible window, temp demo data, 2-3 s pauses) + screenshots.
+- Tests offscreen with a temp `CMP_DATA_DIR`; the real creators.db / user data is READ-ONLY during tests.
+- Commit explicit paths only (never `git add .` / `-A`). Each release: bump version + CHANGELOG, HANDOFF,
+  NEXT_AGENT_PROMPT, BACKLOG, PROJECT_GUIDE; push to main; remove finished worktree + local branch.
+- PowerShell 5 on the PC: use `;`, not `&&`.
+
+**Done since the older sections below (all committed + pushed, nothing uncommitted)**
+- v1.32.0 Reels Grid (97f1bd5) · v1.33.0 Grid inline card playback (3ea2b2d) · v1.34.0 Auto (fits window) sizing,
+  pages fit a maximized window (e7e666f) · v1.35.0 Creator Details panel fills column + real library videos,
+  Video Manager compact bottom-left pagination shared by Grid/List (fbf30b5). Details: CHANGELOG.md.
+
+**Uncommitted / half-done:** none. Both checkouts clean at wrap-up. Main clone was 12 commits behind origin
+(only needs `git pull --ff-only`; nothing local to lose).
+
+**Verification**
+- PASS (per the v1.35 commit): new `tests/test_v135_creator_details_pagination.py` (11 tests) and updated test_v132.
+- NOT re-run in this wrap-up: full PC suite, real-screen screenshots of v1.33–v1.35 vs mockups,
+  125% / 150% Windows scaling, real-network thumbnails.
+
+**Pending, by priority**
+1. Re-run full PC test suite on `fbf30b5`; fix any FAIL.
+2. Visual check of v1.33–v1.35 against the owner's mockups (real screen, screenshots).
+3. Instagram session keeps expiring (Dec 6, 8, 9): dedicated Chrome profile with one manual IG login (like Gemini Web Chat) — offered, owner not yet answered.
+4. P2 BACKLOG: hide/remove the 32 demo videos once real imports are used (owner decides).
+5. Remaining P3 items in BACKLOG.md (remember page size / filters after restart, creator-ID link for imported videos, etc.).
+6. Clean up: remove worktree `E:\ToolProjects\cmp_wt_reels` + local branch once main clone is pulled.
+
+**Risks / known issues**
+- Tunnel URL changes on restart (trycloudflare) -> the MCP key must be re-saved for the new host.
+- IG cookies expire -> Instagram fetch/photo refresh fails ("session may be limited", HTTP 302).
+- yt-dlp needs regular `pip install -U yt-dlp`; DASH-only sources play without audio in the in-panel player.
+
+**Next agent's exact first step**
+```
+cd "E:\ToolProjects\Creator Manager Pro"; git pull --ff-only; .\.venv\Scripts\python -m unittest discover -s tests -v
+```
+Then open `AGENTS.md` -> this file -> `NEXT_AGENT_PROMPT.md` -> `BACKLOG.md`.
+
+---
 
 ## Reels Grid v1.32.0 - MERGED to main 2026-12-11 06:05 PKT (was: Reels Grid WIP (v1.32.0)) — branch `feat/reels-grid`, merged to main on owner's request (2026-12-11 ~06:05 PKT). Done since WIP: rebased on 916f116, narrow fix (MIN_CARD_WIDTH 280 via ui_scale), no clipped card text under ui_scale; test_v132 15/15 + test_v130_responsive 19/19 on PC. Still open: screenshots vs mockup, real-network thumbnails, 125%/150% Windows scale
 
