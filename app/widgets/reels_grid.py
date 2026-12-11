@@ -11,6 +11,11 @@ Card anatomy (owner's mockup): 9:16 thumbnail with a centred translucent Play ci
 overlay (Views + Likes, 20 px creator photo + @handle, "Niche · Reel Type"); a white footer with the Download / Upload
 status pills and Play, Download, Favorite, 3-dots - wired by the page to the same handlers as the table.
 
+v1.33.0 Grid inline playback: in Grid View a card click never opens the Video Details panel (that panel is List View
+only). The video plays inside that same 9:16 card (``ReelInlinePlayer``: one shared QMediaPlayer + QVideoSink for the
+whole grid); the Play circle and the dark text overlay hide and a compact translucent mini bar (Play/Pause, seek bar,
+Mute/Unmute) sits at the card's bottom. Clicking another card stops the first one, which returns to its thumbnail.
+
 Icons: Lucide (ISC licence, see app/resources/lucide/LICENSE) paths drawn in code.
 """
 
@@ -18,7 +23,7 @@ from functools import lru_cache
 from math import ceil
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -32,6 +37,7 @@ from PySide6.QtGui import (
     QPixmap,
     QPolygonF,
 )
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QToolButton, QWidget
 
@@ -43,6 +49,7 @@ from app.storage.creator_store import display_username, normalize_username
 from app import ui_scale
 from app.widgets import video_thumbs as vt
 from app.widgets.video_table import STATUS_COLORS
+from app.resources.icons import icon as app_icon
 
 LIME = "#D7FF59"
 CARD_RADIUS = 12
@@ -64,6 +71,8 @@ RATIO = 16 / 9                        # height / width of the thumbnail (9:16 po
 PORTRAIT_SIZE = QSize(432, 768)       # stored portrait thumbnail (JPEG), cover-cropped to 9:16
 COMPACT_FOOTER_WIDTH = 300            # below this card width "Download pending" / "Upload pending" read "Pending"
 PLATFORMS = ("instagram", "tiktok", "youtube", "facebook")
+MINI_BAR_HEIGHT = 34                  # v1.33.0 inline playback: translucent bar at the card bottom
+MINI_BAR_MARGIN = 8
 
 # ---------------------------------------------------------------- Lucide icons (ISC)
 _STAR = ("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904"
@@ -584,6 +593,12 @@ class ReelThumbnail(QWidget):
         self.reels_icon.setStyleSheet("background: transparent;")
         self.reels_icon.setToolTip("Reel")
         self.overlay = ReelOverlay(self)
+        # v1.33.0 inline playback state (driven by ReelInlinePlayer)
+        self.inline = False
+        self.frame = QImage()
+        self.status_text = ""
+        self.mini_bar = ReelMiniBar(self)
+        self.mini_bar.hide()
 
     @property
     def has_real_thumbnail(self) -> bool:
@@ -616,6 +631,65 @@ class ReelThumbnail(QWidget):
         side = 14
         height = self.overlay.preferred_height()
         self.overlay.setGeometry(side, self.height() - height - 12, max(0, self.width() - 2 * side), height)
+        self._place_mini_bar()
+
+    def _place_mini_bar(self) -> None:
+        self.mini_bar.setGeometry(MINI_BAR_MARGIN, self.height() - MINI_BAR_HEIGHT - MINI_BAR_MARGIN,
+                                  max(0, self.width() - 2 * MINI_BAR_MARGIN), MINI_BAR_HEIGHT)
+
+    # ------------------------------------------------------------------ v1.33.0 inline playback
+    def set_inline(self, inline: bool) -> None:
+        """Playing inside the card: Play circle + dark text overlay hidden, mini bar shown (and the reverse)."""
+        inline = bool(inline)
+        if inline == self.inline:
+            return
+        self.inline = inline
+        self.frame = QImage()
+        self.status_text = ""
+        self.overlay.setVisible(not inline)
+        self.mini_bar.setVisible(inline)
+        if inline:
+            self._place_mini_bar()
+            self.mini_bar.raise_()
+        self._hover = False
+        self.update()
+
+    def set_frame(self, image: QImage) -> None:
+        if self.inline and not image.isNull():
+            self.frame = image
+            if self.status_text:
+                self.status_text = ""
+            self.update()
+
+    def set_status_text(self, text: str) -> None:
+        if self.inline:
+            self.status_text = text
+            self.update()
+
+    def _paint_inline(self, painter: QPainter, rect: QRectF) -> None:
+        painter.fillRect(rect, QColor("#000000"))
+        if not self.frame.isNull():
+            size = self.frame.size()
+            ratio = size.height() / max(1, size.width())
+            if 1.45 <= ratio <= 2.1:          # portrait (9:16-ish) video: fill the card like the thumbnail
+                crop = cover_source(size, QSize(max(1, round(rect.width())), max(1, round(rect.height()))))
+                painter.drawImage(rect, self.frame, crop)
+            else:                              # landscape / square: whole frame, centred on black
+                fit = size.scaled(rect.size().toSize(), Qt.AspectRatioMode.KeepAspectRatio)
+                target = QRectF((rect.width() - fit.width()) / 2, (rect.height() - fit.height()) / 2,
+                                fit.width(), fit.height())
+                painter.drawImage(target, self.frame)
+        else:
+            painter.drawPixmap(QPointF(0, 0), self._picture())
+            painter.fillRect(rect, QColor(0, 0, 0, 110))
+        if self.status_text:
+            painter.setPen(QColor("#FFFFFF"))
+            font = QFont(self.font())
+            font.setPixelSize(12)
+            font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(font)
+            box = rect.adjusted(16, 0, -16, -(MINI_BAR_HEIGHT + MINI_BAR_MARGIN))
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.status_text)
 
     def relayout_overlay(self) -> None:
         side = 14
@@ -624,7 +698,7 @@ class ReelThumbnail(QWidget):
         self.overlay.relayout()
 
     def mouseMoveEvent(self, event):
-        hover = self._on_play(event.position())
+        hover = self._on_play(event.position()) and not self.inline
         if hover != self._hover:
             self._hover = hover
             self.update()
@@ -646,7 +720,10 @@ class ReelThumbnail(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and self._pressed:
             self._pressed = False
             if self.rect().contains(event.position().toPoint()):
-                (self.playClicked if self._on_play(event.position()) else self.clicked).emit()
+                if self.inline:
+                    self.clicked.emit()          # inline: a click on the picture plays / pauses
+                else:
+                    (self.playClicked if self._on_play(event.position()) else self.clicked).emit()
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -682,6 +759,14 @@ class ReelThumbnail(QWidget):
         clip = QPainterPath()
         clip.addRoundedRect(rect, CARD_RADIUS, CARD_RADIUS)
         painter.setClipPath(clip)
+        if self.inline:
+            self._paint_inline(painter, rect)
+            top = QLinearGradient(0, 0, 0, 56)
+            top.setColorAt(0, QColor(0, 0, 0, 70))
+            top.setColorAt(1, QColor(0, 0, 0, 0))
+            painter.fillRect(QRectF(0, 0, rect.width(), 56), top)
+            painter.end()
+            return
         painter.drawPixmap(QPointF(0, 0), self._picture())
         gradient = QLinearGradient(0, rect.height() * 0.5, 0, rect.height())
         gradient.setColorAt(0, QColor(0, 0, 0, 0))
@@ -765,6 +850,7 @@ class ReelCard(QFrame):
     downloadRequested = Signal(int)
     favoriteRequested = Signal(int)
     menuRequested = Signal(int, QWidget)
+    inlineRequested = Signal(object)     # v1.33.0: thumbnail / Play circle / footer Play -> play inside this card
 
     ACTIONS = ("play", "download", "favorite", "more")
 
@@ -776,8 +862,9 @@ class ReelCard(QFrame):
         self.key = ""
         self.media_requested = False
         self.thumb = ReelThumbnail(self)
-        self.thumb.clicked.connect(lambda: self._emit(self.openRequested))
-        self.thumb.playClicked.connect(lambda: self._emit(self.playRequested))
+        # v1.33.0: Grid View never opens Video Details - every play / thumbnail click plays inside the card
+        self.thumb.clicked.connect(self._inline)
+        self.thumb.playClicked.connect(self._inline)
         self.footer = QWidget(self)
         self.footer.setObjectName("ReelCardFooter")
         self.footer.setStyleSheet("QWidget#ReelCardFooter { background: transparent; }")
@@ -790,7 +877,7 @@ class ReelCard(QFrame):
         layout.addWidget(self.upload_pill)
         layout.addStretch()
         self.buttons: dict[str, QToolButton] = {}
-        tips = {"play": "Play video in Video Details", "download": "Download video",
+        tips = {"play": "Play video in this card", "download": "Download video",
                 "favorite": "Add to Favorites", "more": "More video actions"}
         for name in self.ACTIONS:
             button = QToolButton()
@@ -806,7 +893,7 @@ class ReelCard(QFrame):
         self.buttons["play"].setIcon(_qicon(reel_icon("play", "#1A1A17", 19, 1.9)))
         self.buttons["download"].setIcon(_qicon(reel_icon("download", "#1A1A17", 19, 1.9)))
         self.buttons["more"].setIcon(_qicon(reel_icon("more", "#1A1A17", 19, 2.0)))
-        self.buttons["play"].clicked.connect(lambda: self._emit(self.playRequested))
+        self.buttons["play"].clicked.connect(self._inline)
         self.buttons["download"].clicked.connect(lambda: self._emit(self.downloadRequested))
         self.buttons["favorite"].clicked.connect(lambda: self._emit(self.favoriteRequested))
         self.buttons["more"].clicked.connect(self._more)
@@ -815,6 +902,10 @@ class ReelCard(QFrame):
     def _emit(self, signal) -> None:
         if self.video is not None:
             signal.emit(self.video.identifier)
+
+    def _inline(self) -> None:
+        if self.video is not None:
+            self.inlineRequested.emit(self)
 
     def _more(self) -> None:
         if self.video is not None:
@@ -933,9 +1024,12 @@ class ReelsGridView(QScrollArea):
         self._load_timer.setSingleShot(True)
         self._load_timer.setInterval(0)
         self._load_timer.timeout.connect(self.load_visible)
+        self.inline_player = ReelInlinePlayer(self)
 
     # ------------------------------------------------------------------ data
     def set_videos(self, videos: list[Video]) -> None:
+        playing = self.inline_player.identifier
+        playing_card = self.inline_player.card
         self.videos = list(videos)
         index = creator_index()
         while len(self.cards) < len(self.videos):
@@ -945,6 +1039,7 @@ class ReelsGridView(QScrollArea):
             card.downloadRequested.connect(self.downloadRequested)
             card.favoriteRequested.connect(self.favoriteRequested)
             card.menuRequested.connect(self.menuRequested)
+            card.inlineRequested.connect(self.inline_player.toggle_card)
             self.cards.append(card)
         for card, video in zip(self.cards, self.videos):
             card.set_video(video, CreatorInfo(video, index))
@@ -952,6 +1047,9 @@ class ReelsGridView(QScrollArea):
         for card in self.cards[len(self.videos):]:
             card.hide()
             card.video = None
+        if playing is not None and (playing_card is None or playing_card.video is None
+                                    or playing_card.video.identifier != playing):
+            self.inline_player.stop()     # the playing video left this card (page / search / filter change)
         self.empty_label.setVisible(not self.videos)
         self.relayout()
 
@@ -1003,6 +1101,11 @@ class ReelsGridView(QScrollArea):
         super().showEvent(event)
         self._schedule_load()
 
+    def hideEvent(self, event):
+        # List View / another page / minimise: never keep a card playing out of sight
+        self.inline_player.stop()
+        super().hideEvent(event)
+
     # ------------------------------------------------------------------ lazy media
     def _schedule_load(self) -> None:
         self._load_timer.start()
@@ -1033,6 +1136,318 @@ class ReelsGridView(QScrollArea):
     def set_scroll_value(self, value: int) -> None:
         self.verticalScrollBar().setValue(min(value, self.verticalScrollBar().maximum()))
 
+
+
+class ReelMiniBar(QFrame):
+    """v1.33.0: compact translucent player bar inside a playing card - Play/Pause, seek bar, Mute/Unmute."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("ReelMiniBar")
+        ui_scale.set_no_scale(self, "all")   # laid out in fixed px like the rest of the card
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(
+            "QFrame#ReelMiniBar { background: rgba(10, 10, 10, 150); border-radius: 10px; }"
+            "QToolButton#ReelMiniButton { background: transparent; border: none; border-radius: 6px; }"
+            "QToolButton#ReelMiniButton:hover { background: rgba(255, 255, 255, 40); }"
+            "QSlider#ReelMiniSeek { background: transparent; min-height: 16px; }"
+            "QSlider#ReelMiniSeek::groove:horizontal { height: 4px; background: rgba(255, 255, 255, 80);"
+            " border-radius: 2px; }"
+            "QSlider#ReelMiniSeek::sub-page:horizontal { background: #D7FF59; border-radius: 2px; }"
+            "QSlider#ReelMiniSeek::handle:horizontal { width: 10px; height: 10px; margin: -3px 0;"
+            " border-radius: 5px; background: #D7FF59; }")
+        from app.widgets.video_player import SeekSlider
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(6, 3, 6, 3)
+        layout.setSpacing(4)
+        self.play_button = self._button("pause", "Pause")
+        layout.addWidget(self.play_button)
+        self.seek = SeekSlider()
+        self.seek.setObjectName("ReelMiniSeek")
+        self.seek.setToolTip("Seek")
+        layout.addWidget(self.seek, stretch=1)
+        self.mute_button = self._button("volume", "Mute")
+        layout.addWidget(self.mute_button)
+
+    @staticmethod
+    def _button(name: str, tooltip: str) -> QToolButton:
+        button = QToolButton()
+        button.setObjectName("ReelMiniButton")
+        button.setFixedSize(28, 28)
+        button.setIconSize(QSize(16, 16))
+        button.setIcon(app_icon(name, "#FFFFFF", 16))
+        button.setToolTip(tooltip)
+        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        return button
+
+    def set_playing(self, playing: bool) -> None:
+        self.play_button.setIcon(app_icon("pause" if playing else "play", "#FFFFFF", 16))
+        self.play_button.setToolTip("Pause" if playing else "Play")
+
+    def set_muted(self, muted: bool) -> None:
+        self.mute_button.setIcon(app_icon("volume-x" if muted else "volume", "#FFFFFF", 16))
+        self.mute_button.setToolTip("Unmute" if muted else "Mute")
+
+    # clicks on the bar's own background never reach the picture (no accidental play / pause)
+    def mousePressEvent(self, event):
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        event.accept()
+
+
+class _InlineResolveSignals(QObject):
+    resolved = Signal(int, object)   # generation, StreamInfo
+
+
+class ReelInlinePlayer(QObject):
+    """v1.33.0: plays one video at a time inside its grid card (shared QMediaPlayer / QVideoSink / QAudioOutput).
+
+    Source = the same as Video Details: the downloaded local file, else the Source URL resolved to a stream on a
+    worker thread (``video_media.resolve_stream``, Platform Accounts cookies). Another card -> the first one stops
+    and shows its thumbnail again. Mute is kept across cards. A finished video loops (Reels behaviour)."""
+
+    stateChanged = Signal(object, str)   # identifier (or None), "loading" | "playing" | "paused" | "error" | "idle"
+
+    resolver = staticmethod(video_media.resolve_stream)   # tests patch this
+
+    def __init__(self, parent: QObject | None = None):
+        super().__init__(parent)
+        self.card: ReelCard | None = None
+        self.identifier: int | None = None
+        self.state = "idle"
+        self.last_error = ""
+        self.source_kind = ""
+        self.muted = False
+        self.player: QMediaPlayer | None = None
+        self.audio: QAudioOutput | None = None
+        self.sink: QVideoSink | None = None
+        self._generation = 0
+        self._pending_seek: int | None = None
+        self._fallback_duration = 0
+        self.signals = _InlineResolveSignals()
+        self.signals.resolved.connect(self._resolved)
+        self._got_frame = False
+        self._no_picture = QTimer(self)        # playing but no frame decoded (e.g. AV1 on a PC without a decoder)
+        self._no_picture.setSingleShot(True)
+        self._no_picture.setInterval(5000)
+        self._no_picture.timeout.connect(self._check_picture)
+
+    def _check_picture(self) -> None:
+        if self.card is not None and not self._got_frame and self.state == "playing":
+            self.card.thumb.set_status_text("Playing audio only\nThis video's format can't be shown on this PC")
+
+    def _ensure_player(self) -> None:
+        if self.player is not None:
+            return
+        self.player = QMediaPlayer(self)
+        self.audio = QAudioOutput(self)
+        self.audio.setVolume(0.8)
+        self.audio.setMuted(self.muted)
+        self.player.setAudioOutput(self.audio)
+        self.sink = QVideoSink(self)
+        self.player.setVideoSink(self.sink)
+        self.sink.videoFrameChanged.connect(self._frame)
+        self.player.positionChanged.connect(self._position)
+        self.player.durationChanged.connect(self._duration)
+        self.player.playbackStateChanged.connect(self._playback_state)
+        self.player.mediaStatusChanged.connect(self._media_status)
+        self.player.errorOccurred.connect(self._error)
+
+    def _set_state(self, state: str) -> None:
+        self.state = state
+        if self.card is not None:
+            self.card.thumb.mini_bar.set_playing(state in ("playing", "loading"))
+        self.stateChanged.emit(self.identifier, state)
+
+    # ------------------------------------------------------------------ public
+    def toggle_card(self, card) -> None:
+        """Card clicked: the playing card plays / pauses; any other card stops the current one and starts."""
+        if card is None or card.video is None:
+            return
+        if card is self.card and self.identifier == card.video.identifier and self.state != "error":
+            self.toggle_playback()
+            return
+        self.play_card(card)
+
+    def play_card(self, card) -> None:
+        self.stop()
+        video = card.video
+        self.card, self.identifier = card, video.identifier
+        bar = card.thumb.mini_bar
+        bar.play_button.clicked.connect(self.toggle_playback)
+        bar.mute_button.clicked.connect(self.toggle_mute)
+        bar.seek.seekRequested.connect(self.seek)
+        bar.seek.setRange(0, 0)
+        bar.set_muted(self.muted)
+        card.thumb.set_inline(True)
+        self._got_frame = False
+        self._no_picture.stop()
+        self._generation += 1
+        self.last_error = ""
+        self._fallback_duration = 0
+        local = video_media.local_video_path(video.url, video.local_path)
+        url = (video.url or "").strip()
+        can_stream = url.startswith(("http://", "https://")) and not video_media.is_demo_url(url)
+        if not local and not can_stream:
+            self._fail("No playable video for this reel")
+            return
+        self._ensure_player()
+        self._set_state("loading")
+        if local:
+            self.source_kind = "local"
+            card.thumb.set_status_text("Loading video…")
+            self._start(QUrl.fromLocalFile(local))
+            return
+        self.source_kind = "stream"
+        card.thumb.set_status_text("Getting the video stream…")
+        QThreadPool.globalInstance().start(_InlineResolveJob(self._generation, url, type(self).resolver,
+                                                             self.signals))
+
+    def stop(self) -> None:
+        """Stop and put the card back to its thumbnail state (Play circle + text overlay)."""
+        self._generation += 1
+        self._pending_seek = None
+        self._no_picture.stop()
+        if self.player is not None:
+            self.player.stop()
+            self.player.setSource(QUrl())
+        card, self.card = self.card, None
+        had = self.identifier is not None
+        self.identifier = None
+        self.source_kind = ""
+        if card is not None:
+            bar = card.thumb.mini_bar
+            for signal, slot in ((bar.play_button.clicked, self.toggle_playback),
+                                 (bar.mute_button.clicked, self.toggle_mute),
+                                 (bar.seek.seekRequested, self.seek)):
+                try:
+                    signal.disconnect(slot)
+                except (RuntimeError, TypeError):
+                    pass
+            card.thumb.set_inline(False)
+        if had:
+            self._set_state("idle")
+        else:
+            self.state = "idle"
+
+    def toggle_playback(self) -> None:
+        if self.player is None or self.card is None:
+            return
+        if self.state == "error":
+            self.play_card(self.card)
+            return
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        elif self.player.source().isEmpty():
+            return                       # still resolving the stream
+        else:
+            self.player.play()
+
+    def toggle_mute(self) -> None:
+        self.muted = not self.muted
+        if self.audio is not None:
+            self.audio.setMuted(self.muted)
+        if self.card is not None:
+            self.card.thumb.mini_bar.set_muted(self.muted)
+
+    def seek(self, ms: int) -> None:
+        if self.player is None:
+            return
+        self._pending_seek = max(0, int(ms))
+        self.player.setPosition(self._pending_seek)
+
+    # ------------------------------------------------------------------ internals
+    def _fail(self, message: str) -> None:
+        self._generation += 1
+        if self.player is not None:
+            self.player.stop()
+            self.player.setSource(QUrl())
+        self.last_error = message
+        if self.card is not None:
+            self.card.thumb.frame = QImage()
+            self.card.thumb.set_status_text(f"Can't play this video here\n{message}")
+        self._set_state("error")
+
+    def _resolved(self, generation: int, info) -> None:
+        if generation != self._generation or self.card is None:
+            return
+        if not info.ok:
+            self._fail(info.error or "the stream could not be resolved")
+            return
+        self._fallback_duration = int(max(0.0, info.duration or 0.0) * 1000)
+        if self._fallback_duration and self.card is not None:
+            self.card.thumb.mini_bar.seek.setRange(0, self._fallback_duration)
+        self.card.thumb.set_status_text("Loading video…")
+        self._start(QUrl(info.stream_url))
+
+    def _start(self, url: QUrl) -> None:
+        self.player.setSource(url)
+        self.player.play()
+
+    def _frame(self, frame) -> None:
+        if self.card is not None and frame is not None and frame.isValid():
+            image = frame.toImage()
+            if not image.isNull():
+                self._got_frame = True
+                self._no_picture.stop()
+                self.card.thumb.set_frame(image)
+
+    def _position(self, position: int) -> None:
+        if self.card is None:
+            return
+        seek = self.card.thumb.mini_bar.seek
+        if seek.dragging:
+            return
+        if self._pending_seek is not None:
+            if abs(position - self._pending_seek) > 1200:
+                return
+            self._pending_seek = None
+        if position > seek.maximum():
+            seek.setMaximum(position)
+        seek.blockSignals(True)
+        seek.setValue(position)
+        seek.blockSignals(False)
+
+    def _duration(self, duration: int) -> None:
+        duration = int(duration or 0) or self._fallback_duration
+        if duration > 0 and self.card is not None:
+            self.card.thumb.mini_bar.seek.setRange(0, duration)
+
+    def _playback_state(self, state) -> None:
+        if self.card is None or self.state == "error":
+            return
+        if state == QMediaPlayer.PlaybackState.PlayingState:
+            self._set_state("playing")
+            if not self._got_frame and not self._no_picture.isActive():
+                self._no_picture.start()
+        elif state == QMediaPlayer.PlaybackState.PausedState:
+            self._set_state("paused")
+
+    def _media_status(self, status) -> None:
+        if self.player is None or self.card is None:
+            return
+        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+            self.player.setPosition(0)       # Reels loop
+            self.player.play()
+        elif status == QMediaPlayer.MediaStatus.InvalidMedia:
+            self._fail("the video could not be decoded")
+
+    def _error(self, error, message: str = "") -> None:
+        if error == QMediaPlayer.Error.NoError or self.card is None:
+            return
+        text = (message or "playback error").split("http")[0].strip().rstrip(":")   # never show signed URLs
+        self._fail(text or "playback error")
+
+
+def _make_resolve_job(generation: int, url: str, resolver, signals: _InlineResolveSignals):
+    from app.widgets.video_player import _ResolveJob
+
+    return _ResolveJob(generation, url, resolver, signals)
+
+
+_InlineResolveJob = _make_resolve_job
 
 class ViewModeSwitch(QFrame):
     """Rounded two-button segmented toggle: Grid (4 squares) | List. Active = lime, inactive = white."""

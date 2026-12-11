@@ -5,6 +5,22 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.33.0] - 2026-12-11 - Grid View inline playback (no Video Details side panel in Grid View)
+### Changed
+- Grid View: a card click (picture, Play circle or footer Play) never opens the right-side Video Details panel; the
+  4-column grid keeps its full width. Video Details is List View only (switching to Grid hides it, the selection is
+  kept and List View shows it again).
+### Added
+- Inline card playback (`app/widgets/reels_grid.py` `ReelInlinePlayer` + `ReelMiniBar`): the video plays inside the
+  same 9:16 card (local downloaded file, else the Source URL resolved like Video Details). Play circle and the dark
+  text overlay hide; a compact translucent mini bar at the card bottom has Play/Pause, a lime seek bar and
+  Mute/Unmute. Clicking the picture plays / pauses. Portrait videos fill the card, landscape ones are fitted on black.
+- Auto-stop: clicking another card stops the first one (back to its thumbnail state); one shared player, mute kept
+  across cards. List View, page / search / filter changes and leaving the page stop playback. Reels loop.
+- Unplayable rows show "Can't play this video here" inside the card; a video whose picture can't be decoded on the PC
+  (e.g. AV1 without a decoder) shows "Playing audio only".
+- Tests `tests/test_v133_grid_inline_playback.py` (7); `test_v132_reels_grid.py` updated for the new click behaviour.
+
 ## [1.32.0] - 2026-12-11 - Video Manager Reels Grid (default) + Grid | List toggle
 ### Added
 - Video Manager Reels Grid (owner mockup `image-38c664dd2227.webp`), the default view; the old table is List View.

@@ -335,8 +335,8 @@ class VideosPage(QWidget):
         self.table.favoriteRequested.connect(self.toggle_favorite)
         # v1.32.0 Reels Grid: same page rows; card actions go through the table's own signals = same handlers
         self.grid = ReelsGridView()
-        self.grid.openRequested.connect(self.table.videoSelected)
-        self.grid.playRequested.connect(self.table.playRequested)
+        # v1.33.0: Grid View plays videos inside the card itself (ReelInlinePlayer); the Video Details panel is
+        # List View only, so grid card clicks never open it
         self.grid.downloadRequested.connect(self.table.downloadRequested)
         self.grid.favoriteRequested.connect(self.table.favoriteRequested)
         self.grid.menuRequested.connect(self.show_row_menu)
@@ -644,6 +644,12 @@ class VideosPage(QWidget):
         save_view_mode(mode)
         start = getattr(self, "_page_start", 0)
         if mode == "list":
+            if getattr(self, "_details_hidden_for_grid", False):
+                self._details_hidden_for_grid = False
+                if self.selected_video_id is not None and self._video(self.selected_video_id) is not None:
+                    self.details_scroll.show()
+                    self.refresh_details()
+                    self._apply_layout(self.width())
             if self._table_stale:
                 self.table.set_videos(self.page_records, start)
                 self._table_stale = False
@@ -652,6 +658,15 @@ class VideosPage(QWidget):
             if row >= 0 and not self.details_scroll.isHidden():
                 self.table.selectRow(row)
         else:
+            if not self.details_scroll.isHidden() or not self.focus_preview.isHidden():
+                # v1.33.0: Video Details is List View only - hide it (selection kept; List View shows it again)
+                self.focus_preview.stop()
+                self.details.preview.stop()
+                self.details_scroll.hide()
+                self.focus_preview.hide()
+                self._details_hidden_for_grid = True
+                self._grid_scroll_before_details = None
+                self._apply_layout(self.width())
             if self._grid_stale:
                 self.grid.set_videos(self.page_records)
                 self._grid_stale = False
@@ -863,6 +878,7 @@ class VideosPage(QWidget):
         self._apply_layout(self.width())
 
     def clear_selection(self) -> None:
+        self._details_hidden_for_grid = False
         self.focus_preview.stop()
         self.details.preview.stop()
         self.selected_video_id = None

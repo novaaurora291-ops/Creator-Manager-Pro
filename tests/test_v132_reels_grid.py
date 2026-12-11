@@ -6,7 +6,7 @@
 - Platform tab geometry / radii / colour; overlay rows order + contents from records; creator photo 20 px, 1.5 px
   white border, 6 px gap, initials fallback (missing / broken), elided long handle with tooltip, unlinked handle.
 - Footer: status pills, action order Play / Download / Favorite / 3-dots through the table's own signals + handlers.
-- Thumbnail click opens that video in Details; closing restores the grid columns and scroll position.
+- v1.33.0: thumbnail click plays inside the card; Grid View never opens Video Details (List View only).
 - Lazy thumbnails (portrait cache), card reuse across pages, Favorite saved for library videos.
 
 Temp CMP_DATA_DIR only; no network.
@@ -408,13 +408,13 @@ class ReelsGridTests(unittest.TestCase):
         page.table.downloadRequested.connect(downloaded.append)
         page.table.favoriteRequested.connect(favorited.append)
         resolver = mock.Mock(return_value=StreamInfo(False, error="test: no stream"))
-        with mock.patch("app.widgets.video_player.InlineVideoPlayer.resolver", resolver):
-            card.buttons["play"].click()
+        with mock.patch("app.widgets.reels_grid.ReelInlinePlayer.resolver", resolver):
+            card.buttons["play"].click()       # v1.33.0: plays inside the card, Details stays closed
             _app().processEvents()
-        self.assertEqual(played, [identifier])
-        self.assertEqual(page.selected_video_id, identifier)
-        self.assertFalse(page.details_scroll.isHidden())
-        page.clear_selection()
+        self.assertEqual(played, [])
+        self.assertTrue(card.thumb.inline)
+        self.assertTrue(page.details_scroll.isHidden())
+        page.grid.inline_player.stop()
         # Download -> same handler as the table (download_video)
         nophoto = self.card(page, "zqnophoto")
         nophoto_id = nophoto.video.identifier
@@ -482,49 +482,46 @@ class ReelsGridTests(unittest.TestCase):
         self.assertEqual(library_store().get_video(saved_id).favorite, 0)
 
     # ------------------------------------------------------------------ details open / close
-    def test_thumbnail_click_opens_that_video_and_play_circle_plays(self):
+    def test_thumbnail_click_plays_in_card_and_never_opens_details(self):
+        """v1.33.0: Grid View has no Video Details panel - a card click plays inside the card instead."""
         from app.services.video_media import StreamInfo
 
         page = self.tag_page()
         card = self.card(page, "zqnophoto")
-        identifier = card.video.identifier
-        QTest.mouseClick(card.thumb, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(30, 120))
-        _app().processEvents()
-        self.assertEqual(page.selected_video_id, identifier)
-        self.assertFalse(page.details_scroll.isHidden())
-        self.assertEqual(page.details.video.identifier, identifier)
-        self.assertEqual(page.details.back_button.text().strip(), "Back to Grid")
-        page.clear_selection()
-        other = self.card(page, "zqphoto")
-        played = []
-        page.table.playRequested.connect(played.append)
         resolver = mock.Mock(return_value=StreamInfo(False, error="test: no stream"))
-        with mock.patch("app.widgets.video_player.InlineVideoPlayer.resolver", resolver):
+        with mock.patch("app.widgets.reels_grid.ReelInlinePlayer.resolver", resolver):
+            QTest.mouseClick(card.thumb, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(30, 120))
+            _app().processEvents()
+            self.assertTrue(card.thumb.inline)
+            self.assertTrue(page.details_scroll.isHidden())
+            self.assertTrue(page.focus_preview.isHidden())
+            self.assertEqual(page.grid.columns, 4)
+            other = self.card(page, "zqphoto")
             QTest.mouseClick(other.thumb, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
                              other.thumb.play_rect().center().toPoint())
             _app().processEvents()
-        self.assertEqual(played, [other.video.identifier])
-        self.assertEqual(page.details.video.identifier, other.video.identifier)
+        self.assertFalse(card.thumb.inline)
+        self.assertTrue(other.thumb.inline)
+        self.assertTrue(page.details_scroll.isHidden())
 
-    def test_closing_details_restores_grid_view_and_scroll(self):
+    def test_grid_click_keeps_columns_and_scroll(self):
+        from app.services.video_media import StreamInfo
+
         page = self.page(1700, 900)
         page.rows_combo.setCurrentText("20")
         _app().processEvents()
         self.assertTrue(_wait(lambda: page.grid.verticalScrollBar().maximum() > 800))
         page.grid.set_scroll_value(700)
         _app().processEvents()
-        self.assertEqual(page.grid.scroll_value(), 700)
         visible = next(c for c in page.grid.visible_cards() if c.y() + c.height() > 700 and c.y() < 700 + 600)
-        QTest.mouseClick(visible.thumb, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(20, 60))
-        _app().processEvents()
-        self.assertEqual(page.details.video.identifier, visible.video.identifier)
-        self.assertLess(page.grid.columns, 4)
-        page.details.back_button.click()
-        _app().processEvents()
+        resolver = mock.Mock(return_value=StreamInfo(False, error="test: no stream"))
+        with mock.patch("app.widgets.reels_grid.ReelInlinePlayer.resolver", resolver):
+            QTest.mouseClick(visible.thumb, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(20, 60))
+            _app().processEvents()
         self.assertTrue(page.details_scroll.isHidden())
-        self.assertEqual(page.view_mode, "grid")
         self.assertEqual(page.grid.columns, 4)
-        self.assertTrue(_wait(lambda: page.grid.scroll_value() == 700, 2))
+        self.assertEqual(page.grid.scroll_value(), 700)
+        page.grid.inline_player.stop()
 
     # ------------------------------------------------------------------ performance
     def test_lazy_portrait_thumbnails_and_card_reuse(self):
