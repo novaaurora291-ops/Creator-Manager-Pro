@@ -5,6 +5,24 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.32.0] - 2026-12-11 - Video Manager Reels Grid (default) + Grid | List toggle
+### Added
+- Video Manager Reels Grid (owner mockup `image-38c664dd2227.webp`), the default view; the old table is List View.
+  Rounded Grid | List toggle next to "Search videos..." (active lime, inactive white); choice saved in
+  `video_manager/view_mode`. Details panel closed at start.
+- `app/widgets/reels_grid.py`: 9:16 portrait cards (4 equal columns on desktop, 3 with Details open, fewer when
+  narrow; min card width 280 design px via `ui_scale`), platform tab (28x28, radii 12/0/10/0, real brand logo),
+  Reels icon, Play circle, overlay (Views + Likes, creator DP 20x20 with initials fallback + elided @handle,
+  "Niche · Reel Type"), white footer with Download / Upload status pills + Play, Download, Favorite, 3-dots (same
+  handlers / row menu as List View). Lazy thumbnails with own 432x768 portrait cache.
+- Thumbnail click / Play -> that video's Details + player; Back restores view, columns and scroll position.
+  Switching views keeps search, filters, page and selection.
+- Favorites: `videos.favorite` column (idempotent migration) + table row menu Add to / Remove from Favorites.
+- Tests `tests/test_v132_reels_grid.py` (15).
+### Changed
+- Rebased on v1.30.0 responsive / HiDPI: grid card text is laid out in fixed design px (opted out of automatic font
+  scaling), status pills elide with a tooltip and switch to compact "Pending" when the footer has no room.
+
 ## [1.31.0] - 2026-12-11 — Asset Details Linked Creators: unlink "×" badge + open creator in Creators
 (v1.30.0 = the parallel responsive / HiDPI work, entry below.)
 ### Added

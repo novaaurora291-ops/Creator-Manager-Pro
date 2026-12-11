@@ -10,7 +10,7 @@
 **Version:** 1.31.0 (includes v1.30.0 responsive / HiDPI)
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## Reels Grid WIP (v1.32.0) — branch `feat/reels-grid`, NOT released (2026-12-11 05:05 PKT)
+## Reels Grid v1.32.0 - MERGED to main 2026-12-11 06:05 PKT (was: Reels Grid WIP (v1.32.0)) — branch `feat/reels-grid`, merged to main on owner's request (2026-12-11 ~06:05 PKT). Done since WIP: rebased on 916f116, narrow fix (MIN_CARD_WIDTH 280 via ui_scale), no clipped card text under ui_scale; test_v132 15/15 + test_v130_responsive 19/19 on PC. Still open: screenshots vs mockup, real-network thumbnails, 125%/150% Windows scale
 
 **Maqsad (goal):** Video Manager ko owner ke mockup (`image-38c664dd2227.webp`) jaisa Reels Grid view dena — default
 Grid with 9:16 portrait video cards, aur purani table List View ban jaye, ek Grid | List toggle se.
