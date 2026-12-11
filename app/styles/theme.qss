@@ -326,6 +326,12 @@ QPushButton#CategoryChip:checked, QPushButton#FavoriteChip:checked {
 }
 QScrollArea#CategoryScroll { background: transparent; }
 
+/* Creator Details profile header + stats row (DP / Active / @username / niche, Followers | Views | Videos) */
+QLabel#CreatorDetailsUsername { font-size: 21px; font-weight: 700; color: #171717; background: transparent; }
+QFrame#CreatorDetailsStats { background: transparent; border: none; }
+QLabel#CreatorStatValue { font-size: 22px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#CreatorDetailsStatsLabel { font-size: 13px; color: #66665E; background: transparent; }
+QFrame#CreatorDetailsStatsDivider { background: #E5E5DE; border: none; }
 QTabWidget#CreatorDetailTabs, QTabWidget#CreatorDetailTabs QStackedWidget > QWidget { background: #FFFFFF; }
 QTabWidget#CreatorDetailTabs::pane {
     border: none;
@@ -354,6 +360,8 @@ QFrame#CreatorVideosEmpty {
     border-radius: 10px;
 }
 QLabel#CreatorVideosEmptyText { background: transparent; }
+/* thin rules above Recent Videos and Quick Actions (owner mockup) */
+QFrame#CreatorDetailsVideosDivider, QFrame#CreatorDetailsActionsDivider { background: #ECECE5; border: none; }
 QPushButton#OpenCreatorButton[quickAction="true"] {
     border-radius: 9px;
     padding: 0 5px;

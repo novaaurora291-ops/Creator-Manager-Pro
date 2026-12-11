@@ -191,11 +191,15 @@ class CreatorDetailsPanelTests(unittest.TestCase):
         details = self._select(page, "@zqempty")
         scroll = page.details_scroll
         self.assertEqual(scroll.verticalScrollBar().maximum(), 0)
-        self.assertEqual(details.height(), scroll.viewport().height())
+        self.assertLessEqual(details.height(), scroll.viewport().height())
         gaps = details.section_gap_heights()
         self.assertEqual(len(gaps), 4)
-        self.assertLessEqual(max(gaps) - min(gaps), 1, gaps)
-        # Quick Actions pinned to the bottom with a small inset
+        # every gap stays compact on a tall window (no spare height pushed into the sections)
+        self.assertEqual(gaps, [details._gap_base(index) for index in range(4)])
+        from app import ui_scale
+        self.assertEqual(gaps[2], gaps[3], gaps)
+        self.assertTrue(ui_scale.px(12) <= gaps[2] <= ui_scale.px(16), gaps)
+        # the card ends right under Quick Actions with a small inset
         bottom = details.delete_button.mapTo(details, details.delete_button.rect().bottomLeft()).y()
         self.assertGreater(bottom, details.height() - 40)
         self.assertLess(bottom, details.height() - 4)
@@ -205,7 +209,7 @@ class CreatorDetailsPanelTests(unittest.TestCase):
         details = self._select(page, "@zqbusy")
         self.assertGreater(page.details_scroll.verticalScrollBar().maximum(), 0)
         gaps = details.section_gap_heights()
-        self.assertEqual(len(set(gaps)), 1)                  # minimum gaps only
+        self.assertEqual(gaps, [details._gap_base(index) for index in range(4)])   # minimum gaps only
         self.assertEqual(len(details.visible_video_rows()), 1)   # fewer recent rows before scrolling
         # the panel is exactly its natural height (hidden rows leave no stray space between the sections)
         details.content_layout.invalidate()

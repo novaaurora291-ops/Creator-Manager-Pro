@@ -7,6 +7,15 @@
 
 **Last updated:** 2026-12-11 · **Version:** 1.31.0 · **Branch:** `main`
 
+## LAST CHANGE - v1.35.1 Creator Details panel polish (2026-12-11 ~21:00 PKT)
+- Files: `app/widgets/creator_details.py`, `app/styles/theme.qss`, `app/pages/creators.py` (Details scroll area
+  top-aligned), `tests/test_v135_creator_details_pagination.py`.
+- Header 80 px DP + badge, compact Active/@username/niche stack; stats grid with equal columns and dividers.
+- Gaps fixed compact (`GAP_BASES`); card capped to natural height (no stretched gaps on tall windows).
+- Known: full `unittest discover` stalls in `test_v129_filter_taxonomy...test_cascade_reads_db_names_and_saved_video_links`
+  (Video Manager, unrelated to this panel) - investigate next. Panel module passes 11/11.
+- Next steps: check at 125%/150% Windows scale; look at the v129 test stall.
+
 ## Reels Grid WIP (v1.32.0) — branch `feat/reels-grid`, NOT released (2026-12-11 05:05 PKT)
 
 **Maqsad (goal):** Video Manager ko owner ke mockup (`image-38c664dd2227.webp`) jaisa Reels Grid view dena — default

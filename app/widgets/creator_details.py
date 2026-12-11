@@ -64,6 +64,21 @@ class DetailTabPlaceholder(QWidget):
         layout.addStretch()
 
 
+class _HeaderStatusBadge(StatusBadge):
+    """The shared status pill, one step larger for the Creator Details profile header (colours stay shared)."""
+
+    def set_status(self, status: str) -> None:
+        super().set_status(status)
+        self.setStyleSheet(self.styleSheet() + "padding:4px 11px;font-size:13px;")
+
+
+def _header_niche_badge(niche: str) -> QLabel:
+    badge = niche_badge(niche)
+    badge.setObjectName("CreatorDetailsHeaderNiche")
+    badge.setStyleSheet(badge.styleSheet() + " padding: 4px 11px; font-size: 13px;")
+    return badge
+
+
 class CreatorDetailsPanel(QFrame):
     editRequested = Signal(str)
     pauseRequested = Signal(str)   # kept for API compatibility; v1.35.0 has no Pause button in the panel
@@ -73,6 +88,9 @@ class CreatorDetailsPanel(QFrame):
     viewVideosRequested = Signal(str)
 
     GAP_MIN = 10            # design px: smallest gap between the main sections
+    HEADER_AVATAR = 80      # design px: profile header DP circle
+    VIDEOS_GAP = 12         # design px: fixed gap Joined Date -> Recent Videos and Recent Videos -> Quick Actions
+    GAP_BASES = (10, 12, 12, 12)  # design px per section gap: profile/stats, stats/tabs, info/recent, recent/actions
     MAX_RECENT_VIDEOS = 3   # rows shown under Recent Videos (fewer when the window is too short)
     EMPTY_VIDEOS_TEXT = "No videos fetched yet"
     INFO_ROWS = (
@@ -89,6 +107,8 @@ class CreatorDetailsPanel(QFrame):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("DetailsCard")
+        # own size only (layout + styles still scale): balance() sets the max height in real px
+        ui_scale.set_no_scale(self, "size")
         self.creator: Creator | None = None
         self.recent_videos: list[dict] = []
         self.video_row_widgets: list[QWidget] = []
@@ -118,7 +138,7 @@ class CreatorDetailsPanel(QFrame):
         """Panel height with the minimum section gaps, from the live layout (valid before ``balance`` runs, e.g.
         right after the page is shown at a new size / UI scale)."""
         gaps = sum(gap.sizeHint().height() for gap in self.section_gaps)
-        base = ui_scale.px(self.GAP_MIN) * len(self.section_gaps)
+        base = sum(self._gap_base(index) for index in range(len(self.section_gaps)))
         frame = self.frameWidth() * 2 if self.width() <= 0 else max(0, self.height() - self.contentsRect().height())
         return self.content_layout.sizeHint().height() - gaps + base + frame
 
@@ -149,9 +169,8 @@ class CreatorDetailsPanel(QFrame):
             return
         self._balancing = True
         try:
-            base = ui_scale.px(self.GAP_MIN)
-            for gap in self.section_gaps:
-                gap.changeSize(0, base, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            for index, gap in enumerate(self.section_gaps):
+                gap.changeSize(0, self._gap_base(index), QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             available = self._available_height()
             rows = self.video_row_widgets
             for row in rows:
@@ -162,13 +181,12 @@ class CreatorDetailsPanel(QFrame):
                 visible -= 1
                 rows[visible].setVisible(False)
                 natural = self._content_hint()
-            extra = max(0, available - natural)
-            share, rest = divmod(extra, len(self.section_gaps))
-            for index, gap in enumerate(self.section_gaps):
-                gap.changeSize(0, base + share + (1 if index < rest else 0),
-                               QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            # every gap stays compact; on a tall window the card ends right under Quick Actions (top-aligned in
+            # the Details scroll area) instead of stretching the gaps
             self._content_hint()
             natural += self._frame_extra()
+            if self.maximumHeight() != natural:
+                self.setMaximumHeight(natural)
             changed = natural != self._natural_height
             self._natural_height = natural
             if changed:
@@ -202,6 +220,10 @@ class CreatorDetailsPanel(QFrame):
 
     def _gap(self) -> QSpacerItem:
         return QSpacerItem(0, self.GAP_MIN, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+
+    def _gap_base(self, index: int) -> int:
+        """Fixed height of section gap ``index`` (all four gaps stay compact, see ``GAP_BASES``)."""
+        return ui_scale.px(self.GAP_BASES[index])
 
     # ------------------------------------------------------------------ build
     def _build_empty(self) -> QWidget:
@@ -237,6 +259,14 @@ class CreatorDetailsPanel(QFrame):
         return button
 
     @staticmethod
+    def _divider(name: str) -> QFrame:
+        line = QFrame()
+        line.setObjectName(name)
+        line.setFixedHeight(1)
+        line.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        return line
+
+    @staticmethod
     def _section_title(text: str) -> QLabel:
         label = QLabel(text)
         label.setObjectName("DetailsSectionTitle")
@@ -269,17 +299,21 @@ class CreatorDetailsPanel(QFrame):
         layout.addSpacing(12)
 
         profile = QHBoxLayout()
-        profile.setSpacing(14)
-        self.avatar = CreatorAvatar(0, 76)
+        profile.setSpacing(16)
+        self.avatar = CreatorAvatar(0, self.HEADER_AVATAR)   # real DP (photo_path) + platform badge bottom-right
+        self.avatar.setObjectName("CreatorDetailsHeaderAvatar")
         profile.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignVCenter)
         identity = QVBoxLayout()
-        identity.setSpacing(5)
+        identity.setSpacing(4)
+        # CreatorAvatar is the circle + a 12 px badge margin right/bottom: nudge the stack up onto the circle's
+        # centre without making the row taller than the avatar (stats stay directly below the DP)
+        identity.setContentsMargins(0, 0, 0, 6)
         identity.addStretch()
-        self.status = StatusBadge()
+        self.status = _HeaderStatusBadge()
+        self.status.setObjectName("CreatorDetailsHeaderStatus")
         identity.addWidget(self.status, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.username = ElidedLabel()
+        self.username = ElidedLabel()             # long handles elide (full text in the tooltip), never clip
         self.username.setObjectName("CreatorDetailsUsername")
-        self.username.setStyleSheet("font-size:18px;font-weight:700;")
         identity.addWidget(self.username)
         self.niche = QHBoxLayout()
         self.niche.setSpacing(6)
@@ -295,31 +329,37 @@ class CreatorDetailsPanel(QFrame):
         self.section_gaps.append(gap)          # 1: profile -> stats
         layout.addItem(gap)
 
-        statistics = QHBoxLayout()
-        statistics.setSpacing(0)
+        # three equal columns with hairline dividers; one grid row per line keeps the numbers (and the labels) on a
+        # shared baseline whatever the column widths
+        self.stats_frame = QFrame()
+        self.stats_frame.setObjectName("CreatorDetailsStats")
+        statistics = QGridLayout(self.stats_frame)
+        statistics.setContentsMargins(0, 6, 0, 6)
+        statistics.setHorizontalSpacing(0)
+        statistics.setVerticalSpacing(2)
         self.stat_values = []
         self.stat_captions = []
         for index, label in enumerate(("Followers", "Total Views", "Total Videos")):
-            group = QVBoxLayout()
-            group.setSpacing(2)
+            column = index * 2
             value = QLabel("—")
             value.setObjectName("CreatorStatValue")
-            value.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            value.setStyleSheet("font-size:20px;font-weight:700;")
-            group.addWidget(value)
+            value.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
+            value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)   # equal columns
+            statistics.addWidget(value, 0, column)
             caption = QLabel(label)
-            caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            caption.setStyleSheet("font-size:12px;color:#66665E;")
-            group.addWidget(caption)
-            statistics.addLayout(group, stretch=1)
+            caption.setObjectName("CreatorDetailsStatsLabel")
+            caption.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+            caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            statistics.addWidget(caption, 1, column)
+            statistics.setColumnStretch(column, 1)
             self.stat_values.append(value)
             self.stat_captions.append(caption)
             if index < 2:
                 separator = QFrame()
-                separator.setFrameShape(QFrame.Shape.VLine)
-                separator.setStyleSheet("color:#E5E5DE;")
-                statistics.addWidget(separator)
-        layout.addLayout(statistics)
+                separator.setObjectName("CreatorDetailsStatsDivider")
+                separator.setFixedWidth(1)
+                statistics.addWidget(separator, 0, column + 1, 2, 1)
+        layout.addWidget(self.stats_frame)
 
         gap = self._gap()
         self.section_gaps.append(gap)          # 2: stats -> tabs / Basic Information
@@ -405,6 +445,8 @@ class CreatorDetailsPanel(QFrame):
 
         self._info_gap = self._gap()            # 3: Basic Information -> Recent Videos
         layout.addItem(self._info_gap)
+        layout.addWidget(self._divider("CreatorDetailsVideosDivider"))
+        layout.addSpacing(ui_scale.px(self.VIDEOS_GAP))
 
         recent_header = QHBoxLayout()
         recent_header.setSpacing(8)
@@ -441,12 +483,15 @@ class CreatorDetailsPanel(QFrame):
         return overview
 
     def _build_quick_actions(self) -> QWidget:
-        footer = QWidget()
+        footer = _QuickActionsFooter()
         footer.setObjectName("CreatorQuickActions")
         layout = QVBoxLayout(footer)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(9)
+        layout.setSpacing(0)
+        layout.addWidget(self._divider("CreatorDetailsActionsDivider"))
+        layout.addSpacing(ui_scale.px(self.VIDEOS_GAP))
         layout.addWidget(self._section_title("Quick Actions"))
+        layout.addSpacing(9)
         row = QHBoxLayout()
         row.setSpacing(10)
         self.open_button = QPushButton(" Open Creator Page")
@@ -456,7 +501,7 @@ class CreatorDetailsPanel(QFrame):
         self.open_button.clicked.connect(lambda: self._emit(self.openRequested))
         self.delete_button = QPushButton(" Delete Creator")
         self.delete_button.setObjectName("DangerButton")
-        self.delete_button.setIcon(icon("trash", "#C64D4D", 18))
+        self.delete_button.setIcon(icon("trash", "#D23F3F", 18))
         self.delete_button.setIconSize(QSize(18, 18))
         self.delete_button.clicked.connect(lambda: self._emit(self.deleteRequested))
         for button in (self.open_button, self.delete_button):
@@ -467,6 +512,9 @@ class CreatorDetailsPanel(QFrame):
             button.setProperty("quickAction", True)
             row.addWidget(button, stretch=1)      # 50 / 50
         layout.addLayout(row)
+        footer.buttons = {self.open_button: ("Open Creator Page", "Open Page"),
+                          self.delete_button: ("Delete Creator", "Delete")}
+        footer.fit_labels()
         self.quick_actions = footer
         return footer
 
@@ -482,6 +530,7 @@ class CreatorDetailsPanel(QFrame):
         the creator (None = the creator record's own count)."""
         self.creator = creator
         if creator is None:
+            self.setMaximumHeight(16777215)
             self.stack.setCurrentWidget(self.empty_page)
             self.updateGeometry()
             return
@@ -498,7 +547,7 @@ class CreatorDetailsPanel(QFrame):
             if item.widget():
                 item.widget().hide()   # no stray badge drawn over the panel while deleteLater is pending
                 item.widget().deleteLater()
-        self.niche.addWidget(niche_badge(creator.niche))
+        self.niche.addWidget(_header_niche_badge(creator.niche))
         self.niche.addStretch()
         count = creator.videos if video_count is None else video_count
         self.stat_values[0].setText(creator.followers)
@@ -572,3 +621,27 @@ class CreatorDetailsPanel(QFrame):
             layout.addWidget(Pill(status, *colors.get(status, colors["Pending"])), alignment=Qt.AlignmentFlag.AlignVCenter)
             self.video_rows.addWidget(row)
             self.video_row_widgets.append(row)
+
+
+class _QuickActionsFooter(QWidget):
+    """Quick Actions footer: when a 50 / 50 button is too narrow for its full label (narrow window / big UI scale)
+    it shows a short label ("Open Page" / "Delete") with the full one in the tooltip, so text never clips."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.buttons: dict[QPushButton, tuple[str, str]] = {}
+
+    def fit_labels(self) -> None:
+        for button, (full, short) in self.buttons.items():
+            button.ensurePolished()
+            needed = (button.fontMetrics().horizontalAdvance(f" {full}") + button.iconSize().width()
+                      + ui_scale.px(22))
+            compact = 0 < button.width() < needed
+            text = f" {short if compact else full}"
+            if button.text() != text:
+                button.setText(text)
+            button.setToolTip(full if compact else "")
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.fit_labels()

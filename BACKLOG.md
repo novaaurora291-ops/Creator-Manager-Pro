@@ -173,3 +173,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [creators] Quick Add uses the shared import queue settings (workers, Gemini, Review before saving): with
       "Review before saving" on, rows wait in Add Creator > Auto Import ("waiting for review"). No per-row Retry on the
       skeleton; failed links are listed in the notice (Retry Failed in the Auto Import tab).
+
+## 2026-12-11 (v1.35.1)
+- [x] Creator Details: compact header/stats, fixed 12 px gaps around Recent Videos, 50/50 Quick Actions footer.
+- [ ] Full test run stalls in test_v129_filter_taxonomy (VideoManagerDbTaxonomyTests.test_cascade_reads_db_names_and_saved_video_links).
+- [ ] Creator Details at 125% / 150% Windows display scale.

@@ -5,6 +5,24 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.35.1] - 2026-12-11 - Creator Details panel polish (owner final screenshot)
+### Changed
+- Profile header: real DP as an 80 px circle with the platform badge bottom-right; Active pill, @username (21 px bold,
+  elided with tooltip) and niche badge in one compact stack vertically centred on the DP; pencil edit unchanged.
+- Stats row: `QFrame#CreatorDetailsStats` grid - Followers / Total Views / Total Videos in three equal columns with
+  1 px dividers, numbers and labels on shared baselines, 6 px padding; values from the selected creator's record.
+- Spacing: all four section gaps are now fixed and compact (`GAP_BASES = (10, 12, 12, 12)` design px). Spare height
+  is no longer pushed into the gaps - the card is capped at its natural height and top-aligned in the Details scroll
+  area, so it ends right under Quick Actions with a small inset (`ui_scale.set_no_scale(panel, "size")` so the
+  scaler does not re-scale that real-px max height).
+- Thin dividers above Recent Videos and Quick Actions; Quick Actions footer (`_QuickActionsFooter`) keeps the 50/50
+  lime "Open Creator Page" / red-outline "Delete Creator" row, switching to short labels + tooltip only when too
+  narrow; trash icon colour matches the outline. Existing open / delete-confirm handlers reused.
+### Tests
+- `test_v135_creator_details_pagination`: tall-window test now expects compact gaps and the card ending under Quick
+  Actions (11/11 OK). Verified in the real app (maximized 2560x1400 and 900x700) with @celestebarber and
+  @iam_celebrity_barber via `E:\ToolProjects\cmp_verify_details.py`.
+
 ## [1.35.0] - 2026-12-11 - Creator Details panel + Video Manager compact pagination (owner mockup)
 ### Changed
 - Creators > Creator Details (`app/widgets/creator_details.py`): the panel fills the whole column height; the spare

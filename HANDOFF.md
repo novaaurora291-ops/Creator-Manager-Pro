@@ -10,6 +10,15 @@
 **Version:** 1.35.0 (fbf30b5)
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
+## LAST CHANGE - v1.35.1 Creator Details panel polish (2026-12-11 ~21:00 PKT)
+- Files: `app/widgets/creator_details.py`, `app/styles/theme.qss`, `app/pages/creators.py` (Details scroll area
+  top-aligned), `tests/test_v135_creator_details_pagination.py`.
+- Header 80 px DP + badge, compact Active/@username/niche stack; stats grid with equal columns and dividers.
+- Gaps fixed compact (`GAP_BASES`); card capped to natural height (no stretched gaps on tall windows).
+- Known: full `unittest discover` stalls in `test_v129_filter_taxonomy...test_cascade_reads_db_names_and_saved_video_links`
+  (Video Manager, unrelated to this panel) - investigate next. Panel module passes 11/11.
+- Next steps: check at 125%/150% Windows scale; look at the v129 test stall.
+
 ## CURRENT STATE — 2026-12-11 19:20 PKT (wrap-up handoff, low usage) — READ THIS FIRST
 
 **Maqsad:** Creator Manager Pro — a Windows desktop app (Python / PySide6) to track creators across Instagram,

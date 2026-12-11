@@ -396,6 +396,7 @@ class CreatorsPage(QWidget):
         self.details = CreatorDetailsPanel()
         self.details.setMinimumWidth(0)
         self.details_scroll.setWidget(self.details)
+        self.details_scroll.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         self.details.editRequested.connect(self.open_edit_dialog)
         self.details.pauseRequested.connect(self.pause_creator)
         self.details.deleteRequested.connect(self.delete_creator)
