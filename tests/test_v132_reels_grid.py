@@ -264,6 +264,16 @@ class ReelsGridTests(unittest.TestCase):
         self.assertLess(page.grid.columns, 4)
         check_ratio()
 
+    def test_narrow_window_never_squeezes_cards_below_minimum_width(self):
+        from app import ui_scale
+        from app.widgets import reels_grid as rg
+        page = self.page(1120, 900)
+        _app().processEvents()
+        self.assertLess(page.grid.columns, 4)
+        self.assertGreaterEqual(page.grid.card_width, ui_scale.px(rg.MIN_CARD_WIDTH))
+        for width in (1300, 1120, 1000, 900, 760):
+            self.assertLessEqual(page.grid.column_count(width), max(1, (width - 2 * rg.GRID_MARGIN + rg.GRID_GAP) // (ui_scale.px(rg.MIN_CARD_WIDTH) + rg.GRID_GAP)))
+
     # ------------------------------------------------------------------ platform tab
     def test_platform_tab_geometry_radii_colour_and_logo(self):
         from app.widgets.reels_grid import PlatformTab

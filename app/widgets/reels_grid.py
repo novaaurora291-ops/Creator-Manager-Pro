@@ -40,6 +40,7 @@ from app.resources.artwork import video_thumbnail
 from app.resources.brand_logos import brand_pixmap, has_brand
 from app.services import video_media
 from app.storage.creator_store import display_username, normalize_username
+from app import ui_scale
 from app.widgets import video_thumbs as vt
 from app.widgets.video_table import STATUS_COLORS
 
@@ -56,7 +57,7 @@ DP_GAP = 6
 FOOTER_HEIGHT = 50
 GRID_GAP = 16
 GRID_MARGIN = 14
-MIN_CARD_WIDTH = 230
+MIN_CARD_WIDTH = 280                  # design px; v1.32.0: 230 let a 1120 px window squeeze in 4 narrow columns
 MAX_COLUMNS = 4
 MAX_COLUMNS_WITH_DETAILS = 3
 RATIO = 16 / 9                        # height / width of the thumbnail (9:16 portrait)
@@ -925,8 +926,8 @@ class ReelsGridView(QScrollArea):
 
     def column_count(self, width: int | None = None) -> int:
         available = (self.viewport().width() if width is None else width) - 2 * GRID_MARGIN
-        fit = (available + GRID_GAP) // (MIN_CARD_WIDTH + GRID_GAP)
-        return int(max(1, min(self.max_columns, fit)))
+        # v1.32.0: minimum card width follows the shared v1.30.0 ui_scale factor (design px -> real px)
+        return ui_scale.grid_columns(available, ui_scale.px(MIN_CARD_WIDTH), GRID_GAP, max_columns=self.max_columns)
 
     def relayout(self) -> None:
         width = self.viewport().width()
