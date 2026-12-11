@@ -1,10 +1,11 @@
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -27,19 +28,26 @@ from app.widgets.common import (
     StatCard,
     ViewAllButton,
 )
-from app.widgets.creators import RecentCreatorsCard, TopCreatorsCard
+from app.widgets.creators import CreatorGalleryCard, RecentCreatorsCard, TopCreatorsCard
 from app.widgets.videos import RecentVideosCard
+
+
+# v1.34.0 "fits window": section heights (design px) chosen so the whole Dashboard fits a maximized window
+# (design canvas >= ~1829 x 990, content viewport ~1565 x 929) - owner's mockup: 6 stats, both charts side by side,
+# Recent Creators, Recent Videos, then Top Performing Creators / Today's Tasks / Recent Activity as one bottom row.
+CHART_HEIGHT = 158
+BOTTOM_ROW_HEIGHT = 190
 
 
 class DateRangeButton(QPushButton):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("DateButton")
-        self.setFixedSize(300, 52)
+        self.setFixedSize(300, 48)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.setToolTip("Fictional demo reporting period; no live data is connected")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(13, 5, 13, 5)
+        layout.setContentsMargins(13, 4, 13, 4)
         layout.setSpacing(11)
         layout.addWidget(IconLabel("calendar", 22))
         text = QVBoxLayout()
@@ -58,17 +66,17 @@ class DateRangeButton(QPushButton):
 class PlatformDistributionCard(Card):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setFixedHeight(229)
+        self.setFixedHeight(CHART_HEIGHT)  # v1.34.0: fits the maximized window (was 229)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 13, 18, 12)
-        layout.setSpacing(3)
+        layout.setContentsMargins(18, 10, 18, 8)
+        layout.setSpacing(2)
         layout.addWidget(SectionHeader("Platform Distribution"))
         content = QHBoxLayout()
         content.setSpacing(10)
         content.addWidget(DonutChart(), stretch=1)
         legend = QVBoxLayout()
-        legend.setSpacing(10)
-        legend.setContentsMargins(0, 6, 0, 6)
+        legend.setSpacing(8)
+        legend.setContentsMargins(0, 2, 0, 2)
         legend.addStretch()
         self.legend_rows = []
         for label, value, percent, color in PLATFORMS:
@@ -98,8 +106,8 @@ class VideoActivityCard(Card):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 13, 16, 11)
-        layout.setSpacing(3)
+        layout.setContentsMargins(18, 10, 16, 8)
+        layout.setSpacing(2)
         self.header = QGridLayout()
         self.header.setContentsMargins(0, 0, 0, 0)
         self.header.setHorizontalSpacing(10)
@@ -137,7 +145,7 @@ class VideoActivityCard(Card):
             self.header.addWidget(self.title, 0, 0)
             self.header.addWidget(self.legend, 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
             self.header.setColumnStretch(0, 1)
-        self.setFixedHeight(252 if compact else 229)
+        self.setFixedHeight(CHART_HEIGHT + (23 if compact else 0))
         self.updateGeometry()
 
     def resizeEvent(self, event) -> None:
@@ -150,10 +158,10 @@ class TasksCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setFixedHeight(226)
+        self.setFixedHeight(BOTTOM_ROW_HEIGHT)  # v1.34.0: one bottom row with Top Creators / Recent Activity
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(17, 12, 15, 11)
-        layout.setSpacing(4)
+        layout.setContentsMargins(17, 9, 15, 8)
+        layout.setSpacing(2)
         header = SectionHeader("Today's Tasks")
         view_all = ViewAllButton()
         view_all.clicked.connect(lambda: self.navigateRequested.emit("uploads"))
@@ -165,9 +173,9 @@ class TasksCard(Card):
             row = ClickableRow()
             row.setStyleSheet("ClickableRow:hover { background:#FAFAF5; border-radius:7px; }")
             row_layout = QHBoxLayout(row)
-            row_layout.setContentsMargins(0, 2, 0, 2)
+            row_layout.setContentsMargins(0, 0, 0, 0)
             row_layout.setSpacing(11)
-            tile = IconTile(icon_name, 29, 18)
+            tile = IconTile(icon_name, 26, 16)
             tile.setObjectName("TaskIcon")
             row_layout.addWidget(tile)
             label = ElidedLabel(title)
@@ -179,6 +187,7 @@ class TasksCard(Card):
             row_layout.addWidget(IconLabel("chevron-right", 15, "#55554E"))
             row.clicked.connect(lambda checked=False, key=destination: self.navigateRequested.emit(key))
             layout.addWidget(row)
+        layout.addStretch(1)
 
 
 class RecentActivityCard(Card):
@@ -186,10 +195,10 @@ class RecentActivityCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setFixedHeight(254)
+        self.setFixedHeight(BOTTOM_ROW_HEIGHT)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(17, 12, 15, 11)
-        layout.setSpacing(5)
+        layout.setContentsMargins(17, 9, 15, 8)
+        layout.setSpacing(2)
         header = SectionHeader("Recent Activity")
         view_all = ViewAllButton()
         view_all.clicked.connect(self.viewAllClicked)
@@ -199,7 +208,7 @@ class RecentActivityCard(Card):
         for icon_name, text, timestamp in ACTIVITIES:
             row = QHBoxLayout()
             row.setSpacing(10)
-            tile = IconTile(icon_name, 27, 15)
+            tile = IconTile(icon_name, 22, 14)
             tile.setObjectName("TaskIcon")
             row.addWidget(tile)
             activity = ElidedLabel(text)
@@ -209,6 +218,18 @@ class RecentActivityCard(Card):
             time.setObjectName("ActivityTime")
             row.addWidget(time)
             layout.addLayout(row)
+        layout.addStretch(1)
+
+
+class _HeadingBlock(QWidget):
+    """Page title + subtitle. Never squeezed below its own height (the title is 27 px design text, scaled)."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
 
 
 class DashboardPage(QWidget):
@@ -220,20 +241,22 @@ class DashboardPage(QWidget):
         self.setMinimumWidth(0)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(20, 16, 20, 22)
-        outer.setSpacing(14)
+        outer.setContentsMargins(20, 6, 20, 6)
+        outer.setSpacing(9)
 
         self.header_layout = QGridLayout()
         self.header_layout.setContentsMargins(0, 0, 0, 0)
         self.header_layout.setHorizontalSpacing(14)
-        self.heading = QWidget()
+        self.heading = _HeadingBlock()
         heading_layout = QVBoxLayout(self.heading)
         heading_layout.setContentsMargins(0, 0, 0, 0)
-        heading_layout.setSpacing(2)
+        heading_layout.setSpacing(0)
         title_row = QHBoxLayout()
         title_row.setSpacing(12)
         title = QLabel("Dashboard")
         title.setObjectName("PageTitle")
+        self.title_label = title
+        ui_scale.set_no_scale(title, "size")  # its minimum height is measured from the live (scaled) font
         title_row.addWidget(title)
         title_row.addWidget(Pill(DEMO["label"], "#F1FFD5", "#526E2B"), alignment=Qt.AlignmentFlag.AlignVCenter)
         title_row.addStretch()
@@ -249,22 +272,22 @@ class DashboardPage(QWidget):
         self.statistics_layout = QGridLayout()
         self.statistics_layout.setContentsMargins(0, 0, 0, 0)
         self.statistics_layout.setHorizontalSpacing(ui_scale.DESIGN_TOKENS["space"])  # v1.30.0: 1rem gaps
-        self.statistics_layout.setVerticalSpacing(ui_scale.DESIGN_TOKENS["space"])
+        self.statistics_layout.setVerticalSpacing(10)
         self.stat_cards = [StatCard(data) for data in STATISTICS]
         self._statistics_columns = 0
         outer.addLayout(self.statistics_layout)
 
         self.body_layout = QGridLayout()
         self.body_layout.setContentsMargins(0, 0, 0, 0)
-        self.body_layout.setHorizontalSpacing(14)
-        self.body_layout.setVerticalSpacing(14)
+        self.body_layout.setHorizontalSpacing(10)
+        self.body_layout.setVerticalSpacing(8)
         outer.addLayout(self.body_layout)
 
         self.charts_container = QWidget()
         self.charts_layout = QGridLayout(self.charts_container)
         self.charts_layout.setContentsMargins(0, 0, 0, 0)
-        self.charts_layout.setHorizontalSpacing(14)
-        self.charts_layout.setVerticalSpacing(14)
+        self.charts_layout.setHorizontalSpacing(10)
+        self.charts_layout.setVerticalSpacing(10)
         self.platform_card = PlatformDistributionCard()
         self.activity_chart_card = VideoActivityCard()
         self._chart_columns = 0
@@ -278,8 +301,8 @@ class DashboardPage(QWidget):
         self.insights_container = QWidget()
         self.insights_layout = QGridLayout(self.insights_container)
         self.insights_layout.setContentsMargins(0, 0, 0, 0)
-        self.insights_layout.setHorizontalSpacing(14)
-        self.insights_layout.setVerticalSpacing(14)
+        self.insights_layout.setHorizontalSpacing(10)
+        self.insights_layout.setVerticalSpacing(10)
         self.top_creators = TopCreatorsCard()
         self.top_creators.viewAllClicked.connect(lambda: self.navigateRequested.emit("creators"))
         self.tasks = TasksCard()
@@ -288,6 +311,7 @@ class DashboardPage(QWidget):
         self.activity.viewAllClicked.connect(lambda: self.navigateRequested.emit("reports"))
         self._mode = ""
         self._insights_columns = 0
+        outer.addStretch(1)  # v1.34.0: spare height (tall windows) goes below the last row, gaps stay even
         self._apply_layout(1400)
 
     def _set_header_columns(self, columns: int) -> None:
@@ -333,31 +357,29 @@ class DashboardPage(QWidget):
             self.charts_layout.setColumnStretch(0, 1)
             self.charts_layout.setColumnStretch(1, 0)
 
-    def _set_insights_columns(self, columns: int, wide: bool) -> None:
-        signature = (columns, wide)
-        if signature == self._insights_columns:
+    def _set_insights_columns(self, columns: int, wide: bool = False) -> None:
+        """v1.34.0: Top Performing Creators / Today's Tasks / Recent Activity - 3 equal columns in one bottom row
+        (wide), 2 + 1 (medium) or stacked (narrow)."""
+        if columns == self._insights_columns:
             return
-        self._insights_columns = signature
+        self._insights_columns = columns
         for card in (self.top_creators, self.tasks, self.activity):
             self.insights_layout.removeWidget(card)
-        if wide:
-            self.insights_container.setFixedWidth(390)
+        self.insights_container.setMinimumWidth(0)
+        self.insights_container.setMaximumWidth(16777215)
+        if columns >= 3:
+            for index, card in enumerate((self.top_creators, self.tasks, self.activity)):
+                self.insights_layout.addWidget(card, 0, index)
+        elif columns == 2:
+            self.insights_layout.addWidget(self.top_creators, 0, 0)
+            self.insights_layout.addWidget(self.tasks, 0, 1, alignment=Qt.AlignmentFlag.AlignTop)
+            self.insights_layout.addWidget(self.activity, 1, 0, 1, 2)
+        else:
             self.insights_layout.addWidget(self.top_creators, 0, 0)
             self.insights_layout.addWidget(self.tasks, 1, 0)
             self.insights_layout.addWidget(self.activity, 2, 0)
-        else:
-            self.insights_container.setMinimumWidth(0)
-            self.insights_container.setMaximumWidth(16777215)
-            if columns == 2:
-                self.insights_layout.addWidget(self.top_creators, 0, 0)
-                self.insights_layout.addWidget(self.tasks, 0, 1, alignment=Qt.AlignmentFlag.AlignTop)
-                self.insights_layout.addWidget(self.activity, 1, 0, 1, 2)
-            else:
-                self.insights_layout.addWidget(self.top_creators, 0, 0)
-                self.insights_layout.addWidget(self.tasks, 1, 0)
-                self.insights_layout.addWidget(self.activity, 2, 0)
-        for column in range(2):
-            self.insights_layout.setColumnStretch(column, 1 if not wide and columns == 2 else 0)
+        for column in range(3):
+            self.insights_layout.setColumnStretch(column, 1 if column < columns else 0)
 
     def _set_mode(self, mode: str) -> None:
         if mode == self._mode:
@@ -366,46 +388,55 @@ class DashboardPage(QWidget):
         widgets = (self.charts_container, self.recent_creators, self.recent_videos, self.insights_container)
         for widget in widgets:
             self.body_layout.removeWidget(widget)
-        if mode == "wide":
-            self.body_layout.addWidget(self.charts_container, 0, 0)
-            self.body_layout.addWidget(self.recent_creators, 1, 0)
-            self.body_layout.addWidget(self.recent_videos, 2, 0)
-            self.body_layout.addWidget(self.insights_container, 0, 1, 3, 1)
-            self.body_layout.setColumnStretch(0, 1)
-            self.body_layout.setColumnStretch(1, 0)
-        else:
-            self.body_layout.addWidget(self.charts_container, 0, 0)
-            self.body_layout.addWidget(self.recent_creators, 1, 0)
-            self.body_layout.addWidget(self.recent_videos, 2, 0)
-            self.body_layout.addWidget(self.insights_container, 3, 0)
-            self.body_layout.setColumnStretch(0, 1)
-            self.body_layout.setColumnStretch(1, 0)
+        # v1.34.0: every width stacks the sections (the old wide right column is now the bottom row of 3 cards)
+        for row, widget in enumerate(widgets):
+            self.body_layout.addWidget(widget, row, 0)
+        self.body_layout.setColumnStretch(0, 1)
+        self.body_layout.setColumnStretch(1, 0)
 
     def _apply_layout(self, width: int) -> None:
         width = ui_scale.design_width(width)  # v1.30.0: breakpoints in design px (the UI may be scaled)
         mode = "wide" if width >= 1300 else "medium" if width >= 820 else "narrow"
         statistics_columns = 6 if mode == "wide" else 3 if width >= 1000 else 2 if width >= 560 else 1
         chart_columns = 2 if mode == "wide" or width >= 850 else 1
-        insights_columns = 1 if mode == "wide" or width < 950 else 2
-        gallery_width = width - 40 - (404 if mode == "wide" else 0)
+        insights_columns = 3 if width >= 1180 else 2 if width >= 820 else 1
+        gallery_width = width - 40 - 34
         gallery_columns = ui_scale.grid_columns(
-            gallery_width, 140, ui_scale.DESIGN_TOKENS["space"], max_columns=max(1, len(self.recent_creators.cards))
+            gallery_width, CreatorGalleryCard.MIN_WIDTH, ui_scale.DESIGN_TOKENS["space"],
+            max_columns=max(1, len(self.recent_creators.cards)),
         )
         self._set_header_columns(2 if width >= 720 else 1)
         self._set_statistics_columns(statistics_columns)
         self._set_chart_columns(chart_columns)
         self._set_mode(mode)
-        self._set_insights_columns(insights_columns, mode == "wide")
+        self._set_insights_columns(insights_columns)
         self.recent_creators.set_columns(gallery_columns)
         outer_layout = self.layout()
-        outer_layout.invalidate()
-        outer_layout.activate()
-        self.updateGeometry()
+        self._refresh_layouts()
 
     def minimumSizeHint(self):
         size = self.layout().sizeHint()
         size.setWidth(0)
         return size
+
+    def _refresh_layouts(self) -> None:
+        """v1.34.0: drop every cached size hint (nested layouts included) so a UI-scale change never leaves the
+        header row at its old, smaller height (the 'Dashboard' title was clipped right after a scale change)."""
+        outer_layout = self.layout()
+        # the title's layout item can keep the size hint of the previous scale: pin its height to the live font
+        self.title_label.setMinimumHeight(self.title_label.fontMetrics().height())
+        self.heading.updateGeometry()
+        self.date_button.updateGeometry()
+        for layout in outer_layout.findChildren(QLayout):
+            layout.invalidate()
+        outer_layout.invalidate()
+        outer_layout.activate()
+        self.updateGeometry()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and hasattr(self, "date_button"):
+            self._refresh_layouts()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

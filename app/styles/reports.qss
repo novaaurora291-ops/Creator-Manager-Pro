@@ -2,24 +2,24 @@
 
 QWidget#ReportsPage, QScrollArea#ReportsScroll, QScrollArea#ReportsScroll > QWidget > QWidget { background: #F7F6F0; }
 
-QLabel#RptPageTitle { font-size: 32px; font-weight: 700; color: #111111; }
-QLabel#RptPageSubtitle { color: #55554E; font-size: 15px; }
-QLabel#RptSectionTitle { font-size: 20px; font-weight: 700; color: #111111; }
-QLabel#RptSectionSubtitle { color: #5F5F58; font-size: 14px; }
+QLabel#RptPageTitle { font-size: 28px; font-weight: 700; color: #111111; }
+QLabel#RptPageSubtitle { color: #55554E; font-size: 14px; }
+QLabel#RptSectionTitle { font-size: 18px; font-weight: 700; color: #111111; }
+QLabel#RptSectionSubtitle { color: #5F5F58; font-size: 13px; }
 
 QFrame#RptCard, QFrame#RptSummaryCard {
     background: #FFFFFF;
     border: 1px solid #E8E8E1;
     border-radius: 12px;
 }
-QLabel#RptSummaryLabel { font-size: 15px; font-weight: 700; color: #171717; }
-QLabel#RptSummaryValue { font-size: 28px; font-weight: 700; color: #111111; }
-QLabel#RptSummaryCaption { font-size: 13px; color: #5F5F58; }
+QLabel#RptSummaryLabel { font-size: 14px; font-weight: 700; color: #171717; }
+QLabel#RptSummaryValue { font-size: 25px; font-weight: 700; color: #111111; }
+QLabel#RptSummaryCaption { font-size: 12px; color: #5F5F58; }
 QLabel#RptTrend { font-size: 14px; font-weight: 700; color: #2E9A3E; }
 QLabel#RptTrend[down="true"] { color: #E5383B; }
-QLabel#RptSummaryLabel[compact="true"] { font-size: 14px; }
-QLabel#RptSummaryValue[compact="true"] { font-size: 25px; }
-QLabel#RptSummaryCaption[compact="true"] { font-size: 12px; }
+QLabel#RptSummaryLabel[compact="true"] { font-size: 12px; }
+QLabel#RptSummaryValue[compact="true"] { font-size: 22px; }
+QLabel#RptSummaryCaption[compact="true"] { font-size: 11px; }
 QLabel#RptTrend[compact="true"] { font-size: 13px; }
 
 /* combos + header buttons */
@@ -71,8 +71,8 @@ QPushButton#RptOutlineButton {
     background: #FFFFFF;
     border: 1px solid #DEDED7;
     border-radius: 8px;
-    padding: 8px 14px;
-    font-size: 14px;
+    padding: 5px 12px;
+    font-size: 13px;
     font-weight: 600;
 }
 QPushButton#RptOutlineButton:hover { background: #F4FBE4; border-color: #C9DE9E; }
@@ -81,9 +81,9 @@ QMenu#RptExportMenu::item { padding: 8px 22px; border-radius: 6px; font-size: 13
 QMenu#RptExportMenu::item:selected { background: #EEFFC2; color: #171717; }
 
 /* assets overview */
-QLabel#RptStatusTitle { font-size: 15px; font-weight: 700; }
-QLabel#RptStatusCount { font-size: 30px; font-weight: 700; }
-QLabel#RptStatusShare { font-size: 14px; color: #5F5F58; }
+QLabel#RptStatusTitle { font-size: 14px; font-weight: 700; }
+QLabel#RptStatusCount { font-size: 26px; font-weight: 700; }
+QLabel#RptStatusShare { font-size: 13px; color: #5F5F58; }
 
 /* tables */
 QFrame#RptTable { background: #FFFFFF; border: 1px solid #E6E6E0; border-radius: 8px; }
@@ -97,13 +97,13 @@ QFrame#RptCell { background: transparent; border: none; border-bottom: 1px solid
 QFrame#RptHeadCell[lastColumn="true"], QFrame#RptCell[lastColumn="true"] { border-right: none; }
 QFrame#RptCell[lastRow="true"] { border-bottom: none; }
 QLabel#RptTableHeading { font-size: 13px; font-weight: 600; color: #2B2B27; }
-QLabel#RptTableText { font-size: 14px; color: #1E1E1B; }
+QLabel#RptTableText { font-size: 13px; color: #1E1E1B; }
 QPushButton#RptOpenButton {
     background: #EEF4FF;
     color: #2563EB;
     border: 1px solid #DCE7FC;
     border-radius: 6px;
-    padding: 3px 10px;
+    padding: 2px 10px;
     font-size: 13px;
     font-weight: 600;
 }
@@ -122,13 +122,13 @@ QLabel#RptStatusPill[ok="true"] { background: #E6F8D2; color: #2E8B2E; }
 /* earnings */
 QFrame#RptEarningCard { background: #FFFFFF; border: 1px solid #E8E8E1; border-radius: 10px; }
 QLabel#RptEarningPlatform { font-size: 15px; font-weight: 700; }
-QLabel#RptEarningAmount { font-size: 26px; font-weight: 700; }
+QLabel#RptEarningAmount { font-size: 24px; font-weight: 700; }
 QLabel#RptEarningShare { font-size: 14px; color: #5F5F58; }
 
 /* action required */
 QFrame#RptActionTile { background: #FFFFFF; border: 1px solid #E8E8E1; border-radius: 10px; }
 QFrame#RptActionTile:hover { background: #FBFDF5; border-color: #D3E6A8; }
-QLabel#RptActionCount { font-size: 20px; font-weight: 700; }
+QLabel#RptActionCount { font-size: 18px; font-weight: 700; }
 QLabel#RptActionTitle { font-size: 12px; font-weight: 700; }
 QLabel#RptActionHint { font-size: 11px; color: #5F5F58; }
 

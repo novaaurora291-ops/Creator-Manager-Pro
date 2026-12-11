@@ -5,6 +5,32 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.34.0] - 2026-12-11 - "Auto (fits window)" sizing + every page fits a maximized window (owner's 5 mockups)
+### Changed
+- Interface size "Auto (fits window)" now follows the window HEIGHT as well as its width (`app/ui_scale.py`
+  `notify_window_size`, called from `MainWindow.resizeEvent`): factor = min(width rule, height / 1000 design px).
+  1080p maximized is now 1.0 (was 1.25, which pushed every page into its narrow layout), 1440p stays 1.4, 4K at
+  100 % gets a wider 1.4 canvas. On 125 % / 150 % Windows scaling the base text never drops below 13 physical px.
+- Dashboard: 6 summary cards in one row, Platform Distribution + Video Activity side by side, Recent Creators
+  (compact tiles), Recent Videos (26 px rows), then Top Performing Creators, Today's Tasks and Recent Activity as one
+  bottom row of three cards. The whole page fits a maximized window.
+- My Assets: compact summary cards and filters; card height is computed so the visible rows fill the grid with no
+  half-cut row (wheel scrolls one row per notch); result count under the grid; Asset Details compacted so its
+  header, Back to List and Quick Actions are visible.
+- Reports: 7 summary cards and the filter row each on one row; panels compacted; Action Required tiles 2 x 2;
+  breakpoints in design px.
+- Excel Sync: breakpoints in design px (4 summary cards stay in one row at 125 %).
+- Settings: tabs and the Interface size selector on one aligned row (they wrap, never scroll sideways, in a narrow
+  window); Platform Accounts 2 x 2; Gemini AI always two rows.
+### Fixed
+- Table row heights compounded on every scale change (26 -> 36 -> 50 px).
+- Dashboard stat cards grew to 144 px at 1.4 (a QSS min-height fought the scaled height).
+- Fixed-size icon labels were not scaled with the UI.
+- Dashboard title could be clipped right after a scale change; Recent Creators niche tags were clipped.
+### Tests
+- `tests/test_v134_fit_window.py` (new); `test_v130_responsive.py` (1080p factor 1.05, tall-window case) and
+  `test_dashboard_layout.py` (new tile layout, bottom row) updated.
+
 ## [1.33.0] - 2026-12-11 - Grid View inline playback (no Video Details side panel in Grid View)
 ### Changed
 - Grid View: a card click (picture, Play circle or footer Play) never opens the right-side Video Details panel; the

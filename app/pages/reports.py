@@ -7,7 +7,7 @@ No demo values are shown: an empty database shows zeros and empty states.
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QSize, QStandardPaths, Qt, Signal
+from PySide6.QtCore import QDate, QSize, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QPixmap
 from PySide6.QtWidgets import (
     QDateEdit,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.services.report_export import (
     DATE_PRESETS,
     DEFAULT_PRESET,
@@ -143,10 +144,10 @@ class ReportsPage(QWidget):
         self._updating = False
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(20, 16, 20, 20)
-        outer.setSpacing(14)
+        outer.setContentsMargins(20, 9, 20, 5)  # v1.34.0: fits a maximized window (owner's mockup)
+        outer.setSpacing(9)
         outer.addWidget(self._build_header())
-        self.summary_grid = ReflowGrid(205, 7, 12, allowed=(1, 2, 3, 4, 7))
+        self.summary_grid = ReflowGrid(190, 7, 10, allowed=(1, 2, 3, 4, 7))
         self.summary_cards = {key: SummaryCard(key, label, icon_name, bg, fg) for key, label, icon_name, bg, fg in SUMMARY_CARDS}
         self.summary_grid.set_widgets(list(self.summary_cards.values()))
         outer.addWidget(self.summary_grid)
@@ -160,14 +161,14 @@ class ReportsPage(QWidget):
         self.sync_card = self._build_sync()
 
         self.body = QGridLayout()
-        self.body.setHorizontalSpacing(14)
-        self.body.setVerticalSpacing(14)
+        self.body.setHorizontalSpacing(12)
+        self.body.setVerticalSpacing(9)
         self.left_column = QVBoxLayout()
-        self.left_column.setSpacing(14)
+        self.left_column.setSpacing(9)
         self.right_column = QVBoxLayout()
-        self.right_column.setSpacing(14)
+        self.right_column.setSpacing(9)
         outer.addLayout(self.body)
-        outer.addStretch()
+        outer.addStretch(1)  # v1.34.0: spare height goes below the last row
         self._apply_layout(1400)
         self.refresh()
 
@@ -181,6 +182,7 @@ class ReportsPage(QWidget):
         return self._store
 
     def refresh(self) -> None:
+        self._built_factor = ui_scale.current_factor()  # v1.34.0: tables are built in real px for this factor
         self.report = build_report(self.filters, self.store)
         self._populate_filter_choices()
         self._update_summary()
@@ -203,7 +205,7 @@ class ReportsPage(QWidget):
         self.header_layout.setHorizontalSpacing(12)
         self.header_layout.setVerticalSpacing(10)
         titles = QVBoxLayout()
-        titles.setSpacing(2)
+        titles.setSpacing(0)
         title = QLabel("Reports")
         title.setObjectName("RptPageTitle")
         titles.addWidget(title)
@@ -219,14 +221,14 @@ class ReportsPage(QWidget):
         self.preset_combo.setObjectName("RptPresetCombo")
         self.preset_combo.addItems(DATE_PRESETS)
         self.preset_combo.setCurrentText(DEFAULT_PRESET)
-        self.preset_combo.setFixedSize(240, 46)
+        self.preset_combo.setFixedSize(240, 42)
         self.preset_combo.activated.connect(lambda _index: self._preset_chosen(self.preset_combo.currentText()))
         actions.addWidget(self.preset_combo)
         self.export_button = QPushButton("Export Report")
         self.export_button.setObjectName("RptExportButton")
         self.export_button.setIcon(QPixmap(rpixmap("file-export", "#171717", 22, 1.9)))
         self.export_button.setIconSize(QSize(22, 22))
-        self.export_button.setFixedHeight(46)
+        self.export_button.setFixedHeight(42)
         self.export_button.setMinimumWidth(200)
         self.export_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         menu = QMenu(self.export_button)
@@ -251,14 +253,14 @@ class ReportsPage(QWidget):
         self.creator_combo = ChevronCombo()
         self.asset_combo = ChevronCombo()
         for combo in (self.platform_combo, self.creator_combo, self.asset_combo):
-            combo.setFixedHeight(46)
+            combo.setFixedHeight(40)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             combo.activated.connect(lambda _index: self._filters_changed())
         self.range_button = QPushButton()
         self.range_button.setObjectName("RptRangeField")
         self.range_button.setIcon(QPixmap(rpixmap("calendar", "#3C3C37", 20)))
         self.range_button.setIconSize(QSize(20, 20))
-        self.range_button.setFixedHeight(46)
+        self.range_button.setFixedHeight(40)
         self.range_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.range_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.range_button.setToolTip("Pick a custom date range")
@@ -267,7 +269,7 @@ class ReportsPage(QWidget):
         self.clear_button.setObjectName("RptClearButton")
         self.clear_button.setIcon(QPixmap(rpixmap("refresh", "#171717", 20, 2.0)))
         self.clear_button.setIconSize(QSize(20, 20))
-        self.clear_button.setFixedHeight(46)
+        self.clear_button.setFixedHeight(40)
         self.clear_button.setMinimumWidth(160)
         self.clear_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.clear_button.clicked.connect(self.clear_filters)
@@ -340,8 +342,8 @@ class ReportsPage(QWidget):
         card = Card()
         card.setObjectName("RptCard")
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(18, 16, 18, 18)
-        layout.setSpacing(14)
+        layout.setContentsMargins(16, 9, 16, 9)  # v1.34.0 (was 18, 16, 18, 18 / 14)
+        layout.setSpacing(7)
         head = QHBoxLayout()
         head.setSpacing(10)
         head.addWidget(section_title(title, subtitle), stretch=1)
@@ -364,7 +366,7 @@ class ReportsPage(QWidget):
     def _build_assets_overview(self) -> Card:
         card, layout = self._card("Assets Overview", "Monetization status across your managed accounts.")
         self.status_tiles = {status: StatusTile(status) for status in STATUS_STYLE}
-        self.status_grid = ReflowGrid(200, 3, 12)
+        self.status_grid = ReflowGrid(190, 3, 10)
         self.status_grid.set_widgets(list(self.status_tiles.values()))
         layout.addWidget(self.status_grid)
         self.assets_hint = QLabel("No assets saved yet. Add your managed accounts in My Assets to see their status here.")
@@ -418,7 +420,7 @@ class ReportsPage(QWidget):
             tile = ActionTile(icon_name, fill, color, title, hint)
             tile.clicked.connect(lambda page=target: self.navigateRequested.emit(page))
             self.action_tiles[key] = tile
-        self.action_grid = ReflowGrid(190, 4, 10, allowed=(1, 2, 4))
+        self.action_grid = ReflowGrid(210, 4, 10, allowed=(1, 2, 4))  # v1.34.0: 2 x 2 (4 in a row when wide)
         self.action_grid.set_widgets(list(self.action_tiles.values()))
         layout.addWidget(self.action_grid)
         return card
@@ -449,8 +451,8 @@ class ReportsPage(QWidget):
             self._swap(self.platform_holder, EmptyState("No assets saved yet",
                                                         "Platform totals appear once you save managed accounts.", "layers"))
             return
-        table = DataTable([("Platform", 3, "l", 130), ("Total\nAssets", 2, "c", 64), ("Total Followers\n/ Subscribers", 3, "c", 110),
-                           ("Monetized", 2, "c", 80), ("Not\nMonetized", 2, "c", 76), ("Suspended", 2, "c", 80)], 37)
+        table = DataTable([("Platform", 3, "l", 112), ("Total Assets", 2, "c", 96), ("Followers / Subscribers", 3, "c", 168),
+                           ("Monetized", 2, "c", 88), ("Not Monetized", 2, "c", 118), ("Suspended", 2, "c", 92)], 28)
         table.set_rows([
             [platform_cell(r.platform), f"{r.total_assets:,}", format_count(r.followers),
              colored_text(str(r.monetized), "#2E9A3E"), colored_text(str(r.not_monetized), "#E5383B"),
@@ -467,7 +469,7 @@ class ReportsPage(QWidget):
                                                       "video"))
             return
         table = DataTable([("#", 0, "c", 34), ("Thumbnail", 0, "c", 84), ("Video Title", 5, "l", 120), ("Creator", 3, "l", 90),
-                           ("Platform", 0, "c", 70), ("Views", 0, "c", 62), ("Likes", 0, "c", 62), ("Link", 0, "c", 96)], 35)
+                           ("Platform", 0, "c", 70), ("Views", 0, "c", 62), ("Likes", 0, "c", 62), ("Link", 0, "c", 96)], 27)
         rows = []
         for index, video in enumerate(videos, 1):
             title = ElidedLabel(video.title or "(untitled)")
@@ -501,7 +503,7 @@ class ReportsPage(QWidget):
                                                     "Imports and updates will be logged here.", "refresh"))
             return
         table = DataTable([("Date & Time", 3, "l", 150), ("Source", 2, "l", 80), ("Details", 4, "l", 110),
-                           ("Status", 2, "c", 90)], 29)
+                           ("Status", 2, "c", 90)], 23)
         table.set_rows([[format_timestamp(r.timestamp), r.source, r.details, StatusPill(r.status)] for r in records])
         self._swap(self.sync_holder, table)
 
@@ -532,6 +534,10 @@ class ReportsPage(QWidget):
 
     # ------------------------------------------------------------------ responsive layout
     def _apply_layout(self, width: int) -> None:
+        if getattr(self, "_built_factor", None) not in (None, ui_scale.current_factor()) and self.isVisible():
+            self._built_factor = ui_scale.current_factor()
+            QTimer.singleShot(0, self.refresh)  # rebuild the tables / tiles at the new factor
+        width = ui_scale.design_width(width)  # v1.34.0: breakpoints in design px (the UI may be scaled)
         mode = "wide" if width >= 1180 else "stacked"
         header_stacked = width < 760
         self.header_layout.removeWidget(self.header_actions)
@@ -542,9 +548,15 @@ class ReportsPage(QWidget):
                                          alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
         self._layout_filters(width)
         columns = self.summary_grid.columns_for(width - 40)
-        compact_cards = (width - 40 - 12 * (columns - 1)) / columns < 240
+        compact_cards = (width - 40 - 10 * (columns - 1)) / columns < 240
         for card in self.summary_cards.values():
             card.set_compact(compact_cards)
+        # v1.34.0: status tiles - smaller ring + no indent when a tile is narrow (ring painted in real px)
+        tile_width = (width - 40) * (11 / 20 if mode == "wide" else 1) - 32
+        tile_columns = max(1, self.status_grid.columns_for(int(tile_width)))
+        tile_compact = (tile_width - 10 * (tile_columns - 1)) / tile_columns < 230
+        for tile in self.status_tiles.values():
+            tile.set_compact(tile_compact)
         if mode == self._mode:
             return
         self._mode = mode

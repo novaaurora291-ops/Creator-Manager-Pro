@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.resources.icons import icon
 from app.services import excel_sync as xs
 from app.services import excel_template as tpl
@@ -947,6 +948,7 @@ class ExcelSyncPage(QWidget):
 
     # ------------------------------------------------------------------ layout
     def _apply_layout(self, width: int) -> None:
+        width = ui_scale.design_width(width)  # v1.34.0: breakpoints in design px (the UI may be scaled)
         wide = width >= 1300
         main_width = width * (0.64 if wide else 1.0)
         stats_columns = 4 if main_width >= 900 else 2
@@ -997,7 +999,6 @@ class ExcelSyncPage(QWidget):
 
     def minimumSizeHint(self) -> QSize:
         return QSize(700, super().minimumSizeHint().height())
-
 
 class ExcelSyncScrollArea(QScrollArea):
     def __init__(self, parent: QWidget | None = None):

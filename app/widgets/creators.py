@@ -32,10 +32,10 @@ class TopCreatorsCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setFixedHeight(238)
+        self.setFixedHeight(190)  # v1.34.0: Dashboard bottom row height (dashboard.BOTTOM_ROW_HEIGHT)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(17, 13, 15, 11)
-        layout.setSpacing(4)
+        layout.setContentsMargins(17, 9, 15, 8)
+        layout.setSpacing(2)
         header = SectionHeader("Top Performing Creators")
         button = ViewAllButton()
         button.clicked.connect(self.viewAllClicked)
@@ -49,7 +49,7 @@ class TopCreatorsCard(Card):
             number.setFixedWidth(12)
             number.setStyleSheet("font-size:12px;font-weight:600;")
             row.addWidget(number)
-            row.addWidget(Avatar(32, creator.avatar))
+            row.addWidget(Avatar(26, creator.avatar))
             name = ElidedLabel(creator.username)
             name.setStyleSheet("font-size:12px;font-weight:600;")
             name.setMinimumWidth(60)
@@ -65,6 +65,7 @@ class TopCreatorsCard(Card):
             views.setStyleSheet("font-size:11px;")
             row.addWidget(views)
             layout.addLayout(row)
+        layout.addStretch(1)
 
 
 def followers_text(value: str) -> str:
@@ -75,42 +76,61 @@ def followers_text(value: str) -> str:
     return value if "follower" in value.lower() else f"{value} Followers"
 
 
-class CreatorGalleryCard(QFrame):
-    """Dashboard Recent Creators tile (v1.18.0, owner's mockup): centered circular avatar, clear gap, @handle,
-    "125K Followers", colored niche tag, then Videos / Pending in two equal columns. The options button floats in the
-    top-right corner so it never pushes the avatar off center."""
+class _TagPill(Pill):
+    """Niche tag that always keeps its full text height (font height + the 3 px top/bottom padding)."""
 
-    CARD_HEIGHT = 200
+    def sizeHint(self):
+        size = super().sizeHint()
+        size.setHeight(max(size.height(), self.fontMetrics().height() + 6))
+        return size
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+
+class CreatorGalleryCard(QFrame):
+    """Dashboard Recent Creators tile. v1.34.0 (owner's "fits window" mockup): circular avatar on the left with
+    @handle, "125K Followers" and the colored niche tag beside it, then Videos / Pending in two equal columns below.
+    The options button floats in the top-right corner. Compact enough that the whole Dashboard fits a maximized
+    window."""
+
+    CARD_HEIGHT = 112  # room for the niche tag at every scale (its text must not clip)
+    MIN_WIDTH = 190
+    AVATAR = 44
 
     def __init__(self, creator: Creator, parent: QWidget | None = None):
         super().__init__(parent)
         self.creator = creator
         self.setObjectName("RecentCreatorTile")
         self.setFixedHeight(self.CARD_HEIGHT)
-        self.setMinimumWidth(132)
+        self.setMinimumWidth(self.MIN_WIDTH - 10)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 12, 10, 10)
-        layout.setSpacing(0)
+        layout.setContentsMargins(12, 8, 10, 6)
+        layout.setSpacing(2)
 
-        self.avatar = CreatorAvatar(creator.avatar, 60)
-        layout.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignHCenter)
-        layout.addSpacing(10)
-
+        top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(10)
+        self.avatar = CreatorAvatar(creator.avatar, self.AVATAR)
+        top.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignTop)
+        text = QVBoxLayout()
+        text.setContentsMargins(0, 0, 18, 0)  # room for the floating options button
+        text.setSpacing(1)
         self.name = ElidedLabel(creator.username)
         self.name.setObjectName("RecentCreatorName")
-        self.name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.name)
-        layout.addSpacing(2)
+        text.addWidget(self.name)
         self.followers = ElidedLabel(followers_text(creator.followers))
         self.followers.setObjectName("RecentCreatorFollowers")
-        self.followers.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.followers)
-        layout.addSpacing(6)
+        text.addWidget(self.followers)
         background, foreground = NICHE_COLORS.get(creator.niche, ("#F0F0E9", "#626258"))
-        self.niche = Pill(creator.niche, background, foreground)
+        self.niche = _TagPill(creator.niche, background, foreground)
         self.niche.setStyleSheet(self.niche.styleSheet() + "font-weight:600;")
-        layout.addWidget(self.niche, alignment=Qt.AlignmentFlag.AlignHCenter)
+        text.addSpacing(2)
+        text.addWidget(self.niche, alignment=Qt.AlignmentFlag.AlignLeft)
+        text.addStretch(1)
+        top.addLayout(text, stretch=1)
+        layout.addLayout(top)
         layout.addStretch(1)
 
         numbers = QHBoxLayout()
@@ -119,7 +139,7 @@ class CreatorGalleryCard(QFrame):
         self.stat_labels = []
         for value, label in ((creator.videos, "Videos"), (creator.pending, "Pending")):
             group = QVBoxLayout()
-            group.setSpacing(1)
+            group.setSpacing(0)
             value_label = QLabel(str(value))
             value_label.setObjectName("RecentCreatorStatValue")
             value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -143,7 +163,7 @@ class CreatorGalleryCard(QFrame):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self.more.move(self.width() - self.more.width() - 6, 8)
+        self.more.move(self.width() - self.more.width() - 6, 6)
 
 
 class RecentCreatorsCard(Card):
@@ -153,8 +173,8 @@ class RecentCreatorsCard(Card):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(17, 12, 17, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(17, 9, 17, 9)
+        layout.setSpacing(6)
         header = SectionHeader("Recent Creators")
         add = QPushButton("+  Add Creator")
         add.setObjectName("PrimaryButton")
@@ -187,5 +207,5 @@ class RecentCreatorsCard(Card):
             self.gallery.setColumnStretch(column, 1 if column < columns else 0)
         rows = (len(self.cards) + columns - 1) // columns
         height = CreatorGalleryCard.CARD_HEIGHT
-        self.setFixedHeight(64 + rows * height + (rows - 1) * 13)
+        self.setFixedHeight(52 + rows * height + (rows - 1) * 13)
         self.updateGeometry()

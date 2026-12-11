@@ -547,7 +547,8 @@ class MainWindow(QMainWindow):
         self.resize_grip.raise_()
         self.header.set_window_width(self.width())
         self.sidebar.set_window_width(self.width())
-        ui_scale.notify_window_width(self.width())  # v1.30.0: fluid base font, debounced
+        # v1.34.0: "Auto (fits window)" follows the window width AND height (debounced), see ui_scale.scale_factor
+        ui_scale.notify_window_size(self.width(), self.height(), self.devicePixelRatioF())
         if hasattr(self, "window_shadow"):
             self._sync_frame()
 

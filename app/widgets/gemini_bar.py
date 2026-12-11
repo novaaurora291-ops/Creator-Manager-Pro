@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app import gemini_config
 from app.resources.icons import icon
 from app.widgets.common import ElidedLabel, Pill
@@ -458,34 +459,33 @@ class GeminiBar(QFrame):
 
     # ------------------------------------------------------------------ layout
     def _needed_width(self) -> int:
-        """Width for the one-row layout; independent of the current layout so the mode never oscillates."""
+        """Width for the two-row layout (title | actions, then the options); independent of the current layout so
+        the mode never oscillates."""
         title = 34 + 12 + self.title_label.sizeHint().width() + 12 + self.status.sizeHint().width() + 16
-        return title + self.options_block.sizeHint().width() + self.actions_block.sizeHint().width() + 2 * 16 + 40
+        return ui_scale.px(title) + self.actions_block.sizeHint().width() + 2 * ui_scale.px(20) + ui_scale.px(24)
 
     def _reflow(self, width: int) -> None:
-        two_rows_width = self.options_block.sizeHint().width() + self.actions_block.sizeHint().width() + 2 * 16 + 24
-        # v1.30.0: very narrow (minimum window / large UI scale): options and actions on their own rows (no clipping)
-        mode = "row" if width >= self._needed_width() else "two-rows" if width >= two_rows_width else "three-rows"
+        """v1.34.0 (owner's mockup): two readable rows - Gemini title/status with Sign in / Test / Logout on the
+        right, then Preferred AI Mode and Analyze creator profiles. Narrow: title, options and actions each get a
+        row (no clipping)."""
+        mode = "two-rows" if width >= self._needed_width() else "three-rows"
         if mode == self._layout_mode:
             return
         self._layout_mode = mode
         for widget in (self.title_block, self.options_block, self.actions_block):
             self.grid.removeWidget(widget)
-        if mode == "row":
+        self.divider.setVisible(False)
+        if mode == "two-rows":
             self.grid.addWidget(self.title_block, 0, 0)
-            self.grid.addWidget(self.options_block, 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
-            self.grid.addWidget(self.actions_block, 0, 2, alignment=Qt.AlignmentFlag.AlignRight)
-        elif mode == "two-rows":
-            self.grid.addWidget(self.title_block, 0, 0, 1, 3)
-            self.grid.addWidget(self.options_block, 1, 0, alignment=Qt.AlignmentFlag.AlignLeft)
-            self.grid.addWidget(self.actions_block, 1, 1, 1, 2, alignment=Qt.AlignmentFlag.AlignRight)
+            self.grid.addWidget(self.actions_block, 0, 1, 1, 2, alignment=Qt.AlignmentFlag.AlignRight)
+            self.grid.addWidget(self.options_block, 1, 0, 1, 3, alignment=Qt.AlignmentFlag.AlignLeft)
         else:
             self.grid.addWidget(self.title_block, 0, 0, 1, 3)
             self.grid.addWidget(self.options_block, 1, 0, 1, 3, alignment=Qt.AlignmentFlag.AlignLeft)
             self.grid.addWidget(self.actions_block, 2, 0, 1, 3, alignment=Qt.AlignmentFlag.AlignLeft)
         self.grid.setColumnStretch(0, 1)
         self.grid.invalidate()
-        self.updateGeometry()  # the page re-measures its height (one row vs two rows)
+        self.updateGeometry()  # the page re-measures its height
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

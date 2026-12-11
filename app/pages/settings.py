@@ -74,14 +74,91 @@ class PlatformSection(Card):
         self.reflow(self.width())
 
 
+class SettingsTabBar(QWidget):
+    """v1.34.0: the Settings tabs and the Interface size control in one aligned row; in a narrow window the
+    control moves to its own row and the tabs wrap onto as many rows as they need (no clipping, no scrollbar)."""
+
+    SPACING = 7  # design px
+
+    def __init__(self, tabs: list[QPushButton], trailing: QWidget, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("SettingsTabBar")
+        ui_scale.set_no_scale(self)  # rows / spacing are rebuilt here with ui_scale.px(); the buttons scale themselves
+        self.tabs = tabs
+        self.trailing = trailing
+        self.rows_layout = QVBoxLayout(self)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        for widget in (*tabs, trailing):
+            widget.setParent(self)
+        for button in tabs:  # design px (built at the design size); ui_scale scales it with the button
+            button.ensurePolished()  # theme.qss font before measuring
+            bold = button.font()
+            bold.setBold(True)  # the checked tab is bold
+            button.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(button.text()) + 52)
+        self._signature = None
+        self._rows: list[QHBoxLayout] = []
+        self.reflow(force=True)
+
+    def rows_for(self, width: int) -> list[list[QWidget]]:
+        spacing = ui_scale.px(self.SPACING)
+        widths = [max(button.minimumWidth(), button.sizeHint().width()) for button in self.tabs]
+        trailing = self.trailing.sizeHint().width()
+        if sum(widths) + spacing * len(widths) + trailing <= width:
+            return [[*self.tabs, self.trailing]]
+        rows, row, used = [], [], 0
+        for button, w in zip(self.tabs, widths):
+            if row and used + spacing + w > width:
+                rows.append(row)
+                row, used = [], 0
+            row.append(button)
+            used += (spacing if used else 0) + w
+        rows.append(row)
+        rows.append([self.trailing])
+        return rows
+
+    def reflow(self, force: bool = False) -> None:
+        width = self.width() if self.width() > 50 else ui_scale.px(1500)
+        rows = self.rows_for(width)
+        signature = (tuple(tuple(id(w) for w in row) for row in rows), ui_scale.current_factor())
+        if signature == self._signature and not force:
+            return
+        self._signature = signature
+        for line in self._rows:
+            while line.count():
+                line.takeAt(0)
+            self.rows_layout.removeItem(line)
+            line.deleteLater()
+        self._rows = []
+        spacing = ui_scale.px(self.SPACING)
+        self.rows_layout.setSpacing(spacing)
+        for row in rows:
+            line = QHBoxLayout()
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(spacing)
+            for widget in row:
+                if widget is self.trailing:
+                    line.addStretch(1)
+                line.addWidget(widget, alignment=Qt.AlignmentFlag.AlignVCenter)
+            if self.trailing not in row:
+                line.addStretch(1)
+            self.rows_layout.addLayout(line)
+            self._rows.append(line)
+        self.rows_layout.invalidate()
+        self.updateGeometry()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.reflow()
+
+
 class SettingsPage(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("SettingsPage")
         self._side_by_side = False
         self.outer_layout = QVBoxLayout(self)
-        self.outer_layout.setContentsMargins(20, 16, 20, 22)
-        self.outer_layout.setSpacing(13)
+        self.outer_layout.setContentsMargins(20, 12, 20, 16)
+        self.outer_layout.setSpacing(12)
         title = QLabel("Settings")
         title.setObjectName("PageTitle")
         self.outer_layout.addWidget(title)
@@ -99,17 +176,8 @@ class SettingsPage(QWidget):
         self.outer_layout.addStretch(1)
 
     def _build_tabs(self) -> None:
-        scroll = QScrollArea()
-        scroll.setObjectName("SettingsTabScroll")
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        scroll.setFixedHeight(48)
-        content = QWidget()
-        layout = QHBoxLayout(content)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(7)
+        """Settings tabs + Interface size in one row (v1.34.0: no horizontal scroll - they wrap onto more rows in a
+        narrow window, see ``SettingsTabBar``)."""
         group = QButtonGroup(self)
         group.setExclusive(True)
         tabs = (
@@ -123,6 +191,7 @@ class SettingsPage(QWidget):
             ("Advanced", "settings"),
         )
         self.settings_tabs = {}
+        buttons = []
         for label, icon_name in tabs:
             button = QPushButton(f"  {label}")
             button.setObjectName("SettingsTab")
@@ -132,17 +201,11 @@ class SettingsPage(QWidget):
             button.setEnabled(label == "Platform Accounts")
             button.setToolTip("Platform accounts, cookies and Gemini AI" if label == "Platform Accounts" else "Not included in this UI milestone")
             button.setFixedHeight(36)
-            button.ensurePolished()  # pick up the theme.qss font before measuring
-            bold = button.font()
-            bold.setBold(True)
-            button.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(button.text()) + 52)  # checked tab is bold
             group.addButton(button)
-            layout.addWidget(button)
             self.settings_tabs[label] = button
-        layout.addStretch()
-        layout.addWidget(self._build_ui_scale_control())
-        scroll.setWidget(content)
-        self.outer_layout.addWidget(scroll)
+            buttons.append(button)
+        self.tab_bar = SettingsTabBar(buttons, self._build_ui_scale_control())
+        self.outer_layout.addWidget(self.tab_bar)
 
     def _build_ui_scale_control(self) -> QWidget:
         """v1.30.0: Settings > Interface size (zoom on top of the automatic, window-width based scale)."""
@@ -157,7 +220,8 @@ class SettingsPage(QWidget):
         self.ui_scale_combo = QComboBox()
         self.ui_scale_combo.setObjectName("FilterComboBox")
         self.ui_scale_combo.setToolTip(
-            "Text and controls follow the window width automatically (13-18 px base) and Windows display scaling;"
+            "Auto: text and controls follow the window size (width and height, so a maximized window fits"
+            " without scrolling) and Windows display scaling;"
             " pick a size to make everything smaller or larger on top of that."
         )
         current = ui_scale.load_zoom()
@@ -166,6 +230,11 @@ class SettingsPage(QWidget):
             if abs(zoom - current) < 1e-6:
                 self.ui_scale_combo.setCurrentIndex(self.ui_scale_combo.count() - 1)
         self.ui_scale_combo.setFixedHeight(34)
+        # v1.34.0: wide enough for the longest choice + the chevron (was clipped next to the arrow)
+        self.ui_scale_combo.ensurePolished()
+        metrics = self.ui_scale_combo.fontMetrics()
+        longest = max(metrics.horizontalAdvance(text) for text, _zoom in ui_scale.ZOOM_CHOICES)
+        self.ui_scale_combo.setMinimumWidth(int(longest / max(ui_scale.current_factor(), 0.1)) + 52)
         self.ui_scale_combo.currentIndexChanged.connect(
             lambda index: ui_scale.set_user_zoom(float(self.ui_scale_combo.itemData(index)))
         )
@@ -176,6 +245,7 @@ class SettingsPage(QWidget):
         """v1.30.0: the shared UI factor changed - re-pick the platform card columns for the new design width."""
         self.platform_section._columns = 0
         self.platform_section.reflow(self.platform_section.width())
+        self.tab_bar.reflow(force=True)
 
     def _build_platform_section(self) -> Card:
         section = PlatformSection()

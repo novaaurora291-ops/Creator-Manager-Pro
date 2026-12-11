@@ -69,6 +69,8 @@ class DashboardLayoutTests(unittest.TestCase):
         self.assertEqual(len(rights), 1)
 
     def test_five_recent_creator_tiles_one_row_equal_and_no_overlap(self):
+        """v1.34.0 (owner's "fits window" mockup): avatar on the left, @handle / followers / niche beside it, then
+        Videos / Pending in two equal columns below; the five tiles stay in one row."""
         for width in (1250, 1400, 1700):
             with self.subTest(width=width):
                 page = self.page(width)
@@ -82,20 +84,40 @@ class DashboardLayoutTests(unittest.TestCase):
                 for card in cards:
                     self.assertTrue(card.followers.text().endswith("Followers"))
                     avatar = card.avatar.geometry()
-                    self.assertLessEqual(abs(avatar.center().x() - card.rect().center().x()), 1)  # centered
-                    stack = [card.avatar, card.name, card.followers, card.niche, card.stat_labels[0][0]]
+
+                    def box(widget):
+                        top_left = widget.mapTo(card, widget.rect().topLeft())
+                        return top_left.x(), top_left.y(), top_left.x() + widget.width(), top_left.y() + widget.height()
+
+                    for widget in (card.name, card.followers, card.niche):  # text column right of the avatar
+                        self.assertGreaterEqual(box(widget)[0], avatar.right(), (card.creator.username, widget))
+                    stack = [card.name, card.followers, card.niche]
                     for upper, lower in zip(stack, stack[1:]):
-                        upper_bottom = upper.mapTo(card, upper.rect().bottomLeft()).y()
-                        lower_top = lower.mapTo(card, lower.rect().topLeft()).y()
-                        self.assertLess(upper_bottom, lower_top, (card.creator.username, upper, lower))
-                    gap = card.name.mapTo(card, card.name.rect().topLeft()).y() - avatar.bottom()
-                    self.assertGreaterEqual(gap, 8)
+                        self.assertLessEqual(box(upper)[3], box(lower)[1], (card.creator.username, upper, lower))
+                    value_top = box(card.stat_labels[0][0])[1]
+                    self.assertLessEqual(max(avatar.bottom(), box(card.niche)[3]), value_top + 1)  # stats below
                     (videos, _vl), (pending, _pl) = card.stat_labels
                     self.assertLessEqual(abs(videos.width() - pending.width()), 2)  # two equal columns
-                    bottom = card.stat_labels[0][1].mapTo(card, card.stat_labels[0][1].rect().bottomLeft()).y()
-                    self.assertLess(bottom, card.height())
+                    bottom = box(card.stat_labels[0][1])[3]
+                    self.assertLessEqual(bottom, card.height())
                     self.assertFalse(card.more.geometry().intersects(avatar))
+                    self.assertFalse(card.more.geometry().intersects(card.name.geometry()))
 
+    def test_bottom_row_three_cards_and_compact_sections(self):
+        """v1.34.0: Top Performing Creators, Today's Tasks and Recent Activity form one bottom row of three equal
+        cards under Recent Videos; both charts side by side; six stats in one row."""
+        page = self.page(1600)
+        cards = (page.top_creators, page.tasks, page.activity)
+        tops = {card.mapTo(page, card.rect().topLeft()).y() for card in cards}
+        self.assertEqual(len(tops), 1)
+        videos_bottom = page.recent_videos.mapTo(page, page.recent_videos.rect().bottomLeft()).y()
+        self.assertGreater(min(tops), videos_bottom)
+        widths = [card.width() for card in cards]
+        self.assertLessEqual(max(widths) - min(widths), 2)
+        chart_tops = {w.mapTo(page, w.rect().topLeft()).y() for w in (page.platform_card, page.activity_chart_card)}
+        self.assertEqual(len(chart_tops), 1)
+        stat_tops = {card.mapTo(page, card.rect().topLeft()).y() for card in page.stat_cards}
+        self.assertEqual(len(stat_tops), 1)
 
 if __name__ == "__main__":
     unittest.main()

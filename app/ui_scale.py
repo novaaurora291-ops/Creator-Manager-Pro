@@ -6,6 +6,12 @@ How it works
 * The base font follows the window like CSS ``clamp(13px, 0.85vw, 18px)``: ``fluid_font_px(window_width)``.
   ``scale_factor()`` turns it into one factor (times the user's Settings > "Interface size" zoom), quantised
   to 0.05 steps so resizing only re-styles when the step really changes.
+* v1.34.0 "Auto (fits window)" also follows the window HEIGHT: the factor is capped at
+  ``window_height / FIT_HEIGHT`` (floored to a step), so the design canvas is never shorter than ~1000 design px
+  and the pages (laid out to fit that canvas) fit a maximized window instead of being blown up by the width alone
+  (1920x1040 used to get 1.25 -> a 832 px tall design canvas -> every page scrolled). The cap never shrinks the
+  text under the 13 px design font in *physical* pixels: its floor is ``1 / devicePixelRatio`` (100 % screens:
+  1.0, 125 %: 0.8, 150 %: 0.7) and never under ``MIN_FIT_FACTOR``.
 * ``UiScaler`` (installed by ``main.py``) applies that factor, debounced after the main window resizes:
   the app stylesheet is regenerated from the design QSS (``scale_qss``), inline widget stylesheets are scaled,
   and fixed / minimum / maximum sizes, icon sizes and layout margins / spacing of text controls and layout
@@ -34,6 +40,8 @@ FLUID_VW = 0.85
 SCALE_STEP = 0.05
 MIN_FACTOR = 0.85
 MAX_FACTOR = 1.75
+FIT_HEIGHT = 1000            # v1.34.0: design window height every page is laid out to fit (maximized)
+MIN_FIT_FACTOR = 0.7         # lowest factor the height cap may pick (only on 125 %+ screens, see fit_floor)
 ZOOM_CHOICES = (("Auto (fits window)", 1.0), ("Smaller (90%)", 0.9), ("Larger (110%)", 1.1), ("Largest (125%)", 1.25))
 ZOOM_SETTING_KEY = "ui/zoom"
 QWIDGETSIZE_MAX = 16777215
@@ -58,9 +66,35 @@ def quantize(value: float, step: float = SCALE_STEP) -> float:
     return round(round(value / step) * step, 2)
 
 
-def scale_factor(window_width: int | float, zoom: float = 1.0) -> float:
-    """One UI factor: fluid base font / 13 px x the user's zoom, quantised and clamped."""
-    return quantize(clamp(fluid_font_px(window_width) / DESIGN_FONT_PX * float(zoom or 1.0), MIN_FACTOR, MAX_FACTOR))
+def floor_step(value: float, step: float = SCALE_STEP) -> float:
+    return round(math.floor(value / step + 1e-6) * step, 2)
+
+
+def ceil_step(value: float, step: float = SCALE_STEP) -> float:
+    return round(math.ceil(value / step - 1e-6) * step, 2)
+
+
+def fit_floor(device_pixel_ratio: float = 1.0) -> float:
+    """Lowest factor the window-height cap may use: never below the 13 px design font in physical pixels."""
+    ratio = float(device_pixel_ratio or 1.0)
+    return max(MIN_FIT_FACTOR, min(1.0, ceil_step(1.0 / ratio))) if ratio > 0 else 1.0
+
+
+def fit_height_factor(window_height: int | float, device_pixel_ratio: float = 1.0) -> float:
+    """v1.34.0: the largest factor at which the window is still ``FIT_HEIGHT`` design px tall (floored to a step)."""
+    return max(fit_floor(device_pixel_ratio), floor_step(float(window_height) / FIT_HEIGHT))
+
+
+def scale_factor(window_width: int | float, zoom: float = 1.0, window_height: int | float | None = None,
+                 device_pixel_ratio: float = 1.0) -> float:
+    """One UI factor: fluid base font / 13 px, capped by the window height (v1.34.0, when given) x the user's zoom,
+    quantised and clamped."""
+    base = fluid_font_px(window_width) / DESIGN_FONT_PX
+    low = MIN_FACTOR
+    if window_height:
+        base = min(base, fit_height_factor(window_height, device_pixel_ratio))
+        low = min(MIN_FACTOR, fit_floor(device_pixel_ratio))
+    return quantize(clamp(base * float(zoom or 1.0), low, MAX_FACTOR))
 
 
 def scaled(value: float, factor: float) -> int:
@@ -285,6 +319,12 @@ def notify_window_width(width: int) -> None:
         _scaler.notify_width(width)
 
 
+def notify_window_size(width: int, height: int, device_pixel_ratio: float | None = None) -> None:
+    """v1.34.0: main window resized - re-evaluate the factor from its width AND height (debounced)."""
+    if _scaler is not None:
+        _scaler.notify_size(width, height, device_pixel_ratio)
+
+
 def register_scope(widget) -> None:
     """Give ``widget`` (header, left nav, a page) its own copy of the scaled QSS (no-op without a scaler)."""
     if _scaler is not None:
@@ -297,10 +337,12 @@ def set_user_zoom(value: float) -> None:
         _scaler.set_zoom(value)
 
 
-def install(app, base_qss: str, window_width: int = 1680, zoom: float | None = None, debounce_ms: int = 180):
+def install(app, base_qss: str, window_width: int = 1680, zoom: float | None = None, debounce_ms: int = 180,
+            window_height: int | None = None):
     """Create the app-wide scaler, apply the stylesheet at the starting factor and return the scaler."""
     global _scaler
     _scaler = UiScaler(app, base_qss, window_width, load_zoom() if zoom is None else zoom, debounce_ms)
+    _scaler.window_height = window_height
     return _scaler
 
 
@@ -333,6 +375,19 @@ def _make_scaler_class():
     )
 
     controls = (QAbstractButton, QLineEdit, QComboBox, QAbstractSpinBox, QProgressBar, QSlider)
+
+    def _is_icon_label(label) -> bool:
+        """A QLabel showing only a pixmap at a fixed size equal to the pixmap's own size (an icon / logo / badge)."""
+        if _read_stamp(label).get("b", {}).get("icon"):
+            return True
+        pixmap = label.pixmap()
+        if pixmap is None or pixmap.isNull():
+            return False
+        minimum, maximum = label.minimumSize(), label.maximumSize()
+        if minimum != maximum or minimum.width() <= 0:
+            return False
+        size = pixmap.deviceIndependentSize()
+        return abs(size.width() - minimum.width()) <= 1 and abs(size.height() - minimum.height()) <= 1
     watched = {QEvent.Type.Show, QEvent.Type.StyleChange, QEvent.Type.Resize}
 
     class _UiScaler(QObject):
@@ -344,6 +399,8 @@ def _make_scaler_class():
             self.base_qss = base_qss
             self.zoom = zoom
             self.window_width = window_width
+            self.window_height = None   # v1.34.0: set by notify_size (None = width only, the v1.30 behaviour)
+            self.device_pixel_ratio = 1.0
             self.factor = 1.0
             self._busy = False
             self._timer = QTimer(self)
@@ -406,6 +463,13 @@ def _make_scaler_class():
             self.window_width = width
             self._timer.start()
 
+        def notify_size(self, width: int, height: int, device_pixel_ratio: float | None = None) -> None:
+            self.window_width = width
+            self.window_height = height
+            if device_pixel_ratio:
+                self.device_pixel_ratio = float(device_pixel_ratio)
+            self._timer.start()
+
         def set_zoom(self, zoom: float) -> None:
             self.zoom = zoom
             self._evaluate()
@@ -421,7 +485,7 @@ def _make_scaler_class():
             self.app.removeEventFilter(self)
 
         def _evaluate(self) -> None:
-            self.apply(scale_factor(self.window_width, self.zoom))
+            self.apply(scale_factor(self.window_width, self.zoom, self.window_height, self.device_pixel_ratio))
 
         def apply(self, factor: float, force: bool = False) -> None:
             if not force and abs(factor - self.factor) < 1e-6:
@@ -483,6 +547,8 @@ def _make_scaler_class():
                     else:
                         applied["ss"] = sheet
                 opt_out = widget.property(NO_SCALE_PROPERTY)
+                if kind == "icon":
+                    base["icon"] = 1  # stays an icon label when its size changes with the factor
                 if not opt_out and kind != "table":
                     self._scale_size(widget, take, applied, f)
                 if kind == "control" and isinstance(widget, QAbstractButton):
@@ -496,6 +562,8 @@ def _make_scaler_class():
                         applied["iw"], applied["ih"] = new_size.width(), new_size.height()
                 if kind == "table" and not opt_out:
                     self._scale_table(widget, take, applied, f)
+                if kind == "icon" and not opt_out and not widget.hasScaledContents():
+                    widget.setScaledContents(True)  # the (2x+) pixmap is drawn smoothly at the scaled size
                 layout = widget.layout()
                 if layout is not None and opt_out not in (True, "all"):
                     self._scale_layout(layout, f)
@@ -509,22 +577,27 @@ def _make_scaler_class():
         def _scale_table(table, take, applied, f) -> None:
             """Default row height, explicit row heights and Fixed-mode column widths of an item view."""
             vertical, horizontal = table.verticalHeader(), table.horizontalHeader()
-            row = take("row", vertical.defaultSectionSize())
-            new_row = scaled(row, f)
-            if new_row != vertical.defaultSectionSize():
-                vertical.setDefaultSectionSize(new_row)
-            applied["row"] = new_row
             sizable = (QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Interactive)
             fixed_only = (QHeaderView.ResizeMode.Fixed,)
+            # v1.34.0: read the explicit sizes BEFORE the default row height changes - setDefaultSectionSize() also
+            # resizes the rows still at the old default, which were then taken as new design sizes (26 -> 36 -> 50)
+            sections = {}
             for name, header, modes in (("cols", horizontal, fixed_only), ("rows", vertical, sizable)):
                 current = [header.sectionSize(i) if header.sectionResizeMode(i) in modes else -1
                            for i in range(header.count())]
                 design = take(name, current)
                 if len(design) != len(current):
                     design = current
+                sections[name] = (header, current, design)
+            row = take("row", vertical.defaultSectionSize())
+            new_row = scaled(row, f)
+            if new_row != vertical.defaultSectionSize():
+                vertical.setDefaultSectionSize(new_row)
+            applied["row"] = new_row
+            for name, (header, current, design) in sections.items():
                 new = [scaled(d, f) if c >= 0 and d > 0 else c for c, d in zip(current, design)]
-                for index, (old, value) in enumerate(zip(current, new)):
-                    if old >= 0 and value != old:
+                for index, value in enumerate(new):
+                    if current[index] >= 0 and header.sectionSize(index) != value:
                         header.resizeSection(index, value)
                 applied[name] = new
 
@@ -536,6 +609,8 @@ def _make_scaler_class():
                 return "table"
             if isinstance(widget, controls) or (isinstance(widget, QLabel) and widget.text()):
                 return "control"
+            if isinstance(widget, QLabel) and _is_icon_label(widget):
+                return "icon"  # v1.34.0: fixed-size pixmap label (icons, logos, badges) - scaled with the UI
             if widget.layout() is not None or isinstance(widget, QAbstractScrollArea):
                 return "container"
             if widget.styleSheet():

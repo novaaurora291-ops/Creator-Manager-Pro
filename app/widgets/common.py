@@ -156,15 +156,15 @@ class SparkBars(QWidget):
 class StatCard(Card):
     def __init__(self, data: dict, parent: QWidget | None = None):
         super().__init__(stat=True, parent=parent)
-        self.setFixedHeight(112)
+        self.setFixedHeight(80)  # v1.34.0: compact so the Dashboard fits a maximized window (was 112)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(13, 12, 11, 12)
+        layout.setContentsMargins(13, 8, 11, 8)
         layout.setSpacing(9)
         layout.addWidget(IconTile(data["icon"], 44, 23), alignment=Qt.AlignmentFlag.AlignVCenter)
 
         content = QVBoxLayout()
-        content.setSpacing(3)
+        content.setSpacing(0)
         content.setContentsMargins(0, 0, 0, 0)
         label = QLabel(data["label"])
         label.setObjectName("StatLabel")
@@ -184,7 +184,7 @@ class StatCard(Card):
             content.addWidget(detail)
         layout.addLayout(content, stretch=1)
         if "progress" in data:
-            layout.addWidget(ProgressRing(data["progress"], 54), alignment=Qt.AlignmentFlag.AlignVCenter)
+            layout.addWidget(ProgressRing(data["progress"], 52), alignment=Qt.AlignmentFlag.AlignVCenter)
         elif data.get("spark"):
             layout.addWidget(SparkBars(), alignment=Qt.AlignmentFlag.AlignBottom)
 

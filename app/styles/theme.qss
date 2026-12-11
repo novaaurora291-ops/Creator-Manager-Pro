@@ -64,7 +64,8 @@ QFrame#SectionCard, QFrame#StatCard, QFrame#StorageCard {
     border-radius: 12px;
 }
 
-QFrame#StatCard { min-height: 100px; }
+/* v1.34.0: no QSS min-height on StatCard - its fixed height is set in code and scaled by ui_scale
+   (a scaled QSS min-height fought the scaled fixed height and made the cards grow at 1.4x) */
 QFrame#IconTile, QFrame#TaskIcon {
     background: #F0FFCC;
     border: 1px solid #EDF6D9;
@@ -697,13 +698,13 @@ QProgressBar#VideoPreviewLoading::chunk { background: #D7FF59; border-radius: 2p
 
 QWidget#SettingsPage, QScrollArea#SettingsScroll,
 QScrollArea#SettingsScroll > QWidget > QWidget { background: #F7F6F0; }
-QScrollArea#SettingsTabScroll { background: transparent; }
+QScrollArea#SettingsTabScroll, QWidget#SettingsTabBar { background: transparent; }
 QPushButton#SettingsTab {
     background: #FFFFFF;
     border: 1px solid #E5E5DE;
     border-radius: 8px;
     padding: 7px 12px;
-    font-size: 11px;
+    font-size: 13px;
 }
 QPushButton#SettingsTab:hover { background: #F0FFCC; }
 QPushButton#SettingsTab:disabled { color: #77776F; }

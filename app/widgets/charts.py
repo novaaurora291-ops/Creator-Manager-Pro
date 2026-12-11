@@ -8,7 +8,7 @@ from app.data.sample_data import PLATFORMS, VIDEO_ACTIVITY
 class DonutChart(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setMinimumSize(155, 145)
+        self.setMinimumSize(130, 118)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -26,25 +26,30 @@ class DonutChart(QWidget):
             painter.drawArc(rect, start_angle, -span)
             start_angle -= span
 
+        # v1.34.0: centre text sized from the ring's inner hole, so a compact chart never overlaps the ring
         center = self.rect().center()
+        hole = max(1.0, side - 2 * ring_width)
         painter.setPen(QColor("#171717"))
         font = QFont(self.font())
-        font.setPointSizeF(max(17, side / 7))
+        font.setPixelSize(max(12, int(hole * 0.30)))
         font.setBold(True)
         painter.setFont(font)
-        painter.drawText(QRectF(0, center.y() - 24, self.width(), 28), Qt.AlignmentFlag.AlignCenter, str(total))
+        value_height = font.pixelSize() * 1.25
+        painter.drawText(QRectF(0, center.y() - value_height * 0.78, self.width(), value_height),
+                         Qt.AlignmentFlag.AlignCenter, str(total))
         painter.setPen(QColor("#68685F"))
-        font.setPointSizeF(10)
+        font.setPixelSize(max(8, min(13, int(hole * 0.125))))
         font.setBold(False)
         painter.setFont(font)
-        painter.drawText(QRectF(0, center.y() + 4, self.width(), 22), Qt.AlignmentFlag.AlignCenter, "Total Assets")
+        painter.drawText(QRectF(0, center.y() + value_height * 0.22, self.width(), font.pixelSize() * 1.5),
+                         Qt.AlignmentFlag.AlignCenter, "Total Assets")
         painter.end()
 
 
 class ActivityBarChart(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setMinimumSize(310, 158)
+        self.setMinimumSize(310, 122)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)

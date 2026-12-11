@@ -17,7 +17,7 @@ import threading
 from dataclasses import replace
 from functools import partial
 
-from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -432,24 +432,24 @@ class AssetStatCard(QFrame):
     def __init__(self, spec: dict, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("StatCard")
-        self.setFixedHeight(112)
+        self.setFixedHeight(90)  # v1.34.0 (was 112): the page fits a maximized window
         self.setMinimumWidth(0)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(13, 11, 11, 11)
-        layout.setSpacing(4)
+        layout.setContentsMargins(13, 7, 11, 7)
+        layout.setSpacing(2)
         label = ElidedLabel(spec["label"])
         label.setObjectName("StatLabel")
         layout.addWidget(label)
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addWidget(IconTile(spec["icon"], 34, 19), alignment=Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(IconTile(spec["icon"], 32, 18), alignment=Qt.AlignmentFlag.AlignVCenter)
         value = QLabel(spec["value"])
         value.setObjectName("AssetStatValue")
         row.addWidget(value, alignment=Qt.AlignmentFlag.AlignVCenter)
         row.addStretch()
         if "progress" in spec:
-            row.addWidget(ProgressRing(spec["progress"], 46), alignment=Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(ProgressRing(spec["progress"], 40), alignment=Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(row)
         detail = ElidedLabel(spec["detail"])
         detail.setObjectName("TrendLabel" if spec.get("trend") else "AssetStatDetail")
@@ -505,14 +505,14 @@ class AssetsPage(QWidget):
         self._filter_wrapped: bool | None = None
 
         root = QHBoxLayout(self)
-        root.setContentsMargins(20, 16, 16, 16)
+        root.setContentsMargins(20, 12, 16, 12)  # v1.34.0 (was 16 top / bottom)
         root.setSpacing(16)
         self.main = QWidget()
         self.main.setObjectName("AssetsMain")
         self.main.setMinimumWidth(0)
         self.outer = QVBoxLayout(self.main)
         self.outer.setContentsMargins(0, 0, 0, 0)
-        self.outer.setSpacing(12)
+        self.outer.setSpacing(10)
         root.addWidget(self.main, stretch=1)
         self._build_header()
         self._build_stats()
@@ -530,7 +530,7 @@ class AssetsPage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(10)
         heading = QVBoxLayout()
-        heading.setSpacing(2)
+        heading.setSpacing(0)
         title = QLabel("My Assets")
         title.setObjectName("PageTitle")
         heading.addWidget(title)
@@ -748,7 +748,7 @@ class AssetsPage(QWidget):
         self.cards_host.emptyClicked.connect(self.clear_selection)
         self.cards_host.contextRequested.connect(lambda pos: self.open_selection_menu(None, pos))
         host_layout = QVBoxLayout(self.cards_host)
-        host_layout.setContentsMargins(0, 0, 4, 4)
+        host_layout.setContentsMargins(0, 0, 4, 0)
         host_layout.setSpacing(8)
         self.cards_grid = QGridLayout()
         self.cards_grid.setContentsMargins(0, 0, 0, 0)
@@ -763,11 +763,17 @@ class AssetsPage(QWidget):
         host_layout.addStretch()
         self.result_label = QLabel()
         self.result_label.setObjectName("AssetResultCount")
-        host_layout.addWidget(self.result_label)
         self.cards_scroll.setWidget(self.cards_host)
         self.outer.addWidget(self.cards_scroll, stretch=1)
+        # v1.34.0: the count sits under the grid (not inside it), so the grid's viewport holds only complete rows
+        self.outer.addWidget(self.result_label)
         self._band_base: set[int] = set()
         self.cards_host.bandFinished.connect(lambda: setattr(self, "_band_base", set(self.checked_ids)))
+        # v1.34.0: the visible card rows always fill the grid exactly (no half-cut last row) and the wheel scrolls
+        # one whole row per notch, so the rows stay complete while scrolling; extra records stay reachable below.
+        self._card_pitch = 0
+        self._fit_rows_signature = None
+        self.cards_scroll.viewport().installEventFilter(self)
         escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.cards_scroll)
         escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         escape.activated.connect(self.clear_selection)
@@ -783,6 +789,71 @@ class AssetsPage(QWidget):
         for column in range(6):
             self.cards_grid.setColumnStretch(column, 1 if column < columns else 0)
             self.cards_grid.setColumnMinimumWidth(column, 0)
+
+    def _fit_card_rows(self, force: bool = False) -> None:
+        """v1.34.0: card height so N complete rows fill the grid's viewport (inside the card's min / max height)."""
+        if not self.cards:
+            return
+        viewport = self.cards_scroll.viewport().height()
+        spacing = self.cards_grid.verticalSpacing()
+        low, high = ui_scale.px(AssetCard.MIN_HEIGHT), ui_scale.px(AssetCard.MAX_HEIGHT)
+        if viewport <= low:
+            height, rows = low, 1
+        else:
+            rows = max(1, (viewport + spacing) // (low + spacing))
+            height = (viewport + spacing) // rows - spacing
+            if height > high:  # a tall grid: one more, still complete row instead of oversized cards
+                more = (viewport + spacing) // (rows + 1) - spacing
+                if more >= low:
+                    rows, height = rows + 1, more
+                else:  # a short grid: taller cards (up to MAX_HEIGHT + 60), the next row stays out of sight
+                    height = min(height, ui_scale.px(AssetCard.MAX_HEIGHT + 60))
+            height = max(low, height)
+        signature = (height, ui_scale.current_factor(), len(self.cards), viewport)
+        if signature == self._fit_rows_signature and not force:
+            return
+        self._fit_rows_signature = signature
+        minimum = ui_scale.px(AssetCard.MIN_WIDTH)
+        for card in self.cards:
+            if card.minimumWidth() != minimum:
+                card.setMinimumWidth(minimum)
+            if card.height() != height or card.minimumHeight() != height:
+                card.setFixedHeight(height)
+        self._card_pitch = height + spacing
+        bar = self.cards_scroll.verticalScrollBar()
+        bar.setSingleStep(self._card_pitch)
+        bar.setPageStep(max(self._card_pitch, rows * self._card_pitch))
+
+    def visible_card_rows(self) -> tuple[int, int]:
+        """(complete rows, partly visible rows) of the asset grid at the current scroll position (tests)."""
+        top = self.cards_scroll.verticalScrollBar().value()
+        bottom = top + self.cards_scroll.viewport().height()
+        complete = partial = 0
+        seen = set()
+        for card in self.cards:
+            y = card.geometry().top()
+            if y in seen:
+                continue
+            seen.add(y)
+            card_bottom = card.geometry().bottom() + 1
+            if y >= top and card_bottom <= bottom:
+                complete += 1
+            elif card_bottom > top and y < bottom:
+                partial += 1
+        return complete, partial
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt name
+        if getattr(self, "cards_scroll", None) is not None and obj is self.cards_scroll.viewport():
+            if event.type() == QEvent.Type.Resize:
+                QTimer.singleShot(0, self._fit_card_rows)
+            elif event.type() == QEvent.Type.Wheel and self._card_pitch > 0 and not event.modifiers():
+                steps = event.angleDelta().y() / 120.0
+                if steps:
+                    bar = self.cards_scroll.verticalScrollBar()
+                    row = round(bar.value() / self._card_pitch) - (1 if steps > 0 else -1) * max(1, round(abs(steps)))
+                    bar.setValue(max(0, min(bar.maximum(), row * self._card_pitch)))
+                    return True
+        return super().eventFilter(obj, event)
 
     # ----- details panel
     def _build_details(self, root: QHBoxLayout) -> None:
@@ -1477,6 +1548,7 @@ class AssetsPage(QWidget):
         available = max(0, width - 8)  # room for the vertical scrollbar
         columns = ui_scale.grid_columns(available, AssetCard.MIN_WIDTH, self.CARD_SPACING, self.MAX_CARD_COLUMNS)
         self._place_cards(columns)
+        self._fit_card_rows()
 
     def minimumSizeHint(self):
         return QSize(0, 0)

@@ -168,7 +168,10 @@ class ScalerTests(unittest.TestCase):
     def test_factor_follows_window_width_debounced(self):
         self.assertEqual(ui_scale.current_factor(), 1.0)
         self._resize(1920, 1080)
-        self.assertEqual(ui_scale.current_factor(), 1.25)
+        # v1.34.0: "Auto (fits window)" is also capped by the window height (1080 / 1000 -> 1.05; was 1.25 = width only)
+        self.assertEqual(ui_scale.current_factor(), 1.05)
+        self._resize(2400, 1600)
+        self.assertEqual(ui_scale.current_factor(), 1.4)  # tall window: the width (18 px cap) decides again
         self._resize(2560, 1400)
         self.assertEqual(ui_scale.current_factor(), 1.4)
         self.assertIn("font-size: 18px", self.window.header.styleSheet())  # scoped scaled QSS

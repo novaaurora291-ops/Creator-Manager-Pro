@@ -20,6 +20,7 @@ from app.widgets.common import Card, Pill, SectionHeader, ViewAllButton
 
 HEADERS = ["#", "Thumbnail", "Creator", "Caption", "Views", "Likes", "Download", "Upload", "Status", "Action"]
 COLUMN_WIDTHS = [34, 78, 136, 166, 60, 58, 104, 86, 86, 112]
+ROW_HEIGHT = 26  # v1.34.0 (was 36)
 
 
 class RecentVideosCard(Card):
@@ -27,10 +28,10 @@ class RecentVideosCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setFixedHeight(298)
+        self.setFixedHeight(200)  # v1.34.0: compact rows so the Dashboard fits a maximized window (was 298)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(17, 12, 13, 11)
-        layout.setSpacing(6)
+        layout.setContentsMargins(17, 9, 13, 7)
+        layout.setSpacing(3)
         header = SectionHeader("Recent Videos")
         button = ViewAllButton()
         button.clicked.connect(self.viewAllClicked)
@@ -50,9 +51,9 @@ class RecentVideosCard(Card):
         table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        table.verticalHeader().setDefaultSectionSize(36)
-        table.verticalHeader().setMinimumSectionSize(36)
-        table.horizontalHeader().setFixedHeight(28)
+        table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
+        table.verticalHeader().setMinimumSectionSize(ROW_HEIGHT)
+        table.horizontalHeader().setFixedHeight(24)
         table.horizontalHeader().setHighlightSections(False)
         table.horizontalHeader().setStretchLastSection(False)
         table.horizontalHeader().setStyleSheet("QHeaderView { background:#FFFFFF; }")
@@ -60,18 +61,21 @@ class RecentVideosCard(Card):
         for column, width in enumerate(COLUMN_WIDTHS):
             table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             table.setColumnWidth(column, width)
+        # v1.34.0: the Caption column takes the spare width so the columns spread across the card (owner's mockup)
+        table.horizontalHeader().setMinimumSectionSize(30)
+        table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         for column in (0, 1, 4, 5, 6, 7, 8, 9):
             alignment = Qt.AlignmentFlag.AlignRight if column in (4, 5) else Qt.AlignmentFlag.AlignCenter
             table.horizontalHeaderItem(column).setTextAlignment(alignment | Qt.AlignmentFlag.AlignVCenter)
 
         for row, video in enumerate(VIDEOS):
-            table.setRowHeight(row, 36)
+            table.setRowHeight(row, ROW_HEIGHT)
             number = QTableWidgetItem(str(row + 1))
             number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             table.setItem(row, 0, number)
 
             thumbnail = QLabel()
-            thumbnail.setPixmap(video_thumbnail(video["creator"]))
+            thumbnail.setPixmap(video_thumbnail(video["creator"], 46, 22))
             thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
             table.setCellWidget(row, 1, thumbnail)
 
@@ -113,9 +117,9 @@ class RecentVideosCard(Card):
         layout.addStretch()
         for name, tooltip in (("play", "Preview video"), ("folder", "Open containing folder"), ("more", "More actions")):
             button = QToolButton()
-            button.setIcon(icon(name, size=19))
-            button.setIconSize(QSize(19, 19))
-            button.setFixedSize(27, 27)
+            button.setIcon(icon(name, size=18))
+            button.setIconSize(QSize(18, 18))
+            button.setFixedSize(24, 24)
             button.setToolTip(tooltip)
             button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             layout.addWidget(button)

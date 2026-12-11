@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import ui_scale
 from app.resources.icons import _PATHS
 from app.widgets.common import Card, ElidedLabel
 
@@ -131,18 +132,32 @@ class CircleBadge(QWidget):
                  stroke: float = 2.6, parent: QWidget | None = None):
         super().__init__(parent)
         self.fill = QColor(fill)
-        self.setFixedSize(size, size)
+        self._size = size  # design px; v1.34.0: follows the shared UI factor (painted, so sized here)
         self._icon = rpixmap(icon_name, icon_color, icon_size, stroke)
         self._icon_size = icon_size
+        self._fit()
+        scaler = ui_scale.scaler()
+        if scaler is not None:
+            scaler.changed.connect(self._fit)
+
+    def _fit(self, *_args) -> None:
+        try:
+            side = ui_scale.px(self._size)
+            self.setFixedSize(side, side)
+            self.update()
+        except RuntimeError:  # deleted
+            pass
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(self.fill)
         p.drawEllipse(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1))
-        offset = (self.width() - self._icon_size) / 2
-        p.drawPixmap(QPointF(offset, offset), self._icon)
+        icon = self._icon_size * self.width() / max(1, self._size)
+        offset = (self.width() - icon) / 2
+        p.drawPixmap(QRectF(offset, offset, icon, icon), self._icon, QRectF(self._icon.rect()))
         p.end()
 
 
@@ -162,9 +177,16 @@ class ChevronCombo(QComboBox):
         super().paintEvent(event)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.drawPixmap(QPointF(self.width() - 30, (self.height() - 16) / 2), rpixmap("chevron-down", "#2B2B27", 16, 2.2))
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        px = ui_scale.px  # v1.34.0: chevron / leading icon follow the shared UI factor (matches the QSS padding)
+        chevron = px(16)
+        arrow = rpixmap("chevron-down", "#2B2B27", 16, 2.2)
+        p.drawPixmap(QRectF(self.width() - px(30), (self.height() - chevron) / 2, chevron, chevron), arrow,
+                     QRectF(arrow.rect()))
         if self._leading is not None:
-            p.drawPixmap(QPointF(14, (self.height() - 20) / 2), self._leading)
+            lead = px(20)
+            p.drawPixmap(QRectF(px(14), (self.height() - lead) / 2, lead, lead), self._leading,
+                         QRectF(self._leading.rect()))
         p.end()
 
 
@@ -177,6 +199,7 @@ class ReflowGrid(QWidget):
         self.min_item_width = min_item_width
         self.max_columns = max_columns
         self.allowed = allowed
+        self.spacing = spacing  # v1.34.0: design px (the layout spacing itself is scaled by ui_scale)
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setSpacing(spacing)
@@ -192,17 +215,18 @@ class ReflowGrid(QWidget):
         for widget in self.items:
             widget.setParent(self)
         self.columns = 0
-        self._relayout(self.width() if self.width() > 50 else 1600)
+        self._relayout(self.width() if self.width() > 50 else ui_scale.px(1600))
 
     def columns_for(self, width: int) -> int:
-        spacing = self.grid.horizontalSpacing()
+        """Columns for a DESIGN width (v1.34.0: callers pass ``ui_scale.design_width(real)``)."""
+        spacing = self.spacing
         fit = max(1, min(self.max_columns, (width + spacing) // (self.min_item_width + spacing)))
         if self.allowed:
             fit = max([c for c in self.allowed if c <= fit] or [1])
         return min(fit, max(1, len(self.items)))
 
     def _relayout(self, width: int) -> None:
-        columns = self.columns_for(width)
+        columns = self.columns_for(ui_scale.design_width(width))
         if columns == self.columns:
             return
         self.columns = columns
@@ -228,7 +252,7 @@ def section_title(title: str, subtitle: str) -> QWidget:
     box = QWidget()
     layout = QVBoxLayout(box)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(2)
+    layout.setSpacing(0)
     heading = QLabel(title)
     heading.setObjectName("RptSectionTitle")
     layout.addWidget(heading)
@@ -251,20 +275,22 @@ class ArrowButton(QPushButton):
 
 
 class SummaryCard(Card):
+    """Reports summary card. v1.34.0: compact (all 7 in one row of a maximized window, owner's mockup)."""
+
     def __init__(self, key: str, label: str, icon_name: str, background: str, color: str, parent: QWidget | None = None):
         super().__init__(parent=parent)
         self.key = key
         self.setObjectName("RptSummaryCard")
-        self.setMinimumHeight(118)
+        self.setMinimumHeight(78)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 16, 12, 14)
-        layout.setSpacing(14)
-        self.tile = TintTile(icon_name, background, color, 56, 30)
+        layout.setContentsMargins(14, 10, 10, 9)
+        layout.setSpacing(12)
+        self.tile = TintTile(icon_name, background, color, 46, 26)
         layout.addWidget(self.tile, alignment=Qt.AlignmentFlag.AlignTop)
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 0, 0)
-        text.setSpacing(2)
+        text.setSpacing(0)
         self.label = QLabel(label)
         self.label.setObjectName("RptSummaryLabel")
         self.label.setWordWrap(True)
@@ -305,10 +331,10 @@ class SummaryCard(Card):
         if self.property("compact") == compact:
             return
         self.setProperty("compact", compact)
-        size = 46 if compact else 56
+        size = 38 if compact else 46  # design px: ui_scale scales the tile and the layout (stamped design values)
         self.tile.setFixedSize(size, size)
-        self.layout().setSpacing(11 if compact else 14)
-        self.layout().setContentsMargins(13 if compact else 16, 15, 10, 13)
+        self.layout().setSpacing(9 if compact else 12)
+        self.layout().setContentsMargins(11 if compact else 14, 10, 8 if compact else 10, 9)
         for label in (self.label, self.value, self.caption, self.trend):
             label.setProperty("compact", compact)
             label.style().unpolish(label)
@@ -353,31 +379,33 @@ class StatusTile(QFrame):
         self.setStyleSheet(
             f"QFrame#RptStatusTile {{ background: {style['bg']}; border: 1px solid {style['border']}; border-radius: 10px; }}"
         )
-        self.setMinimumHeight(132)
+        self.setMinimumHeight(92)  # v1.34.0 (was 132)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 16, 14, 16)
-        layout.setSpacing(8)
+        layout.setContentsMargins(12, 10, 10, 10)
+        layout.setSpacing(6)
         text = QVBoxLayout()
-        text.setSpacing(4)
+        text.setSpacing(0)
         top = QHBoxLayout()
-        top.setSpacing(10)
-        top.addWidget(CircleBadge(style["icon"], style["accent"], "#FFFFFF", 34, 18, 3.0))
-        title = QLabel(status)
+        top.setSpacing(8)
+        top.addWidget(CircleBadge(style["icon"], style["accent"], "#FFFFFF", 28, 16, 3.0))
+        title = ElidedLabel(status)  # v1.34.0: never clipped by the ring (elides + tooltip in a narrow tile)
         title.setObjectName("RptStatusTitle")
-        top.addWidget(title)
+        title.setMinimumWidth(40)
+        self.title = title
+        top.addWidget(title, stretch=1)
         top.addStretch()
         text.addLayout(top)
         self.count = QLabel("0")
         self.count.setObjectName("RptStatusCount")
-        self.count.setContentsMargins(42, 0, 0, 0)
+        self.count.setContentsMargins(36, 0, 0, 0)
         text.addWidget(self.count)
         self.share = QLabel("0% of total")
         self.share.setObjectName("RptStatusShare")
-        self.share.setContentsMargins(42, 0, 0, 0)
+        self.share.setContentsMargins(36, 0, 0, 0)
         text.addWidget(self.share)
         text.addStretch()
         layout.addLayout(text, stretch=1)
-        self.ring = RingProgress(style["accent"], 74)
+        self.ring = RingProgress(style["accent"], 62)
         layout.addWidget(self.ring, alignment=Qt.AlignmentFlag.AlignVCenter)
 
     def set_values(self, count: int, percent: int) -> None:
@@ -386,8 +414,9 @@ class StatusTile(QFrame):
         self.ring.set_value(percent)
 
     def set_compact(self, compact: bool) -> None:
-        self.ring.setFixedSize(58 if compact else 74)
-        margin = 0 if compact else 42
+        """Ring size (real px - the ring is painted, ui_scale does not size it) and the count indent."""
+        self.ring.setFixedSize(ui_scale.px(52 if compact else 62), ui_scale.px(52 if compact else 62))
+        margin = 0 if compact else ui_scale.px(36)
         self.count.setContentsMargins(margin, 0, 0, 0)
         self.share.setContentsMargins(margin, 0, 0, 0)
 
@@ -397,9 +426,9 @@ class EmptyState(QFrame):
         super().__init__(parent)
         self.setObjectName("RptEmptyState")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 22, 16, 22)
-        layout.setSpacing(6)
-        layout.addWidget(RIcon(icon_name, 26, "#9A9A90"), alignment=Qt.AlignmentFlag.AlignHCenter)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(4)
+        layout.addWidget(RIcon(icon_name, 24, "#9A9A90"), alignment=Qt.AlignmentFlag.AlignHCenter)
         heading = QLabel(title)
         heading.setObjectName("RptEmptyTitle")
         heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -430,7 +459,7 @@ class DataTable(QFrame):
             cell.findChild(QLabel).setWordWrap(True)
             self.grid.addWidget(cell, 0, index)
             self.grid.setColumnStretch(index, stretch)
-            self.grid.setColumnMinimumWidth(index, min_width)
+            self.grid.setColumnMinimumWidth(index, ui_scale.px(min_width))  # v1.34.0: design px -> real
         self._row_widgets: list[QWidget] = []
 
     def _cell(self, content: QWidget, column: int, header: bool = False, align: str = "l", last_row: bool = False) -> QFrame:
@@ -439,7 +468,7 @@ class DataTable(QFrame):
         cell.setProperty("lastColumn", column == len(self.columns) - 1)
         cell.setProperty("lastRow", last_row)
         layout = QHBoxLayout(cell)
-        layout.setContentsMargins(10, 6 if header else 0, 10, 6 if header else 0)
+        layout.setContentsMargins(10, 4 if header else 0, 10, 4 if header else 0)
         layout.setSpacing(8)
         alignment = {"l": Qt.AlignmentFlag.AlignLeft, "c": Qt.AlignmentFlag.AlignHCenter,
                      "r": Qt.AlignmentFlag.AlignRight}[align] | Qt.AlignmentFlag.AlignVCenter
@@ -453,7 +482,7 @@ class DataTable(QFrame):
             layout.addWidget(content)
             if align in ("c", "l"):
                 layout.addStretch()
-        cell.setMinimumHeight(44 if header else self.row_height)
+        cell.setMinimumHeight(30 if header else self.row_height)  # v1.34.0: one-line headings (was 44)
         return cell
 
     def set_rows(self, rows: list[list]) -> None:
@@ -522,7 +551,7 @@ class OpenLinkButton(QPushButton):
 class VideoThumb(QLabel):
     def __init__(self, path: str, platform: str, parent: QWidget | None = None):
         super().__init__(parent)
-        width, height = 58, 30
+        width, height = 46, 24  # v1.34.0 (was 58 x 30): fits the compact 28 px rows
         self.setFixedSize(width, height)
         image = QPixmap(width * 2, height * 2)
         image.setDevicePixelRatio(2)
@@ -557,27 +586,27 @@ class EarningCard(QFrame):
     def __init__(self, platform: str, amount: str, percent: float, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("RptEarningCard")
-        self.setMinimumHeight(150)
+        self.setMinimumHeight(96)  # v1.34.0 (was 150)
         accent, soft = PLATFORM_COLORS.get(platform, DEFAULT_PLATFORM_COLOR)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(6)
+        layout.setContentsMargins(14, 8, 14, 8)
+        layout.setSpacing(1)
         head = QHBoxLayout()
         head.setSpacing(9)
-        head.addWidget(PlatformLogo(platform, 34))
+        head.addWidget(PlatformLogo(platform, 26))
         name = QLabel(platform)
         name.setObjectName("RptEarningPlatform")
         head.addWidget(name)
         head.addStretch()
         layout.addLayout(head)
-        layout.addSpacing(4)
+        layout.addSpacing(2)
         value = QLabel(amount)
         value.setObjectName("RptEarningAmount")
         layout.addWidget(value)
         share = QLabel(f"{percent:.0f}% of total")
         share.setObjectName("RptEarningShare")
         layout.addWidget(share)
-        layout.addSpacing(2)
+        layout.addSpacing(4)
         layout.addWidget(ShareBar(percent, accent, soft))
         layout.addStretch()
 
@@ -613,20 +642,23 @@ class ActionTile(QFrame):
         super().__init__(parent)
         self.setObjectName("RptActionTile")
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.setMinimumHeight(92)
+        self.setMinimumHeight(56)  # v1.34.0 (was 92): count + title on one line, hint below
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(11, 12, 9, 10)
+        layout.setContentsMargins(11, 6, 9, 6)
         layout.setSpacing(9)
-        layout.addWidget(CircleBadge(icon_name, fill, icon_color, 40, 21, 2.2), alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(CircleBadge(icon_name, fill, icon_color, 34, 18, 2.2), alignment=Qt.AlignmentFlag.AlignVCenter)
         text = QVBoxLayout()
-        text.setSpacing(1)
+        text.setSpacing(0)
+        top = QHBoxLayout()
+        top.setSpacing(7)
         self.count = QLabel("0")
         self.count.setObjectName("RptActionCount")
-        text.addWidget(self.count)
+        top.addWidget(self.count, alignment=Qt.AlignmentFlag.AlignVCenter)
         heading = QLabel(title)
         heading.setObjectName("RptActionTitle")
         heading.setWordWrap(True)
-        text.addWidget(heading)
+        top.addWidget(heading, stretch=1, alignment=Qt.AlignmentFlag.AlignVCenter)
+        text.addLayout(top)
         bottom = QHBoxLayout()
         bottom.setSpacing(4)
         sub = QLabel(hint)

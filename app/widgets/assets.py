@@ -326,7 +326,7 @@ class LinkedCreatorTile(QWidget):
     openRequested = Signal(str)
     unlinkRequested = Signal(str)
 
-    AVATAR = 56
+    AVATAR = 48  # v1.34.0 (was 56): Asset Details fits a maximized window
     PAD = 8  # room around the avatar for the badge, avatar stays centred
 
     def __init__(self, username: str, parent: QWidget | None = None):
@@ -466,6 +466,10 @@ class AssetCard(QFrame):
 
     HEIGHT = 178
     MIN_WIDTH = 300
+    # v1.34.0: the page sizes the cards so the visible rows fill the grid exactly (no half-cut last row); the
+    # height stays inside [MIN_HEIGHT, MAX_HEIGHT] design px and the content (top block | stretch | stats) adapts.
+    MIN_HEIGHT = 150
+    MAX_HEIGHT = 200
 
     def __init__(self, asset: Asset, selected: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
@@ -473,13 +477,14 @@ class AssetCard(QFrame):
         self.setObjectName("AssetCard")
         self.setProperty("selected", selected)
         self.setProperty("checked", False)
-        self.setFixedHeight(self.HEIGHT)
-        self.setMinimumWidth(self.MIN_WIDTH)
+        ui_scale.set_no_scale(self, "size")  # v1.34.0: real-px size set here and by AssetsPage._fit_card_rows
+        self.setFixedHeight(ui_scale.px(self.HEIGHT))
+        self.setMinimumWidth(ui_scale.px(self.MIN_WIDTH))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 15, 12, 13)
+        root.setContentsMargins(16, 13, 12, 11)
         root.setSpacing(0)
 
         top = QHBoxLayout()
@@ -530,7 +535,7 @@ class AssetCard(QFrame):
         divider.setObjectName("AssetCardDivider")
         divider.setFixedHeight(1)
         root.addWidget(divider)
-        root.addSpacing(11)
+        root.addSpacing(9)
 
         bottom = QHBoxLayout()
         bottom.setSpacing(16)
@@ -607,7 +612,7 @@ class EarningsChart(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.values: tuple[int, ...] = ()
-        self.setMinimumHeight(118)
+        self.setMinimumHeight(56)  # v1.34.0 (was 118)
 
     def set_values(self, values: tuple[int, ...]) -> None:
         self.values = values
@@ -822,7 +827,7 @@ class AssetDetailsPanel(QFrame):
     def _section_header(self, text: str, icon_name: str, button: QToolButton | None = None) -> tuple[QWidget, QLabel]:
         widget = QWidget()
         layout = QHBoxLayout(widget)
-        layout.setContentsMargins(0, 6, 0, 0)
+        layout.setContentsMargins(0, 3, 0, 0)  # v1.34.0 (was 6): the panel fits a maximized window
         layout.setSpacing(6)
         layout.addWidget(IconLabel(icon_name, 15, "#405B1D"))
         label = QLabel(text)
@@ -836,8 +841,8 @@ class AssetDetailsPanel(QFrame):
     def _build_content(self) -> QWidget:
         widget = QWidget()
         layout = QVBoxLayout(widget)
-        layout.setContentsMargins(16, 14, 16, 16)
-        layout.setSpacing(9)
+        layout.setContentsMargins(16, 12, 16, 12)  # v1.34.0 (was 16, 14, 16, 16 / 9)
+        layout.setSpacing(5)
 
         header = QHBoxLayout()
         title = QLabel("Asset Details")
@@ -855,10 +860,10 @@ class AssetDetailsPanel(QFrame):
         hero = QHBoxLayout()
         hero.setSpacing(14)
         self.picture = QLabel()
-        self.picture.setFixedSize(86, 86)
+        self.picture.setFixedSize(64, 64)
         hero.addWidget(self.picture, alignment=Qt.AlignmentFlag.AlignTop)
         names = QVBoxLayout()
-        names.setSpacing(4)
+        names.setSpacing(2)
         self.name = ElidedLabel()
         self.name.setStyleSheet("font-size:17px;font-weight:700;")
         names.addWidget(self.name)
@@ -888,9 +893,9 @@ class AssetDetailsPanel(QFrame):
         info_card = QFrame()
         info_card.setObjectName("AssetInfoCard")
         grid = QGridLayout(info_card)
-        grid.setContentsMargins(11, 9, 11, 9)
+        grid.setContentsMargins(11, 5, 11, 5)
         grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(7)
+        grid.setVerticalSpacing(2)
         self.values: dict[str, ElidedLabel] = {}
         rows = (
             ("users", "Followers", "followers"),
@@ -923,7 +928,7 @@ class AssetDetailsPanel(QFrame):
         notes_card = QFrame()
         notes_card.setObjectName("VideoCaptionCard")
         notes_layout = QVBoxLayout(notes_card)
-        notes_layout.setContentsMargins(11, 9, 11, 10)
+        notes_layout.setContentsMargins(11, 7, 11, 7)
         self.notes = QLabel()
         self.notes.setWordWrap(True)
         self.notes.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -959,8 +964,8 @@ class AssetDetailsPanel(QFrame):
             card = QFrame()
             card.setObjectName("VideoStatCard")
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(9, 7, 9, 8)
-            card_layout.setSpacing(3)
+            card_layout.setContentsMargins(9, 5, 9, 5)
+            card_layout.setSpacing(1)
             head = QHBoxLayout()
             head.setSpacing(4)
             head.addWidget(IconLabel(icon_name, 12, "#668E39"))
@@ -980,7 +985,7 @@ class AssetDetailsPanel(QFrame):
         self.chart_card = chart_card
         chart_card.setObjectName("VideoStatCard")
         chart_layout = QVBoxLayout(chart_card)
-        chart_layout.setContentsMargins(10, 8, 10, 6)
+        chart_layout.setContentsMargins(10, 6, 10, 4)
         chart_layout.setSpacing(0)
         chart_title = QLabel("Monthly earnings (last 6 months)")
         chart_title.setStyleSheet("font-size:10px;color:#66665E;")
@@ -993,7 +998,7 @@ class AssetDetailsPanel(QFrame):
         layout.addWidget(self._section_header("Quick Actions", "grid")[0])
         actions = QGridLayout()
         actions.setHorizontalSpacing(7)
-        actions.setVerticalSpacing(7)
+        actions.setVerticalSpacing(6)
         self.open_button = self._action("external-link", "Open Asset", self.openRequested)
         self.monetize_button = self._action("money", "Mark as Monetized", self.monetizationRequested)
         self.edit_button = self._action("pencil", "Edit Asset", self.editRequested)
@@ -1009,14 +1014,14 @@ class AssetDetailsPanel(QFrame):
         delete.clicked.connect(lambda: self._emit(self.deleteRequested))
         actions.addWidget(delete, 2, 0, 1, 2)
         layout.addLayout(actions)
-        layout.addStretch()
+        layout.addStretch(1)  # v1.34.0: spare height goes below Quick Actions (not between the hero and the sections)
         return widget
 
     def _action(self, icon_name: str, text: str, signal: Signal) -> QPushButton:
         button = QPushButton("  " + text)
         button.setObjectName("AssetActionButton")
         button.setIcon(icon(icon_name, size=15))
-        button.setFixedHeight(34)
+        button.setFixedHeight(32)
         button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         button.clicked.connect(lambda: self._emit(signal))
         return button
@@ -1059,7 +1064,7 @@ class AssetDetailsPanel(QFrame):
             self.stack.setCurrentIndex(0)
             return
         self.stack.setCurrentIndex(1)
-        self.picture.setPixmap(asset_picture(asset, 86))
+        self.picture.setPixmap(asset_picture(asset, 64))
         self.name.setText(asset.name)
         self._clear(self.badges)
         self.badges.addWidget(badge(asset.monetization, MONETIZATION_COLORS[asset.monetization]))
