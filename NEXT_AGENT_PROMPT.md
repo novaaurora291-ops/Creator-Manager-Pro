@@ -7,52 +7,90 @@
 
 **Last updated:** 2026-12-11 · **Version:** 1.31.0 · **Branch:** `main`
 
-## Reels Grid WIP (v1.32.0) — branch `feat/reels-grid`, NOT released (2026-12-11)
-Owner request + mockup `image-38c664dd2227.webp`: Video Manager Grid view (default) with a Grid | List toggle.
-Built in worktree `E:\ToolProjects\cmp_wt_reels` (from origin/main 1e66160; responsive v1.30.0 had not landed yet).
+## Reels Grid WIP (v1.32.0) — branch `feat/reels-grid`, NOT released (2026-12-11 05:05 PKT)
 
-**Done**
-- `app/widgets/reels_grid.py` (new): `ViewModeSwitch` (rounded two-button toggle, lime active / white inactive),
-  `ReelsGridView` (pooled `ReelCard`s, 4 columns desktop, 3 when Details open side-by-side, fewer when narrow, 9:16
-  thumbnails, lazy thumbnail loading near the viewport), `ReelCard` (thumbnail + white footer: Download / Upload pills
-  then Play, Download, Favorite star (filled when favorite), 3-dots), `ReelThumbnail` (cover-cropped image, centre Play
-  circle, gradients, `PlatformTab` 28x28 radii 12/0/10/0 rgba(0,0,0,.55) + 14 px brand logo, neutral globe fallback,
-  white Lucide clapperboard Reels icon), `ReelOverlay` (Views + Likes, 20 px `CreatorDot` with 1.5 px white border,
-  cover crop, HiDPI, initials fallback for missing/broken photo, 6 px gap, elided @handle + tooltip, unlinked -> stored
-  handle without photo, no handle -> row hidden; "Niche · Reel Type" from records, missing parts omitted),
-  `ReelThumbnailProvider` (v1.24 loader with its own portrait cache `<key>_9x16.jpg`, 432x768).
-- `app/pages/videos.py`: toggle next to the search box; `view_stack` (grid | table) above the shared pagination;
-  default Grid, Video Details closed at start (`selected_video_id=None`); view saved in settings
-  (`video_manager/view_mode`, ini under CMP_DATA_DIR when set); only the visible view builds widgets (other rebuilt
-  on switch); search / filters / tab / page / rows / selection kept across switches; card actions are chained to the
-  table's own signals (same handlers); card 3-dots = `table.row_menu`; `toggle_favorite`; grid scroll remembered when
-  Details opens and restored on close; back button reads "Back to Grid" / "Back to List"; saved videos now link to
-  creators case-insensitively ("@" optional); unlinked saved videos no longer borrow a placeholder "Instagram".
-- `app/widgets/video_table.py`: `favoriteRequested` + `row_menu()` (adds Add to / Remove from Favorites).
-- `app/storage/library_store.py`: `videos.favorite` column (idempotent ALTER migration), `VideoRecord.favorite`.
-- `tests/test_v132_reels_grid.py` (14 tests) — pass on the PC (`.venv`, offscreen, temp CMP_DATA_DIR) and in Linux.
-- On-screen demo ran in a visible window (temp data `live.py` at `C:\Users\Public\cmp_v132_shots\live.py`): grid
-  1920x1080 + maximized (4 per row), search "Reel #" + Upload Pending, page 2, List and back (state kept), thumbnail
-  click -> correct video in Details (3 columns), Back -> 4 columns + scroll 640 restored, Favorite / Download /
-  3-dots in both views, narrow window. Screenshots `C:\Users\Public\cmp_v132_shots\v132_01..15_*.png` (not yet
-  reviewed against the mockup).
+**Maqsad (goal):** Video Manager ko owner ke mockup (`image-38c664dd2227.webp`) jaisa Reels Grid view dena — default
+Grid with 9:16 portrait video cards, aur purani table List View ban jaye, ek Grid | List toggle se.
 
-**Left, in order**
-1. Fix narrow layout: at a 1120 px window the grid still showed 4 columns of 230 px (MIN_CARD_WIDTH too small for the
-   footer) -> raise `MIN_CARD_WIDTH` (~280) or cap columns by width; re-check the compact footer.
-2. Review the screenshots vs the mockup (pull with `work/v132/pullshot.py`), tune overlay font sizes / footer.
-3. Full suite was started but stopped (wrap-up) at ~390 log lines with no failures so far -> run it fully
-   (`python -m unittest discover -s tests`, offscreen, temp CMP_DATA_DIR, ~16+ min).
-4. If v1.30.0 (responsive / HiDPI, `cmp_wt_responsive`) lands: rebase, keep both sides in `videos.py` /
-   `video_table.py`, use `app/ui_scale.py` tokens for card / tab / DP sizes.
-5. Release as v1.32.0: CHANGELOG, HANDOFF, NEXT_AGENT_PROMPT, BACKLOG, PROJECT_GUIDE; push to main; remove worktree.
+**Where**
+- PC folder (worktree): `E:\ToolProjects\cmp_wt_reels`, branch `feat/reels-grid` (pushed to origin).
+- Repo: github.com/novaaurora291-ops/Creator-Manager-Pro
+- Base SHA: `1e66160` (v1.31.0). First WIP commit: `e50630c`; this docs update is the next commit on the branch.
+- origin/main is now `916f116` (responsive / HiDPI v1.30.0 on top of v1.31.0). NOT rebased yet (on purpose, to avoid a
+  half-done rebase at wrap-up).
+- Main clone `E:\ToolProjects\Creator Manager Pro` not touched (only git fetch / worktree add). Python: main `.venv`.
 
-**How to test**: `python -m unittest tests.test_v132_reels_grid` (QT_QPA_PLATFORM=offscreen, CMP_DATA_DIR=temp);
-visual: run `C:\Users\Public\cmp_v132_shots\live.py` with the main `.venv` python (temp data dir only).
+**Owner's key rules (as given)**
+- Grid = default view; Video Details panel closed at start so the grid uses full width.
+- Rounded two-button toggle right next to "Search videos...": left 4-square Grid icon, right List icon; active =
+  lime green, inactive = white. Existing table = List View.
+- 4 equal columns on desktop, thumbnails always 9:16; fewer columns on a narrow window or when Details is open.
+- Click thumbnail or its Play -> that exact video's Video Details + player; closing restores view + scroll position.
+- Top-left platform tab: 28x28 px, border-radius 12px 0 10px 0, background rgba(0,0,0,0.55), centred 14px brand
+  logo of the real source platform (Instagram / TikTok / YouTube / Facebook, neutral fallback). Top-right white
+  Reels icon. Centre dark translucent circle + white Play.
+- Bottom overlay on dark gradient: line 1 Views + Likes with icons (3M, 11.7K) -> line 2 creator DP 20x20 circle,
+  1.5px solid white border, cover-cropped, HiDPI-crisp, 6px gap, @username (missing/broken DP -> initials circle;
+  long handle elides "…" + tooltip; no linked creator -> stored handle) -> line 3 "Niche · Reel Type" from records.
+  Never placeholder numbers/handles.
+- White footer: Download Status + Upload Status pills, then Play, Download, Favorite (star, filled), 3-dots — same
+  handlers as the List View; 3-dots = the table's row menu.
+- Switching views keeps search, filters, page (and selection where sensible). Lazy loading, smooth at 50 rows/page.
+- Visual checks on the REAL screen (visible window, temp demo data, 2-3 s pauses), screenshots to
+  `C:\Users\Public\cmp_v132_shots\`. Tests offscreen with a temp CMP_DATA_DIR. Real creators.db / user data READ-ONLY.
+- Commit explicit paths only (never `git add .` / `-A`). On release: v1.32.0 + CHANGELOG, HANDOFF, NEXT_AGENT_PROMPT,
+  BACKLOG, PROJECT_GUIDE; push to main; then remove worktree + local branch.
 
-**Known issues**: narrow-window column count (above); Favorite in List View is only in the row 3-dots menu (no
-star column); "Pending" pills read "Download pending" / "Upload pending" (mockup wording), "Pending" on narrow cards;
-built-in demo rows have no media, so their cards show the artwork placeholder.
+**Done (all committed on feat/reels-grid, nothing uncommitted)**
+- `app/widgets/reels_grid.py` (new): `ViewModeSwitch`, `ReelsGridView` (pooled cards, 4 cols / 3 with Details,
+  lazy thumbnails near the viewport), `ReelCard`, `ReelThumbnail`, `PlatformTab`, `ReelOverlay`, `CreatorDot`,
+  `StatusPill`, `ReelThumbnailProvider` (v1.24 loader + own portrait cache `<key>_9x16.jpg` 432x768), Lucide icons
+  drawn in code (ISC).
+- `app/pages/videos.py`: toggle next to search; `view_stack` (grid | table) above shared pagination; Grid default,
+  Details closed (`selected_video_id=None`); view saved in settings key `video_manager/view_mode` (ini in
+  CMP_DATA_DIR when set); only the visible view builds widgets; card actions chained to the table's own signals;
+  `show_row_menu`, `toggle_favorite`, grid scroll remember/restore around Details; "Back to Grid"/"Back to List";
+  saved videos link to creators case-insensitively ("@" optional); unlinked videos no longer get a fake "Instagram".
+- `app/widgets/video_table.py`: `favoriteRequested` signal + `row_menu()` (adds Add to / Remove from Favorites).
+- `app/storage/library_store.py`: `videos.favorite` column (idempotent ALTER migration) + `VideoRecord.favorite`.
+- `tests/test_v132_reels_grid.py` (new, 14 tests).
+
+**Verification**
+- PASS: `tests.test_v132_reels_grid` 14/14 on the PC (.venv, offscreen, temp CMP_DATA_DIR) and in Linux.
+- PASS (Linux sandbox only): test_v123/v124/v125/v127/v129, video_import(+downloader), assets, creators, reports,
+  link, quick_add, v126, v131, youtube_sync, bulk_import, platform_*. (Linux-only env failures, also on old main:
+  test_smoke gemini chrome, test_excel_sync template.)
+- NOT FINISHED: full PC suite was stopped at wrap-up (~390 log lines, no FAIL/ERROR seen) -> must be re-run.
+- PASS: py_compile of all 5 edited Python files on the PC.
+- Real-screen demo PASS (visible window, temp data, 2.6 s pauses, script `C:\Users\Public\cmp_v132_shots\live.py`):
+  grid 1920x1080 + maximized 4 per row; search "Reel #" + Upload Pending; page 2; List and back (same page / ids);
+  thumbnail click -> same video in Details (3 cols); Back -> 4 cols + scroll 640 restored; Favorite / Download /
+  3-dots in grid and list; narrow window; missing/broken DP -> initials; long handle elided + tooltip.
+  Screenshots `C:\Users\Public\cmp_v132_shots\v132_01..15_*.png` — NOT yet visually compared with the mockup.
+- Not tested: real network thumbnails (demo was offline), on top of v1.30.0 scaling, a 125%/150% Windows scale.
+
+**Pending, by priority**
+1. Rebase onto origin/main `916f116` (v1.30.0 heavily edits `app/pages/videos.py`, `video_table.py`,
+   `video_thumbs.py`, `avatar.py`, adds `app/ui_scale.py`): keep BOTH sides; use `app/ui_scale.py` tokens for card /
+   tab / DP / footer sizes where they fit.
+2. Fix narrow layout bug: at a 1120 px window the grid still made 4 columns of 230 px -> raise `MIN_CARD_WIDTH` in
+   `reels_grid.py` (~280) or cap columns by width; re-check compact footer pills.
+3. Pull screenshots (sandbox helper `work/v132/pullshot.py`), compare with the mockup, tune overlay fonts / footer.
+4. Full suite on PC: `python -m unittest discover -s tests` (offscreen, temp CMP_DATA_DIR, detached, ~16+ min).
+5. Re-run the real-screen demo after the rebase (update `ROOT` in live.py if needed).
+6. Release v1.32.0: CHANGELOG, HANDOFF, NEXT_AGENT_PROMPT, BACKLOG, PROJECT_GUIDE; explicit-path commit;
+   `$env:GIT_TERMINAL_PROMPT=0; git push origin HEAD:main`; then `git worktree remove` + delete local branch.
+
+**Risks / known issues**
+- Rebase conflicts expected in `videos.py` / `video_table.py`.
+- Narrow window column count (item 2).
+- List View Favorite only in the row 3-dots menu (no star column).
+- Pills say "Download pending" / "Upload pending" (mockup wording), "Pending" on cards < 300 px.
+- Built-in demo rows have no media -> cartoon placeholder on their cards.
+- New DB column `videos.favorite` is added automatically when the real app opens creators.db (normal migration).
+
+**Next agent's first command**
+`cd E:\ToolProjects\cmp_wt_reels; git fetch origin; git status; git rebase origin/main`
 
 ---
 
