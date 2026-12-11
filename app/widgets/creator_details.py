@@ -30,7 +30,8 @@ from app import ui_scale
 
 from app.data.sample_data import CREATOR_VIDEO_LIBRARY, Creator
 from app.resources.artwork import video_thumbnail
-from app.resources.icons import icon, pixmap
+from app.resources.icons import icon, pixmap, platform_pixmap
+from app.services.platforms import creator_platform, platform_label
 from app.widgets.avatar import CreatorAvatar
 from app.widgets.common import ElidedLabel, IconLabel, Pill, ViewAllButton
 from app.widgets.creator_cards import StatusBadge, niche_badge
@@ -418,8 +419,14 @@ class CreatorDetailsPanel(QFrame):
         self.info_grid = grid
         self.info_values = {}
         self.info_captions = {}
+        self.info_icons = {}
         for row, (icon_name, label, key) in enumerate(self.INFO_ROWS):
-            grid.addWidget(IconLabel(icon_name, 17, "#3F3F3A"), row, 0, alignment=Qt.AlignmentFlag.AlignVCenter)
+            row_icon = IconLabel(icon_name, 17, "#3F3F3A")
+            if key == "platform":   # v1.37.0: the creator's own platform icon (set in set_creator), never Instagram
+                row_icon.setObjectName("CreatorInfoPlatformIcon")
+                row_icon.setPixmap(platform_pixmap("", 17))
+            grid.addWidget(row_icon, row, 0, alignment=Qt.AlignmentFlag.AlignVCenter)
+            self.info_icons[key] = row_icon
             caption = QLabel(label)
             caption.setObjectName("CreatorInfoLabel")
             caption.setStyleSheet("font-size:13px;color:#4A4A44;")
@@ -536,6 +543,9 @@ class CreatorDetailsPanel(QFrame):
             return
         self.stack.setCurrentWidget(self.content)
         self.avatar.picture.set_placeholder(creator.avatar)
+        platform = creator_platform(creator)   # v1.37.0: saved platform -> profile URL -> "" (neutral, "Unknown")
+        self.avatar.set_platform(platform)
+        self.info_icons["platform"].setPixmap(platform_pixmap(platform, 17))
         if creator.photo_path:
             self.avatar.set_image(creator.photo_path)
         else:
@@ -558,6 +568,8 @@ class CreatorDetailsPanel(QFrame):
             field_value = getattr(creator, key)
             if key in ("sub_niches", "audio_types"):
                 field_value = ", ".join(field_value) or "—"
+            elif key == "platform":
+                field_value = platform_label(platform)
             value.setText(field_value or "—")
         self.info_status.set_status(creator.status)
         self.recent_title.setText(f"Recent Videos ({creator.username})")

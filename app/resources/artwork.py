@@ -11,6 +11,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QPolygonF,
     QRadialGradient,
 )
 
@@ -201,5 +202,60 @@ def instagram_badge(size: int = 18) -> QPixmap:
     painter.setBrush(gradient)
     painter.drawRoundedRect(QRectF(1, 1, size - 2, size - 2), 5, 5)
     QSvgRenderer(_svg("instagram", "#FFFFFF")).render(painter, QRectF(4, 4, size - 8, size - 8))
+    painter.end()
+    return image
+
+
+PLATFORM_BADGE_COLORS = {"youtube": "#FF0000", "facebook": "#1877F2", "tiktok": "#121212", "": "#8A8A80"}
+
+
+def platform_badge(platform: str, size: int = 18) -> QPixmap:
+    """v1.37.0: the avatar's bottom-right platform badge for a key / label / alias (app.services.platforms).
+
+    Instagram keeps the existing gradient badge; YouTube is red with a white play mark, Facebook / TikTok use their brand
+    logos, and an unconfirmed platform gets a neutral grey globe - all the same size, rounding and white outline."""
+    from app.services.platforms import normalize_platform
+
+    return _platform_badge(normalize_platform(platform), size)
+
+
+@lru_cache(maxsize=32)
+def _platform_badge(key: str, size: int) -> QPixmap:
+    if key == "instagram":
+        return instagram_badge(size)
+    from PySide6.QtSvg import QSvgRenderer
+
+    from app.resources.brand_logos import brand_svg
+    from app.resources.icons import _svg
+
+    scale = int(render_scale())
+    image = QPixmap(size * scale, size * scale)
+    image.setDevicePixelRatio(scale)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    outer = QRectF(1, 1, size - 2, size - 2)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(PLATFORM_BADGE_COLORS.get(key, PLATFORM_BADGE_COLORS[""])))
+    painter.drawRoundedRect(outer, 5, 5)
+    if key in ("facebook", "tiktok"):
+        clip = QPainterPath()
+        clip.addRoundedRect(outer, 5, 5)
+        painter.save()
+        painter.setClipPath(clip)
+        QSvgRenderer(brand_svg(key)).render(painter, outer)
+        painter.restore()
+    elif key == "youtube":
+        side = size * .36
+        cx, cy = size / 2 + side * .12, size / 2
+        painter.setBrush(QColor("#FFFFFF"))
+        painter.drawPolygon(QPolygonF([QPointF(cx - side / 2, cy - side * .58), QPointF(cx + side / 2, cy),
+                                       QPointF(cx - side / 2, cy + side * .58)]))
+    else:
+        QSvgRenderer(_svg("globe", "#FFFFFF")).render(painter, QRectF(4, 4, size - 8, size - 8))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QPen(QColor("#FFFFFF"), 1.6))
+    painter.drawRoundedRect(outer, 5, 5)
     painter.end()
     return image

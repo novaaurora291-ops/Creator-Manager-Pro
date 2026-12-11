@@ -23,7 +23,7 @@ class Creator:
     avatar: int
     status: str = "Active"
     favorite: bool = False
-    platform: str = "Instagram"
+    platform: str = ""  # v1.37.0: no Instagram default - "" = not confirmed (neutral badge, "Unknown")
     country: str = "United States"
     joined: str = "12 Jan 2025"
     photo_path: str = ""
@@ -91,6 +91,10 @@ CREATOR_RECORDS = [
     Creator("@kidstyles.co", "Female Kids Styles", "120K", "750K", 28, 7, 3, favorite=True, country="United Kingdom", joined="10 Feb 2025", sub_niches=("Bubble Braids", "Space Buns"), audio_types=(AUDIO_VOICE_OVER,)),
     Creator("@heartbraids.kids", "Female Kids Styles", "106K", "680K", 21, 5, 1, joined="13 Feb 2025", sub_niches=("Heart Braids", "Box Braids Kids"), audio_types=AUDIO_TYPES),
 ]
+
+# v1.37.0: the dataclass no longer defaults to Instagram; the fictional demo creators keep their stated platform.
+CREATORS = [creator if creator.platform else replace(creator, platform="Instagram") for creator in CREATORS]
+CREATOR_RECORDS = [creator if creator.platform else replace(creator, platform="Instagram") for creator in CREATOR_RECORDS]
 
 GENERAL_CREATOR_CATEGORIES = ["Comedy", "Fashion", "Tech", "Food", "Fitness", "Travel", "Motivation"]
 CREATOR_CATEGORIES = [*HAIR_NICHES, *GENERAL_CREATOR_CATEGORIES]

@@ -5,6 +5,12 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [creators] Platform badge always showed Instagram (Grid / List / Details / dialog); shared platform helper,
+      alias + URL detection, neutral "Unknown" badge (v1.37.0).
+- [ ] [P3] [videos] Video Manager creator options (`app/pages/videos.py`) still fall back to "Instagram" for a creator
+      without a platform; switch to `app.services.platforms.creator_platform` (found in v1.37.0).
+- [ ] [P3] [creators] Old alias platform values ("yt", "IG", ...) are normalized on read only; an optional one-time
+      migration could rewrite them to canonical labels (UNIQUE(platform, username_key) uses the raw text).
 - [x] [P1] [videos] Video Manager "Import Excel" — real import with mapping preview + creator match (v1.19.0).
 - [x] [P1] [videos] Import Excel polish: downloader headers, 3M/11.7K counts, Profile + Platform match, editable mapping,
       duplicate marks, mockup layout (v1.21.0).

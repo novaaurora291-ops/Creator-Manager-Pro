@@ -2,7 +2,8 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QLabel, QWidget
 
-from app.resources.artwork import avatar, instagram_badge
+from app.resources.artwork import avatar, platform_badge
+from app.services.platforms import normalize_platform, platform_label
 from app.ui_scale import cover_source_rect
 
 
@@ -57,14 +58,25 @@ class CreatorAvatar(QWidget):
         size: int = 66,
         source: QPixmap | str | None = None,
         parent: QWidget | None = None,
+        platform: str = "",
     ):
         super().__init__(parent)
         self.picture = Avatar(size, index, source, self)
-        badge = QLabel(self)
-        badge.setPixmap(instagram_badge(20))
-        badge.setFixedSize(22, 22)
-        badge.move(size - 22, size - 22)
+        self.badge = QLabel(self)
+        self.badge.setObjectName("CreatorPlatformBadge")
+        self.badge.setFixedSize(22, 22)
+        self.badge.move(size - 22, size - 22)
+        self.platform = None
+        self.set_platform(platform)
         self.setFixedSize(size + 12, size + 12)
+
+    def set_platform(self, platform: str) -> None:
+        """v1.37.0: badge of the creator's real platform (key from app.services.platforms; "" = neutral Unknown)."""
+        key = normalize_platform(platform)
+        if key != self.platform:
+            self.platform = key
+            self.badge.setPixmap(platform_badge(key, 20))
+            self.badge.setToolTip(platform_label(key))
 
     def set_image(self, source: QPixmap | str) -> None:
         self.picture.set_image(source)

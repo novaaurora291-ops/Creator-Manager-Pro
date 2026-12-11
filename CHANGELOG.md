@@ -5,6 +5,39 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.37.0] - 2026-12-12 - Creator platform badges follow the real platform (no Instagram default)
+### Fixed
+- Creators tab: every creator showed the Instagram badge (Grid card, List View, Creator Details header) even when its
+  saved platform was YouTube / TikTok / Facebook (e.g. @besthaircuts = YouTube). Root cause: `CreatorAvatar` always drew
+  `instagram_badge()`, the Details "Platform" row used a fixed Instagram icon, the dialog preview only had an Instagram
+  badge, and `Creator.platform` defaulted to "Instagram".
+### Added
+- `app/services/platforms.py` - one shared helper: `normalize_platform` (case / aliases "yt", "youtube.com", "IG",
+  "Insta", "fb", "tik tok"...), `platform_from_url` (profile / channel URL domain), `platform_key` (saved value first,
+  then the profile URL, else "" = unknown), `creator_platform`, `platform_label` ("Unknown" when unconfirmed).
+- `app.resources.artwork.platform_badge(platform, size)` (Instagram badge unchanged; red YouTube, Facebook, TikTok and a
+  neutral grey globe badge, same size / rounding / white outline) and `app.resources.icons.platform_pixmap` +
+  a `globe` icon in `_PATHS` (also gives the Advanced Filter Country field a real globe instead of the image fallback).
+### Changed
+- `CreatorAvatar(..., platform=)` + `set_platform()`; used by Grid / List cards, Dashboard recent creators and the
+  Creator Details header. Details "Platform" row shows the platform's icon + label ("Unknown" + globe when unconfirmed).
+- Add / Edit dialog preview badge follows the selected platform (Manual: Platform dropdown; edit > Auto Import: refetch
+  combo). An unconfirmed platform opens blank ("Select platform") instead of silently becoming Instagram; Save requires
+  a platform. Auto Import sets the platform from the fetched profile URL.
+- `creator_store`: platform normalized on READ (stored text not rewritten), written as the canonical label on save,
+  duplicate check compares normalized platforms. `Creator.platform` default is now "" (demo records keep Instagram
+  explicitly). `creator_photos.refresh_creator_photo` uses the helper (no Instagram guess).
+### Tests
+- New `tests/test_v137_platform_badges.py` 14/14 (normalization, URL detection, unknown fallback, card / list /
+  details badge, Platform row, dialog preview, dashboard card, edit -> all views update, persistence across a new store
+  instance, Quick Add save path). Related modules pass: smoke, creator_selection, quick_add, bulk_import,
+  bulk_import_v110, creator_picker, dashboard_layout, asset_creator_photos, v123, v130 (19), v134, v135, v136 (15),
+  excel_sync, video_import, video_import_downloader, reports, link_creators, asset_linked_picker.
+- Real app (`E:\ToolProjects\cmp_verify_platform.py`, copy of the real DB in `E:\ToolProjects\cmp_verify\db_copy_platform`):
+  15 creators (Instagram, YouTube, TikTok, Facebook, aliases, URL-only, Unknown) - Grid, List, Details badge and Platform
+  row all match, maximized + 900 px; @celestebarber edited to TikTok through the dialog Save path; fresh process after
+  restart: 0 mismatches. Screenshots in `E:\ToolProjects\cmp_verify\platform_shots\`.
+
 ## [1.36.0] - 2026-12-12 - Video Manager one-click clipboard import (owner mockup)
 ### Added
 - Video Manager "+ Add Video" (tooltip "Auto-fetches valid URLs from clipboard") reads the clipboard once and imports

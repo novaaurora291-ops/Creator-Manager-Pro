@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from app.data.sample_data import CREATORS, Creator
 from app.resources.icons import icon
+from app.services.platforms import creator_platform
 from app.widgets.avatar import Avatar, CreatorAvatar
 from app.widgets.common import Card, ElidedLabel, Pill, SectionHeader, ViewAllButton
 
@@ -112,7 +113,7 @@ class CreatorGalleryCard(QFrame):
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(10)
-        self.avatar = CreatorAvatar(creator.avatar, self.AVATAR)
+        self.avatar = CreatorAvatar(creator.avatar, self.AVATAR, platform=creator_platform(creator))
         top.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignTop)
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 18, 0)  # room for the floating options button

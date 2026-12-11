@@ -52,7 +52,8 @@ from app.data.sample_data import (
     HAIR_NICHES,
     Creator,
 )
-from app.resources.icons import icon
+from app.resources.icons import icon, platform_pixmap
+from app.services.platforms import PLATFORM_LABELS, platform_from_url, platform_key, platform_label
 from app.services.creator_analysis import AnalysisError, CreatorAnalysis, analyze_creator
 from app.services.instagram_profile import (
     InstagramFetchError,
@@ -567,7 +568,8 @@ class CreatorDialog(QDialog):
         self.preview_handle = QLabel("@username")
         self.preview_handle.setObjectName("PreviewHandle")
         handle_row.addWidget(self.preview_handle)
-        self.preview_badge = IconLabel("instagram", 20, "#E1306C")
+        self.preview_badge = IconLabel("globe", 20, "#8A8A80")   # v1.37.0: set to the form's platform below
+        self.preview_badge.setObjectName("CreatorPreviewPlatformBadge")
         handle_row.addWidget(self.preview_badge)
         handle_row.addStretch()
         layout.addLayout(handle_row)
@@ -656,6 +658,7 @@ class CreatorDialog(QDialog):
         self.audio_badge = AiBadge()
         self.platform_input = self._combo(CREATOR_PLATFORMS, "platform")
         self.platform_input.currentTextChanged.connect(self._update_handle_preview)
+        self.import_platform.currentTextChanged.connect(self._update_handle_preview)   # v1.37.0 preview badge
         self.country_input = self._combo([COUNTRY_UNKNOWN, *CREATOR_COUNTRIES], "country", editable=True)
         self.country_badge = AiBadge()
         self.country_note = QLabel()
@@ -800,7 +803,12 @@ class CreatorDialog(QDialog):
             self.sub_niches_input.set_main_niche(creator.niche)
             self.sub_niches_input.set_sub_niches(creator.sub_niches)
             self._set_audio(creator.audio_types)
-            self.platform_input.setCurrentText(creator.platform)
+            key = platform_key(creator.platform, creator.profile_url)
+            if key:
+                self.platform_input.setCurrentText(PLATFORM_LABELS[key])
+            else:   # v1.37.0: unconfirmed platform stays blank (no silent Instagram); Save asks for one
+                self.platform_input.setPlaceholderText("Select platform")
+                self.platform_input.setCurrentIndex(-1)
             self.country_input.setCurrentText(creator.country or COUNTRY_UNKNOWN)
             if creator.language:
                 self.language_input.setCurrentText(creator.language)
@@ -846,7 +854,9 @@ class CreatorDialog(QDialog):
         self.preview_handle.setText(f"@{name}" if name else "@username")
         if not self._profile and not (self.creator and self.creator.display_name):
             self.preview_name.setText(f"@{name}" if name else "New creator")
-        self.preview_badge.setVisible(self._form_platform() == "Instagram")
+        platform = self._form_platform()
+        self.preview_badge.setPixmap(platform_pixmap(platform, 20))
+        self.preview_badge.setToolTip(platform_label(platform))
         self._check_duplicate()
 
     def _bio_changed(self) -> None:
@@ -945,7 +955,9 @@ class CreatorDialog(QDialog):
             self.username_input.setText(profile.username)
         if "followers" not in self._manual_fields or not self.keep_manual.isChecked():
             self.followers_input.setText(format_count(profile.followers))
-        self.platform_input.setCurrentText("Instagram")
+        # v1.37.0: platform from the fetched profile's own URL (this fetcher is the Instagram one)
+        fetched = platform_from_url(profile.profile_url) or "instagram"
+        self.platform_input.setCurrentText(PLATFORM_LABELS[fetched])
         self._applying = False
         self.preview_name.setText(profile.full_name or f"@{profile.username}")
         self.preview_posts[1].setText(format_count(profile.posts_count))
@@ -1074,7 +1086,8 @@ class CreatorDialog(QDialog):
         if self.bulk_mode and self.mode == "auto":
             return  # bulk import saves row by row; Enter must not close the dialog
         values = self.values()
-        missing = [name for name, key in (("Username", "username"), ("Followers", "followers"), ("Main niche", "niche")) if not values[key]]
+        missing = [name for name, key in (("Username", "username"), ("Followers", "followers"), ("Main niche", "niche"),
+                                          ("Platform", "platform")) if not values[key]]
         if missing:
             QMessageBox.warning(self, "Missing Information", f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} required.")
             return

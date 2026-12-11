@@ -84,6 +84,8 @@ _PATHS = {
     "smile": '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/>',
     "coffee": '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v2M10 2v2M14 2v2"/>',
     "gamepad": '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4A2 2 0 0 1 9.8 16h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.3A4 4 0 0 0 17.3 5Z"/>',
+    # v1.37.0 neutral platform badge / "Unknown" platform row (Lucide globe)
+    "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
     "dumbbell": '<rect x="5" y="6.5" width="3" height="11" rx="1"/><rect x="16" y="6.5" width="3" height="11" rx="1"/><path d="M2.5 10v4M21.5 10v4M8 12h8"/>',
 }
 
@@ -145,3 +147,26 @@ def icon(name: str, color: str = "#171717", size: int = 20) -> QIcon:
     for scale in ICON_SCALES:
         result.addPixmap(render_svg(name, color, size, scale))
     return result
+
+
+# v1.37.0: brand-coloured platform icon (Creator Details "Platform" row, Add / Edit dialog preview). The key comes from
+# app.services.platforms (saved platform -> profile URL); an unconfirmed platform gets the neutral globe.
+PLATFORM_ICONS = {
+    "instagram": ("instagram", "#E1306C"),
+    "youtube": ("youtube", "#FF0000"),
+    "facebook": ("facebook", "#1877F2"),
+    "tiktok": ("tiktok", "#121212"),
+    "": ("globe", "#8A8A80"),
+}
+
+
+def platform_icon_spec(platform: str) -> tuple[str, str]:
+    """(icon name, colour) for a platform key / label / alias; the neutral globe when it is unknown."""
+    from app.services.platforms import normalize_platform
+
+    return PLATFORM_ICONS[normalize_platform(platform)]
+
+
+def platform_pixmap(platform: str, size: int = 20) -> QPixmap:
+    name, color = platform_icon_spec(platform)
+    return pixmap(name, color, size)

@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.data.sample_data import Creator
+from app.services.platforms import canonical_platform, normalize_platform
 
 SCHEMA_VERSION = 1
 
@@ -113,7 +114,9 @@ class CreatorStore:
             avatar=row["avatar"],
             status=row["status"],
             favorite=bool(row["favorite"]),
-            platform=row["platform"],
+            # v1.37.0: normalize on read ("yt" / "youtube.com" / "IG" -> label; missing -> profile URL's platform;
+            # still unknown -> ""). The stored text itself is not rewritten here.
+            platform=canonical_platform(row["platform"], row["profile_url"]),
             country=row["country"],
             joined=row["joined"],
             photo_path=row["photo_path"],
@@ -131,7 +134,7 @@ class CreatorStore:
     @staticmethod
     def _to_row(creator: Creator) -> dict:
         return {
-            "platform": creator.platform,
+            "platform": canonical_platform(creator.platform) or (creator.platform or "").strip(),
             "username": display_username(creator.username),
             "username_key": normalize_username(creator.username),
             "display_name": creator.display_name,
@@ -185,12 +188,16 @@ class CreatorStore:
         key = normalize_username(username)
         if not key:
             return None
+        wanted = normalize_platform(platform) or (platform or "").strip().lower()
         with self._connect() as db:
-            row = db.execute(
-                "SELECT * FROM creators WHERE platform = ? AND username_key = ? AND id IS NOT ?",
-                (platform, key, exclude_id),
-            ).fetchone()
-        return self._to_creator(row) if row else None
+            rows = db.execute(
+                "SELECT * FROM creators WHERE username_key = ? AND id IS NOT ?", (key, exclude_id),
+            ).fetchall()
+        # v1.37.0: compare normalized platforms so an old "yt" row still counts as a YouTube duplicate
+        for row in rows:
+            if (normalize_platform(row["platform"]) or (row["platform"] or "").strip().lower()) == wanted:
+                return self._to_creator(row)
+        return None
 
     # ------------------------------------------------------------------ writes
     def add(self, creator: Creator, ai_analysis: dict | None = None) -> Creator:

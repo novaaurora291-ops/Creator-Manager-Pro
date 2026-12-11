@@ -85,13 +85,14 @@ def refresh_creator_photo(creator, fetch=None, download=None, store=None) -> str
     gives, updates the creator row and returns the new photo path ("" when nothing better was found)."""
     from app.services.import_links import detect_link
     from app.services.platform_profiles import download_picture, fetch_profile
+    from app.services.platforms import creator_platform
     from app.storage.creator_store import creator_store, normalize_username, photos_dir
 
     fetch = fetch or fetch_profile
     download = download or download_picture
     store = store or creator_store()
     username = handle_key(getattr(creator, "username", ""))
-    platform = (getattr(creator, "platform", "") or "Instagram").lower()
+    platform = creator_platform(creator)   # v1.37.0: saved platform -> profile URL; no Instagram guess
     url = getattr(creator, "profile_url", "") or PROFILE_URLS.get(platform, "").format(username)
     if not username or not url:
         return ""

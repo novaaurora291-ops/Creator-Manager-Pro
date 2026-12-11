@@ -6,9 +6,24 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-11 19:20 PKT
-**Version:** 1.35.0 (fbf30b5)
+**Last updated:** 2026-12-12 04:40 PKT
+**Version:** 1.37.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.37.0 Creator platform badges (2026-12-12 ~04:40 PKT)
+- Bug: every creator showed the Instagram badge (CreatorAvatar hard-coded `instagram_badge`, `Creator.platform`
+  defaulted to "Instagram"). Fix: one helper `app/services/platforms.py` (normalize aliases -> profile URL -> "" unknown)
+  + `artwork.platform_badge()` / `icons.platform_pixmap()`; used by Grid / List cards, Dashboard recent creators,
+  Creator Details header badge + Basic Information Platform row, Add / Edit dialog preview.
+- Files: new `app/services/platforms.py`, `tests/test_v137_platform_badges.py`; changed `app/widgets/avatar.py`,
+  `app/widgets/creator_cards.py`, `app/widgets/creators.py`, `app/widgets/creator_details.py`,
+  `app/pages/creator_dialog.py`, `app/resources/artwork.py`, `app/resources/icons.py` (+ `globe`),
+  `app/storage/creator_store.py` (normalize on read, canonical label on write, normalized duplicate check),
+  `app/data/sample_data.py` (default platform "", demo keeps Instagram), `app/services/creator_photos.py`.
+- No DB migration: old values ("yt", "IG", "", ...) are normalized on read; the row is rewritten only when edited.
+- Unknown platform: neutral grey globe badge + "Unknown"; Edit dialog opens with a blank Platform and Save asks for one.
+- Not changed (out of scope): Video Manager `pages/videos.py` creator options still use `creator.platform or "Instagram"`.
+- Verify script: `E:\ToolProjects\cmp_verify_platform.py prep|shoot|verify` (copy DB only).
 
 ## LAST CHANGE - v1.36.0 Video Manager clipboard import (2026-12-12 ~00:50 PKT)
 - Files: new `app/services/clipboard_import.py`, `app/widgets/import_state.py`, `tests/test_v136_clipboard_import.py`;

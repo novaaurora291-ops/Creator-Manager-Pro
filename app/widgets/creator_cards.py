@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from app.data.sample_data import Creator
 from app.resources.icons import icon
+from app.services.platforms import creator_platform
 from app.widgets.avatar import CreatorAvatar
 from app.widgets.common import ElidedLabel, Pill
 from app.widgets.selection import SelectCheck
@@ -148,7 +149,7 @@ class CreatorCard(QFrame):
         top.addWidget(self._favorite_button())
         layout.addLayout(top)
         source = self.creator.photo_path or None
-        layout.addWidget(CreatorAvatar(self.creator.avatar, 72, source), alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(CreatorAvatar(self.creator.avatar, 72, source, platform=creator_platform(self.creator)), alignment=Qt.AlignmentFlag.AlignCenter)
         name = ElidedLabel(self.creator.username)
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         name.setStyleSheet("font-size:15px;font-weight:700;")
@@ -170,7 +171,7 @@ class CreatorCard(QFrame):
         layout.setContentsMargins(14, 10, 12, 10)
         layout.setSpacing(13)
         source = self.creator.photo_path or None
-        layout.addWidget(CreatorAvatar(self.creator.avatar, 54, source))
+        layout.addWidget(CreatorAvatar(self.creator.avatar, 54, source, platform=creator_platform(self.creator)))
         identity = QVBoxLayout()
         identity.setSpacing(2)
         name = ElidedLabel(self.creator.username)
