@@ -10,6 +10,53 @@
 **Version:** 1.31.0 (includes v1.30.0 responsive / HiDPI)
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
+## Reels Grid WIP (v1.32.0) — branch `feat/reels-grid`, NOT released (2026-12-11)
+Owner request + mockup `image-38c664dd2227.webp`: Video Manager Grid view (default) with a Grid | List toggle.
+Built in worktree `E:\ToolProjects\cmp_wt_reels` (from origin/main 1e66160; responsive v1.30.0 had not landed yet).
+
+**Done**
+- `app/widgets/reels_grid.py` (new): `ViewModeSwitch` (rounded two-button toggle, lime active / white inactive),
+  `ReelsGridView` (pooled `ReelCard`s, 4 columns desktop, 3 when Details open side-by-side, fewer when narrow, 9:16
+  thumbnails, lazy thumbnail loading near the viewport), `ReelCard` (thumbnail + white footer: Download / Upload pills
+  then Play, Download, Favorite star (filled when favorite), 3-dots), `ReelThumbnail` (cover-cropped image, centre Play
+  circle, gradients, `PlatformTab` 28x28 radii 12/0/10/0 rgba(0,0,0,.55) + 14 px brand logo, neutral globe fallback,
+  white Lucide clapperboard Reels icon), `ReelOverlay` (Views + Likes, 20 px `CreatorDot` with 1.5 px white border,
+  cover crop, HiDPI, initials fallback for missing/broken photo, 6 px gap, elided @handle + tooltip, unlinked -> stored
+  handle without photo, no handle -> row hidden; "Niche · Reel Type" from records, missing parts omitted),
+  `ReelThumbnailProvider` (v1.24 loader with its own portrait cache `<key>_9x16.jpg`, 432x768).
+- `app/pages/videos.py`: toggle next to the search box; `view_stack` (grid | table) above the shared pagination;
+  default Grid, Video Details closed at start (`selected_video_id=None`); view saved in settings
+  (`video_manager/view_mode`, ini under CMP_DATA_DIR when set); only the visible view builds widgets (other rebuilt
+  on switch); search / filters / tab / page / rows / selection kept across switches; card actions are chained to the
+  table's own signals (same handlers); card 3-dots = `table.row_menu`; `toggle_favorite`; grid scroll remembered when
+  Details opens and restored on close; back button reads "Back to Grid" / "Back to List"; saved videos now link to
+  creators case-insensitively ("@" optional); unlinked saved videos no longer borrow a placeholder "Instagram".
+- `app/widgets/video_table.py`: `favoriteRequested` + `row_menu()` (adds Add to / Remove from Favorites).
+- `app/storage/library_store.py`: `videos.favorite` column (idempotent ALTER migration), `VideoRecord.favorite`.
+- `tests/test_v132_reels_grid.py` (14 tests) — pass on the PC (`.venv`, offscreen, temp CMP_DATA_DIR) and in Linux.
+- On-screen demo ran in a visible window (temp data `live.py` at `C:\Users\Public\cmp_v132_shots\live.py`): grid
+  1920x1080 + maximized (4 per row), search "Reel #" + Upload Pending, page 2, List and back (state kept), thumbnail
+  click -> correct video in Details (3 columns), Back -> 4 columns + scroll 640 restored, Favorite / Download /
+  3-dots in both views, narrow window. Screenshots `C:\Users\Public\cmp_v132_shots\v132_01..15_*.png` (not yet
+  reviewed against the mockup).
+
+**Left, in order**
+1. Fix narrow layout: at a 1120 px window the grid still showed 4 columns of 230 px (MIN_CARD_WIDTH too small for the
+   footer) -> raise `MIN_CARD_WIDTH` (~280) or cap columns by width; re-check the compact footer.
+2. Review the screenshots vs the mockup (pull with `work/v132/pullshot.py`), tune overlay font sizes / footer.
+3. Full suite was started but stopped (wrap-up) at ~390 log lines with no failures so far -> run it fully
+   (`python -m unittest discover -s tests`, offscreen, temp CMP_DATA_DIR, ~16+ min).
+4. If v1.30.0 (responsive / HiDPI, `cmp_wt_responsive`) lands: rebase, keep both sides in `videos.py` /
+   `video_table.py`, use `app/ui_scale.py` tokens for card / tab / DP sizes.
+5. Release as v1.32.0: CHANGELOG, HANDOFF, NEXT_AGENT_PROMPT, BACKLOG, PROJECT_GUIDE; push to main; remove worktree.
+
+**How to test**: `python -m unittest tests.test_v132_reels_grid` (QT_QPA_PLATFORM=offscreen, CMP_DATA_DIR=temp);
+visual: run `C:\Users\Public\cmp_v132_shots\live.py` with the main `.venv` python (temp data dir only).
+
+**Known issues**: narrow-window column count (above); Favorite in List View is only in the row 3-dots menu (no
+star column); "Pending" pills read "Download pending" / "Upload pending" (mockup wording), "Pending" on narrow cards;
+built-in demo rows have no media, so their cards show the artwork placeholder.
+
 ## Current state
 - Complete PySide6 desktop UI: Dashboard, Creators, Video Manager, My Assets, Settings > Platform Accounts.
 - Excel Sync (v1.7.0) and Reports (v1.4.0) are real. Other Settings tabs are disabled ("Not included in this UI milestone").

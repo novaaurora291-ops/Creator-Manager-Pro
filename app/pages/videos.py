@@ -1,8 +1,9 @@
+import os
 from dataclasses import replace
 from datetime import datetime
 from math import ceil
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -55,9 +57,37 @@ from app.widgets.common import IconLabel
 from app.widgets.creator_filter import CreatorFilterButton
 from app.widgets.niche_filter import NicheFilterButton
 from app.widgets.pagination import page_numbers as shared_page_numbers
+from app.widgets.reels_grid import MAX_COLUMNS, MAX_COLUMNS_WITH_DETAILS, ReelsGridView, ViewModeSwitch
 from app.widgets.video_details import VideoDetailsPanel
 from app.widgets.video_preview import FocusVideoPreview
 from app.widgets.video_table import VideoTable
+
+
+VIEW_SETTING = "video_manager/view_mode"   # v1.32.0: last Grid / List choice (Grid on first run)
+
+
+def _view_settings() -> QSettings:
+    override = os.environ.get("CMP_DATA_DIR")  # tests / demos: never touch the owner's registry
+    if override:
+        return QSettings(os.path.join(override, "settings.ini"), QSettings.Format.IniFormat)
+    return QSettings("Creator Manager Pro", "Creator Manager Pro")
+
+
+def load_view_mode() -> str:
+    try:
+        value = str(_view_settings().value(VIEW_SETTING, "grid") or "grid")
+    except Exception:  # noqa: BLE001
+        value = "grid"
+    return "list" if value == "list" else "grid"
+
+
+def save_view_mode(mode: str) -> None:
+    try:
+        settings = _view_settings()
+        settings.setValue(VIEW_SETTING, mode)
+        settings.sync()
+    except Exception:  # noqa: BLE001 - a settings write must never break the page
+        pass
 
 
 class VideosPage(QWidget):
@@ -72,7 +102,12 @@ class VideosPage(QWidget):
         self.active_tab = "All Videos"
         self.current_page = 1
         self.rows_per_page = 10
-        self.selected_video_id: int | None = self.videos[0].identifier
+        # v1.32.0: Video Details starts closed (the default Reels Grid uses the full width)
+        self.selected_video_id: int | None = None
+        self.view_mode = load_view_mode()
+        self._table_stale = False
+        self._grid_stale = False
+        self._grid_scroll_before_details: int | None = None
         self.page_records: list[Video] = []
         self._body_mode = ""
         self._top_columns = 0
@@ -123,6 +158,10 @@ class VideosPage(QWidget):
         self.add_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.add_button.clicked.connect(self.open_add_dialog)
         controls_layout.addWidget(self.add_button)
+        # v1.32.0: Grid | List segmented toggle right next to the search box
+        self.view_switch = ViewModeSwitch(self.view_mode)
+        self.view_switch.modeChanged.connect(self.set_view_mode)
+        controls_layout.addWidget(self.view_switch)
 
         self.search = QLineEdit()
         self.search.setObjectName("CreatorSearch")
@@ -293,7 +332,20 @@ class VideosPage(QWidget):
         self.table.uploadRequested.connect(self.mark_uploaded)
         self.table.editRequested.connect(self.open_edit_dialog)
         self.table.deleteRequested.connect(self.delete_video)
-        table_layout.addWidget(self.table, stretch=1)
+        self.table.favoriteRequested.connect(self.toggle_favorite)
+        # v1.32.0 Reels Grid: same page rows; card actions go through the table's own signals = same handlers
+        self.grid = ReelsGridView()
+        self.grid.openRequested.connect(self.table.videoSelected)
+        self.grid.playRequested.connect(self.table.playRequested)
+        self.grid.downloadRequested.connect(self.table.downloadRequested)
+        self.grid.favoriteRequested.connect(self.table.favoriteRequested)
+        self.grid.menuRequested.connect(self.show_row_menu)
+        self.view_stack = QStackedWidget()
+        self.view_stack.setObjectName("VideoViewStack")
+        self.view_stack.addWidget(self.grid)
+        self.view_stack.addWidget(self.table)
+        self.view_stack.setCurrentWidget(self.grid if self.view_mode == "grid" else self.table)
+        table_layout.addWidget(self.view_stack, stretch=1)
 
         pagination = QWidget()
         pagination_layout = QHBoxLayout(pagination)
@@ -340,6 +392,8 @@ class VideosPage(QWidget):
         self.focus_preview.showDetailsRequested.connect(self.show_video_details)
         ui_scale.set_no_scale(self.details_scroll)  # v1.30.0: widths set in _apply_layout (min/max, ui_scale.px)
         ui_scale.set_no_scale(self.focus_preview)
+        self.details_scroll.hide()   # v1.32.0: closed until a video is opened
+        self._update_back_text()
         self.outer_layout.addLayout(self.body_layout, stretch=1)
 
     # ------------------------------------------------------------------ saved videos (v1.19.0)
@@ -362,9 +416,13 @@ class VideosPage(QWidget):
         except Exception:  # noqa: BLE001
             return []
         videos = []
+        by_handle = {normalize_username(creator.username): creator for creator in creators}
         for record in records:
             username = display_username(record.creator_username) or "@unknown"
-            creator = creator_for(username)
+            # v1.32.0: link by handle case-insensitively ("@" optional); unknown handle -> placeholder creator
+            linked = by_handle.get(normalize_username(username))
+            creator = linked or creator_for(username)
+            linked = linked or (creator if creator.source != "manual" or creator.country != "Unknown" else None)
             created = record.created_at[:10]
             try:
                 created = datetime.fromisoformat(record.created_at).strftime("%d %b %Y")
@@ -377,7 +435,7 @@ class VideosPage(QWidget):
                 niche=record.niche or creator.niche,
                 sub_niches=tuple(creator.sub_niches),
                 audio_types=tuple(creator.audio_types),
-                platform=record.platform or creator.platform,
+                platform=record.platform or (creator.platform if linked is not None else ""),
                 country=creator.country,
                 views=vi.format_count(record.views) or "0",
                 likes=vi.format_count(record.likes) or "0",
@@ -390,6 +448,7 @@ class VideosPage(QWidget):
                 saved_id=record.id,
                 photo_path=creator.photo_path,
                 local_path=record.local_path,
+                favorite=bool(getattr(record, "favorite", 0)),
                 thumbnail_url=record.thumbnail_url,
                 thumbnail_path=record.thumbnail_path,
                 niche_slug=niche_links.get(record.id) if record.niche else None,
@@ -556,10 +615,72 @@ class VideosPage(QWidget):
         self.current_page = min(self.current_page, total_pages)
         start = (self.current_page - 1) * self.rows_per_page
         self.page_records = filtered[start:start + self.rows_per_page]
-        self.table.set_videos(self.page_records, start)
+        self._page_start = start
+        self._show_page_records()
         self.refresh_details(filtered)
         self.refresh_pagination(len(filtered), start, total_pages)
         self.update_bulk_bar()
+
+    def _show_page_records(self) -> None:
+        """v1.32.0: only the visible view builds its widgets; the other one is rebuilt when the user switches."""
+        start = getattr(self, "_page_start", 0)
+        if self.view_mode == "grid":
+            self.grid.set_videos(self.page_records)
+            self.table.videos = list(self.page_records)   # same rows (data) for the table's signals / tests
+            self.table._start_index = start
+            self._grid_stale, self._table_stale = False, True
+        else:
+            self.table.set_videos(self.page_records, start)
+            self._grid_stale, self._table_stale = True, False
+
+    def set_view_mode(self, mode: str) -> None:
+        """Grid (Reels cards) or List (table). Search, filters, status tab, page, rows per page, the selected
+        video and ticked rows are page state, so they are kept."""
+        mode = "list" if mode == "list" else "grid"
+        self.view_switch.set_mode(mode)
+        if mode == self.view_mode:
+            return
+        self.view_mode = mode
+        save_view_mode(mode)
+        start = getattr(self, "_page_start", 0)
+        if mode == "list":
+            if self._table_stale:
+                self.table.set_videos(self.page_records, start)
+                self._table_stale = False
+            self.view_stack.setCurrentWidget(self.table)
+            row = next((i for i, video in enumerate(self.table.videos) if video.identifier == self.selected_video_id), -1)
+            if row >= 0 and not self.details_scroll.isHidden():
+                self.table.selectRow(row)
+        else:
+            if self._grid_stale:
+                self.grid.set_videos(self.page_records)
+                self._grid_stale = False
+            self.view_stack.setCurrentWidget(self.grid)
+        self._update_back_text()
+        self.update_bulk_bar()
+
+    def _update_back_text(self) -> None:
+        self.details.back_button.setText("  Back to Grid" if self.view_mode == "grid" else "  Back to List")
+
+    def show_row_menu(self, identifier: int, anchor: QWidget) -> None:
+        """Reels card 3-dots: the table's own row menu (same actions -> same handlers)."""
+        menu = self.table.row_menu(identifier, anchor, self._video(identifier))
+        self.last_row_menu = menu
+        menu.popup(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+
+    def toggle_favorite(self, identifier: int) -> None:
+        """v1.32.0: Favorite star (card) / row menu Add to - Remove from Favorites; saved videos keep it."""
+        video = self._video(identifier)
+        if video is None:
+            return
+        updated = replace(video, favorite=not video.favorite)
+        self.videos = [updated if item.identifier == identifier else item for item in self.videos]
+        if updated.saved_id is not None:
+            try:
+                library_store().update_video(updated.saved_id, favorite=int(updated.favorite))
+            except Exception:  # noqa: BLE001
+                pass
+        self.refresh_all()
 
     def refresh_details(self, filtered: list[Video] | None = None) -> None:
         records = self._filtered_videos() if filtered is None else filtered
@@ -697,6 +818,7 @@ class VideosPage(QWidget):
         self.current_page = page
         self.refresh_all()
         self.table.verticalScrollBar().setValue(0)
+        self.grid.set_scroll_value(0)
 
     def set_rows_per_page(self, value: str) -> None:
         self.rows_per_page = int(value)
@@ -727,7 +849,12 @@ class VideosPage(QWidget):
         if self.details.video is not None and self.details.video.identifier == identifier:
             self.details.play_inline()
 
+    def _remember_grid_scroll(self) -> None:
+        if self.details_scroll.isHidden() and self.focus_preview.isHidden():
+            self._grid_scroll_before_details = self.grid.scroll_value()
+
     def select_video(self, identifier: int) -> None:
+        self._remember_grid_scroll()
         self.show_video_details()
         self.selected_video_id = identifier
         self.details_scroll.setVisible(True)
@@ -740,8 +867,20 @@ class VideosPage(QWidget):
         self.details.preview.stop()
         self.selected_video_id = None
         self.details_scroll.hide()
+        self.focus_preview.hide()
         self.refresh_details()
         self._apply_layout(self.width())
+        self._restore_grid_scroll()
+
+    def _restore_grid_scroll(self) -> None:
+        """v1.32.0: closing Video Details gives the grid its columns back and its previous scroll position."""
+        value = self._grid_scroll_before_details
+        self._grid_scroll_before_details = None
+        if value is None:
+            return
+        self.grid.relayout()
+        self.grid.set_scroll_value(value)
+        QTimer.singleShot(0, lambda v=value: self.grid.set_scroll_value(v))
 
     def update_bulk_bar(self) -> None:
         count = len(self.table.checked_ids)
@@ -912,6 +1051,7 @@ class VideosPage(QWidget):
         details_width = ui_scale.details_width(width - 40, minimum=350, maximum=460, min_main=600)
         self._set_top_columns(2 if width >= 1180 else 1)
         self._set_body_mode(side_by_side)
+        self.grid.set_max_columns(MAX_COLUMNS_WITH_DETAILS if details_open and side_by_side else MAX_COLUMNS)
         self.body_layout.setHorizontalSpacing(px(gap) if side_by_side and details_open else 0)
         self.body_layout.setVerticalSpacing(px(gap) if not side_by_side and details_open else 0)
         self.body_layout.setRowStretch(0, 1)

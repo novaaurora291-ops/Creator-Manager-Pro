@@ -83,6 +83,7 @@ class VideoTable(QTableWidget):
     uploadRequested = Signal(int)
     editRequested = Signal(int)
     deleteRequested = Signal(int)
+    favoriteRequested = Signal(int)  # v1.32.0: row menu Add to / Remove from Favorites (shared with the Reels Grid)
 
     ROW_HEIGHT = 56  # design px (v1.30.0: scaled with the shared UI factor)
     # v1.30.0: Niche 92 -> 100 and Download Status 102 -> 112 design px ("Barber Cuts" / "Downloading" pills fit)
@@ -244,14 +245,22 @@ class VideoTable(QTableWidget):
         copy.clicked.connect(lambda: self.copy_caption(identifier))
         layout.addWidget(copy)
         more = self._action_button("more", "More video actions")
-        menu = QMenu(more)
-        menu.addAction("Mark as Uploaded", lambda: self._mark_uploaded(identifier))
-        menu.addAction("Edit Video", lambda: self.editRequested.emit(identifier))
-        menu.addAction("Delete Video", lambda: self.deleteRequested.emit(identifier))
-        more.setMenu(menu)
+        more.setMenu(self.row_menu(identifier, more))
         more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         layout.addWidget(more)
         return widget
+
+    def row_menu(self, identifier: int, parent: QWidget | None = None, video: Video | None = None) -> QMenu:
+        """The row's 3-dots menu. v1.32.0: also opened by the Reels Grid card 3-dots (same actions, same signals)."""
+        video = video or next((item for item in self.videos if item.identifier == identifier), None)
+        menu = QMenu(parent)
+        menu.addAction("Mark as Uploaded", lambda: self._mark_uploaded(identifier))
+        menu.addAction("Edit Video", lambda: self.editRequested.emit(identifier))
+        favorite = bool(video and video.favorite)
+        menu.addAction("Remove from Favorites" if favorite else "Add to Favorites",
+                       lambda: self.favoriteRequested.emit(identifier))
+        menu.addAction("Delete Video", lambda: self.deleteRequested.emit(identifier))
+        return menu
 
     def copy_caption(self, identifier: int) -> None:
         video = next((item for item in self.videos if item.identifier == identifier), None)

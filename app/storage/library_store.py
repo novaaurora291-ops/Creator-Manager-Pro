@@ -95,7 +95,9 @@ _MIGRATIONS = {
     "videos": (("niche", "TEXT NOT NULL DEFAULT ''"), ("published_date", "TEXT NOT NULL DEFAULT ''"),
                ("notes", "TEXT NOT NULL DEFAULT ''"),
                # v1.24.0: downloaded video file used by the Video Details player + table thumbnails
-               ("local_path", "TEXT NOT NULL DEFAULT ''")),
+               ("local_path", "TEXT NOT NULL DEFAULT ''"),
+               # v1.32.0: Favorite star (Reels Grid card / table row menu)
+               ("favorite", "INTEGER NOT NULL DEFAULT 0")),
     "assets": (("asset_type", "TEXT NOT NULL DEFAULT ''"), ("linked_creators", "TEXT NOT NULL DEFAULT ''"),
                ("notes", "TEXT NOT NULL DEFAULT ''"),
                # v1.8.0: My Assets page fields (Add Asset dialog: Auto Import + Manual Add)
@@ -133,6 +135,7 @@ class VideoRecord:
     published_date: str = ""   # ISO date (yyyy-mm-dd) or ""
     notes: str = ""
     local_path: str = ""       # v1.24.0: downloaded video file ('' = not on disk)
+    favorite: int = 0          # v1.32.0: Video Manager Favorite star (1 = favorite)
     id: int | None = None
 
     @property
