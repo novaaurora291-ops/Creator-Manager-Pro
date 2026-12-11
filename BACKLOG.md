@@ -178,3 +178,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] Creator Details: compact header/stats, fixed 12 px gaps around Recent Videos, 50/50 Quick Actions footer.
 - [ ] Full test run stalls in test_v129_filter_taxonomy (VideoManagerDbTaxonomyTests.test_cascade_reads_db_names_and_saved_video_links).
 - [ ] Creator Details at 125% / 150% Windows display scale.
+
+## 2026-12-12 (v1.36.0)
+- [x] Video Manager one-click clipboard import (Fetching / Ready / Failed + Retry, SQLite save).
+- [ ] Dismiss button for failed import cards; keep "—" for empty counts after restart (store NULL instead of 0).
+- [ ] Distinguish Instagram "not found" from "login required" in the fetch error mapping.

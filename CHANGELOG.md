@@ -5,6 +5,26 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.36.0] - 2026-12-12 - Video Manager one-click clipboard import (owner mockup)
+### Added
+- Video Manager "+ Add Video" (tooltip "Auto-fetches valid URLs from clipboard") reads the clipboard once and imports
+  every supported video link (Instagram reel/p/tv, TikTok, YouTube watch/shorts/youtu.be/live, Facebook reel/watch/
+  videos/fb.watch). Invalid links skipped; duplicates (by video id) vs the library, in-flight and the same paste are
+  skipped; a short toast when nothing new (or "Fetching N videos · skipped M invalid").
+- `app/services/clipboard_import.py` (`ClipboardImportController`, `parse_video_link`, `video_key`,
+  `split_clipboard`), `app/widgets/import_state.py`; `video_media.fetch_video_meta()` (yt-dlp, 3-worker pool, saved
+  Platform Accounts cookies in memory only).
+- New cards/rows appear at the top of Grid and List (one shared state): Fetching... (lime spinner, placeholder, "—"
+  counts, actions disabled) -> the same card turns Ready (thumbnail, caption, views, likes) or Failed with the reason
+  and Retry. Ready videos are saved to `library_store`; totals, status chips and pagination refresh.
+### Removed
+- The old Add Video popup / manual fields from the Video Manager header (`VideoDialog` stays for row menu > Edit Video).
+### Tests
+- `tests/test_v136_clipboard_import.py` 15/15; related modules (v123, v124, v130, v131, v132, v133, v134, v135,
+  video_import, video_import_downloader, smoke) pass. Real app verified with `E:\ToolProjects\cmp_verify_clipboard.py
+  --copy-db`: single, multiple + invalid, duplicates (toast, nothing added), failure (reason + Retry), Grid/List same
+  state, restart (saved videos present in a fresh process).
+
 ## [1.35.1] - 2026-12-11 - Creator Details panel polish (owner final screenshot)
 ### Changed
 - Profile header: real DP as an 80 px circle with the platform badge bottom-right; Active pill, @username (21 px bold,

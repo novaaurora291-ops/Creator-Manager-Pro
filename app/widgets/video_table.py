@@ -20,6 +20,7 @@ from app.resources.artwork import video_thumbnail
 from app.resources.icons import icon
 from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, Pill
+from app.widgets.import_state import ImportSpinner, is_pending, state_label
 from app.widgets.niche_fields import AccentCheckBox
 from app.widgets.video_thumbs import ThumbnailCell, thumbnail_provider
 
@@ -84,6 +85,7 @@ class VideoTable(QTableWidget):
     editRequested = Signal(int)
     deleteRequested = Signal(int)
     favoriteRequested = Signal(int)  # v1.32.0: row menu Add to / Remove from Favorites (shared with the Reels Grid)
+    retryRequested = Signal(int)     # v1.36.0: failed clipboard import row -> fetch again
 
     ROW_HEIGHT = 56  # design px (v1.30.0: scaled with the shared UI factor)
     # v1.30.0: Niche 92 -> 100 and Download Status 102 -> 112 design px ("Barber Cuts" / "Downloading" pills fit)
@@ -161,8 +163,10 @@ class VideoTable(QTableWidget):
         self.setRowCount(len(self.videos))
         for row, video in enumerate(self.videos):
             self.setRowHeight(row, ui_scale.px(self.ROW_HEIGHT))
+            pending = is_pending(video)   # v1.36.0: clipboard import placeholder row (fetching / failed)
             checkbox = sized_checkbox()
-            checkbox.setChecked(video.identifier in self.checked_ids)
+            checkbox.setEnabled(not pending)
+            checkbox.setChecked(video.identifier in self.checked_ids and not pending)
             checkbox.toggled.connect(lambda checked, identifier=video.identifier: self._set_checked(identifier, checked))
             self.setCellWidget(row, 0, CheckCell(checkbox))
 
@@ -170,6 +174,10 @@ class VideoTable(QTableWidget):
             number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.setItem(row, 1, number)
 
+            if pending:   # v1.36.0: light placeholder (+ lime spinner while fetching), no media request
+                self.setCellWidget(row, 2, self._thumb_wrapped(self._pending_thumb(video)))
+                self._fill_pending_row(row, video)
+                continue
             thumbnail = ThumbnailCell(video_thumbnail(video.thumbnail, 64, 44))
             thumbnail.setToolTip(video.caption)
             thumbnail.playClicked.connect(lambda identifier=video.identifier: self.playRequested.emit(identifier))
@@ -182,7 +190,7 @@ class VideoTable(QTableWidget):
 
             caption = ElidedLabel(video.caption)
             caption.setStyleSheet("font-size:12px;font-weight:600;")
-            self.setCellWidget(row, 3, caption)
+            self.setCellWidget(row, 3, self._caption_cell(video, caption) if video.import_state else caption)
 
             creator = creator_for(video.username)
             creator_widget = QWidget()
@@ -229,6 +237,88 @@ class VideoTable(QTableWidget):
             if cell.key == key:
                 cell.set_image(image)
 
+    @staticmethod
+    def _pending_thumb(video: Video) -> QWidget:
+        frame = QLabel()
+        frame.setObjectName("VideoImportThumb")
+        frame.setProperty("state", video.import_state)
+        frame.setFixedSize(ui_scale.px(64), ui_scale.px(44))
+        if video.import_state == "fetching":
+            layout = QHBoxLayout(frame)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(ImportSpinner(ui_scale.px(18)), alignment=Qt.AlignmentFlag.AlignCenter)
+        return frame
+
+    def _fill_pending_row(self, row: int, video: Video) -> None:
+        """v1.36.0: the rest of a fetching / failed clipboard import row: state + link (or reason), "—" counts,
+        no creator / niche yet, grey statuses, actions disabled (failed: Retry)."""
+        caption = ElidedLabel(video.caption)
+        caption.setStyleSheet("font-size:12px;font-weight:600;")
+        caption.setToolTip(video.url)
+        self.setCellWidget(row, 3, self._caption_cell(video, caption))
+        self.setCellWidget(row, 4, QWidget())
+        self.cellWidget(row, 4).setObjectName("VideoCell")
+        self.setCellWidget(row, 5, self._wrapped(Pill("—")))
+        for column, value in ((6, video.views), (7, video.likes)):
+            label = QLabel(value)
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setStyleSheet("font-size:12px;")
+            self.setCellWidget(row, column, label)
+        url = ElidedLabel(video.url.replace("https://www.", "").replace("http://www.", ""))
+        url.setStyleSheet("font-size:11px;color:#668E39;")
+        self.setCellWidget(row, 8, url)
+        self.setCellWidget(row, 9, self._wrapped(Pill(video.download_status)))
+        self.setCellWidget(row, 10, self._wrapped(Pill(video.upload_status)))
+        self.setCellWidget(row, 11, self._pending_actions(video))
+
+    @staticmethod
+    def _caption_cell(video: Video, caption: ElidedLabel) -> QWidget:
+        """v1.36.0: clipboard import state before the caption: spinner + "Fetching...", "Ready" or "Failed" + reason."""
+        widget = QWidget()
+        widget.setObjectName("VideoCell")
+        widget.setProperty("importState", video.import_state)
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 4, 0)
+        layout.setSpacing(6)
+        badge = QLabel(state_label(video.import_state))
+        badge.setObjectName("VideoImportBadge")
+        badge.setProperty("state", video.import_state)
+        layout.addWidget(badge, alignment=Qt.AlignmentFlag.AlignVCenter)
+        if video.import_state == "failed":
+            caption.setText(video.import_error or "Could not fetch this video")
+            caption.setObjectName("VideoImportError")
+            caption.setStyleSheet("")
+            caption.setToolTip(f"{video.url}\n{video.import_error}")
+        layout.addWidget(caption, stretch=1, alignment=Qt.AlignmentFlag.AlignVCenter)
+        return widget
+
+    def _pending_actions(self, video: Video) -> QWidget:
+        """v1.36.0: a fetching row has no actions yet; a failed row offers Retry."""
+        widget = QWidget()
+        widget.setObjectName("VideoCell")
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(1, 0, 1, 0)
+        layout.setSpacing(3)
+        if video.import_state == "failed":
+            retry = QToolButton()
+            retry.setObjectName("VideoRowRetry")
+            retry.setText(" Retry")
+            retry.setIcon(icon("refresh", size=14))
+            retry.setIconSize(QSize(14, 14))
+            retry.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            retry.setToolTip("Fetch this video again")
+            retry.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            retry.clicked.connect(lambda: self.retryRequested.emit(video.identifier))
+            layout.addWidget(retry)
+        else:
+            for name, tip in (("play", "Fetching..."), ("download", "Fetching..."), ("copy", "Fetching..."),
+                              ("more", "Fetching...")):
+                button = self._action_button(name, tip)
+                button.setEnabled(False)
+                layout.addWidget(button)
+        layout.addStretch()
+        return widget
+
     def _row_actions(self, identifier: int) -> QWidget:
         widget = QWidget()
         widget.setObjectName("VideoCell")
@@ -271,7 +361,7 @@ class VideoTable(QTableWidget):
         self.uploadRequested.emit(identifier)
 
     def _cell_clicked(self, row: int, column: int) -> None:
-        if 0 <= row < len(self.videos):
+        if 0 <= row < len(self.videos) and not is_pending(self.videos[row]):
             self.videoSelected.emit(self.videos[row].identifier)
 
     def _set_checked(self, identifier: int, checked: bool) -> None:
@@ -287,7 +377,7 @@ class VideoTable(QTableWidget):
             return
         checked = state == Qt.CheckState.Checked.value
         for video in self.videos:
-            if checked:
+            if checked and not is_pending(video):
                 self.checked_ids.add(video.identifier)
             else:
                 self.checked_ids.discard(video.identifier)
@@ -296,7 +386,8 @@ class VideoTable(QTableWidget):
 
     def update_select_all(self) -> None:
         self.select_all.blockSignals(True)
-        self.select_all.setChecked(bool(self.videos) and all(video.identifier in self.checked_ids for video in self.videos))
+        rows = [video for video in self.videos if not is_pending(video)]
+        self.select_all.setChecked(bool(rows) and all(video.identifier in self.checked_ids for video in rows))
         self.select_all.blockSignals(False)
 
     def clear_checked(self) -> None:

@@ -7,6 +7,15 @@
 
 **Last updated:** 2026-12-11 · **Version:** 1.31.0 · **Branch:** `main`
 
+## LAST CHANGE - v1.36.0 Video Manager clipboard import (2026-12-12 ~00:50 PKT)
+- Files: new `app/services/clipboard_import.py`, `app/widgets/import_state.py`, `tests/test_v136_clipboard_import.py`;
+  changed `app/pages/videos.py`, `app/widgets/reels_grid.py`, `app/widgets/video_table.py`,
+  `app/services/video_media.py`, `app/data/video_data.py`, `app/styles/theme.qss`.
+- Entry: `VideosPage.import_from_clipboard(text=None)`; shared `page.clipboard_import`; `page.retry_import(id)`.
+- Limits: in-flight/failed cards sit above page 1 (not counted until saved); failed cards can't be dismissed (gone on
+  restart); after restart an empty count shows 0 (store keeps 0); importer lives on the Video Manager page.
+- Instagram "not found" is reported as "asked for a login" (existing error mapping).
+
 ## LAST CHANGE - v1.35.1 Creator Details panel polish (2026-12-11 ~21:00 PKT)
 - Files: `app/widgets/creator_details.py`, `app/styles/theme.qss`, `app/pages/creators.py` (Details scroll area
   top-aligned), `tests/test_v135_creator_details_pagination.py`.

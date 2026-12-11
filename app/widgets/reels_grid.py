@@ -39,7 +39,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QToolButton, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QToolButton, QWidget
 
 from app.data.video_data import SAVED_VIDEO_CREATORS, VIDEO_CREATORS, Video
 from app.resources.artwork import video_thumbnail
@@ -48,6 +48,7 @@ from app.services import video_media
 from app.storage.creator_store import display_username, normalize_username
 from app import ui_scale
 from app.widgets import video_thumbs as vt
+from app.widgets.import_state import PENDING_STATES, SpinnerClock, paint_spinner, state_label
 from app.widgets.video_table import STATUS_COLORS
 from app.resources.icons import icon as app_icon
 
@@ -73,6 +74,11 @@ COMPACT_FOOTER_WIDTH = 300            # below this card width "Download pending"
 PLATFORMS = ("instagram", "tiktok", "youtube", "facebook")
 MINI_BAR_HEIGHT = 34                  # v1.33.0 inline playback: translucent bar at the card bottom
 MINI_BAR_MARGIN = 8
+BADGE_HEIGHT = 26                     # v1.36.0 clipboard import "Fetching..." / "Ready" / "Failed" badge
+BADGE_MIN_WIDTH = 58
+PENDING_FILL = "#EDEDE8"              # v1.36.0 placeholder picture while a clipboard import fetches
+MUTED_PILL = ("#F1F1EC", "#8A8A80")   # v1.36.0 status pills of a fetching / failed card
+ACTION_MUTED = "#B9B9B1"              # v1.36.0 footer action icons of a fetching / failed card
 
 # ---------------------------------------------------------------- Lucide icons (ISC)
 _STAR = ("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904"
@@ -510,8 +516,10 @@ class ReelOverlay(QWidget):
             widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.creator_visible = True
         self.meta_visible = True
+        self.skeleton = False        # v1.36.0: placeholder bars under Views / Likes while a clipboard import fetches
 
     def set_video(self, video: Video, info: CreatorInfo) -> None:
+        self.skeleton = getattr(video, "import_state", "") in PENDING_STATES
         self.views_label.setText(video.views or "0")
         self.likes_label.setText(video.likes or "0")
         self.views_label.setToolTip(f"{video.views} views")
@@ -524,13 +532,34 @@ class ReelOverlay(QWidget):
         self.meta_text = overlay_meta(video)
         self.meta_visible = bool(self.meta_text)
         self.meta.setVisible(self.meta_visible)
+        if self.skeleton:
+            self.creator_visible = self.meta_visible = False
+            self.dot.hide()
+            self.handle.hide()
+            self.meta.hide()
         self.relayout()
+        self.update()
 
     def row_count(self) -> int:
         return 1 + int(self.creator_visible) + int(self.meta_visible)
 
     def preferred_height(self) -> int:
+        if self.skeleton:
+            return 22 + 26 + 20
         return 22 + (26 if self.creator_visible else 0) + (20 if self.meta_visible else 0)
+
+    def paintEvent(self, _event):
+        if not self.skeleton:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(255, 255, 255, 150))
+        painter.drawEllipse(QRectF(0, 27, DP_SIZE, DP_SIZE))
+        width = self.width()
+        painter.drawRoundedRect(QRectF(DP_SIZE + DP_GAP, 33, min(140, width * 0.5), 8), 4, 4)
+        painter.drawRoundedRect(QRectF(0, 56, min(120, width * 0.4), 8), 4, 4)
+        painter.end()
 
     def relayout(self) -> None:
         width = self.width()
@@ -599,6 +628,68 @@ class ReelThumbnail(QWidget):
         self.status_text = ""
         self.mini_bar = ReelMiniBar(self)
         self.mini_bar.hide()
+        # v1.36.0 clipboard import: "Fetching..." / "Ready" / "Failed" badge, lime spinner, failure reason + Retry
+        self.import_state = ""
+        self.import_error = ""
+        self.spinner = SpinnerClock(self, self.update)
+        self.state_badge = QLabel(self)
+        self.state_badge.setObjectName("ReelImportBadge")
+        self.state_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.state_badge.setFixedHeight(BADGE_HEIGHT)
+        ui_scale.set_no_scale(self.state_badge, "all")
+        self.state_badge.hide()
+        self.error_label = QLabel(self)
+        self.error_label.setObjectName("ReelImportError")
+        self.error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.error_label.setWordWrap(True)
+        ui_scale.set_no_scale(self.error_label, "all")
+        self.error_label.hide()
+        self.retry_button = QPushButton("  Retry", self)
+        self.retry_button.setObjectName("ReelRetryButton")
+        self.retry_button.setIcon(app_icon("refresh", "#171717", 15))
+        self.retry_button.setFixedSize(96, 32)
+        self.retry_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.retry_button.setToolTip("Fetch this video again")
+        ui_scale.set_no_scale(self.retry_button, "all")
+        self.retry_button.hide()
+
+    def set_import_state(self, state: str, error: str = "") -> None:
+        """v1.36.0: '' (normal), 'fetching' (spinner, no media), 'ready' (badge only) or 'failed' (reason + Retry)."""
+        self.import_state, self.import_error = state or "", error or ""
+        pending = self.import_state in PENDING_STATES
+        text = state_label(self.import_state)
+        self.state_badge.setText(text)
+        self.state_badge.setProperty("state", self.import_state)
+        self.state_badge.style().unpolish(self.state_badge)
+        self.state_badge.style().polish(self.state_badge)
+        self.state_badge.setVisible(bool(text))
+        self.reels_icon.setVisible(not pending)
+        failed = self.import_state == "failed"
+        self.error_label.setText(f"Couldn't fetch this video\n{self.import_error}" if failed else "")
+        self.error_label.setToolTip(self.import_error)
+        self.error_label.setVisible(failed)
+        self.retry_button.setVisible(failed)
+        self.spinner.set_running(self.import_state == "fetching")
+        self.setCursor(QCursor(Qt.CursorShape.ArrowCursor if pending else Qt.CursorShape.PointingHandCursor))
+        self._place_state_widgets()
+        self.update()
+
+    @property
+    def spinner_running(self) -> bool:
+        return self.spinner.running
+
+    def _place_state_widgets(self) -> None:
+        self.state_badge.adjustSize()
+        width = max(BADGE_MIN_WIDTH, self.state_badge.sizeHint().width())
+        self.state_badge.setFixedWidth(width)
+        right = self.width() - 12 - (REELS_ICON + 8 if self.reels_icon.isVisibleTo(self) else 0)
+        self.state_badge.move(max(TAB_SIZE + 6, right - width), 9)
+        box = max(0, self.width() - 36)
+        self.error_label.setFixedWidth(box)
+        self.error_label.adjustSize()
+        center_y = self.height() * 0.45
+        self.error_label.move(18, round(center_y - self.error_label.height() - 6))
+        self.retry_button.move(round((self.width() - self.retry_button.width()) / 2), round(center_y + 6))
 
     @property
     def has_real_thumbnail(self) -> bool:
@@ -632,6 +723,7 @@ class ReelThumbnail(QWidget):
         height = self.overlay.preferred_height()
         self.overlay.setGeometry(side, self.height() - height - 12, max(0, self.width() - 2 * side), height)
         self._place_mini_bar()
+        self._place_state_widgets()
 
     def _place_mini_bar(self) -> None:
         self.mini_bar.setGeometry(MINI_BAR_MARGIN, self.height() - MINI_BAR_HEIGHT - MINI_BAR_MARGIN,
@@ -691,6 +783,19 @@ class ReelThumbnail(QWidget):
             box = rect.adjusted(16, 0, -16, -(MINI_BAR_HEIGHT + MINI_BAR_MARGIN))
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.status_text)
 
+    def _paint_pending(self, painter: QPainter, rect: QRectF) -> None:
+        """v1.36.0 placeholder: light grey 9:16 picture, soft bottom shade, lime spinner (fetching)."""
+        painter.fillRect(rect, QColor(PENDING_FILL))
+        shade = QLinearGradient(0, rect.height() * 0.55, 0, rect.height())
+        shade.setColorAt(0, QColor(0, 0, 0, 0))
+        shade.setColorAt(1, QColor(0, 0, 0, 70))
+        painter.fillRect(QRectF(0, rect.height() * 0.55, rect.width(), rect.height() * 0.45), shade)
+        painter.setClipping(False)
+        if self.import_state == "fetching":
+            size = max(36.0, min(68.0, rect.width() * 0.2))
+            spin = QRectF((rect.width() - size) / 2, rect.height() * 0.45 - size / 2, size, size)
+            paint_spinner(painter, spin, self.spinner.angle, 4.0)
+
     def relayout_overlay(self) -> None:
         side = 14
         height = self.overlay.preferred_height()
@@ -698,7 +803,7 @@ class ReelThumbnail(QWidget):
         self.overlay.relayout()
 
     def mouseMoveEvent(self, event):
-        hover = self._on_play(event.position()) and not self.inline
+        hover = self._on_play(event.position()) and not self.inline and self.import_state not in PENDING_STATES
         if hover != self._hover:
             self._hover = hover
             self.update()
@@ -719,7 +824,9 @@ class ReelThumbnail(QWidget):
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self._pressed:
             self._pressed = False
-            if self.rect().contains(event.position().toPoint()):
+            if self.import_state in PENDING_STATES:
+                pass                             # v1.36.0: no media yet - a fetching / failed card does not play
+            elif self.rect().contains(event.position().toPoint()):
                 if self.inline:
                     self.clicked.emit()          # inline: a click on the picture plays / pauses
                 else:
@@ -759,6 +866,10 @@ class ReelThumbnail(QWidget):
         clip = QPainterPath()
         clip.addRoundedRect(rect, CARD_RADIUS, CARD_RADIUS)
         painter.setClipPath(clip)
+        if self.import_state in PENDING_STATES:
+            self._paint_pending(painter, rect)
+            painter.end()
+            return
         if self.inline:
             self._paint_inline(painter, rect)
             top = QLinearGradient(0, 0, 0, 56)
@@ -829,8 +940,8 @@ class StatusPill(QLabel):
         room = max(0, self.contentsRect().width())   # QSS padding is already outside contentsRect
         super().setText(self.fontMetrics().elidedText(self.full_text, Qt.TextElideMode.ElideRight, room))
 
-    def set_status(self, status: str, compact: bool = False) -> None:
-        colors = STATUS_COLORS.get(status, ("#F1F1EC", "#55554E"))
+    def set_status(self, status: str, compact: bool = False, muted: bool = False) -> None:
+        colors = MUTED_PILL if muted else STATUS_COLORS.get(status, ("#F1F1EC", "#55554E"))
         if colors != self.colors:
             self.colors = colors
             self.setStyleSheet(f"background: {colors[0]}; color: {colors[1]}; border-radius: 7px; "
@@ -851,6 +962,7 @@ class ReelCard(QFrame):
     favoriteRequested = Signal(int)
     menuRequested = Signal(int, QWidget)
     inlineRequested = Signal(object)     # v1.33.0: thumbnail / Play circle / footer Play -> play inside this card
+    retryRequested = Signal(int)         # v1.36.0: failed clipboard import -> fetch again
 
     ACTIONS = ("play", "download", "favorite", "more")
 
@@ -890,21 +1002,36 @@ class ReelCard(QFrame):
                                  "QToolButton#ReelAction:hover { background: #F1F4E6; }")
             layout.addWidget(button)
             self.buttons[name] = button
-        self.buttons["play"].setIcon(_qicon(reel_icon("play", "#1A1A17", 19, 1.9)))
-        self.buttons["download"].setIcon(_qicon(reel_icon("download", "#1A1A17", 19, 1.9)))
-        self.buttons["more"].setIcon(_qicon(reel_icon("more", "#1A1A17", 19, 2.0)))
+        self._set_action_icons(False)
         self.buttons["play"].clicked.connect(self._inline)
         self.buttons["download"].clicked.connect(lambda: self._emit(self.downloadRequested))
         self.buttons["favorite"].clicked.connect(lambda: self._emit(self.favoriteRequested))
         self.buttons["more"].clicked.connect(self._more)
+        self.thumb.retry_button.clicked.connect(lambda: self._emit(self.retryRequested))
         self._compact = False
+
+    @property
+    def import_state(self) -> str:
+        """v1.36.0: '' | 'fetching' | 'ready' | 'failed' (clipboard import state of the bound video)."""
+        return self.thumb.import_state
+
+    @property
+    def pending(self) -> bool:
+        return self.thumb.import_state in PENDING_STATES
+
+    def _set_action_icons(self, muted: bool) -> None:
+        color = ACTION_MUTED if muted else "#1A1A17"   # v1.36.0: greyed actions on a fetching / failed card
+        self.buttons["play"].setIcon(_qicon(reel_icon("play", color, 19, 1.9)))
+        self.buttons["download"].setIcon(_qicon(reel_icon("download", color, 19, 1.9)))
+        self.buttons["more"].setIcon(_qicon(reel_icon("more", color, 19, 2.0)))
+        self._muted_icons = muted
 
     def _emit(self, signal) -> None:
         if self.video is not None:
             signal.emit(self.video.identifier)
 
     def _inline(self) -> None:
-        if self.video is not None:
+        if self.video is not None and not self.pending:
             self.inlineRequested.emit(self)
 
     def _more(self) -> None:
@@ -913,16 +1040,23 @@ class ReelCard(QFrame):
 
     def set_video(self, video: Video, info: CreatorInfo) -> None:
         if self.video is None or video.identifier != self.video.identifier or video.url != self.video.url or \
-                video.local_path != self.video.local_path or video.thumbnail_path != self.video.thumbnail_path:
+                video.local_path != self.video.local_path or video.thumbnail_path != self.video.thumbnail_path or \
+                video.thumbnail_url != self.video.thumbnail_url:
             self.key = ""
             self.media_requested = False
             self.thumb.set_image(None)
             self.thumb.set_placeholder(placeholder_pixmap(video.thumbnail % 6))
         self.video = video
         self.thumb.platform_tab.set_platform(platform_key(video))
+        self.thumb.set_import_state(getattr(video, "import_state", ""), getattr(video, "import_error", ""))
+        self.setProperty("importState", self.thumb.import_state)
         self.thumb.overlay.set_video(video, info)
         self.thumb.relayout_overlay()
         self.thumb.setToolTip(video.caption)
+        for button in self.buttons.values():
+            button.setEnabled(not self.pending)   # v1.36.0: no actions until the video is fetched and saved
+        if self.pending != getattr(self, "_muted_icons", False):
+            self._set_action_icons(self.pending)
         self._update_footer()
 
     def _update_footer(self) -> None:
@@ -930,11 +1064,13 @@ class ReelCard(QFrame):
             return
         if self.width() > 1:   # statuses change with the record: re-measure at the current card width
             self._compact = self.width() < COMPACT_FOOTER_WIDTH or not self._full_pills_fit(self.width())
-        self.download_pill.set_status(self.video.download_status, self._compact)
-        self.upload_pill.set_status(self.video.upload_status, self._compact)
+        muted = self.pending     # v1.36.0: grey "Pending" pills while a clipboard import fetches (mockup)
+        self.download_pill.set_status(self.video.download_status, self._compact or muted, muted)
+        self.upload_pill.set_status(self.video.upload_status, self._compact or muted, muted)
         favorite = self.video.favorite
         self.buttons["favorite"].setIcon(_qicon(
-            reel_icon("star-filled", "#F5B301", 19, 1.9) if favorite else reel_icon("star", "#1A1A17", 19, 1.9)))
+            reel_icon("star-filled", "#F5B301", 19, 1.9) if favorite else
+            reel_icon("star", ACTION_MUTED if muted else "#1A1A17", 19, 1.9)))
         self.buttons["favorite"].setToolTip("Remove from Favorites" if favorite else "Add to Favorites")
         self.buttons["favorite"].setProperty("favorite", favorite)
 
@@ -970,7 +1106,7 @@ class ReelCard(QFrame):
 
     def ensure_media(self, provider: ReelThumbnailProvider) -> str:
         """Ask for the real thumbnail once (lazy: called when the card is near the viewport)."""
-        if self.video is None or self.media_requested:
+        if self.video is None or self.media_requested or self.pending:
             return self.key
         self.media_requested = True
         video = self.video
@@ -995,6 +1131,7 @@ class ReelsGridView(QScrollArea):
     downloadRequested = Signal(int)
     favoriteRequested = Signal(int)
     menuRequested = Signal(int, QWidget)
+    retryRequested = Signal(int)         # v1.36.0: failed clipboard import card -> Retry
 
     def __init__(self, parent: QWidget | None = None, provider: ReelThumbnailProvider | None = None):
         super().__init__(parent)
@@ -1040,6 +1177,7 @@ class ReelsGridView(QScrollArea):
             card.favoriteRequested.connect(self.favoriteRequested)
             card.menuRequested.connect(self.menuRequested)
             card.inlineRequested.connect(self.inline_player.toggle_card)
+            card.retryRequested.connect(self.retryRequested)
             self.cards.append(card)
         for card, video in zip(self.cards, self.videos):
             card.set_video(video, CreatorInfo(video, index))
@@ -1047,6 +1185,7 @@ class ReelsGridView(QScrollArea):
         for card in self.cards[len(self.videos):]:
             card.hide()
             card.video = None
+            card.thumb.set_import_state("")
         if playing is not None and (playing_card is None or playing_card.video is None
                                     or playing_card.video.identifier != playing):
             self.inline_player.stop()     # the playing video left this card (page / search / filter change)

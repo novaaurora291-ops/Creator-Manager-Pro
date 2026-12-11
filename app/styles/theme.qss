@@ -1513,3 +1513,37 @@ QPushButton#UnlinkConfirmButton {
 }
 QPushButton#UnlinkConfirmButton:hover { background: #B23F3F; border-color: #B23F3F; }
 QPushButton#UnlinkConfirmButton:pressed { background: #9E3535; }
+/* v1.36.0 Video Manager one-click clipboard import ("+ Add Video") */
+QLabel#AddVideoTooltip {
+    background: #FFFFFF; color: #171717; border: 1px solid #E2E2DA; border-radius: 6px;
+    padding: 5px 9px; font-size: 11px; font-weight: 500;
+}
+QLabel#VideoImportToast {
+    background: #FFFFFF; color: #171717; border: 1px solid #DCEFA0; border-radius: 10px;
+    padding: 9px 14px; font-size: 12px; font-weight: 500;
+}
+QLabel#VideoImportToast[kind="error"] { background: #FDF3F1; color: #A3392C; border-color: #F0CFC9; }
+QLabel#ReelImportBadge {
+    background: #FFFFFF; color: #171717; border-radius: 9px; padding: 0 10px; font-size: 13px; font-weight: 600;
+}
+QLabel#ReelImportBadge[state="ready"] { background: #D7FF59; color: #171717; }
+QLabel#ReelImportBadge[state="failed"] { background: #FFE6E4; color: #B5544E; }
+QLabel#ReelImportError { background: transparent; color: #55554E; font-size: 12px; font-weight: 600; }
+QPushButton#ReelRetryButton {
+    background: #D7FF59; color: #171717; border: none; border-radius: 8px; padding: 0 10px;
+    font-size: 12px; font-weight: 600;
+}
+QPushButton#ReelRetryButton:hover { background: #C9F348; }
+QLabel#VideoImportBadge {
+    background: #F1F1EC; color: #55554E; border-radius: 7px; padding: 2px 8px; font-size: 11px; font-weight: 600;
+}
+QLabel#VideoImportBadge[state="ready"] { background: #D7FF59; color: #171717; }
+QLabel#VideoImportBadge[state="failed"] { background: #FFE6E4; color: #B5544E; }
+QLabel#VideoImportError { color: #B5544E; font-size: 12px; font-weight: 600; }
+QToolButton#VideoRowRetry {
+    background: #D7FF59; color: #171717; border: none; border-radius: 7px; padding: 3px 8px;
+    font-size: 11px; font-weight: 600;
+}
+QToolButton#VideoRowRetry:hover { background: #C9F348; }
+QLabel#VideoImportThumb { background: #EDEDE8; border-radius: 7px; }
+QLabel#VideoImportThumb[state="failed"] { background: #FBEDEB; }

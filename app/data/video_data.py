@@ -32,6 +32,10 @@ class Video:
     thumbnail_url: str = ""       # v1.24.0: platform thumbnail URL saved with the video (optional)
     thumbnail_path: str = ""      # v1.24.0: local thumbnail image saved with the video (optional)
     niche_slug: str | None = field(default=None, compare=False)  # DB niche link (video_niche_links; "" = unmatched); None = map niche on the fly
+    # v1.36.0 clipboard import ("+ Add Video"): "" = normal row; "fetching" | "failed" = placeholder card / row of
+    # app.services.clipboard_import; "ready" = just imported (Ready badge). import_error = the failure reason.
+    import_state: str = field(default="", compare=False)
+    import_error: str = field(default="", compare=False)
 
 
 SAVED_VIDEO_OFFSET = 100_000  # identifiers of saved videos = offset + library id (never clash with demo ids)

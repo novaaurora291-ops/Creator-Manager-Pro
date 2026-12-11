@@ -3,8 +3,8 @@ from dataclasses import replace
 from datetime import datetime
 from math import ceil
 
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer
+from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -50,6 +50,7 @@ from app.pages.creator_dialog import CreatorComboBox
 from app.pages.video_dialog import VideoDialog
 from app.resources.icons import icon
 from app.services import video_import as vi
+from app.services.clipboard_import import READY, ClipboardImportController, ImportItem, ImportResult
 from app.services.import_links import parse_count
 from app.storage.creator_store import creator_store, display_username, normalize_username
 from app.storage.library_store import library_store
@@ -64,6 +65,10 @@ from app.widgets.video_table import VideoTable
 
 
 VIEW_SETTING = "video_manager/view_mode"   # v1.32.0: last Grid / List choice (Grid on first run)
+
+
+ADD_VIDEO_TOOLTIP = "Auto-fetches valid URLs from clipboard"   # v1.36.0 one-click clipboard import
+TOAST_MS = 3200
 
 
 VIDEO_PAGE_SIZES = (10, 20, 50)   # Video Manager page sizes (unchanged options, v1.35.0 "N / page" selector)
@@ -114,6 +119,12 @@ class VideosPage(QWidget):
         self.page_records: list[Video] = []
         self._body_mode = ""
         self._top_columns = 0
+        # v1.36.0: "+ Add Video" = one-click clipboard import; ONE import state for the Grid and the List View
+        self.clipboard_import = ClipboardImportController(self)
+        self.clipboard_import.changed.connect(self._import_changed)
+        self.clipboard_import.saved.connect(self._import_saved)
+        self.last_toast_text = ""
+        self._import_reload = False
 
         self.outer_layout = QVBoxLayout(self)
         self.outer_layout.setContentsMargins(20, 16, 20, 18)
@@ -123,6 +134,7 @@ class VideosPage(QWidget):
         self._build_status_tabs()
         self._build_bulk_bar()
         self._build_body()
+        self._build_toast()
         self.refresh_all()
         self._apply_layout(1400)
 
@@ -159,7 +171,9 @@ class VideosPage(QWidget):
         self.add_button.setIcon(icon("plus", size=18))
         self.add_button.setFixedHeight(40)
         self.add_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.add_button.clicked.connect(self.open_add_dialog)
+        self.add_button.setToolTip(ADD_VIDEO_TOOLTIP)
+        self.add_button.installEventFilter(self)   # light tooltip (mockup) instead of the app's dark QToolTip
+        self.add_button.clicked.connect(lambda: self.import_from_clipboard())
         controls_layout.addWidget(self.add_button)
         # v1.32.0: Grid | List segmented toggle right next to the search box
         self.view_switch = ViewModeSwitch(self.view_mode)
@@ -343,6 +357,8 @@ class VideosPage(QWidget):
         self.grid.downloadRequested.connect(self.table.downloadRequested)
         self.grid.favoriteRequested.connect(self.table.favoriteRequested)
         self.grid.menuRequested.connect(self.show_row_menu)
+        self.grid.retryRequested.connect(self.retry_import)
+        self.table.retryRequested.connect(self.retry_import)
         self.view_stack = QStackedWidget()
         self.view_stack.setObjectName("VideoViewStack")
         self.view_stack.addWidget(self.grid)
@@ -603,12 +619,176 @@ class VideosPage(QWidget):
         total_pages = max(1, ceil(len(filtered) / self.rows_per_page))
         self.current_page = min(self.current_page, total_pages)
         start = (self.current_page - 1) * self.rows_per_page
-        self.page_records = filtered[start:start + self.rows_per_page]
+        ordered, extra = self._with_imports(filtered)
+        # v1.36.0: this session's clipboard imports sit on top of page 1 (fetching / failed placeholders are extra
+        # rows that are not counted until they are saved)
+        first = start if self.current_page == 1 else start + extra
+        last = start + self.rows_per_page + extra
+        self.page_records = ordered[first:last]
         self._page_start = start
         self._show_page_records()
         self.refresh_details(filtered)
         self.refresh_pagination(len(filtered), start, total_pages)
         self.update_bulk_bar()
+
+    # ------------------------------------------------------------------ v1.36.0 clipboard import
+    def _with_imports(self, filtered: list[Video]) -> tuple[list[Video], int]:
+        """(rows in display order, number of extra rows on page 1). Clipboard imports of this session come first in
+        their own order: fetching / failed ones as placeholder rows, Ready ones as their saved video (Ready badge),
+        so a card keeps its place when it turns Ready."""
+        items = self.clipboard_import.items
+        if not items:
+            return filtered, 0
+        by_saved = {video.saved_id: video for video in self.videos if video.saved_id is not None}
+        listed = {video.identifier for video in filtered}
+        top: list[Video] = []
+        used: set[int] = set()
+        extra = 0
+        for item in items:
+            if item.state == READY:
+                video = by_saved.get(item.saved_id)
+                if video is None or video.identifier in used:
+                    continue
+                used.add(video.identifier)
+                extra += video.identifier not in listed
+                top.append(replace(video, import_state=READY,
+                                   views=self._import_count(item.views, video.views),
+                                   likes=self._import_count(item.likes, video.likes)))
+            else:
+                top.append(self._placeholder_video(item))
+                extra += 1
+        return top + [video for video in filtered if video.identifier not in used], extra
+
+    @staticmethod
+    def _import_count(value: int | None, fallback: str) -> str:
+        return "—" if value is None else (vi.format_count(value) or fallback)
+
+    @staticmethod
+    def _placeholder_video(item: ImportItem) -> Video:
+        """A fetching / failed clipboard import as a row: no media, "—" counts, actions disabled."""
+        return Video(identifier=item.identifier, caption=item.url, username="", niche="", sub_niches=(),
+                     audio_types=(), platform=item.platform_label, country="", views="—", likes="—", url=item.url,
+                     download_status="Pending", upload_status="Pending", date_added="", thumbnail=0, duration="",
+                     import_state=item.state, import_error=item.error)
+
+    def import_from_clipboard(self, text: str | None = None) -> ImportResult:
+        """"+ Add Video": read the clipboard ONCE and import every new supported video link (Instagram, TikTok,
+        YouTube, Facebook). Invalid links are skipped; links already in the library or already fetching are not added
+        again. Each new link shows at once as a "Fetching..." card / row on top of page 1 and turns Ready (saved to
+        library_store) or Failed (reason + Retry). ``text`` overrides the clipboard (tests / scripts)."""
+        if text is None:
+            clipboard = QGuiApplication.clipboard() if QGuiApplication.instance() else None
+            text = clipboard.text() if clipboard is not None else ""
+        result = self.clipboard_import.import_text(text)
+        if result.added and self.current_page != 1:
+            self.current_page = 1
+            self.refresh_all()
+            self.grid.set_scroll_value(0)
+            self.table.verticalScrollBar().setValue(0)
+        elif result.added:
+            self.grid.set_scroll_value(0)
+            self.table.verticalScrollBar().setValue(0)
+        message = result.message()
+        if message:
+            self.show_toast(message, "info" if result.added else "error")
+        return result
+
+    def retry_import(self, identifier: int) -> bool:
+        return self.clipboard_import.retry(identifier)
+
+    def _import_changed(self) -> None:
+        if self._import_reload:
+            self._import_reload = False
+            self.reload_saved_videos()   # totals, status chip counts and pagination follow the new library row
+        else:
+            self.refresh_all()
+
+    def _import_saved(self, _item) -> None:
+        self._import_reload = True       # the "changed" signal that follows reloads the saved videos once
+
+    def import_card(self, identifier: int):
+        """Grid card of a clipboard import (its ``ImportItem.identifier``): the placeholder card while fetching /
+        failed, the saved video's card once Ready. None when it is not on the current page."""
+        item = self.clipboard_import.item(identifier)
+        if item is None:
+            return None
+        for card in self.grid.visible_cards():
+            video = card.video
+            if video is None:
+                continue
+            if (item.state == READY and video.saved_id is not None and video.saved_id == item.saved_id) or \
+                    (item.state != READY and video.identifier == item.identifier):
+                return card
+        return None
+
+    def import_row(self, identifier: int) -> int:
+        """List View row index of a clipboard import (-1 when not on the current page)."""
+        item = self.clipboard_import.item(identifier)
+        if item is None:
+            return -1
+        for row, video in enumerate(self.page_records):
+            if (item.state == READY and video.saved_id is not None and video.saved_id == item.saved_id) or \
+                    (item.state != READY and video.identifier == item.identifier):
+                return row
+        return -1
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt name
+        if obj is getattr(self, "add_button", None):
+            kind = event.type()
+            if kind == QEvent.Type.ToolTip:
+                self.show_add_tooltip()
+                return True
+            if kind in (QEvent.Type.Leave, QEvent.Type.MouseButtonPress, QEvent.Type.Hide):
+                if hasattr(self, "add_tooltip"):
+                    self.add_tooltip.hide()
+        return super().eventFilter(obj, event)
+
+    def show_add_tooltip(self) -> None:
+        """The "+ Add Video" hint as a light chip under the button (owner mockup)."""
+        tip = self.add_tooltip
+        tip.setText(self.add_button.toolTip())
+        tip.adjustSize()
+        bottom = self.add_button.mapTo(self, self.add_button.rect().bottomLeft())
+        x = bottom.x() + (self.add_button.width() - tip.width()) // 2
+        tip.move(max(0, min(x, self.width() - tip.width() - 4)), bottom.y() + ui_scale.px(6))
+        tip.show()
+        tip.raise_()
+
+    def _build_toast(self) -> None:
+        self.add_tooltip = QLabel(self)
+        self.add_tooltip.setObjectName("AddVideoTooltip")
+        self.add_tooltip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.add_tooltip.hide()
+        self.toast = QLabel(self)
+        self.toast.setObjectName("VideoImportToast")
+        self.toast.setWordWrap(True)
+        self.toast.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.toast.hide()
+        self._toast_timer = QTimer(self)
+        self._toast_timer.setSingleShot(True)
+        self._toast_timer.timeout.connect(self.toast.hide)
+
+    def show_toast(self, text: str, kind: str = "info") -> None:
+        """Short message that floats under the header and hides itself after ~3 s."""
+        self.last_toast_text = text
+        self.toast.setProperty("kind", kind)
+        self.toast.style().unpolish(self.toast)
+        self.toast.style().polish(self.toast)
+        self.toast.setText(text)
+        self._place_toast()
+        self.toast.show()
+        self.toast.raise_()
+        self._toast_timer.start(TOAST_MS)
+
+    def _place_toast(self) -> None:
+        width = min(ui_scale.px(420), max(ui_scale.px(220), self.width() - ui_scale.px(40)))
+        self.toast.setFixedWidth(width)
+        self.toast.adjustSize()
+        anchor = self.add_button.mapTo(self, self.add_button.rect().bottomRight()) if self.add_button.isVisible() \
+            else None
+        x = (anchor.x() - width) if anchor is not None else (self.width() - width) // 2
+        y = (anchor.y() + ui_scale.px(8)) if anchor is not None else ui_scale.px(70)
+        self.toast.move(max(ui_scale.px(20), min(x, self.width() - width - ui_scale.px(20))), y)
 
     def _show_page_records(self) -> None:
         """v1.32.0: only the visible view builds its widgets; the other one is rebuilt when the user switches."""
@@ -913,33 +1093,6 @@ class VideosPage(QWidget):
         saved = [replace(c, username=display_username(c.username)) for c in self._saved_creators()]
         names = {c.username for c in saved}
         return saved + [c for c in CREATOR_RECORDS if c.username not in names]
-
-    def open_add_dialog(self) -> None:
-        dialog = VideoDialog(parent=self, creators=self._dialog_creators())
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        values = dialog.values()
-        creator = creator_for(values["username"])
-        identifier = max((video.identifier for video in self.videos), default=0) + 1
-        video = Video(
-            identifier=identifier,
-            **values,
-            niche=creator.niche,
-            sub_niches=creator.sub_niches,
-            audio_types=creator.audio_types,
-            platform=creator.platform,
-            country=creator.country,
-            date_added="Demo session",
-            thumbnail=creator.avatar,
-            duration="0:30",
-        )
-        self.videos.append(video)
-        self.selected_video_id = identifier
-        self.details_scroll.setVisible(True)
-        self.clear_filters()
-        self.current_page = max(1, ceil(len(self.videos) / self.rows_per_page))
-        self.refresh_all()
-        self._apply_layout(self.width())
 
     def open_edit_dialog(self, identifier: int) -> None:
         video = self._video(identifier)

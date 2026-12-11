@@ -298,3 +298,83 @@ def fetch_image_bytes(url: str, timeout: float = 15.0) -> bytes:
     if not data or len(data) > THUMB_MAX_BYTES:
         raise OSError("empty or too large image")
     return data
+
+
+# ---------------------------------------------------------------- v1.36.0 clipboard import: video metadata
+@dataclass(frozen=True)
+class VideoMeta:
+    """Public metadata of one video page (Video Manager "+ Add Video" clipboard import)."""
+
+    ok: bool
+    url: str = ""
+    title: str = ""
+    thumbnail_url: str = ""
+    views: int | None = None       # None = the platform did not report it (the card shows "—")
+    likes: int | None = None
+    uploader: str = ""             # creator handle without "@" ('' = unknown)
+    published_date: str = ""       # yyyy-mm-dd or ''
+    duration: float = 0.0
+    error: str = ""
+
+
+_HANDLE = re.compile(r"^@?[A-Za-z0-9._\-]{2,40}$")
+_GENERIC_TITLE = re.compile(r"^(video|reel|post|photo)s? by\b|^instagram$|^facebook$|^tiktok$", re.IGNORECASE)
+
+
+def _count(value) -> int | None:
+    try:
+        return None if value is None or isinstance(value, bool) else max(0, int(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _meta_handle(info: dict, platform: str) -> str:
+    keys = ("uploader_id", "channel", "uploader") if platform == "youtube" else \
+        ("channel", "uploader", "uploader_id") if platform == "instagram" else ("uploader", "uploader_id", "channel")
+    for key in keys:
+        value = str(info.get(key) or "").strip()
+        if value and _HANDLE.match(value) and not value.lstrip("@").isdigit():
+            return value.lstrip("@")
+    return ""
+
+
+def _meta_title(info: dict) -> str:
+    title = " ".join(str(info.get("title") or "").split())
+    description = str(info.get("description") or "").strip()
+    first_line = " ".join(description.splitlines()[0].split()) if description else ""
+    text = title if title and not _GENERIC_TITLE.search(title) else (first_line or title)
+    return (text[:150].rstrip() + "…") if len(text) > 150 else text
+
+
+def fetch_video_meta(url: str, extractor=None) -> VideoMeta:
+    """Caption, thumbnail, views, likes and creator of a public video page via yt-dlp (no download).
+
+    Same extractor and Settings > Platform Accounts cookies (memory only) as ``resolve_stream``. Never raises:
+    failures come back as ``ok=False`` + a short reason."""
+    url = (url or "").strip()
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return VideoMeta(False, url, error="not a valid link")
+    platform = platform_for_url(url)
+    try:
+        info = (extractor or _default_extractor)(url, platform_cookies(platform))
+    except StreamError as error:
+        return VideoMeta(False, url, error=str(error))
+    except Exception as error:  # noqa: BLE001
+        return VideoMeta(False, url, error=_short_error(str(error)))
+    if info.get("entries"):
+        entries = [entry for entry in info["entries"] if isinstance(entry, dict)]
+        info = entries[0] if entries else {}
+    if not info:
+        return VideoMeta(False, url, error="no video was found on this page")
+    thumbnail = str(info.get("thumbnail") or "")
+    if not thumbnail and info.get("thumbnails"):
+        thumbnail = str((info["thumbnails"][-1] or {}).get("url") or "")
+    date = str(info.get("upload_date") or "")
+    published = f"{date[:4]}-{date[4:6]}-{date[6:8]}" if len(date) == 8 and date.isdigit() else ""
+    try:
+        duration = float(info.get("duration") or 0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    return VideoMeta(True, url, _meta_title(info), thumbnail, _count(info.get("view_count")),
+                     _count(info.get("like_count")), _meta_handle(info, platform), published, duration)
