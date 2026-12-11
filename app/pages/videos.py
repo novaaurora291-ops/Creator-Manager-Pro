@@ -56,7 +56,7 @@ from app.storage.library_store import library_store
 from app.widgets.common import IconLabel
 from app.widgets.creator_filter import CreatorFilterButton
 from app.widgets.niche_filter import NicheFilterButton
-from app.widgets.pagination import page_numbers as shared_page_numbers
+from app.widgets.pagination import PaginationBar, page_numbers as shared_page_numbers
 from app.widgets.reels_grid import MAX_COLUMNS, MAX_COLUMNS_WITH_DETAILS, ReelsGridView, ViewModeSwitch
 from app.widgets.video_details import VideoDetailsPanel
 from app.widgets.video_preview import FocusVideoPreview
@@ -64,6 +64,9 @@ from app.widgets.video_table import VideoTable
 
 
 VIEW_SETTING = "video_manager/view_mode"   # v1.32.0: last Grid / List choice (Grid on first run)
+
+
+VIDEO_PAGE_SIZES = (10, 20, 50)   # Video Manager page sizes (unchanged options, v1.35.0 "N / page" selector)
 
 
 def _view_settings() -> QSettings:
@@ -347,29 +350,15 @@ class VideosPage(QWidget):
         self.view_stack.setCurrentWidget(self.grid if self.view_mode == "grid" else self.table)
         table_layout.addWidget(self.view_stack, stretch=1)
 
-        pagination = QWidget()
-        pagination_layout = QHBoxLayout(pagination)
-        pagination_layout.setContentsMargins(0, 0, 0, 0)
-        pagination_layout.setSpacing(8)
-        self.page_summary = QLabel()
-        self.page_summary.setObjectName("MutedText")
-        self.page_summary.setStyleSheet("font-size:11px;")
-        pagination_layout.addWidget(self.page_summary)
-        pagination_layout.addStretch()
-        self.page_buttons_layout = QHBoxLayout()
-        self.page_buttons_layout.setSpacing(5)
-        pagination_layout.addLayout(self.page_buttons_layout)
-        pagination_layout.addStretch()
-        rows_label = QLabel("Rows per page:")
-        rows_label.setStyleSheet("font-size:11px;color:#77776F;")
-        pagination_layout.addWidget(rows_label)
-        self.rows_combo = CreatorComboBox()
-        self.rows_combo.setObjectName("FilterComboBox")
-        self.rows_combo.addItems(["10", "20", "50"])
-        self.rows_combo.setFixedSize(62, 32)
-        self.rows_combo.currentTextChanged.connect(self.set_rows_per_page)
-        pagination_layout.addWidget(self.rows_combo)
-        table_layout.addWidget(pagination)
+        # v1.35.0: one compact footer group at the bottom-LEFT, shared by Grid and List view:
+        #   Showing 1–10 of 687 videos  ‹ 1 2 3 4 … 69 ›  10 / page ⌄   (app.widgets.pagination.PaginationBar)
+        self.pagination = PaginationBar("videos", sizes=VIDEO_PAGE_SIZES, size=self.rows_per_page, compact=True)
+        self.pagination.setObjectName("PaginationBar")
+        self.pagination.pageRequested.connect(self.go_to_page)
+        self.pagination.pageSizeChanged.connect(self.set_rows_per_page)
+        self.page_summary = self.pagination.counter      # live "Showing a–b of N videos" label
+        self.rows_combo = self.pagination.size_combo     # "10 / page" selector (items carry the size as data)
+        table_layout.addWidget(self.pagination, alignment=Qt.AlignmentFlag.AlignLeft)
 
         self.details_scroll = QScrollArea()
         self.details_scroll.setObjectName("VideoDetailsScroll")
@@ -706,46 +695,13 @@ class VideosPage(QWidget):
         self.details.set_video(self._video(self.selected_video_id) if self.selected_video_id is not None else None)
 
     def refresh_pagination(self, total: int, start: int, total_pages: int) -> None:
-        end = min(start + self.rows_per_page, total)
-        self.page_summary.setText(f"Showing {start + 1 if total else 0}–{end} of {total} videos")
-        while self.page_buttons_layout.count():
-            item = self.page_buttons_layout.takeAt(0)
-            if item.widget():
-                item.widget().hide()  # v1.19.0: no ghost page buttons while deleteLater is pending
-                item.widget().deleteLater()
-        previous = self._page_button("‹", self.current_page > 1)
-        previous.clicked.connect(lambda: self.go_to_page(self.current_page - 1))
-        self.page_buttons_layout.addWidget(previous)
-        for page in self.page_numbers(self.current_page, total_pages):
-            if page is None:  # v1.21.0: gap ("…") so 600+ imported videos don't make 70 page buttons
-                gap = QLabel("…")
-                gap.setObjectName("VideoPageGap")
-                gap.setFixedSize(18, 30)
-                gap.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                self.page_buttons_layout.addWidget(gap)
-                continue
-            button = self._page_button(str(page), True, page == self.current_page)
-            button.clicked.connect(lambda checked=False, value=page: self.go_to_page(value))
-            self.page_buttons_layout.addWidget(button)
-        following = self._page_button("›", self.current_page < total_pages)
-        following.clicked.connect(lambda: self.go_to_page(self.current_page + 1))
-        self.page_buttons_layout.addWidget(following)
+        """v1.35.0: the compact footer (summary, page numbers, last page, arrows) from the FILTERED count."""
+        self.pagination.set_state(total, self.current_page, self.rows_per_page)
 
     @staticmethod
     def page_numbers(current: int, total: int) -> list[int | None]:
         """1 … 4 5 6 … 69 (None = gap). Up to 7 pages are all listed. (v1.23.0: shared app.widgets.pagination.)"""
         return shared_page_numbers(current, total)
-
-    @staticmethod
-    def _page_button(text: str, enabled: bool, checked: bool = False) -> QPushButton:
-        button = QPushButton(text)
-        button.setObjectName("VideoPageButton")
-        button.setCheckable(True)
-        button.setChecked(checked)
-        button.setEnabled(enabled)
-        button.setFixedSize(30, 30)
-        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        return button
 
     def set_search(self, text: str) -> None:
         self.search_text = text.strip()
@@ -835,8 +791,14 @@ class VideosPage(QWidget):
         self.table.verticalScrollBar().setValue(0)
         self.grid.set_scroll_value(0)
 
-    def set_rows_per_page(self, value: str) -> None:
-        self.rows_per_page = int(value)
+    def set_rows_per_page(self, value) -> None:
+        """Page size from the "10 / page" selector (int) or legacy text ("20" / "20 / page")."""
+        size = int(str(value).split("/")[0].strip()) if not isinstance(value, int) else value
+        if size <= 0:
+            return
+        self.rows_per_page = size
+        if self.pagination.page_size() != size:
+            self.pagination.set_page_size(size, emit=False)
         self.current_page = 1
         self.refresh_all()
 

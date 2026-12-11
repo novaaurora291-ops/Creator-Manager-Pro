@@ -567,8 +567,39 @@ class CreatorsPage(QWidget):
 
     def refresh_details(self) -> None:
         creator = self._creator(self.selected_username) if self.selected_username else None
-        videos = self.video_library.get(creator.username, []) if creator else None
-        self.details.set_creator(creator, videos)
+        if creator is None:
+            self.details.set_creator(None)
+            return
+        library = self.creator_library_videos(creator) if creator.id is not None else None
+        if library:
+            # v1.35.0: a saved creator's Recent Videos = its real fetched videos (Video Manager library), newest first
+            self.details.set_creator(creator, [self._recent_video(record) for record in library], len(library))
+        else:
+            self.details.set_creator(creator, self.video_library.get(creator.username, []))
+
+    def creator_library_videos(self, creator: Creator) -> list:
+        """The creator's videos saved in the Video Manager library (handle match, case / @ insensitive), newest
+        first. A missing / broken library gives []."""
+        try:
+            records = self.library_store().list_videos()
+        except Exception:  # noqa: BLE001 - the Details panel must never break on a bad library DB
+            return []
+        key = normalize_username(creator.username)
+        mine = [record for record in records if normalize_username(record.creator_username or "") == key]
+        return sorted(mine, key=lambda record: (record.created_at or "", record.id or 0), reverse=True)
+
+    def _recent_video(self, record) -> dict:
+        from app.services.video_import import format_count
+
+        creator = self._creator(self.selected_username) if self.selected_username else None
+        return {
+            "caption": record.title or record.url or "Untitled video",
+            "views": format_count(record.views) or "0",
+            "likes": format_count(record.likes) or "0",
+            "status": record.download_status or "Pending",
+            "thumbnail": (creator.avatar if creator else 0) + (record.id or 0),
+            "thumbnail_path": record.thumbnail_path or "",
+        }
 
     def refresh_all(self) -> None:
         self.refresh_counts()

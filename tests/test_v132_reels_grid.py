@@ -508,7 +508,7 @@ class ReelsGridTests(unittest.TestCase):
         from app.services.video_media import StreamInfo
 
         page = self.page(1700, 900)
-        page.rows_combo.setCurrentText("20")
+        page.rows_combo.setCurrentText("20 / page")
         _app().processEvents()
         self.assertTrue(_wait(lambda: page.grid.verticalScrollBar().maximum() > 800))
         page.grid.set_scroll_value(700)
@@ -534,7 +534,7 @@ class ReelsGridTests(unittest.TestCase):
         self.assertEqual((cached.width(), cached.height()), (PORTRAIT_SIZE.width(), PORTRAIT_SIZE.height()))
         self.assertGreater(cached.pixelColor(200, 400).green(), 120)
         page.search.setText("")
-        page.rows_combo.setCurrentText("50")
+        page.rows_combo.setCurrentText("50 / page")
         _app().processEvents()
         page.grid.load_visible()
         total = len(page.grid.visible_cards())

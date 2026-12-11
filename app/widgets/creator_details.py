@@ -1,5 +1,15 @@
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QCursor
+"""Creator Details side panel (Creators page).
+
+v1.35.0 (owner mockup): the panel fills the whole height of its column. The free height is shared out evenly
+between the four section gaps (profile -> stats -> Basic Information -> Recent Videos -> Quick Actions), so a
+maximized window shows everything with no scrollbar; when the window is too short for the panel's natural height
+the gaps stay at their minimum and the Details scroll area scrolls. Recent Videos lists the creator's real
+library videos (Video Manager / ``library_store``) or a "No videos fetched yet" card. Quick Actions is one 50/50
+row pinned to the bottom: lime "Open Creator Page" + red-outline "Delete Creator" (no Pause button any more).
+"""
+
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QCursor, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -7,12 +17,16 @@ from PySide6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
+    QSpacerItem,
     QStackedLayout,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
+
+from app import ui_scale
 
 from app.data.sample_data import CREATOR_VIDEO_LIBRARY, Creator
 from app.resources.artwork import video_thumbnail
@@ -52,26 +66,144 @@ class DetailTabPlaceholder(QWidget):
 
 class CreatorDetailsPanel(QFrame):
     editRequested = Signal(str)
-    pauseRequested = Signal(str)
+    pauseRequested = Signal(str)   # kept for API compatibility; v1.35.0 has no Pause button in the panel
     deleteRequested = Signal(str)
     openRequested = Signal(str)
     backRequested = Signal()
     viewVideosRequested = Signal(str)
 
+    GAP_MIN = 10            # design px: smallest gap between the main sections
+    MAX_RECENT_VIDEOS = 3   # rows shown under Recent Videos (fewer when the window is too short)
+    EMPTY_VIDEOS_TEXT = "No videos fetched yet"
+    INFO_ROWS = (
+        ("user", "Username", "username"),
+        ("tag", "Main Niche", "niche"),
+        ("tag", "Sub-Niches", "sub_niches"),
+        ("volume", "Audio Type", "audio_types"),
+        ("instagram", "Platform", "platform"),
+        ("map-pin", "Country", "country"),
+        ("check-circle", "Status", "status"),
+        ("calendar", "Joined Date", "joined"),
+    )
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("DetailsCard")
         self.creator: Creator | None = None
+        self.recent_videos: list[dict] = []
+        self.video_row_widgets: list[QWidget] = []
+        self._natural_height = 0
+        self._balancing = False
         self.stack = QStackedLayout(self)
         self.stack.setContentsMargins(0, 0, 0, 0)
         self.empty_page = self._build_empty()
         self.content = self._build_content()
         self.stack.addWidget(self.empty_page)
         self.stack.addWidget(self.content)
+        self._balance_timer = QTimer(self)
+        self._balance_timer.setSingleShot(True)
+        self._balance_timer.timeout.connect(self.balance)
+        self._balanced_hint = -1
+        # a font / style change (UI scale step) or new content changes the natural height without a resize
+        self.content.installEventFilter(self)
 
+    # ------------------------------------------------------------------ height fitting (v1.35.0)
     def minimumSizeHint(self):
+        # the natural height (minimum gaps) - never the stretched one, so the scroll area can shrink it again
+        if self.stack.currentWidget() is self.content:
+            return QSize(0, self.natural_height())
         return QSize(0, self.layout().sizeHint().height())
 
+    def natural_height(self) -> int:
+        """Panel height with the minimum section gaps, from the live layout (valid before ``balance`` runs, e.g.
+        right after the page is shown at a new size / UI scale)."""
+        gaps = sum(gap.sizeHint().height() for gap in self.section_gaps)
+        base = ui_scale.px(self.GAP_MIN) * len(self.section_gaps)
+        frame = self.frameWidth() * 2 if self.width() <= 0 else max(0, self.height() - self.contentsRect().height())
+        return self.content_layout.sizeHint().height() - gaps + base + frame
+
+    def _frame_extra(self) -> int:
+        """Height the card's own frame / border takes around the content."""
+        return max(0, self.height() - self.contentsRect().height())
+
+    def _available_height(self) -> int:
+        """Height the content can use: the Details scroll viewport (or the panel itself) minus the card frame."""
+        parent = self.parentWidget()
+        if parent is not None and parent.objectName() == "qt_scrollarea_viewport":
+            return parent.height() - self._frame_extra()
+        return self.height() - self._frame_extra()
+
+    def _content_hint(self) -> int:
+        """Natural content height right now (no stale cached hints after Recent Videos rows were shown / hidden)."""
+        self.video_rows.invalidate()
+        for widget in (self.video_rows_host, self.videos_empty, self.overview_page, self.tabs):
+            widget.updateGeometry()
+        for layout in (self.overview_layout, self.content_layout):
+            layout.invalidate()
+        return self.content_layout.sizeHint().height()
+
+    def balance(self) -> None:
+        """Fit the panel to the height it gets: as many Recent Videos rows as fit (1..3), then the spare height
+        shared out evenly between the four section gaps."""
+        if self._balancing or self.stack.currentWidget() is not self.content:
+            return
+        self._balancing = True
+        try:
+            base = ui_scale.px(self.GAP_MIN)
+            for gap in self.section_gaps:
+                gap.changeSize(0, base, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            available = self._available_height()
+            rows = self.video_row_widgets
+            for row in rows:
+                row.setVisible(True)
+            natural = self._content_hint()
+            visible = len(rows)
+            while visible > 1 and natural > available:
+                visible -= 1
+                rows[visible].setVisible(False)
+                natural = self._content_hint()
+            extra = max(0, available - natural)
+            share, rest = divmod(extra, len(self.section_gaps))
+            for index, gap in enumerate(self.section_gaps):
+                gap.changeSize(0, base + share + (1 if index < rest else 0),
+                               QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            self._content_hint()
+            natural += self._frame_extra()
+            changed = natural != self._natural_height
+            self._natural_height = natural
+            if changed:
+                self.updateGeometry()
+            # lay the nested layouts out now (not on a later LayoutRequest): no squeezed rows in between
+            for layout in (self.content_layout, self.overview_layout, self.video_rows):
+                layout.activate()
+            self._balanced_hint = self.content_layout.sizeHint().height()
+        finally:
+            self._balancing = False
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt name
+        if watched is self.content and event.type() == QEvent.Type.LayoutRequest and not self._balancing:
+            if self.content_layout.sizeHint().height() != self._balanced_hint:
+                self.schedule_balance()
+        return super().eventFilter(watched, event)
+
+    def schedule_balance(self) -> None:
+        self._balance_timer.start(0)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.balance()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.schedule_balance()
+
+    def section_gap_heights(self) -> list[int]:
+        return [gap.sizeHint().height() for gap in self.section_gaps]
+
+    def _gap(self) -> QSpacerItem:
+        return QSpacerItem(0, self.GAP_MIN, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+
+    # ------------------------------------------------------------------ build
     def _build_empty(self) -> QWidget:
         widget = QWidget()
         layout = QVBoxLayout(widget)
@@ -96,6 +228,7 @@ class CreatorDetailsPanel(QFrame):
     @staticmethod
     def _icon_button(name: str, tooltip: str) -> QToolButton:
         button = QToolButton()
+        button.setObjectName("DetailsIconButton")
         button.setIcon(icon(name, size=19))
         button.setIconSize(QSize(19, 19))
         button.setFixedSize(32, 32)
@@ -103,13 +236,24 @@ class CreatorDetailsPanel(QFrame):
         button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         return button
 
+    @staticmethod
+    def _section_title(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setObjectName("DetailsSectionTitle")
+        label.setStyleSheet("font-size:15px;font-weight:700;")
+        return label
+
     def _build_content(self) -> QWidget:
         widget = QWidget()
+        widget.setObjectName("CreatorDetailsContent")
         layout = QVBoxLayout(widget)
-        layout.setContentsMargins(18, 15, 18, 17)
-        layout.setSpacing(12)
+        self.content_layout = layout
+        layout.setContentsMargins(18, 14, 18, 14)
+        layout.setSpacing(0)
+        self.section_gaps: list[QSpacerItem] = []
 
         header = QHBoxLayout()
+        header.setSpacing(8)
         title = QLabel("Creator Details")
         title.setStyleSheet("font-size:18px;font-weight:700;")
         header.addWidget(title)
@@ -119,44 +263,57 @@ class CreatorDetailsPanel(QFrame):
         back.setIcon(icon("arrow-left", size=16))
         back.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         back.clicked.connect(self.backRequested)
+        self.back_button = back
         header.addWidget(back)
         layout.addLayout(header)
+        layout.addSpacing(12)
 
         profile = QHBoxLayout()
         profile.setSpacing(14)
         self.avatar = CreatorAvatar(0, 76)
-        profile.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignTop)
+        profile.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignVCenter)
         identity = QVBoxLayout()
         identity.setSpacing(5)
+        identity.addStretch()
         self.status = StatusBadge()
         identity.addWidget(self.status, alignment=Qt.AlignmentFlag.AlignLeft)
         self.username = ElidedLabel()
-        self.username.setStyleSheet("font-size:17px;font-weight:700;")
+        self.username.setObjectName("CreatorDetailsUsername")
+        self.username.setStyleSheet("font-size:18px;font-weight:700;")
         identity.addWidget(self.username)
         self.niche = QHBoxLayout()
+        self.niche.setSpacing(6)
         identity.addLayout(self.niche)
+        identity.addStretch()
         profile.addLayout(identity, stretch=1)
         edit = self._icon_button("pencil", "Edit creator")
         edit.clicked.connect(lambda: self._emit(self.editRequested))
         profile.addWidget(edit, alignment=Qt.AlignmentFlag.AlignTop)
         layout.addLayout(profile)
 
+        gap = self._gap()
+        self.section_gaps.append(gap)          # 1: profile -> stats
+        layout.addItem(gap)
+
         statistics = QHBoxLayout()
         statistics.setSpacing(0)
         self.stat_values = []
+        self.stat_captions = []
         for index, label in enumerate(("Followers", "Total Views", "Total Videos")):
             group = QVBoxLayout()
             group.setSpacing(2)
             value = QLabel("—")
+            value.setObjectName("CreatorStatValue")
             value.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            value.setStyleSheet("font-size:18px;font-weight:700;")
+            value.setStyleSheet("font-size:20px;font-weight:700;")
             group.addWidget(value)
             caption = QLabel(label)
             caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            caption.setStyleSheet("font-size:11px;color:#77776F;")
+            caption.setStyleSheet("font-size:12px;color:#66665E;")
             group.addWidget(caption)
             statistics.addLayout(group, stretch=1)
             self.stat_values.append(value)
+            self.stat_captions.append(caption)
             if index < 2:
                 separator = QFrame()
                 separator.setFrameShape(QFrame.Shape.VLine)
@@ -164,132 +321,169 @@ class CreatorDetailsPanel(QFrame):
                 statistics.addWidget(separator)
         layout.addLayout(statistics)
 
+        gap = self._gap()
+        self.section_gaps.append(gap)          # 2: stats -> tabs / Basic Information
+        layout.addItem(gap)
+
         self.tabs = QTabWidget()
         self.tabs.setObjectName("CreatorDetailTabs")
         self.tabs.setDocumentMode(True)
-        self.tabs.setMinimumHeight(610)
-        self.tabs.tabBar().setExpanding(False)
+        bar = self.tabs.tabBar()
+        bar.setExpanding(True)                 # Overview .. Notes spread over one aligned row
+        bar.setUsesScrollButtons(False)
+        bar.setElideMode(Qt.TextElideMode.ElideNone)
+        bar.setDrawBase(False)
+        self.tabs.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.overview_page = self._build_overview()
         self.tabs.addTab(self.overview_page, "Overview")
-        self.videos_placeholder = DetailTabPlaceholder("video", "Creator videos", "Demo video records for this creator.")
-        self.downloads_placeholder = DetailTabPlaceholder("download", "Downloads", "Download history is shown as demo content only.")
-        self.uploads_placeholder = DetailTabPlaceholder("upload", "Uploads", "Upload history is shown as demo content only.")
-        self.notes_placeholder = DetailTabPlaceholder("file", "Creator notes", "Notes are local to this demo session.", notes=True)
+        self.videos_placeholder = DetailTabPlaceholder("video", "Creator videos", "Video records for this creator.")
+        self.downloads_placeholder = DetailTabPlaceholder("download", "Downloads", "Download history for this creator.")
+        self.uploads_placeholder = DetailTabPlaceholder("upload", "Uploads", "Upload history for this creator.")
+        self.notes_placeholder = DetailTabPlaceholder("file", "Creator notes", "Notes are local to this session.", notes=True)
         self.tabs.addTab(self.videos_placeholder, "Videos (0)")
         self.tabs.addTab(self.downloads_placeholder, "Downloads")
         self.tabs.addTab(self.uploads_placeholder, "Uploads")
         self.tabs.addTab(self.notes_placeholder, "Notes")
+        self.tabs.currentChanged.connect(lambda _index: self.schedule_balance())
         layout.addWidget(self.tabs)
+
+        gap = self._gap()
+        self.section_gaps.append(gap)          # 4: Recent Videos -> Quick Actions (3 is inside Overview)
+        layout.addItem(gap)
+        layout.addWidget(self._build_quick_actions())
+        # order of the four gaps top -> bottom: profile/stats, stats/info, info/recent, recent/actions
+        self.section_gaps = [self.section_gaps[0], self.section_gaps[1], self._info_gap, self.section_gaps[2]]
         return widget
 
     def _build_overview(self) -> QWidget:
         overview = QWidget()
+        overview.setObjectName("CreatorOverview")
         layout = QVBoxLayout(overview)
-        layout.setContentsMargins(0, 8, 0, 0)
-        layout.setSpacing(12)
+        self.overview_layout = layout
+        layout.setContentsMargins(0, 12, 0, 0)
+        layout.setSpacing(0)
 
         info_header = QHBoxLayout()
-        title = QLabel("Basic Information")
-        title.setStyleSheet("font-size:15px;font-weight:700;")
-        info_header.addWidget(title)
+        info_header.addWidget(self._section_title("Basic Information"))
         info_header.addStretch()
         edit = self._icon_button("pencil", "Edit basic information")
         edit.clicked.connect(lambda: self._emit(self.editRequested))
         info_header.addWidget(edit)
         layout.addLayout(info_header)
+        layout.addSpacing(6)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(8)
+        grid.setVerticalSpacing(7)
+        self.info_grid = grid
         self.info_values = {}
-        rows = (
-            ("user", "Username", "username"),
-            ("tag", "Main Niche", "niche"),
-            ("tag", "Sub-Niches", "sub_niches"),
-            ("volume", "Audio Type", "audio_types"),
-            ("instagram", "Platform", "platform"),
-            ("map-pin", "Country", "country"),
-            ("check-circle", "Status", "status"),
-            ("calendar", "Joined Date", "joined"),
-        )
-        for row, (icon_name, label, key) in enumerate(rows):
-            grid.addWidget(IconLabel(icon_name, 16, "#55554E"), row, 0, alignment=Qt.AlignmentFlag.AlignTop)
+        self.info_captions = {}
+        for row, (icon_name, label, key) in enumerate(self.INFO_ROWS):
+            grid.addWidget(IconLabel(icon_name, 17, "#3F3F3A"), row, 0, alignment=Qt.AlignmentFlag.AlignVCenter)
             caption = QLabel(label)
-            caption.setStyleSheet("font-size:12px;color:#66665E;")
+            caption.setObjectName("CreatorInfoLabel")
+            caption.setStyleSheet("font-size:13px;color:#4A4A44;")
             grid.addWidget(caption, row, 1)
+            self.info_captions[key] = caption
             if key == "status":
                 self.info_status = StatusBadge()
-                grid.addWidget(self.info_status, row, 2, alignment=Qt.AlignmentFlag.AlignRight)
+                grid.addWidget(self.info_status, row, 2, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             else:
                 multiline = key in ("sub_niches", "audio_types")
                 value = QLabel("—") if multiline else ElidedLabel("—")
+                value.setObjectName("CreatorInfoValue")
                 value.setMinimumWidth(0)
                 if multiline:
                     value.setWordWrap(True)
                 value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                value.setStyleSheet("font-size:12px;")
+                value.setStyleSheet("font-size:13px;color:#171717;")
                 grid.addWidget(value, row, 2)
                 self.info_values[key] = value
-        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(1, 0)
         grid.setColumnStretch(2, 1)
         layout.addLayout(grid)
 
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        line.setStyleSheet("color:#E5E5DE;")
-        layout.addWidget(line)
+        self._info_gap = self._gap()            # 3: Basic Information -> Recent Videos
+        layout.addItem(self._info_gap)
 
         recent_header = QHBoxLayout()
-        self.recent_title = QLabel("Recent Videos")
+        recent_header.setSpacing(8)
+        self.recent_title = ElidedLabel("Recent Videos")
+        self.recent_title.setObjectName("DetailsSectionTitle")
         self.recent_title.setStyleSheet("font-size:15px;font-weight:700;")
-        recent_header.addWidget(self.recent_title)
-        recent_header.addStretch()
-        view_all = ViewAllButton()
-        view_all.clicked.connect(lambda: self._emit(self.viewVideosRequested))
-        recent_header.addWidget(view_all)
+        recent_header.addWidget(self.recent_title, stretch=1)
+        self.view_all_button = ViewAllButton()
+        self.view_all_button.clicked.connect(lambda: self._emit(self.viewVideosRequested))
+        recent_header.addWidget(self.view_all_button, alignment=Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(recent_header)
-        self.video_rows = QVBoxLayout()
-        self.video_rows.setSpacing(7)
-        layout.addLayout(self.video_rows)
+        layout.addSpacing(8)
 
-        actions_title = QLabel("Quick Actions")
-        actions_title.setStyleSheet("font-size:15px;font-weight:700;")
-        layout.addWidget(actions_title)
-        self.open_button = QPushButton("  Open Creator Page")
-        self.open_button.setObjectName("OpenCreatorButton")
-        self.open_button.setIcon(icon("external-link", size=18))
-        self.open_button.setIconSize(QSize(18, 18))
-        self.open_button.setFixedHeight(38)
-        self.open_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.open_button.clicked.connect(lambda: self._emit(self.openRequested))
-        layout.addWidget(self.open_button)
-        action_row = QHBoxLayout()
-        action_row.setSpacing(10)
-        self.pause_button = QPushButton("Pause Creator")
-        self.pause_button.setObjectName("SecondaryButton")
-        self.pause_button.setIcon(icon("pause", size=17))
-        self.pause_button.setFixedHeight(36)
-        self.pause_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.pause_button.clicked.connect(lambda: self._emit(self.pauseRequested))
-        action_row.addWidget(self.pause_button, stretch=1)
-        delete = QPushButton("Delete Creator")
-        delete.setObjectName("DangerButton")
-        delete.setIcon(icon("trash", "#C64D4D", 17))
-        delete.setFixedHeight(36)
-        delete.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        delete.clicked.connect(lambda: self._emit(self.deleteRequested))
-        action_row.addWidget(delete, stretch=1)
-        layout.addLayout(action_row)
+        self.videos_empty = QFrame()
+        self.videos_empty.setObjectName("CreatorVideosEmpty")
+        empty_layout = QHBoxLayout(self.videos_empty)
+        empty_layout.setContentsMargins(14, 12, 14, 12)
+        empty_layout.setSpacing(10)
+        empty_layout.addStretch()
+        self.videos_empty_icon = IconLabel("video", 20, "#55554E")
+        empty_layout.addWidget(self.videos_empty_icon)
+        self.videos_empty_text = QLabel(self.EMPTY_VIDEOS_TEXT)
+        self.videos_empty_text.setObjectName("CreatorVideosEmptyText")
+        self.videos_empty_text.setStyleSheet("font-size:13px;color:#4A4A44;")
+        empty_layout.addWidget(self.videos_empty_text)
+        empty_layout.addStretch()
+        layout.addWidget(self.videos_empty)
+
+        self.video_rows_host = QWidget()
+        self.video_rows = QVBoxLayout(self.video_rows_host)
+        self.video_rows.setContentsMargins(0, 0, 0, 0)
+        self.video_rows.setSpacing(7)
+        layout.addWidget(self.video_rows_host)
         return overview
 
+    def _build_quick_actions(self) -> QWidget:
+        footer = QWidget()
+        footer.setObjectName("CreatorQuickActions")
+        layout = QVBoxLayout(footer)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(9)
+        layout.addWidget(self._section_title("Quick Actions"))
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.open_button = QPushButton(" Open Creator Page")
+        self.open_button.setObjectName("OpenCreatorButton")
+        self.open_button.setIcon(icon("external-link", "#171717", 18))
+        self.open_button.setIconSize(QSize(18, 18))
+        self.open_button.clicked.connect(lambda: self._emit(self.openRequested))
+        self.delete_button = QPushButton(" Delete Creator")
+        self.delete_button.setObjectName("DangerButton")
+        self.delete_button.setIcon(icon("trash", "#C64D4D", 18))
+        self.delete_button.setIconSize(QSize(18, 18))
+        self.delete_button.clicked.connect(lambda: self._emit(self.deleteRequested))
+        for button in (self.open_button, self.delete_button):
+            button.setFixedHeight(42)
+            button.setMinimumWidth(0)
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            button.setProperty("quickAction", True)
+            row.addWidget(button, stretch=1)      # 50 / 50
+        layout.addLayout(row)
+        self.quick_actions = footer
+        return footer
+
+    # ------------------------------------------------------------------ data
     def _emit(self, signal: Signal) -> None:
         if self.creator is not None:
             signal.emit(self.creator.username)
 
-    def set_creator(self, creator: Creator | None, videos: list[dict] | None = None) -> None:
+    def set_creator(self, creator: Creator | None, videos: list[dict] | None = None,
+                    video_count: int | None = None) -> None:
+        """``videos``: the creator's recent videos (newest first) as dicts with caption / views / likes / status and
+        ``thumbnail`` (artwork index) or ``thumbnail_path``. ``video_count``: how many videos the library holds for
+        the creator (None = the creator record's own count)."""
         self.creator = creator
         if creator is None:
             self.stack.setCurrentWidget(self.empty_page)
+            self.updateGeometry()
             return
         self.stack.setCurrentWidget(self.content)
         self.avatar.picture.set_placeholder(creator.avatar)
@@ -302,55 +496,79 @@ class CreatorDetailsPanel(QFrame):
         while self.niche.count():
             item = self.niche.takeAt(0)
             if item.widget():
+                item.widget().hide()   # no stray badge drawn over the panel while deleteLater is pending
                 item.widget().deleteLater()
         self.niche.addWidget(niche_badge(creator.niche))
+        self.niche.addStretch()
+        count = creator.videos if video_count is None else video_count
         self.stat_values[0].setText(creator.followers)
         self.stat_values[1].setText(creator.total_views or creator.views)
-        self.stat_values[2].setText(str(creator.videos))
-        self.tabs.setTabText(1, f"Videos ({creator.videos})")
+        self.stat_values[2].setText(str(count))
+        self.tabs.setTabText(1, f"Videos ({count})")
         for key, value in self.info_values.items():
             field_value = getattr(creator, key)
             if key in ("sub_niches", "audio_types"):
                 field_value = ", ".join(field_value) or "—"
-            value.setText(field_value)
+            value.setText(field_value or "—")
         self.info_status.set_status(creator.status)
         self.recent_title.setText(f"Recent Videos ({creator.username})")
-        self.pause_button.setText("Resume Creator" if creator.status != "Active" else "Pause Creator")
-        self.videos_placeholder.description.setText(f"{creator.videos} demo video records for {creator.username}.")
-        self.downloads_placeholder.description.setText(f"Demo download history for {creator.username}.")
+        self.videos_placeholder.description.setText(f"{count} video records for {creator.username}.")
+        self.downloads_placeholder.description.setText(f"Download history for {creator.username}.")
         self.uploads_placeholder.description.setText(f"{creator.pending} pending uploads for {creator.username}.")
-        self.notes_placeholder.description.setText(f"Local demo notes for {creator.username}.")
+        self.notes_placeholder.description.setText(f"Local notes for {creator.username}.")
         self._set_recent_videos(creator, videos)
+        self.balance()
+        self.schedule_balance()
+
+    def visible_video_rows(self) -> list[QWidget]:
+        return [row for row in self.video_row_widgets if not row.isHidden()]
 
     def _set_recent_videos(self, creator: Creator, videos: list[dict] | None = None) -> None:
         while self.video_rows.count():
             item = self.video_rows.takeAt(0)
             if item.widget():
+                item.widget().hide()
                 item.widget().deleteLater()
+        self.video_row_widgets = []
         records = CREATOR_VIDEO_LIBRARY.get(creator.username, []) if videos is None else videos
-        for video in records[:3]:
+        self.recent_videos = list(records[: self.MAX_RECENT_VIDEOS])
+        has_videos = bool(self.recent_videos)
+        self.videos_empty.setVisible(not has_videos)
+        self.video_rows_host.setVisible(has_videos)
+        colors = {
+            "Downloaded": ("#E7FBD2", "#5A7F35"),
+            "Pending": ("#FFF0DF", "#AD7A43"),
+            "Ready": ("#E1F4FD", "#3486A0"),
+            "Downloading": ("#E1F4FD", "#3486A0"),
+            "Failed": ("#FDE7E5", "#B3433B"),
+        }
+        for video in self.recent_videos:
             row = QWidget()
+            row.setObjectName("CreatorRecentVideo")
             layout = QHBoxLayout(row)
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(9)
             thumbnail = QLabel()
-            thumbnail.setPixmap(video_thumbnail(video["thumbnail"], 62, 40))
+            thumbnail.setObjectName("CreatorRecentThumb")
+            picture = QPixmap(video.get("thumbnail_path") or "") if video.get("thumbnail_path") else QPixmap()
+            if picture.isNull():
+                picture = video_thumbnail(int(video.get("thumbnail", 0) or 0), 62, 40)
+            else:
+                picture = picture.scaled(62, 40, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                         Qt.TransformationMode.SmoothTransformation)
+            thumbnail.setPixmap(picture)
             thumbnail.setFixedSize(64, 42)
             layout.addWidget(thumbnail)
             text = QVBoxLayout()
             text.setSpacing(2)
-            caption = ElidedLabel(video["caption"])
+            caption = ElidedLabel(video.get("caption") or "Untitled video")
             caption.setStyleSheet("font-size:12px;font-weight:600;")
             text.addWidget(caption)
-            meta = QLabel(f"{video['views']} views • {video['likes']} likes")
+            meta = QLabel(f"{video.get('views', '0')} views • {video.get('likes', '0')} likes")
             meta.setStyleSheet("font-size:11px;color:#77776F;")
             text.addWidget(meta)
             layout.addLayout(text, stretch=1)
-            colors = {
-                "Downloaded": ("#E7FBD2", "#5A7F35"),
-                "Pending": ("#FFF0DF", "#AD7A43"),
-                "Ready": ("#E1F4FD", "#3486A0"),
-            }
-            layout.addWidget(Pill(video["status"], *colors[video["status"]]), alignment=Qt.AlignmentFlag.AlignVCenter)
-            layout.addWidget(IconLabel("more", 16), alignment=Qt.AlignmentFlag.AlignVCenter)
+            status = video.get("status") or "Pending"
+            layout.addWidget(Pill(status, *colors.get(status, colors["Pending"])), alignment=Qt.AlignmentFlag.AlignVCenter)
             self.video_rows.addWidget(row)
+            self.video_row_widgets.append(row)

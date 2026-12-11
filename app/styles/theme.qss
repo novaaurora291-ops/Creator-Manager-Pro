@@ -333,12 +333,12 @@ QTabWidget#CreatorDetailTabs::pane {
 }
 QTabWidget#CreatorDetailTabs QTabBar::tab {
     background: transparent;
-    color: #55554E;
+    color: #3F3F3A;
     border: none;
-    border-radius: 6px;
-    padding: 7px 9px;
-    margin-right: 2px;
-    font-size: 11px;
+    border-radius: 7px;
+    padding: 7px 6px;
+    margin-right: 3px;
+    font-size: 12px;
 }
 QTabWidget#CreatorDetailTabs QTabBar::tab:hover { background: #F1F5E8; }
 QTabWidget#CreatorDetailTabs QTabBar::tab:selected {
@@ -346,6 +346,31 @@ QTabWidget#CreatorDetailTabs QTabBar::tab:selected {
     color: #171717;
     font-weight: 600;
 }
+
+/* v1.35.0 Creator Details panel: empty Recent Videos card + 50/50 Quick Actions row (app/widgets/creator_details.py) */
+QFrame#CreatorVideosEmpty {
+    background: #F7F7F3;
+    border: 1px solid #E5E5DE;
+    border-radius: 10px;
+}
+QLabel#CreatorVideosEmptyText { background: transparent; }
+QPushButton#OpenCreatorButton[quickAction="true"] {
+    border-radius: 9px;
+    padding: 0 5px;
+    font-size: 13px;
+    font-weight: 700;
+}
+QPushButton#DangerButton[quickAction="true"] {
+    color: #D23F3F;
+    border: 1px solid #E06464;
+    border-radius: 9px;
+    padding: 0 5px;
+    font-size: 13px;
+    font-weight: 700;
+}
+QPushButton#DangerButton[quickAction="true"]:hover { background: #FFF4F3; border-color: #C64D4D; }
+QToolButton#DetailsIconButton { border: none; background: transparent; border-radius: 7px; }
+QToolButton#DetailsIconButton:hover { background: #F1F5E8; }
 
 QDialog#CreatorDialog { background: #F7F6F0; }
 QLineEdit#FormField, QComboBox#FormField {

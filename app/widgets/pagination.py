@@ -1,4 +1,5 @@
-"""Shared pagination bar (v1.23.0) - used by the Creators card grid.
+"""Shared pagination bar (v1.23.0) - used by the Creators card grid and (v1.35.0, ``compact=True``, left-aligned
+footer) the Video Manager Grid / List views.
 
 Layout (centred under the cards grid)::
 
@@ -82,7 +83,7 @@ class PaginationBar(QFrame):
     pageSizeChanged = Signal(int)
 
     def __init__(self, noun: str = "creators", sizes: tuple[int, ...] = PAGE_SIZES, size: int = DEFAULT_PAGE_SIZE,
-                 parent: QWidget | None = None):
+                 parent: QWidget | None = None, compact: bool = False):
         super().__init__(parent)
         self.setObjectName("PaginationBar")
         self.noun = noun
@@ -91,11 +92,12 @@ class PaginationBar(QFrame):
         self.total = 0
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 6, 0, 2)
-        layout.setSpacing(10)
+        layout.setSpacing(8 if compact else 10)
+        self.compact = compact   # v1.35.0 Video Manager: tighter gaps, left-aligned footer group
         self.counter = QLabel(showing_text(0, 0, 0, noun))
         self.counter.setObjectName("PaginationCounter")
         layout.addWidget(self.counter)
-        layout.addSpacing(8)
+        layout.addSpacing(6 if compact else 8)
         self.prev_button = self._nav_button("chevron-left", "Previous page")
         self.prev_button.clicked.connect(lambda: self.pageRequested.emit(self.page - 1))
         layout.addWidget(self.prev_button)
@@ -106,14 +108,14 @@ class PaginationBar(QFrame):
         self.next_button = self._nav_button("chevron-right", "Next page")
         self.next_button.clicked.connect(lambda: self.pageRequested.emit(self.page + 1))
         layout.addWidget(self.next_button)
-        layout.addSpacing(8)
+        layout.addSpacing(4 if compact else 8)
         self.size_combo = PageSizeCombo()
         self.size_combo.setObjectName("PageSizeCombo")
         self.size_combo.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         for value in sizes:
             self.size_combo.addItem(f"{value} / page", value)
         self.size_combo.setFixedSize(124, 34)
-        self.size_combo.setToolTip("Creators per page")
+        self.size_combo.setToolTip(f"{noun.capitalize()} per page")
         self.set_page_size(size, emit=False)
         self.size_combo.currentIndexChanged.connect(self._size_chosen)
         layout.addWidget(self.size_combo)

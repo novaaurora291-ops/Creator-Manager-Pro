@@ -5,6 +5,35 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.35.0] - 2026-12-11 - Creator Details panel + Video Manager compact pagination (owner mockup)
+### Changed
+- Creators > Creator Details (`app/widgets/creator_details.py`): the panel fills the whole column height; the spare
+  height is shared evenly between the profile header, the stats, Basic Information, Recent Videos and Quick Actions
+  (a maximized window shows everything with no scrollbar; a shorter window keeps minimum gaps, shows fewer Recent
+  Videos rows and the Details panel scrolls). Larger, crisper username / stats / info text; tabs Overview, Videos,
+  Downloads, Uploads, Notes spread over one aligned row.
+- Basic Information rows: Username, Main Niche, Sub-Niches, Audio Type, Platform, Country, Status, Joined Date with
+  icon + label on the left and the value right-aligned.
+- "Recent Videos (@username)" + View All in one heading row. A saved creator's recent videos are its real videos
+  from the Video Manager library (handle match, case / "@" insensitive, newest first; Videos tab / Total Videos
+  show that count); with none, a subtle card with a video icon and "No videos fetched yet".
+- Quick Actions: one 50/50 row at the bottom of the panel - lime "Open Creator Page" (external-link icon) and
+  red-outline "Delete Creator" (trash icon), equal heights, small inset below; wired to the existing open handler
+  and the existing delete confirmation.
+- Video Manager footer (`app/pages/videos.py`): the old centred page buttons and the bottom-right
+  "Rows per page" control are replaced by one compact bottom-LEFT group
+  `Showing 1–10 of 687 videos  ‹ 1 2 3 4 … 69 ›  10 / page` (the shared `PaginationBar`, as on Creators):
+  lime active page, Prev disabled on the first page, Next on the last, summary / page numbers / last page from the
+  FILTERED count and the page size (10 / 20 / 50 as before); Grid and List share one pagination state.
+### Removed
+- "Pause Creator" button from the Creator Details panel.
+### Tests
+- New `tests/test_v135_creator_details_pagination.py` (11): no Pause button, Basic Information rows, empty-videos
+  text, library videos, Quick Actions wiring (open URL, delete confirm No / Yes), full height with even gaps,
+  scrolling in a short window; footer order / left alignment, first / last page enable state, ellipsis, page-size
+  change, filtered counts, Grid / List shared state.
+- `tests/test_v132_reels_grid.py`: page size picked as "20 / page" / "50 / page" (the selector's new item text).
+
 ## [1.34.0] - 2026-12-11 - "Auto (fits window)" sizing + every page fits a maximized window (owner's 5 mockups)
 ### Changed
 - Interface size "Auto (fits window)" now follows the window HEIGHT as well as its width (`app/ui_scale.py`
