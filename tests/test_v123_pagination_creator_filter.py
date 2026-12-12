@@ -140,11 +140,11 @@ class CreatorsPaginationTests(unittest.TestCase):
         self.assertEqual(page.current_page, 1)
         self.assertEqual(bar.counter.text(), "Showing 1–30 of 34 creators")
         page.go_to_page(2)
-        page.set_category("Barber & Modern Cuts")  # niche tab
+        page.apply_advanced_filters(replace(page.advanced_filters, main_niche="Barber & Modern Cuts"))  # niche (funnel)
         self.assertEqual(page.current_page, 1)
         self.assertEqual(bar.counter.text(), "Showing 1–24 of 24 creators")
         self.assertFalse(bar.next_button.isEnabled())
-        page.set_category("All")
+        page.apply_advanced_filters(replace(page.advanced_filters, main_niche="All"))
         page.go_to_page(2)
         page.apply_advanced_filters(replace(page.advanced_filters, platform="Instagram"))  # advanced filter
         self.assertEqual(page.current_page, 1)

@@ -430,7 +430,6 @@ class CreatorsPageBrowserTests(unittest.TestCase):
         self.assertFalse(page.gallery_panel.isVisible())
         self.assertTrue(page.details_scroll.isVisible())     # Creator Details stays
         self.assertTrue(page.search.isVisible())             # header stays
-        self.assertTrue(page.chip_scroll.isVisible())        # niche chips stay
         self.assertEqual(_loads(self.views[-1])[0], ("setUrl", "https://www.instagram.com/zqcut00/"))
 
     def test_youtube_creator_opens_youtube(self):
@@ -448,8 +447,7 @@ class CreatorsPageBrowserTests(unittest.TestCase):
         page.set_view_mode("list")
         page.set_page_size(10)
         page.search.setText("zqcut")
-        page.set_category("Barber & Modern Cuts")
-        page.apply_advanced_filters(AdvancedFilterState(statuses=("Active",)))
+        page.apply_advanced_filters(AdvancedFilterState(main_niche="Barber & Modern Cuts", statuses=("Active",)))
         page.go_to_page(2)
         _pump(6)
         self.assertEqual(page.current_page, 2)
@@ -481,8 +479,7 @@ class CreatorsPageBrowserTests(unittest.TestCase):
         self.assertEqual(page.view_mode, "list")
         self.assertTrue(page.list_button.isChecked())
         self.assertEqual(page.search.text(), "zqcut")
-        self.assertEqual(page.category, "Barber & Modern Cuts")
-        self.assertTrue(page.category_buttons["Barber & Modern Cuts"].isChecked())
+        self.assertEqual(page.advanced_filters.main_niche, "Barber & Modern Cuts")
         self.assertEqual(page.advanced_filters.statuses, ("Active",))
         self.assertEqual(page.page_size, 10)
         self.assertEqual(page.current_page, 2)

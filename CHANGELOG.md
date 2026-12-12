@@ -5,6 +5,29 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.39.1] - 2026-12-13 - Creators: category strip removed, niche and Favorites via Filter Creators
+### Removed
+- Creators page: the category chip strip under the page header ("All (N)", every niche chip, "Favorites") and its
+  horizontal scrollbar are gone (owner mockup). `CreatorsPage._build_chips`, `chip_scroll`, `category_buttons`,
+  `category_group`, `favorites_button`, `set_category`, `set_favorites_only`, the page-level `category` /
+  `favorites_only` state and the matching `CreatorsViewState` fields are removed (strip-only code). The shared
+  `CategoryChip` / `FavoriteChip` / `CategoryScroll` styles stay (Video Manager and My Assets use them).
+### Changed
+- The Creator Grid / List and the Creator Details panel now start directly under the header (same row, top edges
+  aligned; no strip-sized gap). The active-filter chips row (only when a funnel filter is on) is unchanged.
+- Niche and Favorites filtering live only in the top-right Filter Creators (funnel) panel: Main Niche (DB taxonomy)
+  and "Favorite Creators Only" (already there, same `creator.favorite` check the chip used). Apply, Reset Filters,
+  the empty-state Clear Filters and the active-filter chips handle both; the funnel's active state counts them
+  (`AdvancedFilterState.is_active`). Back from the profile browser restores them via `advanced_filters`.
+### Tests
+- New `tests/test_v142_creators_no_strip.py` (5): strip gone, Favorites via the funnel (apply / toggle / reset /
+  active state), niche via the funnel (+ favourites, Clear Filters), grid + list top aligned under the header,
+  view state. `test_creator_selection`, `test_v123_pagination_creator_filter`, `test_v138_profile_browser` now set
+  the niche through `apply_advanced_filters` instead of the removed `set_category` / strip.
+- Real-window check (outside the repo, `E:\ToolProjects\cmp_verify\verify142.py`, fresh temp data dir, app widgets
+  only): 100 % maximized + restored, 125 % restored, 150 % maximized (`QT_SCALE_FACTOR`) - no strip, gallery and
+  Creator Details tops equal, header-to-content gap 10-17 px, funnel Niche + Favorites apply.
+
 ## [1.39.0] - 2026-12-13 - App-wide icons and popup placement + Reports filters / date popover
 ### Fixed
 - Dropdowns opened OVER their control and ran out of the Filter Creators panel / window (Fusion style lists the combo

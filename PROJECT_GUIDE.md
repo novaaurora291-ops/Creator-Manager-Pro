@@ -33,7 +33,7 @@ app/
     asset_data.py           Asset dataclass (+ store_id / avatar_path for saved assets), platforms/types, demo assets, formatters
   pages/
     dashboard.py            Dashboard: stats, platform donut, video activity, tasks, recent activity (responsive)
-    creators.py             Creators: search, category chips, favourites, grid/list view, advanced filter, details panel
+    creators.py             Creators: search, grid/list view, Filter Creators funnel (niche, favourites...), details panel
     creator_dialog.py       Add/Edit creator dialog: Auto Import (bulk) + Manual Add tabs; edit/review form (+ CreatorComboBox)
     videos.py               Video Manager: filters, status tabs, bulk bar, table, pagination, focus/details modes
     video_dialog.py         Add/Edit video dialog
@@ -399,8 +399,8 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - Creators: `CreatorsPage._build_body` wraps `gallery_scroll` + `PaginationBar` in `gallery_panel` (the bar is
   centred under the grid, the details panel stays beside it). `refresh_gallery` slices `_ordered_creators()` (filtered,
   Quick Add's fresh creators first) with `page_bounds(total, current_page, page_size)` and builds cards for that page
-  only; Quick Add skeleton cards show on page 1 only. `set_search` / `set_category` / `set_favorites_only` /
-  `apply_advanced_filters` / `clear_filters` / `set_page_size` set `current_page = 1`. Multi-select keys are checked
+  only; Quick Add skeleton cards show on page 1 only. `set_search` /
+  `apply_advanced_filters` (niche + Favorites too since v1.39.1) / `clear_filters` / `set_page_size` set `current_page = 1`. Multi-select keys are checked
   against `_filtered_creators()` (all pages), so Select All / Link to Asset cover every page of the current results.
 - Video Manager: `filter_combos["creator"]` is a `CreatorFilterButton` (not a QComboBox). Options =
   `VideosPage._creator_filter_options(usernames)` -> `vi.CreatorOption` (name / photo / palette from

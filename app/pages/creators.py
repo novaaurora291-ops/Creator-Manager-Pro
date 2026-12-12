@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
 from app import ui_scale
 from app.data.sample_data import (
     AUDIO_VOICE_OVER,
-    CREATOR_CATEGORIES,
     CREATOR_RECORDS,
     CREATOR_VIDEO_LIBRARY,
     Creator,
@@ -64,8 +63,6 @@ class CreatorsViewState:
 
     mode: str = "grid"
     search: str = ""
-    category: str = "All"
-    favorites_only: bool = False
     advanced_filters: AdvancedFilterState = field(default_factory=AdvancedFilterState)
     page: int = 1
     page_size: int = DEFAULT_PAGE_SIZE
@@ -105,8 +102,6 @@ class CreatorsPage(QWidget):
         self._load_creators()
         self.selected_username: str | None = self.creators[0].username if self.creators else None
         self.search_text = ""
-        self.category = "All"
-        self.favorites_only = False
         self.advanced_filters = AdvancedFilterState()
         self.view_mode = "grid"
         self.cards: list[CreatorCard] = []
@@ -134,7 +129,7 @@ class CreatorsPage(QWidget):
         self.outer_layout.setContentsMargins(20, 16, 20, 22)
         self.outer_layout.setSpacing(12)
         self._build_header()
-        self._build_chips()
+        self._build_active_filters()
         self._build_body()
         self.refresh_all()
         self._apply_layout(1400)
@@ -221,42 +216,9 @@ class CreatorsPage(QWidget):
         button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         return button
 
-    def _build_chips(self) -> None:
-        self.chip_scroll = QScrollArea()
-        self.chip_scroll.setObjectName("CategoryScroll")
-        self.chip_scroll.setWidgetResizable(True)
-        self.chip_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.chip_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.chip_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.chip_scroll.setFixedHeight(44)
-        chips = QWidget()
-        self.chips_layout = QHBoxLayout(chips)
-        self.chips_layout.setContentsMargins(0, 0, 0, 0)
-        self.chips_layout.setSpacing(8)
-        self.category_group = QButtonGroup(self)
-        self.category_group.setExclusive(True)
-        self.category_buttons = {}
-        for category in ("All", *CREATOR_CATEGORIES):
-            button = QPushButton(category.replace("&", "&&"))
-            button.setObjectName("CategoryChip")
-            button.setCheckable(True)
-            button.setChecked(category == "All")
-            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            button.clicked.connect(lambda checked=False, value=category: self.set_category(value))
-            self.category_group.addButton(button)
-            self.category_buttons[category] = button
-            self.chips_layout.addWidget(button)
-        self.favorites_button = QPushButton("  Favorites")
-        self.favorites_button.setObjectName("FavoriteChip")
-        self.favorites_button.setIcon(icon("bookmark-star", "#668E39", 16))
-        self.favorites_button.setCheckable(True)
-        self.favorites_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.favorites_button.toggled.connect(self.set_favorites_only)
-        self.chips_layout.addWidget(self.favorites_button)
-        self.chips_layout.addStretch()
-        self.chip_scroll.setWidget(chips)
-        self.outer_layout.addWidget(self.chip_scroll)
-
+    def _build_active_filters(self) -> None:
+        # v1.39.1: the niche / Favorites category strip is gone (owner's mockup); niche and Favorites filtering
+        # live in the Filter Creators funnel panel. Only the active-filter chips row stays (hidden when empty).
         self.advanced_chip_scroll = QScrollArea()
         self.advanced_chip_scroll.setObjectName("ActiveFilterScroll")
         self.advanced_chip_scroll.setWidgetResizable(True)
@@ -379,7 +341,7 @@ class CreatorsPage(QWidget):
         self.pagination.pageSizeChanged.connect(self.set_page_size)
         panel_layout.addWidget(self.pagination, alignment=Qt.AlignmentFlag.AlignHCenter)
         # v1.38.0: the centre area switches between the Grid / List gallery and the in-app profile browser
-        # (Open Creator Page); header, niche chips and Creator Details stay as they are.
+        # (Open Creator Page); header and Creator Details stay as they are.
         self.center_stack = QStackedWidget()
         self.center_stack.setObjectName("CreatorCenterStack")
         self.center_stack.setMinimumSize(0, 0)
@@ -479,15 +441,13 @@ class CreatorsPage(QWidget):
     def _creator(self, username: str) -> Creator | None:
         return next((creator for creator in self.creators if creator.username == username), None)
 
-    def _filtered_creators(self, ignore_category: bool = False) -> list[Creator]:
+    def _filtered_creators(self) -> list[Creator]:
         query = self.search_text.lower()
         filters = self.advanced_filters
         return [
             creator
             for creator in self.creators
-            if (ignore_category or self.category == "All" or creator.niche == self.category)
-            and (not self.favorites_only or creator.favorite)
-            and (not filters.statuses or creator.status in filters.statuses)
+            if (not filters.statuses or creator.status in filters.statuses)
             and matches_main_niche(creator, filters.main_niche)   # v1.29: DB taxonomy mapping
             and creator_has_sub_niche(creator, filters.sub_niches)
             and (not filters.audio_types or any(value in creator.audio_types for value in filters.audio_types))
@@ -505,14 +465,6 @@ class CreatorsPage(QWidget):
 
     def refresh_counts(self) -> None:
         visible = self._filtered_creators()
-        category_pool = self._filtered_creators(ignore_category=True)
-        self.category_buttons["All"].setText(f"All ({len(visible)})")
-        for category in CREATOR_CATEGORIES:
-            count = sum(creator.niche == category for creator in category_pool)
-            label = category.replace("&", "&&")
-            self.category_buttons[category].setText(f"{label} ({count})")
-        count = sum(creator.favorite for creator in visible)
-        self.favorites_button.setText(f"  Favorites ({count})")
         _page, start, end, _pages = page_bounds(len(visible), self.current_page, self.page_size)
         self.result_count.setText(showing_text(len(visible), start, end))
 
@@ -730,7 +682,7 @@ class CreatorsPage(QWidget):
         self.set_checked_usernames(toggle_key(self.checked_usernames, username))
 
     def select_all(self) -> None:
-        """Select every card the current niche tab / search / filters show."""
+        """Select every card the current search / filters show."""
         self.set_checked_usernames(creator.username for creator in self._filtered_creators())
 
     def unselect_all(self) -> None:
@@ -832,20 +784,6 @@ class CreatorsPage(QWidget):
         self.current_page = 1
         self.refresh_all()
 
-    def set_category(self, category: str) -> None:
-        self._leave_profile_browser()
-        self.category = category
-        self.category_buttons[category].setChecked(True)
-        self.current_page = 1
-        self.refresh_all()
-
-    def set_favorites_only(self, enabled: bool) -> None:
-        self._leave_profile_browser()
-        self.favorites_only = enabled
-        self.favorites_button.setChecked(enabled)
-        self.current_page = 1
-        self.refresh_all()
-
     # ----- pagination (v1.23.0)
     def go_to_page(self, page: int) -> None:
         page = max(1, min(page, self.total_pages()))
@@ -944,12 +882,6 @@ class CreatorsPage(QWidget):
         self.search.clear()
         self.search.blockSignals(False)
         self.search_text = ""
-        self.category = "All"
-        self.category_buttons["All"].setChecked(True)
-        self.favorites_only = False
-        self.favorites_button.blockSignals(True)
-        self.favorites_button.setChecked(False)
-        self.favorites_button.blockSignals(False)
         self.advanced_filters = AdvancedFilterState()
         self.filter_button.setProperty("active", False)
         self.filter_button.style().unpolish(self.filter_button)
@@ -1362,8 +1294,6 @@ class CreatorsPage(QWidget):
         return CreatorsViewState(
             mode=self.view_mode,
             search=self.search.text(),
-            category=self.category,
-            favorites_only=self.favorites_only,
             advanced_filters=self.advanced_filters,
             page=self.current_page,
             page_size=self.page_size,
@@ -1381,12 +1311,6 @@ class CreatorsPage(QWidget):
             self.search.setText(state.search)
             self.search.blockSignals(False)
             self.search_text = state.search.strip()
-            self.category = state.category if state.category in self.category_buttons else "All"
-            self.category_buttons[self.category].setChecked(True)
-            self.favorites_only = state.favorites_only
-            self.favorites_button.blockSignals(True)
-            self.favorites_button.setChecked(state.favorites_only)
-            self.favorites_button.blockSignals(False)
             self.advanced_filters = state.advanced_filters
             self.filter_button.setProperty("active", state.advanced_filters.is_active())
             self.filter_button.style().unpolish(self.filter_button)
@@ -1434,7 +1358,7 @@ class CreatorsPage(QWidget):
             self.restore_view_state(state)
 
     def _leave_profile_browser(self) -> None:
-        """The user changed search / chips / filters / view while the browser was open: show the new results."""
+        """The user changed search / filters / view while the browser was open: show the new results."""
         if self._restoring_view or not getattr(self, "center_stack", None) or not self.profile_browser_open:
             return
         self.profile_browser.stop()

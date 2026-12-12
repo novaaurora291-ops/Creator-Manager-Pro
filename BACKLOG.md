@@ -5,6 +5,8 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [creators] Category chip strip removed from the Creators page; niche + Favorites only via the Filter
+      Creators funnel; gallery and Creator Details top-aligned under the header (v1.39.1).
 - [x] [P1] [ui] Dropdowns / menus / submenus anchored to their control and inside the app / panel bounds (flip up,
       opposite-side submenus, capped height + scroll), app-wide via `popup_position.install` (v1.39.0).
 - [x] [P1] [ui] One platform logo mapping everywhere (neutral icon for "Platform" / "All Platforms" / Unknown), country

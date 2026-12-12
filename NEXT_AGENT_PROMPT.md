@@ -5,7 +5,18 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-13 · **Version:** 1.39.0 · **Branch:** `main`
+**Last updated:** 2026-12-13 · **Version:** 1.39.1 · **Branch:** `main`
+
+## LAST CHANGE - v1.39.1 Creators: category strip removed, niche / Favorites via Filter Creators (2026-12-13 ~02:30 PKT)
+- Owner mockup: remove the Creators chip strip ("All (N)", niche chips, "Favorites") + its scrollbar + gap; gallery
+  and Creator Details start right under the header, tops aligned; niche + Favorites only via the funnel panel.
+- `app/pages/creators.py`: strip code removed (`_build_chips` -> `_build_active_filters`, only the active-filter chips
+  row left). No `set_category` / `set_favorites_only` / `category_buttons` / `chip_scroll` any more - use
+  `page.apply_advanced_filters(AdvancedFilterState(main_niche=..., favorites_only=...))` (main_niche takes a slug, a
+  taxonomy label or a raw stored niche text). `CreatorsViewState` keeps filters only in `advanced_filters`.
+- Tests: new `tests/test_v142_creators_no_strip.py`; creator_selection / v123 / v138 moved to `apply_advanced_filters`.
+  All must-pass modules OK (see HANDOFF). Real window: `E:\ToolProjects\cmp_verify\verify142.py <scale> <mode> <outdir>`.
+- Next: v1.39.2 Asset Details layout (queued by the owner); test_v131 hang; BACKLOG.
 
 ## LAST CHANGE - v1.39.0 App-wide icons and popup placement + Reports filters / date popover (2026-12-13 ~00:20 PKT)
 - Owner asks (Roman Urdu): correct platform logos / country flags / field icons everywhere; every dropdown, menu and

@@ -188,14 +188,16 @@ class CreatorSelectionTests(unittest.TestCase):
 
     def test_select_all_uses_filtered_results_only(self):
         page = self._page()
-        page.set_category("Fashion")
+        from app.widgets.advanced_filter import AdvancedFilterState
+
+        page.apply_advanced_filters(AdvancedFilterState(main_niche="Fashion"))  # v1.39.1: niche via the funnel
         page.select_all()
         self.assertEqual(page.checked_usernames, {"@sana.style", "@fadestudio", "@styleguru"})
         self.assertEqual(page.selected_count.text(), "3 selected")
-        page.search.setText("style")  # niche tab + search
+        page.search.setText("style")  # niche filter + search
         page.select_all()
         self.assertEqual(page.checked_usernames, {"@sana.style", "@styleguru"})
-        page.set_category("All")
+        page.apply_advanced_filters(AdvancedFilterState())
         self.assertEqual(page.checked_usernames, {"@sana.style", "@styleguru"})
         page.search.setText("")
         menu = page.selection_menu(None)

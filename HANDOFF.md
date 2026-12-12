@@ -6,9 +6,32 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-13 00:20 PKT
-**Version:** 1.39.0
+**Last updated:** 2026-12-13 02:30 PKT
+**Version:** 1.39.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.39.1 Creators: category strip removed, niche / Favorites via Filter Creators (2026-12-13 ~02:30 PKT)
+
+**Maqsad (owner mockup):** Creators page ke header ke neeche wali poori category chip strip ("All (N)", niche chips,
+"Favorites") + uska horizontal scrollbar + extra gap hatao; Grid / List aur Creator Details header ke foran neeche,
+tops aligned. Niche aur Favorites filter sirf Filter Creators (funnel) panel se.
+
+**Kya hua (DONE, pushed):**
+- `app/pages/creators.py`: strip ka sara code nikala (`_build_chips` -> `_build_active_filters` jisme sirf active-filter
+  chips row bachi; `chip_scroll`, `category_buttons`, `favorites_button`, `set_category`, `set_favorites_only`,
+  page-level `category` / `favorites_only`, `CreatorsViewState.category / favorites_only`, `refresh_counts` ke chip
+  counts). Filtering ab sirf `advanced_filters` se (Main Niche = DB taxonomy `matches_main_niche`, Favorites =
+  `favorites_only` -> `creator.favorite`). Funnel panel mein "Favorites / Favorite Creators Only" aur "Main Niche"
+  pehle se the - Apply / Reset / Clear Filters / active chips / funnel active state sab un ko handle karte hain.
+- `theme.qss` ke `CategoryChip` / `FavoriteChip` / `CategoryScroll` styles rakhe (Video Manager + My Assets use karte).
+
+**Verification:** test_v142_creators_no_strip 5/5 + creator_selection + v123 = 27 OK; smoke + creator_picker + v127 +
+v129_filter_taxonomy 64 OK; v135-v137 40 OK; v138-v140 36 OK; v141_* 48 OK. Real window
+`E:\ToolProjects\cmp_verify\verify142.py` (repo ke bahar, sirf app widgets grab): 100 % max + restored, 125 % restored,
+150 % max - strip nahi, gallery top == details top, gap 10-17 px. Shots `E:\ToolProjects\cmp_shots_v1392\` (repo mein nahi).
+
+**Pending / risks:** test_v131 `test_x_click_does_not_navigate` hang (pre-existing). Niche filter ab DB taxonomy
+mapping use karta hai (strip exact niche text match karti thi) - jaan boojh kar, funnel jaisa.
 
 ## LAST CHANGE - v1.39.0 App-wide icons and popup placement + Reports filters / date popover (2026-12-13 ~00:20 PKT)
 
