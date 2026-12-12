@@ -7,14 +7,12 @@ No demo values are shown: an empty database shows zeros and empty states.
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QSize, QStandardPaths, Qt, QTimer, Signal
+from PySide6.QtCore import QSize, QStandardPaths, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QPixmap
 from PySide6.QtWidgets import (
-    QDateEdit,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QFormLayout,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -30,7 +28,6 @@ from PySide6.QtWidgets import (
 
 from app import ui_scale
 from app.services.report_export import (
-    DATE_PRESETS,
     DEFAULT_PRESET,
     ReportData,
     ReportFilters,
@@ -40,9 +37,19 @@ from app.services.report_export import (
     format_count,
     format_money,
     format_timestamp,
+    preset_label,
 )
 from app.storage.library_store import LibraryStore
+from app.resources.icons import install_value_icons
 from app.widgets.common import Card, ElidedLabel
+from app.widgets.report_controls import (
+    DateRangePopover,
+    DateTriggerButton,
+    ReportVideoThumb,
+    asset_icon,
+    creator_icon,
+    preset_range,
+)
 from app.widgets.reports import (
     STATUS_STYLE,
     ActionTile,
@@ -56,7 +63,6 @@ from app.widgets.reports import (
     StatusPill,
     StatusTile,
     SummaryCard,
-    VideoThumb,
     colored_text,
     platform_cell,
     rpixmap,
@@ -72,32 +78,6 @@ SUMMARY_CARDS = (
     ("assets", "Total Assets", "layers", "#E9F7D4", "#3D6E12"),
     ("earnings", "Monthly Avg. Earnings", "money-bag", "#FDEFD2", "#9A5B00"),
 )
-
-
-class CustomRangeDialog(QDialog):
-    def __init__(self, start: date | None, end: date | None, parent: QWidget | None = None):
-        super().__init__(parent)
-        self.setWindowTitle("Custom date range")
-        self.setModal(True)
-        layout = QVBoxLayout(self)
-        form = QFormLayout()
-        today = QDate.currentDate()
-        self.start = QDateEdit(QDate(start) if start else today.addDays(-29))
-        self.end = QDateEdit(QDate(end) if end else today)
-        for edit in (self.start, self.end):
-            edit.setCalendarPopup(True)
-            edit.setDisplayFormat("d MMM yyyy")
-            edit.setMaximumDate(today.addYears(5))
-        form.addRow("From", self.start)
-        form.addRow("To", self.end)
-        layout.addLayout(form)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
-
-    def values(self) -> tuple[date, date]:
-        return self.start.date().toPython(), self.end.date().toPython()
 
 
 class SyncHistoryDialog(QDialog):
@@ -217,13 +197,14 @@ class ReportsPage(QWidget):
 
         actions = QHBoxLayout()
         actions.setSpacing(12)
-        self.preset_combo = ChevronCombo("calendar")
-        self.preset_combo.setObjectName("RptPresetCombo")
-        self.preset_combo.addItems(DATE_PRESETS)
-        self.preset_combo.setCurrentText(DEFAULT_PRESET)
-        self.preset_combo.setFixedSize(240, 42)
-        self.preset_combo.activated.connect(lambda _index: self._preset_chosen(self.preset_combo.currentText()))
-        actions.addWidget(self.preset_combo)
+        # v1.39.0: a button that opens the shared date popover (was a preset combo + a floating dialog)
+        self.preset_button = DateTriggerButton("RptPresetButton")
+        self.preset_button.setText(preset_label(DEFAULT_PRESET))
+        self.preset_button.setFixedSize(240, 42)
+        self.preset_button.clicked.connect(lambda: self.open_date_popover(self.preset_button))
+        actions.addWidget(self.preset_button)
+        self.date_popover = DateRangePopover(self)
+        self.date_popover.applied.connect(self._date_applied)
         self.export_button = QPushButton("Export Report")
         self.export_button.setObjectName("RptExportButton")
         self.export_button.setIcon(QPixmap(rpixmap("file-export", "#171717", 22, 1.9)))
@@ -250,9 +231,11 @@ class ReportsPage(QWidget):
         self.filter_layout.setHorizontalSpacing(12)
         self.filter_layout.setVerticalSpacing(10)
         self.platform_combo = ChevronCombo()
+        install_value_icons(self.platform_combo, "platform", 20)   # v1.39.0: layers + brand logos (refilled later)
         self.creator_combo = ChevronCombo()
         self.asset_combo = ChevronCombo()
         for combo in (self.platform_combo, self.creator_combo, self.asset_combo):
+            combo.setIconSize(QSize(20, 20))   # v1.39.0: the picked option's logo / avatar shows in the closed field
             combo.setFixedHeight(40)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             combo.activated.connect(lambda _index: self._filters_changed())
@@ -264,7 +247,7 @@ class ReportsPage(QWidget):
         self.range_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.range_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.range_button.setToolTip("Pick a custom date range")
-        self.range_button.clicked.connect(self.pick_custom_range)
+        self.range_button.clicked.connect(lambda: self.open_date_popover(self.range_button))
         self.clear_button = QPushButton("Clear Filters")
         self.clear_button.setObjectName("RptClearButton")
         self.clear_button.setIcon(QPixmap(rpixmap("refresh", "#171717", 20, 2.0)))
@@ -294,7 +277,13 @@ class ReportsPage(QWidget):
             fill(self.creator_combo, "All Creators", [(c, c) for c in report.creator_names], self.filters.creator)
             fill(self.asset_combo, "All Assets", [(name, asset_id) for asset_id, name in report.asset_choices],
                  self.filters.asset_id)
-            self.preset_combo.setCurrentText(self.filters.preset)
+            # v1.39.0: saved profile avatars / channel pictures (initials circle when missing), outline for "All"
+            for index in range(self.creator_combo.count()):
+                self.creator_combo.setItemIcon(index, creator_icon(self.creator_combo.itemData(index),
+                                                                   report.creator_photos))
+            for index in range(self.asset_combo.count()):
+                self.asset_combo.setItemIcon(index, asset_icon(self.asset_combo.itemData(index), report.asset_photos))
+            self.preset_button.setText(preset_label(self.filters.preset))
             self.range_button.setText(report.period.range_text)
         finally:
             self._updating = False
@@ -314,23 +303,23 @@ class ReportsPage(QWidget):
         self.filters = ReportFilters(**values)
         self.refresh()
 
-    def _preset_chosen(self, preset: str) -> None:
-        if preset == "Custom":
-            if not self.pick_custom_range():
-                self.preset_combo.setCurrentText(self.filters.preset)
-            return
-        self.set_filters(preset=preset)
+    def applied_range(self) -> tuple[date, date]:
+        """Inclusive first / last day of the applied range (today for "All Time")."""
+        period = self.report.period if self.report else self.filters.period()
+        if not period.bounded:
+            return preset_range(self.filters.preset)
+        return period.start.date(), (period.end - timedelta(days=1)).date()
 
-    def pick_custom_range(self) -> bool:
-        period = self.report.period if self.report else None
-        start = period.start.date() if period and period.start else None
-        end = (period.end - timedelta(days=1)).date() if period and period.end else None
-        dialog = CustomRangeDialog(start, end, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return False
-        first, last = dialog.values()
-        self.set_filters(preset="Custom", custom_start=first, custom_end=last)
-        return True
+    def open_date_popover(self, anchor: QWidget) -> None:
+        """v1.39.0: the ONE date popover, anchored under the header button or the filter-row range field."""
+        first, last = self.applied_range()
+        self.date_popover.open_for(anchor, self.filters.preset, first, last)
+
+    def _date_applied(self, preset: str, first: date, last: date) -> None:
+        if preset == "Custom":
+            self.set_filters(preset="Custom", custom_start=first, custom_end=last)
+        else:
+            self.set_filters(preset=preset, custom_start=None, custom_end=None)
 
     def clear_filters(self) -> None:
         self.filters = ReportFilters()
@@ -476,7 +465,7 @@ class ReportsPage(QWidget):
             title.setObjectName("RptTableText")
             creator = ElidedLabel(video.creator_username or "-")
             creator.setObjectName("RptTableText")
-            rows.append([str(index), VideoThumb(video.thumbnail_path, video.platform), title, creator,
+            rows.append([str(index), ReportVideoThumb(video), title, creator,   # v1.39.0: real cached thumbnail
                          platform_cell(video.platform, show_name=False), format_count(video.views),
                          format_count(video.likes), OpenLinkButton(video.url)])
         table.set_rows(rows)

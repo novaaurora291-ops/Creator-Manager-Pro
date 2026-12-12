@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.resources import icons as _icons
-from app.resources.icons import icon, pixmap
+from app.resources.icons import icon, pixmap, platform_icon, platform_pixmap
 from app.services import import_queue as iq
 from app.services.import_links import LinkError, LinkReport, analyze_links, extract_links_from_file, split_entries
 from app.storage import import_queue_store as qs
@@ -45,12 +45,6 @@ from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, IconLabel
 from app.widgets.gemini_card import ToggleSwitch
 
-PLATFORM_ICONS = {
-    "instagram": ("instagram", "#E1306C"),
-    "tiktok": ("tiktok", "#171717"),
-    "youtube": ("youtube", "#FF0000"),
-    "facebook": ("facebook", "#1877F2"),
-}
 STATUS_PILLS = {
     qs.ADDED: ("Added", "added", "check-circle"),
     qs.UPDATED: ("Updated", "added", "check-circle"),
@@ -237,8 +231,7 @@ class CreatorCell(QWidget):
         self._photo = None
 
     def set_row(self, row: qs.ImportRow, display: str) -> None:
-        name, color = PLATFORM_ICONS.get(row.platform, ("info", "#A3A39B"))
-        self.platform.setPixmap(icon(name, color, 18).pixmap(18, 18))
+        self.platform.setPixmap(platform_pixmap(row.platform, 18))   # v1.39.0: shared brand logo / neutral "?"
         self.handle.setText(display)
         tip = row.display_name or ""
         self.handle.setToolTip(f"{tip}\n{row.url or row.raw}".strip())  # after setText (ElidedLabel sets a tooltip)
@@ -907,8 +900,7 @@ class BulkImportPanel(QWidget):
         for index, row in enumerate(rows):
             number = QTableWidgetItem(str(index + 1))
             number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            name, color = PLATFORM_ICONS.get(row.platform, ("info", "#A3A39B"))
-            url = QTableWidgetItem(icon(name, color, 18), row.url or row.raw)
+            url = QTableWidgetItem(platform_icon(row.platform, 18), row.url or row.raw)   # v1.39.0 shared mapping
             self.url_table.setItem(index, 0, number)
             self.url_table.setItem(index, 1, url)
             self._url_rows[row.id] = index

@@ -92,9 +92,8 @@ CREATOR_RECORDS = [
     Creator("@heartbraids.kids", "Female Kids Styles", "106K", "680K", 21, 5, 1, joined="13 Feb 2025", sub_niches=("Heart Braids", "Box Braids Kids"), audio_types=AUDIO_TYPES),
 ]
 
-# v1.37.0: the dataclass no longer defaults to Instagram; the fictional demo creators keep their stated platform.
-CREATORS = [creator if creator.platform else replace(creator, platform="Instagram") for creator in CREATORS]
-CREATOR_RECORDS = [creator if creator.platform else replace(creator, platform="Instagram") for creator in CREATOR_RECORDS]
+# v1.37.0: the dataclass no longer defaults to Instagram. v1.39.0: neither does the demo data - a demo creator
+# without a stated platform shows the neutral "Unknown" badge like any other unconfirmed creator.
 
 GENERAL_CREATOR_CATEGORIES = ["Comedy", "Fashion", "Tech", "Food", "Fitness", "Travel", "Motivation"]
 CREATOR_CATEGORIES = [*HAIR_NICHES, *GENERAL_CREATOR_CATEGORIES]

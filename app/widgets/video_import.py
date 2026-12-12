@@ -50,7 +50,7 @@ from PySide6.QtWidgets import (
 
 from app.pages.creator_dialog import CreatorComboBox
 from app.widgets.creator_picker import CreatorPicker
-from app.resources.icons import icon, pixmap
+from app.resources.icons import icon, platform_pixmap
 from app.services import video_import as vi
 from app.widgets.common import Pill
 from app.widgets.niche_fields import AccentCheckBox
@@ -73,10 +73,6 @@ STATE_PILLS = {
     "Skipped": ("#F4F4EF", "#8A8A80"),
 }
 SHORT_PLATFORM = {"Instagram": "IG", "TikTok": "TikTok", "YouTube": "YT", "Facebook": "FB"}
-PLATFORM_ICONS = {
-    "Instagram": ("instagram", "#D6336C"), "TikTok": ("tiktok", "#111111"),
-    "YouTube": ("youtube", "#E62117"), "Facebook": ("facebook", "#1877F2"),
-}
 COLUMNS = ("", "Video", "Views", "Likes", "Video Status", "Creator", "Result")
 COLUMN_WIDTHS = (46, 0, 64, 60, 110, 236, 116)   # 0 = stretch
 FILTERS = (("all", "All"), ("ready", "Ready"), ("needs", "Needs creator"), ("duplicate", "Duplicate"))
@@ -593,9 +589,8 @@ class VideoImportDialog(QDialog):
         layout.addWidget(title)
         source = QHBoxLayout()
         source.setSpacing(6)
-        name, color = PLATFORM_ICONS.get(row.platform, ("link", "#77776F"))
         logo = QLabel()
-        logo.setPixmap(pixmap(name, color, 14))
+        logo.setPixmap(platform_pixmap(row.platform, 14))   # v1.39.0: shared brand logo / neutral "?"
         logo.setFixedSize(14, 14)
         source.addWidget(logo)
         host = vi.url_key(row.url).split("/")[0] if row.url else "no link"

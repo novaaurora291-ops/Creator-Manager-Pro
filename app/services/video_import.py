@@ -652,7 +652,7 @@ def build_rows(sheet: Sheet, mapping: dict[str, int | None], options: list[Creat
         match = match_creator(creator_text, url, platform, options)
         row = ImportRow(index, title, url, parse_metric(_cell(raw, mapping.get("views")) or None),
                         parse_metric(_cell(raw, mapping.get("likes")) or None), download, upload,
-                        platform or "Instagram", creator_text, match, match.option)
+                        platform, creator_text, match, match.option)   # v1.39.0: "" = unknown, never a guess
         if not title and not url:
             continue
         key = url_key(url) if url else ""

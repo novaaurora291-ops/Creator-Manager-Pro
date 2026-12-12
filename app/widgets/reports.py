@@ -1,10 +1,9 @@
 """Widgets for the Reports page (styles live in app/styles/reports.qss)."""
 
 from functools import lru_cache
-from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtCore import QByteArray, QRectF, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QPainter, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QComboBox,
@@ -72,10 +71,11 @@ def rpixmap(name: str, color: str = "#171717", size: int = 20, stroke: float = 1
 
 
 def platform_pixmap(platform: str, size: int = 22) -> QPixmap:
-    from app.widgets.assets import platform_logo
+    from app.resources.icons import platform_pixmap as shared_platform_pixmap
+    from app.services.platforms import normalize_platform
 
-    if platform in PLATFORM_COLORS:
-        return platform_logo(platform, size)
+    if normalize_platform(platform) or not platform:   # v1.39.0: shared mapping (brand logo / neutral "?")
+        return shared_platform_pixmap(platform, size)
     # unknown platform: neutral initial badge
     image = QPixmap(size * 2, size * 2)
     image.setDevicePixelRatio(2)
@@ -546,40 +546,6 @@ class OpenLinkButton(QPushButton):
     def open(self) -> None:
         if self.url:
             QDesktopServices.openUrl(QUrl.fromUserInput(self.url))
-
-
-class VideoThumb(QLabel):
-    def __init__(self, path: str, platform: str, parent: QWidget | None = None):
-        super().__init__(parent)
-        width, height = 46, 24  # v1.34.0 (was 58 x 30): fits the compact 28 px rows
-        self.setFixedSize(width, height)
-        image = QPixmap(width * 2, height * 2)
-        image.setDevicePixelRatio(2)
-        image.fill(Qt.GlobalColor.transparent)
-        p = QPainter(image)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        clip = QPainterPath()
-        clip.addRoundedRect(QRectF(0, 0, width, height), 5, 5)
-        p.setClipPath(clip)
-        source = QPixmap(path) if path and Path(path).is_file() else QPixmap()
-        if not source.isNull():
-            scaled = source.scaled(width * 2, height * 2, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                   Qt.TransformationMode.SmoothTransformation)
-            scaled.setDevicePixelRatio(2)
-            p.drawPixmap(QPointF((width - scaled.width() / 2) / 2, (height - scaled.height() / 2) / 2), scaled)
-        else:
-            accent, soft = PLATFORM_COLORS.get(platform, DEFAULT_PLATFORM_COLOR)
-            gradient = QLinearGradient(0, 0, width, height)
-            gradient.setColorAt(0, QColor(soft))
-            gradient.setColorAt(1, QColor(accent).lighter(135))
-            p.fillRect(QRectF(0, 0, width, height), gradient)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 220))
-            c = QPointF(width / 2, height / 2)
-            p.drawPolygon(QPolygonF([c + QPointF(-4, -6), c + QPointF(-4, 6), c + QPointF(6, 0)]))
-        p.end()
-        self.setPixmap(image)
 
 
 class EarningCard(QFrame):

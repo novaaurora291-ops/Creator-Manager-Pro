@@ -52,6 +52,7 @@ from app.resources.icons import icon
 from app.services import video_import as vi
 from app.services.clipboard_import import READY, ClipboardImportController, ImportItem, ImportResult
 from app.services.import_links import parse_count
+from app.services.platforms import canonical_platform
 from app.storage.creator_store import creator_store, display_username, normalize_username
 from app.storage.library_store import library_store
 from app.widgets.common import IconLabel
@@ -235,7 +236,9 @@ class VideosPage(QWidget):
         for username in usernames:
             creator = creator_for(username)
             photo = creator_photo(creator, username)
-            options.append(vi.CreatorOption(normalize_username(username), username, creator.platform or "Instagram",
+            # v1.39.0: no Instagram guess - saved platform, else the profile URL's, else "" (neutral icon)
+            platform = canonical_platform(getattr(creator, "platform", ""), getattr(creator, "profile_url", ""))
+            options.append(vi.CreatorOption(normalize_username(username), username, platform,
                                             getattr(creator, "id", None), name=photo.name,
                                             photo_path=photo.photo_path, palette=photo.palette))
         return options

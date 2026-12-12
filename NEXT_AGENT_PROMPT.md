@@ -5,7 +5,35 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-12 · **Version:** 1.38.2 · **Branch:** `main`
+**Last updated:** 2026-12-13 · **Version:** 1.39.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.39.0 App-wide icons and popup placement + Reports filters / date popover (2026-12-13 ~00:20 PKT)
+- Owner asks (Roman Urdu): correct platform logos / country flags / field icons everywhere; every dropdown, menu and
+  submenu anchored to its control and inside the app / dialog bounds (flip up / opposite side, capped height +
+  scroll, keyboard / Escape / outside click); Reports: logos / avatars in the filter menus, ONE date popover for the
+  header button and the filter-row range field (replaces the Custom date range dialog), real Top 5 thumbnails.
+- Root cause of the menus: Fusion opens a combo list over the control at the current item, so it left the Filter
+  Creators panel. Fix: `app/widgets/popup_position.py` (pure geometry + one app-wide event filter installed in
+  `main.py`; `mark_bounds(widget)` for panel bounds) and `combobox-popup: 0` in `theme.qss`. Custom Qt.Popup
+  dropdowns (creator filter, creator picker, niche cascade) call `dropdown_rect` / `popup_bounds` directly.
+- Icons: `app/resources/icons.py` (platform logo / neutral outline / country pixmaps), `app/resources/flags.py`
+  (code-drawn SVG flags), `app/services/countries.py` (name -> ISO). Instagram fallbacks removed (`videos.py`,
+  `asset_import.py`, `video_import.py`, `sample_data.py`) -> neutral Unknown.
+- Reports: `app/widgets/report_controls.py` (`DateRangePopover`, `MiniCalendar`, `ReportVideoThumb`, creator / asset
+  icons), `app/pages/reports.py`, `app/widgets/reports.py`, `app/services/report_export.py` (`POPOVER_PRESETS`,
+  "Today", `CUSTOM_LABEL`, `creator_photos` / `asset_photos`), `app/styles/reports.qss`.
+- Tests (offscreen, fresh temp CMP_DATA_DIR each, module subsets with timeouts): v141_icons 16, v141_popups 18,
+  v141_reports 14, creator_picker, v123, v127, smoke, v135-v140, reports, asset_*, assets_multiselect, v126,
+  bulk_import(+v110), link_creators, link_manage, video_import(+downloader) - all OK. test_v131: 14 ok, then
+  `MainWindowLinkedCreatorNavigationTests.test_x_click_does_not_navigate` HANGS - also on base 92964ab, so
+  pre-existing (next agent: investigate, likely a real modal after the accepted unlink in MainWindow).
+- Real-window check: `E:\ToolProjects\cmp_verify\verify141.py <scale> <maximized|restored> <outdir>` (outside the
+  repo; grabs ONLY the app's own widgets - never a desktop capture). Run with a fresh temp CMP_DATA_DIR and
+  `QT_SCALE_FACTOR` = 1 / 1.25 / 1.5 (Windows scaling EMULATED, not the real display setting). All six combinations
+  pass: menus + popovers below their control and inside the window (header popover shifts left to fit), keyboard /
+  Escape / outside click, Custom Range label, Top 5 thumbnails. Shots in `E:\ToolProjects\cmp_shots_v139\`.
+- Never write the owner's real data dir (`%LOCALAPPDATA%\CreatorManagerPro`); full discover still stalls in test_v129.
+- Next: owner check on the real 125 / 150 % Windows setting; fix the test_v131 hang; then BACKLOG.
 
 ## LAST CHANGE - v1.38.2 Profile browser shows the desktop web (Facebook desktop layout) (2026-12-12 ~08:30 PKT)
 - Bug (owner screenshot): Creators > Open Creator Page showed Facebook (@absopretty) in the MOBILE layout

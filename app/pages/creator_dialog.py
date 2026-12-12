@@ -52,7 +52,7 @@ from app.data.sample_data import (
     HAIR_NICHES,
     Creator,
 )
-from app.resources.icons import icon, platform_pixmap
+from app.resources.icons import icon, install_value_icons, platform_pixmap
 from app.services.platforms import PLATFORM_LABELS, platform_from_url, platform_key, platform_label
 from app.services.creator_analysis import AnalysisError, CreatorAnalysis, analyze_creator
 from app.services.instagram_profile import (
@@ -501,7 +501,7 @@ class CreatorDialog(QDialog):
         self.import_platform = CreatorComboBox()
         self.import_platform.setObjectName("FormField")
         self.import_platform.addItems(CREATOR_PLATFORMS)
-        self.import_platform.setItemIcon(0, icon("instagram", "#E1306C", 18))
+        install_value_icons(self.import_platform, "platform")   # v1.39.0: every option's brand logo, not just item 0
         self.import_platform.setMinimumHeight(40)
         self.import_platform.setMinimumWidth(170)
         url_label = QLabel("Profile URL or username")
@@ -657,9 +657,11 @@ class CreatorDialog(QDialog):
         self.audio_input.setPlaceholderText("Select audio type")
         self.audio_badge = AiBadge()
         self.platform_input = self._combo(CREATOR_PLATFORMS, "platform")
+        install_value_icons(self.platform_input, "platform")      # v1.39.0: shared logo mapping (options + value)
         self.platform_input.currentTextChanged.connect(self._update_handle_preview)
         self.import_platform.currentTextChanged.connect(self._update_handle_preview)   # v1.37.0 preview badge
         self.country_input = self._combo([COUNTRY_UNKNOWN, *CREATOR_COUNTRIES], "country", editable=True)
+        install_value_icons(self.country_input, "country")        # v1.39.0: flags (Unknown / Other: neutral flag)
         self.country_badge = AiBadge()
         self.country_note = QLabel()
         self.country_note.setObjectName("FieldNote")

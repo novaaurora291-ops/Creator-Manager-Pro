@@ -58,6 +58,66 @@ QPushButton#RptRangeField {
     text-align: left;
 }
 QPushButton#RptRangeField:hover { border-color: #C9DE9E; background: #FFFFFF; }
+
+/* v1.39.0: header date button + the shared date popover (owner's mockup image-93af6c65a143) */
+QPushButton#RptPresetButton {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 8px;
+    padding: 4px 38px 4px 14px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #171717;
+    text-align: left;
+}
+QPushButton#RptPresetButton:hover { border-color: #C9DE9E; }
+QFrame#RptDatePopover {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 12px;
+}
+QFrame#RptDateDivider { background: #ECECE6; border: none; }
+QPushButton#RptDatePreset {
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 14px;
+    color: #171717;
+    text-align: left;
+}
+QPushButton#RptDatePreset:hover { background: #F6F6F1; }
+QPushButton#RptDatePreset:checked { background: #EEF8D6; font-weight: 600; }
+QPushButton#RptDatePreset:focus { border: 1px solid #C9DE9E; }
+QLabel#RptDateCaption { font-size: 13px; color: #4A4A44; }
+QLineEdit#RptDateEdit {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 8px;
+    padding: 5px 34px 5px 10px;
+    font-size: 13px;
+    color: #171717;
+}
+QLineEdit#RptDateEdit:focus { border-color: #B6D878; }
+QPushButton#RptDateCancel {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 8px;
+    padding: 5px 16px;
+    font-size: 14px;
+    color: #171717;
+}
+QPushButton#RptDateCancel:hover { border-color: #C9DE9E; }
+QPushButton#RptDateApply {
+    background: #D7FF4A;
+    border: 1px solid #CDEE45;
+    border-radius: 8px;
+    padding: 5px 18px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #111111;
+}
+QPushButton#RptDateApply:hover { background: #CBF53A; }
 QPushButton#RptClearButton {
     background: #FFFFFF;
     border: 1px solid #E3E3DC;

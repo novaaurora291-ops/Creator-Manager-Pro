@@ -59,7 +59,7 @@ from app.data.asset_data import (
 from app.data.sample_data import CREATOR_COUNTRIES, CREATOR_NICHES
 from app.data.video_data import VIDEO_CREATORS
 from app.pages.creator_dialog import CreatorComboBox
-from app.resources.icons import icon
+from app.resources.icons import icon, install_value_icons
 from app.widgets.assets import AssetCard, AssetDetailsPanel, AssetGridHost, open_asset_url
 from app.widgets.common import ElidedLabel, IconLabel, IconTile, ProgressRing
 
@@ -98,6 +98,8 @@ class AssetForm(QScrollArea):
         self.status = self._combo(ASSET_STATUSES)
         self.niche = self._combo(list(CREATOR_NICHES))
         self.country = self._combo(list(CREATOR_COUNTRIES))
+        install_value_icons(self.platform, "platform")   # v1.39.0: shared logo / flag mapping
+        install_value_icons(self.country, "country")
         self.followers = self._spin(100_000_000, 1000)
         self.earnings = self._spin(10_000_000, 50, "$ ")
         self.email = self._line("contact@example.com")
@@ -666,7 +668,8 @@ class AssetsPage(QWidget):
         self.platform_combo = CreatorComboBox()
         self.platform_combo.setObjectName("FilterComboBox")
         self.platform_combo.addItems(["All Platforms", *ASSET_PLATFORMS])
-        self.platform_combo.setFixedSize(138, 36)
+        install_value_icons(self.platform_combo, "platform")   # v1.39.0: layers + brand logos
+        self.platform_combo.setFixedSize(160, 36)               # room for the 16 px icon ("All Platforms" never clips)
         self.platform_combo.currentTextChanged.connect(self.set_platform)
         self.type_combo = CreatorComboBox()
         self.type_combo.setObjectName("FilterComboBox")

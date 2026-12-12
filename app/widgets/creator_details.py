@@ -30,10 +30,10 @@ from app import ui_scale
 
 from app.data.sample_data import CREATOR_VIDEO_LIBRARY, Creator
 from app.resources.artwork import video_thumbnail
-from app.resources.icons import icon, pixmap, platform_pixmap
+from app.resources.icons import country_pixmap, icon, pixmap, platform_pixmap
 from app.services.platforms import creator_platform, platform_label
 from app.widgets.avatar import CreatorAvatar
-from app.widgets.common import ElidedLabel, IconLabel, Pill, ViewAllButton
+from app.widgets.common import ElidedLabel, IconLabel, IconValueLabel, Pill, ViewAllButton
 from app.widgets.creator_cards import StatusBadge, niche_badge
 
 
@@ -99,7 +99,7 @@ class CreatorDetailsPanel(QFrame):
         ("tag", "Main Niche", "niche"),
         ("tag", "Sub-Niches", "sub_niches"),
         ("volume", "Audio Type", "audio_types"),
-        ("instagram", "Platform", "platform"),
+        ("layers", "Platform", "platform"),      # v1.39.0: neutral field icon; the logo sits by the value
         ("map-pin", "Country", "country"),
         ("check-circle", "Status", "status"),
         ("calendar", "Joined Date", "joined"),
@@ -422,9 +422,8 @@ class CreatorDetailsPanel(QFrame):
         self.info_icons = {}
         for row, (icon_name, label, key) in enumerate(self.INFO_ROWS):
             row_icon = IconLabel(icon_name, 17, "#3F3F3A")
-            if key == "platform":   # v1.37.0: the creator's own platform icon (set in set_creator), never Instagram
+            if key == "platform":
                 row_icon.setObjectName("CreatorInfoPlatformIcon")
-                row_icon.setPixmap(platform_pixmap("", 17))
             grid.addWidget(row_icon, row, 0, alignment=Qt.AlignmentFlag.AlignVCenter)
             self.info_icons[key] = row_icon
             caption = QLabel(label)
@@ -437,7 +436,9 @@ class CreatorDetailsPanel(QFrame):
                 grid.addWidget(self.info_status, row, 2, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             else:
                 multiline = key in ("sub_niches", "audio_types")
-                value = QLabel("—") if multiline else ElidedLabel("—")
+                # v1.39.0: Platform / Country show the brand logo / flag right before the value text
+                value = QLabel("—") if multiline else (IconValueLabel("—") if key in ("platform", "country")
+                                                         else ElidedLabel("—"))
                 value.setObjectName("CreatorInfoValue")
                 value.setMinimumWidth(0)
                 if multiline:
@@ -545,7 +546,8 @@ class CreatorDetailsPanel(QFrame):
         self.avatar.picture.set_placeholder(creator.avatar)
         platform = creator_platform(creator)   # v1.37.0: saved platform -> profile URL -> "" (neutral, "Unknown")
         self.avatar.set_platform(platform)
-        self.info_icons["platform"].setPixmap(platform_pixmap(platform, 17))
+        self.info_values["platform"].set_value_pixmap(platform_pixmap(platform, 16))   # v1.39.0 logo by the value
+        self.info_values["country"].set_value_pixmap(country_pixmap(creator.country or "Unknown", 16))
         if creator.photo_path:
             self.avatar.set_image(creator.photo_path)
         else:

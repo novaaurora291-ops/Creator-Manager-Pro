@@ -22,7 +22,7 @@ Clicking the filter button opens a dropdown directly below it (320 px wide)::
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 from app.resources.icons import icon, pixmap
 from app.services import video_import as vi
 from app.storage.creator_store import normalize_username
+from app.widgets import popup_position
 from app.widgets.creator_picker import BRAND_KEYS, creator_avatar
 
 ALL_LABEL = "All Creators"
@@ -418,13 +419,12 @@ class CreatorFilterButton(QPushButton):
         self.popup.search.clear()
         self.popup.search.blockSignals(False)
         self.popup.refilter("")
-        below = self.mapToGlobal(QPoint(0, self.height() + 4))   # directly below the button, left edges aligned
-        x, y = below.x(), below.y()
-        screen = self.screen().availableGeometry() if self.screen() else None
-        if screen is not None:
-            x = max(screen.left(), min(x, screen.right() - self.popup.width()))
-            if y + self.popup.height() > screen.bottom():
-                y = self.mapToGlobal(QPoint(0, 0)).y() - self.popup.height() - 4
+        # v1.39.0: shared placement - under the button (left edges aligned), above it when there is too little room
+        # below, shifted to stay inside the app window
+        self.popup.adjustSize()
+        size = (self.popup.width(), self.popup.height())
+        (x, y, _w, _h), _side = popup_position.place_dropdown(self, size, gap=4, match_width=False,
+                                                               min_height=size[1])
         self.popup.move(x, y)
         self.setDown(True)
         self.popup.show()

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.resources.icons import icon
+from app.resources.icons import icon, install_value_icons
 from app.services import asset_import as ai
 from app.services.import_links import parse_count
 from app.widgets.assets import avatar_pixmap
@@ -143,6 +143,7 @@ class AssetEditDialog(QDialog):
         self.followers = self._line(followers, "e.g. 125K or 125,000 (empty = Unknown)")
         self.niche = self._combo([ai.UNKNOWN, *CREATOR_NICHES], row.niche or ai.UNKNOWN)
         self.country = self._combo([ai.UNKNOWN, *CREATOR_COUNTRIES], row.country or ai.UNKNOWN)
+        install_value_icons(self.country, "country")   # v1.39.0: flags (Unknown: neutral flag)
         for label, widget in (("Name", self.name), ("Handle", self.handle), ("Followers", self.followers),
                               ("Niche", self.niche), ("Country", self.country)):
             caption = QLabel(label)

@@ -1,5 +1,5 @@
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QColor, QCursor, QPainter, QPen
+from PySide6.QtCore import QPointF, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
@@ -55,6 +55,67 @@ class ElidedLabel(QLabel):
     def _update_text(self) -> None:
         available = max(0, self.width())
         super().setText(self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideRight, available))
+
+
+class IconValueLabel(ElidedLabel):
+    """v1.39.0: an elided value with a small icon (platform logo / country flag) drawn right before the text.
+
+    Creator Details puts it in the right-hand value column: ``(logo) YouTube`` stays right-aligned, the icon moves
+    with the text, and the text elides before it would push the icon out.
+    """
+
+    GAP = 6
+
+    def value_pixmap(self) -> QPixmap | None:
+        return getattr(self, "_value_pixmap", None)
+
+    def set_value_pixmap(self, image: QPixmap | None) -> None:
+        self._value_pixmap = image if image is not None and not image.isNull() else None
+        self._update_text()
+        self.updateGeometry()
+        self.update()
+
+    def _icon_room(self) -> int:
+        image = self.value_pixmap()
+        return 0 if image is None else round(image.deviceIndependentSize().width()) + self.GAP
+
+    def _update_text(self) -> None:
+        available = max(0, self.width() - self._icon_room())
+        QLabel.setText(self, self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideRight, available))
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt name
+        hint = super().sizeHint()
+        image = self.value_pixmap()
+        if image is None:
+            return hint
+        size = image.deviceIndependentSize()
+        return QSize(self.fontMetrics().horizontalAdvance(self._full_text) + self._icon_room() + 2,
+                     max(hint.height(), round(size.height())))
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt name
+        image = self.value_pixmap()
+        if image is None:
+            super().paintEvent(event)
+            return
+        rect = self.contentsRect()
+        text = QLabel.text(self)
+        text_width = self.fontMetrics().horizontalAdvance(text)
+        room = self._icon_room()
+        if self.alignment() & Qt.AlignmentFlag.AlignRight:
+            text_x = rect.right() + 1 - text_width
+        elif self.alignment() & Qt.AlignmentFlag.AlignHCenter:
+            text_x = rect.left() + (rect.width() - text_width + room) // 2
+        else:
+            text_x = rect.left() + room
+        size = image.deviceIndependentSize()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        icon_y = rect.top() + (rect.height() - size.height()) / 2
+        painter.drawPixmap(QPointF(text_x - room, icon_y), image)
+        self.style().drawItemText(painter, QRect(text_x, rect.top(), text_width + 1, rect.height()),
+                                  int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), self.palette(),
+                                  self.isEnabled(), text, QPalette.ColorRole.WindowText)
+        painter.end()
 
 
 class IconTile(QFrame):

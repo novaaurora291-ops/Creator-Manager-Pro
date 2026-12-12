@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
 from app.data import niche_taxonomy
 from app.data.niche_taxonomy import ALL_NICHES, group_by_label, group_for_niche, group_for_sub_niche, is_group
 from app.resources import lucide_icons
+from app.widgets import popup_position
 
 MENU_WIDTH = 232
 FLYOUT_WIDTH = 248            # v1.29: room for "All Fashion & Beauty Sub-Niches"
@@ -181,6 +182,7 @@ class NicheCascadePopup(QWidget):
         self.flyout_hover = -1
         self.flyout_group = ""
         self.flyout_side = "right"
+        self.menu_side = "below"       # v1.39.0: "above" when the button sits too low in the window
         self.keyboard_in_flyout = False
         self.menu_rect = QRect()       # global
         self.flyout_rect = QRect()     # global
@@ -239,14 +241,13 @@ class NicheCascadePopup(QWidget):
     def open_below(self) -> None:
         self.populate()
         self.bounds = self._window_bounds()
-        below = self.button.mapToGlobal(QPoint(0, self.button.height() + BUTTON_GAP))
-        x = below.x()
-        if x + MENU_WIDTH > self.bounds.right():
-            x = max(self.bounds.left(), self.bounds.right() - MENU_WIDTH + 1)
+        # v1.39.0: shared placement - under the button, above it when there is too little room below, height capped
         wanted = self.menu.content_height(ROW_HEIGHT, MENU_MAX_ROWS)
-        available = self.bounds.bottom() - below.y() + 1
-        height = max(min(wanted, available), min(wanted, ROW_HEIGHT + 2 * PANEL_PAD + 2))
-        self.menu_rect = QRect(x, below.y(), MENU_WIDTH, height)
+        bounds = (self.bounds.x(), self.bounds.y(), self.bounds.width(), self.bounds.height())
+        (x, y, _w, height), self.menu_side = popup_position.dropdown_rect(
+            popup_position.global_rect(self.button), (MENU_WIDTH, wanted), bounds, gap=BUTTON_GAP,
+            min_height=min(wanted, 3 * ROW_HEIGHT + 2 * PANEL_PAD + 2))
+        self.menu_rect = QRect(x, y, MENU_WIDTH, height)
         self.hover_row = -1
         self.open_row = -1
         self.flyout_hover = -1

@@ -14,6 +14,7 @@ from app.instagram_session import WEBVIEW2_APPLICATION, WEBVIEW2_ORGANIZATION, f
 from app.main_window import MainWindow
 from app.resources.icons import icon
 from app.webview2_mobile import configure_mobile_emulation
+from app.widgets import popup_position
 
 
 def main() -> int:
@@ -51,6 +52,8 @@ def main() -> int:
     # v1.30.0: one scale system - the design QSS is regenerated for the window's fluid factor (clamp(13px, 0.85vw,
     # 18px) base font x Settings > Interface size) and re-applied, debounced, when the main window resizes.
     ui_scale.install(app, stylesheet, window_width=1680)
+    # v1.39.0: every combo popup / menu / submenu anchored to its control and kept inside the app window
+    popup_position.install(app)
 
     window = MainWindow()
     window.show()

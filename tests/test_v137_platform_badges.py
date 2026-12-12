@@ -104,7 +104,10 @@ class PlatformHelperTests(unittest.TestCase):
 
         creator = Creator(username="@x", niche="", followers="", views="0", videos=0, pending=0, avatar=0)
         self.assertEqual(creator.platform, "")
-        self.assertTrue(all(record.platform for record in [*CREATORS, *CREATOR_RECORDS]))  # demo keeps its platform
+        # v1.39.0: the demo data no longer fills in Instagram either - a creator without a stated platform stays ""
+        platforms = {record.platform for record in [*CREATORS, *CREATOR_RECORDS]}
+        self.assertLessEqual(platforms, {"", "Instagram", "TikTok", "YouTube", "Facebook"})
+        self.assertIn("", platforms)
 
 
 # ---------------------------------------------------------------------------------------------- storage
@@ -237,7 +240,8 @@ class PlatformBadgeViewTests(unittest.TestCase):
         self.assertEqual(details.avatar.platform, key)
         self.assertTrue(_same(details.avatar.badge.pixmap(), expected_badge))
         self.assertEqual(details.info_values["platform"].text(), label)
-        self.assertTrue(_same(details.info_icons["platform"].pixmap(), platform_pixmap(key, 17)))
+        # v1.39.0: the row icon is the neutral field icon; the logo sits right before the value text
+        self.assertEqual(details.info_values["platform"].value_pixmap().toImage(), platform_pixmap(key, 16).toImage())
 
     def test_badges_differ_per_platform(self):
         from app.resources.artwork import instagram_badge, platform_badge

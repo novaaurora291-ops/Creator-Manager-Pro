@@ -5,6 +5,16 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [ui] Dropdowns / menus / submenus anchored to their control and inside the app / panel bounds (flip up,
+      opposite-side submenus, capped height + scroll), app-wide via `popup_position.install` (v1.39.0).
+- [x] [P1] [ui] One platform logo mapping everywhere (neutral icon for "Platform" / "All Platforms" / Unknown), country
+      flags + "All Countries" globe (v1.39.0).
+- [x] [P2] [reports] Reports filter menus with logos / avatars / asset pictures, one shared date popover (header +
+      range field, replaces the Custom date range dialog), Top 5 real thumbnails (v1.39.0).
+- [ ] [P2] [ui] v1.39.0 was verified at 100 / 125 / 150 % only with `QT_SCALE_FACTOR` emulation (maximized + restored);
+      a check on the real Windows 125 % / 150 % display setting is still open.
+- [ ] [P2] [tests] `test_v131_linked_creators...test_x_click_does_not_navigate` hangs offscreen (also on 92964ab, so
+      pre-existing; found in v1.39.0).
 - [x] [P1] [creators] Open Creator Page opens the creator's real platform page inside the Creators centre area
       (WebView2, Loading / Login required / Page error, Back restores the gallery state) (v1.38.0).
 - [x] [P1] [creators] Profile browser showed Facebook (and others) in the mobile layout: the app-wide iPhone UA reached
@@ -27,8 +37,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       preview misbehaves on such a PC, pass the flags another way (found in v1.38.2, not changed).
 - [x] [P1] [creators] Platform badge always showed Instagram (Grid / List / Details / dialog); shared platform helper,
       alias + URL detection, neutral "Unknown" badge (v1.37.0).
-- [ ] [P3] [videos] Video Manager creator options (`app/pages/videos.py`) still fall back to "Instagram" for a creator
-      without a platform; switch to `app.services.platforms.creator_platform` (found in v1.37.0).
+- [x] [P3] [videos] Video Manager creator options (`app/pages/videos.py`) no longer fall back to "Instagram" for a creator
+      without a platform (`canonical_platform`, neutral Unknown) (v1.39.0).
 - [ ] [P3] [creators] Old alias platform values ("yt", "IG", ...) are normalized on read only; an optional one-time
       migration could rewrite them to canonical labels (UNIQUE(platform, username_key) uses the raw text).
 - [x] [P1] [videos] Video Manager "Import Excel" — real import with mapping preview + creator match (v1.19.0).

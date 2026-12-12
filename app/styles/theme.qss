@@ -148,13 +148,23 @@ QComboBox {
     border: 1px solid #E5E5DE;
     border-radius: 8px;
     padding: 7px 10px;
+    /* v1.39.0: a real dropdown list (max 10 rows, scrolls) instead of Fusion's list over the control;
+       app/widgets/popup_position.py then anchors it under / over its combo inside the app window */
+    combobox-popup: 0;
 }
 QComboBox::drop-down { border: none; width: 28px; }
 QComboBox QAbstractItemView {
     background: #FFFFFF;
     border: 1px solid #E5E5DE;
+    padding: 4px;
+    outline: 0;
     selection-background-color: #E8FFB0;
+    selection-color: #171717;   /* v1.39.0: dark text on the soft lime highlight (white was unreadable) */
 }
+/* v1.39.0: popup_position gives every combo list a styled delegate, so these rows apply app-wide */
+QComboBox QAbstractItemView::item { min-height: 26px; padding: 2px 8px; color: #171717; border-radius: 6px; }
+QComboBox QAbstractItemView::item:hover { background: #F4FBE3; color: #171717; }
+QComboBox QAbstractItemView::item:selected { background: #E8FFB0; color: #171717; }
 
 QTableWidget {
     background: #FFFFFF;

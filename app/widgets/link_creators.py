@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.data.asset_data import ASSET_PLATFORMS, Asset, format_count
-from app.resources.icons import icon
+from app.resources.icons import icon, install_value_icons
 from app.services.creator_links import clean_handle, handle_key, merge_links, remove_links
 from app.widgets.assets import SelectCheck, asset_picture, avatar_pixmap, platform_label, platform_logo, round_photo
 from app.widgets.common import ElidedLabel, IconLabel
@@ -321,6 +321,7 @@ class LinkCreatorsDialog(QDialog):
         self.platform = CreatorComboBox()
         self.platform.setObjectName("LinkPlatformFilter")
         self.platform.addItems([ALL_PLATFORMS, *ASSET_PLATFORMS])
+        install_value_icons(self.platform, "platform")   # v1.39.0: layers + brand logos
         self.platform.setFixedHeight(44)
         self.platform.setMinimumWidth(200)
         self.platform.currentTextChanged.connect(self.apply_filters)

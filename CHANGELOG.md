@@ -5,6 +5,38 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.39.0] - 2026-12-13 - App-wide icons and popup placement + Reports filters / date popover
+### Fixed
+- Dropdowns opened OVER their control and ran out of the Filter Creators panel / window (Fusion style lists the combo
+  on top of the current item). New shared `app/widgets/popup_position.py`: every `QComboBox` list, button menu,
+  submenu and context menu is anchored to its control (below, or above when there is too little room), side submenus
+  open on the opposite side at the edge, long lists get a capped height and scroll, everything is clamped inside the
+  app window / marked panel (`mark_bounds`) and the screen. Installed once in `main.py` (`popup_position.install`);
+  `theme.qss` sets `combobox-popup: 0` and readable lime-highlight rows. Creator filter, creator picker and niche
+  cascade use the same helper.
+- Platform icons: one platform -> logo mapping everywhere (filters, Add / Edit Creator form, Creator Details row with
+  the logo beside the value, My Assets, Link Creators, Reports, bulk / video / asset import). "Platform" label,
+  "All Platforms" and unknown values use a neutral outline icon. The leftover "Instagram" guesses
+  (`videos.py`, `asset_import.py`, `video_import.py`, demo data) now give the neutral Unknown badge.
+- Country dropdowns: "All Countries" shows a globe, every country its flag (code-drawn in `app/resources/flags.py`,
+  no image files / network; names and aliases mapped in `app/services/countries.py`).
+### Changed (Reports, owner mockup)
+- Reports filter menus: platform logos in the Platform menu, creator avatars (saved photo, initials fallback) in the
+  Creator menu, channel / page pictures in the Asset menu (`ReportData.creator_photos` / `asset_photos`).
+- ONE shared date popover (`app/widgets/report_controls.py` `DateRangePopover`) for the header "Last 30 Days" button
+  and the filter-row range field: presets (Today, Last 7 Days, Last 30 Days, This Month, Custom Range), From / To
+  fields and a mini month calendar, Cancel / Apply; anchored under the clicked control inside the window; Escape /
+  outside click keep the applied range. It replaces the old "Custom date range" dialog. `make_period` knows "Today";
+  a custom period is labelled "Custom Range (d Mon yyyy - d Mon yyyy)".
+- Top 5 Videos rows show the video's real thumbnail (shared cached thumbnail loader) with a play mark, neutral tile
+  when there is no image. Reports styles in `reports.qss`.
+### Tests
+- New `tests/test_v141_icons.py` (16), `tests/test_v141_popups.py` (18), `tests/test_v141_reports.py` (14);
+  `tests/test_v137_platform_badges.py` adjusted to the Unknown fallback.
+- Real-window check (outside the repo, `E:\ToolProjects\cmp_verify\verify141.py`, fresh temp data dir, app widgets
+  only): maximized + restored at 100 / 125 / 150 % (scaling emulated with `QT_SCALE_FACTOR`) - all menus and both date
+  popovers anchored and inside the window, keyboard / Escape / outside click OK, Top 5 thumbnails shown.
+
 ## [1.38.2] - 2026-12-12 - Profile browser shows the desktop web (Facebook desktop layout)
 ### Fixed
 - Open Creator Page showed Facebook in the mobile layout (grey cover, "Open app" bar): the iPhone user agent that

@@ -19,6 +19,13 @@ from app.storage.library_store import AssetRecord, LibraryStore, SyncRecord, Vid
 
 DATE_PRESETS = ("Last 7 Days", "Last 30 Days", "Last 90 Days", "This Month", "All Time", "Custom")
 DEFAULT_PRESET = "Last 30 Days"
+# v1.39.0: the Reports date popover's presets (left column); "Custom" = the Custom Range mode
+POPOVER_PRESETS = ("Today", "Last 7 Days", "Last 30 Days", "This Month", "Custom")
+CUSTOM_LABEL = "Custom Range"
+
+
+def preset_label(preset: str) -> str:
+    return CUSTOM_LABEL if preset == "Custom" else preset
 PLATFORM_ORDER = ("YouTube", "Instagram", "TikTok", "Facebook")
 
 
@@ -106,14 +113,15 @@ def make_period(preset: str, custom_start: date | None = None, custom_end: date 
                 today: date | None = None) -> Period:
     today = today or date.today()
     tomorrow = datetime.combine(today + timedelta(days=1), time.min)
-    days = {"Last 7 Days": 7, "Last 30 Days": 30, "Last 90 Days": 90}
+    days = {"Today": 1, "Last 7 Days": 7, "Last 30 Days": 30, "Last 90 Days": 90}   # v1.39.0: + Today
     if preset in days:
         return Period(tomorrow - timedelta(days=days[preset]), tomorrow, preset)
     if preset == "This Month":
         return Period(datetime.combine(today.replace(day=1), time.min), tomorrow, preset)
     if preset == "Custom" and custom_start and custom_end:
         start, end = sorted((custom_start, custom_end))
-        return Period(datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min), "Custom")
+        return Period(datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min),
+                      CUSTOM_LABEL)
     return Period(None, None, "All Time")
 
 
@@ -175,6 +183,10 @@ class ReportData:
     creator_names: list[str] = field(default_factory=list)
     asset_choices: list[tuple[int, str]] = field(default_factory=list)
     platform_choices: list[str] = field(default_factory=list)
+    # v1.39.0: Reports filter menus - username -> (display name, saved photo path, avatar palette);
+    # asset id -> (name, saved channel / page picture path, palette)
+    creator_photos: dict[str, tuple[str, str, int]] = field(default_factory=dict)
+    asset_photos: dict[int, tuple[str, str, int]] = field(default_factory=dict)
 
     @property
     def total_assets(self) -> int:
@@ -209,6 +221,29 @@ def _load_creators(db_path: Path) -> list[_CreatorRow]:
     except sqlite3.Error:  # table not created yet
         return []
     return [_CreatorRow(r["username"], r["platform"], r["status"], _parse_dt(r["created_at"])) for r in rows]
+
+
+def _load_creator_photos(db_path: Path) -> dict[str, tuple[str, str, int]]:
+    """username -> (display name, saved photo path, avatar palette) for the Reports creator menu (v1.39.0)."""
+    try:
+        connection = sqlite3.connect(db_path)
+        connection.row_factory = sqlite3.Row
+        with connection:
+            rows = connection.execute("SELECT * FROM creators ORDER BY id").fetchall()
+        connection.close()
+    except sqlite3.Error:
+        return {}
+    photos: dict[str, tuple[str, str, int]] = {}
+    for row in rows:
+        keys = row.keys()
+        username = row["username"] if "username" in keys else ""
+        if not username or username in photos:
+            continue
+        name = (row["display_name"] if "display_name" in keys else "") or username.lstrip("@")
+        path = (row["photo_path"] if "photo_path" in keys else "") or ""
+        palette = row["avatar"] if "avatar" in keys else 0
+        photos[username] = (name, path, int(palette or 0))
+    return photos
 
 
 def _trend(current: float, previous: float | None) -> float | None:
@@ -340,6 +375,8 @@ def build_report(filters: ReportFilters | None = None, store: LibraryStore | Non
         status_counts=status_counts, platforms=platforms, top_videos=top_videos, earnings=earnings,
         actions=actions, sync=sync, total_earnings=earnings_now, creator_names=creator_names,
         asset_choices=asset_choices, platform_choices=platform_choices,
+        creator_photos=_load_creator_photos(store.path),
+        asset_photos={a.id: (a.name or f"Asset #{a.id}", a.avatar_path or "", (a.id or 0) % 6) for a in assets},
     )
 
 

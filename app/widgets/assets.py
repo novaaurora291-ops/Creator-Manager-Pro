@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -31,7 +31,7 @@ from app.data.asset_data import (
     format_money,
 )
 from app.data.video_data import VIDEO_CREATORS
-from app.resources.icons import _svg, icon
+from app.resources.icons import icon
 from app.resources.icons import pixmap as icon_pixmap
 from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, IconLabel, Pill
@@ -42,54 +42,14 @@ from app.widgets.selection import RubberBandHost, SelectCheck, SelectionBand  # 
 
 @lru_cache(maxsize=64)
 def platform_logo(platform: str, size: int = 22) -> QPixmap:
-    """Small brand badge drawn in code (no external image files)."""
-    from PySide6.QtSvg import QSvgRenderer
+    """Small brand badge drawn in code (no external image files).
 
-    scale = 2
-    image = QPixmap(size * scale, size * scale)
-    image.setDevicePixelRatio(scale)
-    image.fill(Qt.GlobalColor.transparent)
-    p = QPainter(image)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    rect = QRectF(0.5, 0.5, size - 1, size - 1)
-    radius = size * .26
-    p.setPen(Qt.PenStyle.NoPen)
-    if platform == "Instagram":
-        gradient = QLinearGradient(0, size, size, 0)
-        gradient.setColorAt(0, QColor("#7853D6"))
-        gradient.setColorAt(.5, QColor("#E74796"))
-        gradient.setColorAt(1, QColor("#F49A52"))
-        p.setBrush(gradient)
-        p.drawRoundedRect(rect, radius, radius)
-        inset = size * .2
-        QSvgRenderer(_svg("instagram", "#FFFFFF")).render(p, QRectF(inset, inset, size - 2 * inset, size - 2 * inset))
-    elif platform == "Facebook":
-        p.setBrush(QColor("#1877F2"))
-        p.drawEllipse(rect)
-        font = QFont("Segoe UI", 1)
-        font.setPixelSize(int(size * .78))
-        font.setBold(True)
-        p.setFont(font)
-        p.setPen(QColor("#FFFFFF"))
-        p.drawText(QRectF(size * .06, size * .1, size, size), Qt.AlignmentFlag.AlignCenter, "f")
-    elif platform == "YouTube":
-        p.setBrush(QColor("#FF0000"))
-        p.drawRoundedRect(QRectF(0.5, size * .17, size - 1, size * .66), size * .2, size * .2)
-        p.setBrush(QColor("#FFFFFF"))
-        c = size / 2
-        p.drawPolygon(QPolygonF([QPointF(c - size * .12, c - size * .16), QPointF(c - size * .12, c + size * .16), QPointF(c + size * .18, c)]))
-    else:  # TikTok
-        p.setBrush(QColor("#111111"))
-        p.drawRoundedRect(rect, radius, radius)
-        font = QFont("Segoe UI Symbol", 1)
-        font.setPixelSize(int(size * .62))
-        font.setBold(True)
-        p.setFont(font)
-        for dx, colour in ((-.05, "#25F4EE"), (.05, "#FE2C55"), (0, "#FFFFFF")):
-            p.setPen(QColor(colour))
-            p.drawText(QRectF(size * dx, 0, size, size), Qt.AlignmentFlag.AlignCenter, "♪")
-    p.end()
-    return image
+    v1.39.0: the ONE shared mapping (``app.resources.icons.platform_pixmap``): full-colour brand logo, neutral grey "?"
+    for an unknown platform (it used to fall through to the TikTok badge).
+    """
+    from app.resources.icons import platform_pixmap
+
+    return platform_pixmap(platform, size)
 
 
 _LOGO_PALETTES = [

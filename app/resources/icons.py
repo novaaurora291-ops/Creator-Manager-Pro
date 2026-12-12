@@ -87,6 +87,8 @@ _PATHS = {
     # v1.37.0 neutral platform badge / "Unknown" platform row (Lucide globe)
     "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
     "dumbbell": '<rect x="5" y="6.5" width="3" height="11" rx="1"/><rect x="16" y="6.5" width="3" height="11" rx="1"/><path d="M2.5 10v4M21.5 10v4M8 12h8"/>',
+    "flag": '<path d="M5 21V4m0 0h11l-1.5 4L16 12H5"/>',
+    "circle-help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.6M12 17h.01"/>',
 }
 
 
@@ -149,24 +151,173 @@ def icon(name: str, color: str = "#171717", size: int = 20) -> QIcon:
     return result
 
 
-# v1.37.0: brand-coloured platform icon (Creator Details "Platform" row, Add / Edit dialog preview). The key comes from
-# app.services.platforms (saved platform -> profile URL); an unconfirmed platform gets the neutral globe.
+# v1.37.0 / v1.39.0: the ONE platform -> icon mapping. Known platforms (key from app.services.platforms: saved platform ->
+# profile URL) get their full-colour brand logo (app.resources.brand_logos); an unconfirmed platform gets a neutral grey
+# "?" (never Instagram); the "Platform" field / "All Platforms" option get the neutral outline "layers" icon.
+NEUTRAL_ICON_COLOR = "#55554E"      # outline icons of fields / "All ..." options
+UNKNOWN_ICON_COLOR = "#8A8A80"      # unknown platform / country
+PLATFORM_FIELD_ICON = "layers"
+COUNTRY_FIELD_ICON = "globe"
 PLATFORM_ICONS = {
     "instagram": ("instagram", "#E1306C"),
     "youtube": ("youtube", "#FF0000"),
     "facebook": ("facebook", "#1877F2"),
     "tiktok": ("tiktok", "#121212"),
-    "": ("globe", "#8A8A80"),
+    "": ("circle-help", UNKNOWN_ICON_COLOR),
 }
+ALL_LABELS = ("all", "all platforms", "all countries")
+
+
+def is_all_option(text: str | None) -> bool:
+    """True for a filter's catch-all option ("All Platforms", "All Countries", "All")."""
+    return (text or "").strip().lower() in ALL_LABELS
 
 
 def platform_icon_spec(platform: str) -> tuple[str, str]:
-    """(icon name, colour) for a platform key / label / alias; the neutral globe when it is unknown."""
+    """(outline icon name, colour) for a platform key / label / alias; the neutral "?" when it is unknown."""
     from app.services.platforms import normalize_platform
 
     return PLATFORM_ICONS[normalize_platform(platform)]
 
 
+def _brand(platform: str | None, size: int) -> QPixmap | None:
+    from app.resources.brand_logos import brand_pixmap, has_brand
+    from app.services.platforms import normalize_platform
+
+    key = normalize_platform(platform)
+    return brand_pixmap(key, size) if key and has_brand(key) else None
+
+
 def platform_pixmap(platform: str, size: int = 20) -> QPixmap:
-    name, color = platform_icon_spec(platform)
+    """Brand logo of a platform (key / label / alias / domain); "All Platforms" -> outline layers; unknown -> grey "?"."""
+    if is_all_option(platform):
+        return pixmap(PLATFORM_FIELD_ICON, NEUTRAL_ICON_COLOR, size)
+    brand = _brand(platform, size)
+    if brand is not None:
+        return brand
+    name, color = PLATFORM_ICONS[""]
     return pixmap(name, color, size)
+
+
+def platform_icon(platform: str, size: int = 16) -> QIcon:
+    """QIcon of ``platform_pixmap`` (combo items, buttons, table cells)."""
+    if is_all_option(platform):
+        return icon(PLATFORM_FIELD_ICON, NEUTRAL_ICON_COLOR, size)
+    brand = _brand(platform, size)
+    if brand is not None:
+        return QIcon(brand)
+    name, color = PLATFORM_ICONS[""]
+    return icon(name, color, size)
+
+
+# v1.39.0: country flags (app.resources.flags, code-drawn) - "All Countries" -> globe, a country without a drawn flag /
+# "Unknown" / "Other" -> neutral grey flag outline. The name -> code mapping lives in app.services.countries.
+FLAG_HEIGHT_RATIO = 0.7
+
+
+@lru_cache(maxsize=1024)
+def _flag_image(code: str, size: int, scale: float) -> QPixmap | None:
+    from PySide6.QtGui import QPainterPath, QPen
+
+    from app.resources.flags import flag_svg
+
+    markup = flag_svg(code)
+    if markup is None:
+        return None
+    pixels = max(1, int(round(size * scale)))
+    image = QPixmap(pixels, pixels)
+    image.setDevicePixelRatio(scale)
+    image.fill(Qt.GlobalColor.transparent)
+    height = round(size * FLAG_HEIGHT_RATIO * 2) / 2
+    rect = QRectF(0.5, (size - height) / 2, size - 1, height)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    clip = QPainterPath()
+    clip.addRoundedRect(rect, 1.6, 1.6)
+    painter.setClipPath(clip)
+    QSvgRenderer(QByteArray(markup)).render(painter, rect)
+    painter.setClipping(False)
+    painter.setPen(QPen(QColor(0, 0, 0, 46), 0.8))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(clip)
+    painter.end()
+    return image
+
+
+def country_icon_spec(country: str | None) -> tuple[str, str]:
+    """("flag:<code>" | outline icon name, colour) for a saved country text."""
+    from app.services.countries import country_code
+
+    if is_all_option(country):
+        return COUNTRY_FIELD_ICON, NEUTRAL_ICON_COLOR
+    code = country_code(country)
+    if code:
+        return "flag:" + code, ""
+    return "flag", UNKNOWN_ICON_COLOR
+
+
+def country_pixmap(country: str | None, size: int = 16) -> QPixmap:
+    """Flag of a country name ("All Countries" -> globe, unknown -> grey flag outline)."""
+    from app.ui_scale import render_scale
+
+    name, color = country_icon_spec(country)
+    if name.startswith("flag:"):
+        image = _flag_image(name[5:], size, render_scale())
+        if image is not None:
+            return image
+    return pixmap(name, color, size)
+
+
+def country_icon(country: str | None, size: int = 16) -> QIcon:
+    name, color = country_icon_spec(country)
+    if name.startswith("flag:"):
+        result = QIcon()
+        for scale in ICON_SCALES:
+            image = _flag_image(name[5:], size, scale)
+            if image is not None:
+                result.addPixmap(image)
+        if not result.isNull():
+            return result
+    return icon(name, color, size)
+
+
+VALUE_ICON_KINDS = {"platform": platform_icon, "country": country_icon}
+
+
+def value_icon(kind: str, text: str | None, size: int = 16) -> QIcon:
+    """The icon a "platform" / "country" value shows in every combo, list and label."""
+    return VALUE_ICON_KINDS[kind](text or "", size)
+
+
+def apply_value_icons(combo, kind: str, size: int = 16) -> None:
+    """Give every item of a Platform / Country combo its logo / flag (selected value included)."""
+    from PySide6.QtCore import QSize
+
+    combo.setIconSize(QSize(size, size))
+    for index in range(combo.count()):
+        combo.setItemIcon(index, value_icon(kind, combo.itemText(index), size))
+
+
+def install_value_icons(combo, kind: str, size: int = 16) -> None:
+    """``apply_value_icons`` now and whenever rows are added / renamed later (idempotent per combo)."""
+    apply_value_icons(combo, kind, size)
+    if combo.property("cmpValueIcons"):
+        combo.setProperty("cmpValueIcons", kind)
+        return
+    combo.setProperty("cmpValueIcons", kind)
+    model = combo.model()
+    busy = {"on": False}
+
+    def refresh(*_args) -> None:
+        if busy["on"]:
+            return
+        busy["on"] = True
+        try:
+            apply_value_icons(combo, combo.property("cmpValueIcons") or kind, size)
+        finally:
+            busy["on"] = False
+
+    model.rowsInserted.connect(refresh)
+    model.dataChanged.connect(lambda _a, _b, roles=(): None if roles and Qt.ItemDataRole.DisplayRole not in roles
+                              and Qt.ItemDataRole.EditRole not in roles else refresh())

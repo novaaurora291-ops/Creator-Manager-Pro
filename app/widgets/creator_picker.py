@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 
 from app.resources.icons import icon
 from app.services import video_import as vi
+from app.widgets import popup_position
 from app.widgets.common import ElidedLabel
 
 SEARCH_PLACEHOLDER = "Search name or @username..."
@@ -395,13 +396,12 @@ class CreatorPicker(QPushButton):
         self.popup.search.clear()
         self.popup.search.blockSignals(False)
         self.popup.refilter("")
-        below = self.mapToGlobal(QPoint(0, self.height() + 4))
-        screen = self.screen().availableGeometry() if self.screen() else None
-        x, y = below.x(), below.y()
-        if screen is not None:
-            x = max(screen.left(), min(x, screen.right() - self.popup.width()))
-            if y + self.popup.height() > screen.bottom():       # no room below: open above the trigger
-                y = self.mapToGlobal(QPoint(0, 0)).y() - self.popup.height() - 4
+        # v1.39.0: shared placement - under the button (left edges aligned), above it when there is too little room
+        # below, shifted to stay inside the app window
+        self.popup.adjustSize()
+        size = (self.popup.width(), self.popup.height())
+        (x, y, _w, _h), _side = popup_position.place_dropdown(self, size, gap=4, match_width=False,
+                                                               min_height=size[1])
         self.popup.move(x, y)
         self.setDown(True)
         self.popup.show()

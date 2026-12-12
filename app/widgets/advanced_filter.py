@@ -44,7 +44,8 @@ from app.data.sample_data import (
     Creator,
 )
 from app.resources import lucide_icons
-from app.resources.icons import icon
+from app.resources.icons import icon, value_icon
+from app.widgets import popup_position
 from app.widgets.filter_controls import IconCheck, SubNicheEntry, SubNicheList
 from app.widgets.niche_fields import AccentCheckBox
 
@@ -144,6 +145,7 @@ class AdvancedFilterPanel(QFrame):
     def __init__(self, parent: QWidget):
         super().__init__(parent)
         self.setObjectName("AdvancedFilterPanel")
+        popup_position.mark_bounds(self)   # v1.39.0: its dropdowns open inside the panel when they fit there
         self._closing = False
         self._target_geometry = QRect()
         self.setMinimumWidth(280)
@@ -201,6 +203,8 @@ class AdvancedFilterPanel(QFrame):
         grid.addWidget(self.non_voice_over, 1, 1)
         self.country = self._combo("globe")
         self.platform = self._combo("layers")
+        self.country.setProperty("valueKind", "country")     # v1.39.0: globe / flags (app.resources.icons)
+        self.platform.setProperty("valueKind", "platform")   # v1.39.0: layers / brand logos
         grid.addWidget(self._title("Country"), 2, 0)
         grid.addWidget(self._title("Platform"), 2, 1)
         grid.addWidget(self.country, 3, 0)
@@ -312,7 +316,7 @@ class AdvancedFilterPanel(QFrame):
         combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         combo.setMinimumContentsLength(6)
         combo.setProperty("filterIcon", icon_name)
-        combo.view().setMinimumWidth(210)
+        # v1.39.0: no fixed 210 px list width - popup_position sizes the list to the control / its longest row
         combo.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         return combo
 
@@ -365,11 +369,13 @@ class AdvancedFilterPanel(QFrame):
     @staticmethod
     def _set_available_values(combo: QComboBox, all_label: str, values: list[str]) -> None:
         selected = combo.currentText()
+        kind = combo.property("valueKind")
         art = lucide_icons.icon(combo.property("filterIcon") or "tag", size=16)
         combo.blockSignals(True)
         combo.clear()
         for value in [all_label, *values]:
-            combo.addItem(art, value)
+            # v1.39.0: the shared mapping - "All Platforms" layers / "All Countries" globe, brand logo / flag per value
+            combo.addItem(value_icon(kind, value, 16) if kind else art, value)
         index = combo.findText(selected)
         combo.setCurrentIndex(index if index >= 0 else 0)
         combo.blockSignals(False)

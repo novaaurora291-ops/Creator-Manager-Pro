@@ -603,7 +603,7 @@ def asset_from_record(record):
     """Page `Asset` for a saved library_store row."""
     from app.data.asset_data import ASSET_PLATFORMS, ASSET_STATUSES, ASSET_TYPES, Asset
 
-    platform = record.platform if record.platform in ASSET_PLATFORMS else (record.platform or "Instagram")
+    platform = record.platform if record.platform in ASSET_PLATFORMS else (record.platform or "")   # v1.39.0: no guess
     monetization = STORE_TO_PAGE_MONETIZATION.get(record.monetization_status, "Non-Monetized")
     if record.page_monetization and PAGE_TO_STORE_MONETIZATION.get(record.page_monetization) == record.monetization_status:
         monetization = record.page_monetization  # keeps "Pending" (no store status) unless Excel changed it
