@@ -5,7 +5,15 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-13 · **Version:** 1.39.1 · **Branch:** `main`
+**Last updated:** 2026-12-13 · **Version:** 1.39.2 · **Branch:** `main`
+
+## LAST CHANGE - v1.39.2 My Assets: Asset Details layout, Linked Creators grid, Quick Actions (2026-12-13 ~02:50 PKT)
+- `app/widgets/assets.py` `AssetDetailsPanel`: no trailing stretch (spare height -> `youtube_card` /
+  `chart_card`), Linked Creators via `linked_grid_cell(index, count)` (rows of 3, short row centred), Quick Actions
+  `open_button` | `link_button` + `delete_button` (no monetize / edit buttons; their signals and page handlers stay).
+- Tests: `tests/test_v143_asset_details.py` (disconnect `page.edit_asset` before clicking Edit in tests - it opens a
+  modal form). Real window: `E:\ToolProjects\cmp_verify\verify143.py <scale> <maximized|restored|small> <outdir>`.
+- Next: v1.39.3 Dashboard row (queued by the owner); test_v131 hang; BACKLOG.
 
 ## LAST CHANGE - v1.39.1 Creators: category strip removed, niche / Favorites via Filter Creators (2026-12-13 ~02:30 PKT)
 - Owner mockup: remove the Creators chip strip ("All (N)", niche chips, "Favorites") + its scrollbar + gap; gallery

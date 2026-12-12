@@ -3,7 +3,27 @@
 
 # CHANGELOG.md
 
-All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
+All notable changes. Newest first. Format: `## [1.39.2] - 2026-12-13 - My Assets: Asset Details layout, Linked Creators grid and Quick Actions
+### Changed (owner mockup)
+- Asset Details no longer ends in an empty band: the trailing stretch under Quick Actions is gone and the spare panel
+  height goes to Recent Performance, so Quick Actions sit at the panel's normal bottom inset. A short window scrolls
+  the panel inside its scroll area (unchanged `VideoDetailsScroll`).
+- Linked Creators: rows of three evenly spaced tiles, a short last row centred (5 -> 3 + 2; 1 / 2 centred; 4 -> 3 + 1;
+  7 -> 3 + 3 + 1) via `linked_grid_cell` (6 equal half-columns, every tile spans two). Handles 11 px (was 10).
+- Recent Performance: YouTube data in a bordered `AssetPerformanceCard` that grows with the panel; the earnings chart
+  (non-YouTube assets) is taller (min 92 px, was 56) and grows up to a cap. Same saved values as before.
+- Quick Actions: "Open Asset" | "Link Creator" in one row (equal width, 34 px), red-outline "Delete Asset" full width
+  directly below (same page confirmation). "Mark as Monetized" and "Edit Asset" removed from this card; editing
+  (incl. the Monetization field) stays on Basic Information "Edit", the card right-click "Edit Asset" and the Edit
+  Asset form. `editRequested` / `monetizationRequested` and `AssetsPage.toggle_monetization` are kept.
+### Tests
+- New `tests/test_v143_asset_details.py` (6): quick actions set / order / equal width / delete below + confirmation,
+  5 creators -> 3 + 2 centred with even gaps and no badge overlap, reflow for 1-7, no empty band, small-height scroll.
+- Real-window check (outside the repo, `E:\ToolProjects\cmp_verify\verify143.py`, temp data dir, app widgets only):
+  100 % maximized (fits, no scroll, 18 px under Delete), restored and a 1180 x 600 window (scrolls inside), 150 %
+  maximized (fits).
+
+## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
 ## [1.39.1] - 2026-12-13 - Creators: category strip removed, niche and Favorites via Filter Creators
 ### Removed

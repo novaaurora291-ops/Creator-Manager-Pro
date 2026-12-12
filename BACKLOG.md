@@ -5,6 +5,8 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [assets] Asset Details: no empty bottom band, Linked Creators 3 + 2 centred grid, bigger Recent
+      Performance, Quick Actions Open | Link + full-width Delete (Monetize / Edit buttons removed) (v1.39.2).
 - [x] [P1] [creators] Category chip strip removed from the Creators page; niche + Favorites only via the Filter
       Creators funnel; gallery and Creator Details top-aligned under the header (v1.39.1).
 - [x] [P1] [ui] Dropdowns / menus / submenus anchored to their control and inside the app / panel bounds (flip up,

@@ -6,9 +6,26 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-13 02:30 PKT
-**Version:** 1.39.1
+**Last updated:** 2026-12-13 02:50 PKT
+**Version:** 1.39.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.39.2 My Assets: Asset Details layout, Linked Creators grid, Quick Actions (2026-12-13 ~02:50 PKT)
+
+**Maqsad (owner mockup):** Asset Details ke neeche khali padding khatam, Linked Creators 3 + 2 centred grid, Recent
+Performance ko zyada jagah, Quick Actions = Open Asset | Link Creator + full-width Delete Asset.
+
+**Kya hua (DONE, pushed):** sirf `app/widgets/assets.py` (+ `theme.qss` mein `AssetPerformanceCard` style):
+trailing stretch hata, spare height Recent Performance card / chart ko; `LINKED_COLUMNS = 3` + `linked_grid_cell()`
+(6 half-columns, short row centred); `delete_button` attribute; `monetize_button` / `edit_button` panel se hataye
+(signals + page logic `toggle_monetization` / `edit_asset` rakhe; edit Basic Information "Edit" + right-click se).
+
+**Verification:** test_v143_asset_details 6/6; asset_creator_photos + asset_import + asset_linked_picker +
+youtube_sync 46 OK; assets_multiselect + v126 + link_creators + link_manage 36 OK; smoke + creator_picker + v127 +
+v123 + v142 70 OK; v135-v140 76 OK; v141_* 48 OK. Real window `E:\ToolProjects\cmp_verify\verify143.py`: 100 % max /
+restored / chhota window (andar scroll) + 150 % max. Shots `E:\ToolProjects\cmp_shots_v1392b\` (repo mein nahi).
+
+**Pending / risks:** monetization ab sirf Edit Asset form se badalta hai (Quick Action button owner ke kehne par hata).
 
 ## LAST CHANGE - v1.39.1 Creators: category strip removed, niche / Favorites via Filter Creators (2026-12-13 ~02:30 PKT)
 

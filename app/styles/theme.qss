@@ -1002,7 +1002,7 @@ QLabel#AssetMoreCreators {
     font-size: 10px;
     font-weight: 700;
 }
-QFrame#AssetInfoCard {
+QFrame#AssetInfoCard, QFrame#AssetPerformanceCard {
     background: #FBFCF7;
     border: 1px solid #E5E5DE;
     border-radius: 8px;

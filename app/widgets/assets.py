@@ -278,6 +278,18 @@ class UnlinkBadge(QAbstractButton):
         self.update()
 
 
+LINKED_COLUMNS = 3  # v1.39.2: Asset Details > Linked Creators tiles per row
+
+
+def linked_grid_cell(index: int, count: int, columns: int = LINKED_COLUMNS) -> tuple[int, int, int]:
+    """(row, column, span) of linked creator ``index`` of ``count`` in a grid of ``2 * columns`` equal half-columns.
+    Every tile spans two half-columns, so a short last row is centred by starting it one half-column per missing
+    tile further right: 5 creators -> 3 in row 0, 2 centred in row 1; 1 or 2 creators -> centred in one row."""
+    row, position = divmod(index, columns)
+    in_row = min(columns, count - row * columns)
+    return row, (columns - in_row) + 2 * position, 2
+
+
 class LinkedCreatorTile(QWidget):
     """One linked creator in Asset Details: round avatar with the "×" unlink badge over its top-right corner and the
     @handle below. Avatar / handle click -> `openRequested(handle)`; badge click -> `unlinkRequested(handle)` only
@@ -337,7 +349,7 @@ class LinkedCreatorTile(QWidget):
     def _set_handle_hover(self, hovered: bool) -> None:
         colour = "#4E7A26" if hovered else "#44443E"
         underline = "text-decoration:underline;" if hovered else ""
-        self.name.setStyleSheet(f"font-size:10px;color:{colour};{underline}")
+        self.name.setStyleSheet(f"font-size:11px;color:{colour};{underline}")  # v1.39.2: 11 px (was 10)
 
     def eventFilter(self, watched, event) -> bool:
         kind = event.type()
@@ -572,7 +584,7 @@ class EarningsChart(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.values: tuple[int, ...] = ()
-        self.setMinimumHeight(56)  # v1.34.0 (was 118)
+        self.setMinimumHeight(92)  # v1.39.2: Recent Performance gets more height (v1.34.0: 56, before: 118)
 
     def set_values(self, values: tuple[int, ...]) -> None:
         self.values = values
@@ -650,6 +662,7 @@ class YouTubePerformanceBox(QWidget):
         self.rows = QVBoxLayout()
         self.rows.setSpacing(5)
         layout.addLayout(self.rows)
+        layout.addStretch(1)  # v1.39.2: spare panel height stays inside Recent Performance, below its rows
         self.state: dict = {}
 
     @staticmethod
@@ -904,8 +917,8 @@ class AssetDetailsPanel(QFrame):
         self.creators_holder = QWidget()
         self.creators_grid = QGridLayout(self.creators_holder)
         self.creators_grid.setContentsMargins(0, 2, 0, 2)
-        self.creators_grid.setHorizontalSpacing(6)
-        self.creators_grid.setVerticalSpacing(8)
+        self.creators_grid.setHorizontalSpacing(0)   # v1.39.2: even spacing comes from the equal half-columns
+        self.creators_grid.setVerticalSpacing(10)
         layout.addWidget(self.creators_holder)
 
         # Recent Performance
@@ -914,7 +927,14 @@ class AssetDetailsPanel(QFrame):
         self.sync_button.clicked.connect(lambda: self._emit(self.syncRequested))
         layout.addWidget(self._section_header("Recent Performance", "chart", self.sync_button)[0])
         self.youtube = YouTubePerformanceBox()
-        layout.addWidget(self.youtube)
+        # v1.39.2: the YouTube data sits in a card that takes the spare panel height (no empty band under Quick Actions)
+        self.youtube_card = QFrame()
+        self.youtube_card.setObjectName("AssetPerformanceCard")
+        self.youtube_card.setMinimumHeight(96)
+        card_box = QVBoxLayout(self.youtube_card)
+        card_box.setContentsMargins(12, 10, 12, 10)
+        card_box.addWidget(self.youtube)
+        layout.addWidget(self.youtube_card, stretch=1)
         self.demo_stats = QWidget()
         stats = QHBoxLayout(self.demo_stats)
         stats.setContentsMargins(0, 0, 0, 0)
@@ -945,43 +965,49 @@ class AssetDetailsPanel(QFrame):
         self.chart_card = chart_card
         chart_card.setObjectName("VideoStatCard")
         chart_layout = QVBoxLayout(chart_card)
-        chart_layout.setContentsMargins(10, 6, 10, 4)
-        chart_layout.setSpacing(0)
+        chart_layout.setContentsMargins(10, 8, 10, 6)
+        chart_layout.setSpacing(4)
         chart_title = QLabel("Monthly earnings (last 6 months)")
         chart_title.setStyleSheet("font-size:10px;color:#66665E;")
         chart_layout.addWidget(chart_title)
         self.chart = EarningsChart()
-        chart_layout.addWidget(self.chart)
-        layout.addWidget(chart_card)
+        chart_layout.addWidget(self.chart, stretch=1)
+        chart_card.setMaximumHeight(260)  # v1.39.2: grows with the panel (more room for the chart), capped
+        layout.addWidget(chart_card, stretch=1)
 
-        # Quick Actions
+        # Quick Actions - v1.39.2 (owner mockup): Open Asset | Link Creator (equal width), Delete Asset full width below.
+        # "Mark as Monetized" / "Edit Asset" left this card: editing (incl. monetization) stays on the Basic Information
+        # "Edit" button, the card right-click menu "Edit Asset" and the Edit Asset form; the signals stay.
+        layout.addSpacing(4)
         layout.addWidget(self._section_header("Quick Actions", "grid")[0])
         actions = QGridLayout()
-        actions.setHorizontalSpacing(7)
-        actions.setVerticalSpacing(6)
+        actions.setContentsMargins(0, 2, 0, 0)
+        actions.setHorizontalSpacing(8)
+        actions.setVerticalSpacing(8)
         self.open_button = self._action("external-link", "Open Asset", self.openRequested)
-        self.monetize_button = self._action("money", "Mark as Monetized", self.monetizationRequested)
-        self.edit_button = self._action("pencil", "Edit Asset", self.editRequested)
         self.link_button = self._action("user-plus", "Link Creator", self.linkCreatorRequested)
         actions.addWidget(self.open_button, 0, 0)
-        actions.addWidget(self.monetize_button, 0, 1)
-        actions.addWidget(self.edit_button, 1, 0)
-        actions.addWidget(self.link_button, 1, 1)
-        delete = QPushButton("  Delete Asset")
-        delete.setObjectName("DangerButton")
-        delete.setIcon(icon("trash", "#C64D4D", 15))
-        delete.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        delete.clicked.connect(lambda: self._emit(self.deleteRequested))
-        actions.addWidget(delete, 2, 0, 1, 2)
+        actions.addWidget(self.link_button, 0, 1)
+        actions.setColumnStretch(0, 1)
+        actions.setColumnStretch(1, 1)
+        self.delete_button = QPushButton("  Delete Asset")
+        self.delete_button.setObjectName("DangerButton")
+        self.delete_button.setIcon(icon("trash", "#C64D4D", 15))
+        self.delete_button.setFixedHeight(34)
+        self.delete_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.delete_button.clicked.connect(lambda: self._emit(self.deleteRequested))
+        actions.addWidget(self.delete_button, 1, 0, 1, 2)
         layout.addLayout(actions)
-        layout.addStretch(1)  # v1.34.0: spare height goes below Quick Actions (not between the hero and the sections)
+        # v1.39.2: no trailing stretch any more - spare height goes to Recent Performance, so Quick Actions sit at the
+        # panel's bottom inset instead of above an empty band
         return widget
 
     def _action(self, icon_name: str, text: str, signal: Signal) -> QPushButton:
         button = QPushButton("  " + text)
         button.setObjectName("AssetActionButton")
         button.setIcon(icon(icon_name, size=15))
-        button.setFixedHeight(32)
+        button.setFixedHeight(34)
+        button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         button.clicked.connect(lambda: self._emit(signal))
         return button
@@ -1007,6 +1033,7 @@ class AssetDetailsPanel(QFrame):
     def set_youtube_state(self, state: dict | None) -> None:
         """state None = not a synced YouTube asset (demo stats + earnings chart stay); a dict = real YouTube data."""
         youtube = state is not None
+        self.youtube_card.setVisible(youtube)
         self.youtube.setVisible(youtube)
         self.sync_button.setVisible(youtube)
         self.demo_stats.setVisible(not youtube)
@@ -1048,12 +1075,13 @@ class AssetDetailsPanel(QFrame):
         self.creators_title.setText(f"Linked Creators ({count})")
         self._clear(self.creators_grid)
         for index, username in enumerate(asset.creators):
-            self.creators_grid.addWidget(self._creator_tile(username, asset.identifier), index // 4, index % 4)
+            row, column, span = linked_grid_cell(index, count)
+            self.creators_grid.addWidget(self._creator_tile(username, asset.identifier), row, column, 1, span)
         if not asset.creators:
             empty = QLabel("No creators linked yet.")
             empty.setStyleSheet("font-size:11px;color:#77776F;")
-            self.creators_grid.addWidget(empty, 0, 0, 1, 4)
-        for column in range(4):
+            self.creators_grid.addWidget(empty, 0, 0, 1, 2 * LINKED_COLUMNS)
+        for column in range(2 * LINKED_COLUMNS):
             self.creators_grid.setColumnStretch(column, 1)
 
         self.stat_values["reach"].setText(asset.reach)
@@ -1067,7 +1095,6 @@ class AssetDetailsPanel(QFrame):
             self.stat_values["growth"].setText("—")
             self.stat_values["growth"].setStyleSheet("font-size:13px;font-weight:700;")
         self.chart.set_values(values)
-        self.monetize_button.setText("  Mark Non-Monetized" if asset.monetization == "Monetized" else "  Mark as Monetized")
 
     def _creator_tile(self, username: str, identifier: int | None = None) -> QWidget:
         tile = LinkedCreatorTile(username)
