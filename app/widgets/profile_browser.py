@@ -41,12 +41,16 @@ from app.services.profile_urls import ProfileTarget, display_domain, is_web_url,
 IDLE, LOADING, READY, LOGIN, ERROR = "idle", "loading", "ready", "login", "error"
 LOAD_REVEAL_MS = 12000      # show the page even when WebView2 has not reported "succeeded" yet
 INSPECT_DELAYS_MS = (1200, 5000)
+WARMUP_TIMEOUT_MS = 4000    # a new WebView2 first loads about:blank; navigate anyway when it never reports back
+COOKIE_SETTLE_MS = 400      # setCookie -> AddOrUpdateCookie is asynchronous: let it land before the page request
 
+# v1.38.1: always a DOMAIN cookie (".instagram.com"). WebView2 treats "instagram.com" without the leading dot as a
+# host-only cookie, which www.instagram.com never receives (Instagram sessions are saved without a domain).
 _COOKIE_DOMAINS = {
-    "instagram": "instagram.com",
-    "tiktok": "tiktok.com",
-    "youtube": "youtube.com",
-    "facebook": "facebook.com",
+    "instagram": ".instagram.com",
+    "tiktok": ".tiktok.com",
+    "youtube": ".youtube.com",
+    "facebook": ".facebook.com",
 }
 
 # Login form / wall on the loaded page (URL redirects are caught by profile_urls.login_required_url).
@@ -87,6 +91,15 @@ def page_state(data) -> str:
     return READY
 
 
+def cookie_domain(platform: str, domain) -> str:
+    """WebView2 cookie domain: the platform's domain cookie (leading dot) when none / the bare domain is given."""
+    text = str(domain or "").strip().lower()
+    bare = _COOKIE_DOMAINS[platform].lstrip(".")
+    if not text or text.lstrip(".") == bare:
+        return _COOKIE_DOMAINS[platform]
+    return text
+
+
 def apply_session_cookies(view, platform: str) -> int:
     """Hand the saved session cookies of ``platform`` to the web view (in memory). Returns how many were set."""
     if platform not in _COOKIE_DOMAINS or not hasattr(view, "setCookie"):
@@ -102,7 +115,7 @@ def apply_session_cookies(view, platform: str) -> int:
         name, value = str(cookie.get("name") or ""), cookie.get("value")
         if not name or value is None:
             continue
-        domain = str(cookie.get("domain") or "").strip() or _COOKIE_DOMAINS[platform]
+        domain = cookie_domain(platform, cookie.get("domain"))
         try:
             view.setCookie(domain, name, str(value))
             count += 1
@@ -150,6 +163,7 @@ class ProfileBrowserPanel(QFrame):
         self._closing = False
         self._signing_in = False
         self._generation = 0
+        self._warming: int | None = None    # generation whose new view is still booting on about:blank
         self.covered: Callable[[], bool] = lambda: False   # page sets it (filter panel overlay open)
 
         outer = QVBoxLayout(self)
@@ -287,6 +301,7 @@ class ProfileBrowserPanel(QFrame):
         """Back to Creators: stop the page (audio / video) and park the native surface."""
         self._active = False
         self._generation += 1
+        self._warming = None
         self._reveal_timer.stop()
         self.loading_bar.setVisible(False)
         if self.view is not None:
@@ -318,6 +333,7 @@ class ProfileBrowserPanel(QFrame):
             return
         self._generation += 1
         self._signing_in = False
+        self._warming = None
         self.loading_bar.setVisible(True)
         if self.state == READY:
             self.view.reload()                      # the current page (after in-page navigation too)
@@ -354,9 +370,39 @@ class ProfileBrowserPanel(QFrame):
             self.container.setObjectName("ProfileBrowserSurface")
             self.container.setGeometry(self._rest_rect())
             self.container.show()                  # never hidden afterwards
+            # v1.38.1 ROOT CAUSE FIX: cookies handed to a WebView2 that is still starting up race the first page
+            # request (Facebook then answers logged out and deletes c_user / xs). Boot it on about:blank first; the
+            # session cookies go in once it is running, and the profile loads after they have landed.
+            self._warming = generation
+            self.loading_bar.setVisible(True)
+            self._reveal_timer.start(LOAD_REVEAL_MS)
+            self.view.setUrl(QUrl("about:blank"))
+            QTimer.singleShot(WARMUP_TIMEOUT_MS, lambda: self._warmed(generation))
+            self.sync_geometry()
+            return
+        if self._warming is not None:              # still booting: the boot load navigates for this generation
+            self._warming = generation
+            return
+        self._navigate(generation)
+
+    def _warmed(self, generation: int) -> None:
+        if self._warming != generation:
+            return
+        self._warming = None
+        self._navigate(generation)
+
+    def _navigate(self, generation: int) -> None:
+        if not self._active or generation != self._generation or self._closing or self.view is None:
+            return
         apply_session_cookies(self.view, self.target.platform)
         self.loading_bar.setVisible(True)
         self._reveal_timer.start(LOAD_REVEAL_MS)
+        QTimer.singleShot(COOKIE_SETTLE_MS, lambda: self._load_target(generation))
+        self.sync_geometry()
+
+    def _load_target(self, generation: int) -> None:
+        if not self._active or generation != self._generation or self._closing or self.view is None:
+            return
         self.view.setUrl(QUrl(self.target.url))
         self.sync_geometry()
 
@@ -372,6 +418,10 @@ class ProfileBrowserPanel(QFrame):
         if not self._active:
             return
         name = self._status_name(info)
+        if self._warming is not None:              # about:blank boot load of a new view (see _start_load)
+            if "Succeed" in name or "Success" in name or "Fail" in name:
+                self._warmed(self._warming)
+            return
         if "Start" in name:
             self.loading_bar.setVisible(True)
             return

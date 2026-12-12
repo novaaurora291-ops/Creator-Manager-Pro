@@ -5,6 +5,19 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.38.1] - 2026-12-12 - Profile browser: saved Facebook / Instagram sessions really log in
+### Fixed
+- Open Creator Page showed "Login required" for Instagram creators with a saved session: the session (saved without a
+  cookie domain) was handed to WebView2 as a host-only "instagram.com" cookie that www.instagram.com never receives.
+  Cookies now always go in as domain cookies (".instagram.com", ".facebook.com", ...).
+- Facebook creators often showed "Login required" on the first open: the cookies raced the first page request of a new
+  WebView2 and Facebook answered logged out. A new in-app browser now boots on about:blank, then the saved cookies are
+  set, then the profile loads 400 ms later (also when another creator is opened in the same view).
+### Tests
+- New `tests/test_v139_profile_browser_session.py` (9): cookie domains, boot -> cookies -> profile order, settle delay,
+  boot timeout fallback, re-applied cookies on an existing view, open / Back during boot, Settings save path.
+  `tests/test_v138_profile_browser.py` adjusted to the boot load.
+
 ## [1.38.0] - 2026-12-12 - In-app creator profile browser (Open Creator Page)
 ### Added
 - Creators > Creator Details > "Open Creator Page" opens the creator's real platform page INSIDE the app: only the

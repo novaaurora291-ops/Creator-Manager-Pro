@@ -29,7 +29,7 @@ if sys.platform == "win32":
     os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"C:\\Windows"), "Fonts"))
 
 try:
-    from PySide6.QtCore import QObject, QUrl, Signal
+    from PySide6.QtCore import QObject, QTimer, QUrl, Signal
     from PySide6.QtWidgets import QApplication, QWidget
 
     QT_ERROR = ""
@@ -44,6 +44,27 @@ def _app():
     if not app.styleSheet():
         app.setStyleSheet((ROOT / "app" / "styles" / "theme.qss").read_text(encoding="utf-8"))
     return app
+
+
+def setUpModule():
+    if not QT_ERROR:
+        from app.widgets import profile_browser
+
+        global _SETTLE
+        _SETTLE = profile_browser.COOKIE_SETTLE_MS
+        profile_browser.COOKIE_SETTLE_MS = 0      # v1.38.1 cookie settle delay: immediate in tests
+
+
+def tearDownModule():
+    if not QT_ERROR:
+        from app.widgets import profile_browser
+
+        profile_browser.COOKIE_SETTLE_MS = _SETTLE
+
+
+def _loads(view) -> list:
+    """Page loads of a fake view, without the v1.38.1 about:blank boot load of a new WebView2."""
+    return [call for call in view.calls if call != ("setUrl", "about:blank")]
 
 
 def _pump(times: int = 4):
@@ -183,6 +204,8 @@ if not QT_ERROR:
         def setUrl(self, url):
             self.calls.append(("setUrl", url.toString()))
             self._url = QUrl(url)
+            if url.toString() == "about:blank":      # like WebView2: the boot / blank load finishes at once
+                QTimer.singleShot(0, self.finish)
 
         def url(self):
             return self._url
@@ -243,7 +266,7 @@ class ProfileBrowserWidgetTests(unittest.TestCase):
                         lambda platform: [{"name": "sessionid", "value": "SECRET", "domain": ".instagram.com"}]
                         if platform == "instagram" else []):
             self.panel.open(target or self.target, "@celestebarber")
-            _pump(3)
+            _pump(8)
         return self.views[-1] if self.views else None
 
     def test_loading_then_ready_and_url_bar(self):
@@ -254,9 +277,9 @@ class ProfileBrowserWidgetTests(unittest.TestCase):
         self.assertEqual(self.panel.state, LOADING)
         self.assertEqual(self.panel.url_field.text(), "instagram.com")
         self.assertTrue(self.panel.url_field.isReadOnly())
-        _pump(3)
+        _pump(8)
         view = self.views[-1]
-        self.assertEqual(view.calls[0], ("setUrl", "https://www.instagram.com/celestebarber/"))
+        self.assertEqual(_loads(view)[0], ("setUrl", "https://www.instagram.com/celestebarber/"))
         view.finish()
         self.assertEqual(self.panel.state, READY)
         self.assertIs(self.panel.content.currentWidget(), self.panel.viewport)
@@ -306,7 +329,7 @@ class ProfileBrowserWidgetTests(unittest.TestCase):
         from app.widgets.profile_browser import ERROR
 
         self.panel.open(resolve_profile("", "", "@nobody"), "@nobody")
-        _pump(3)
+        _pump(8)
         self.assertEqual(self.panel.state, ERROR)
         self.assertEqual(self.views, [])
         self.assertFalse(self.panel.state_primary.isEnabled())
@@ -401,21 +424,21 @@ class CreatorsPageBrowserTests(unittest.TestCase):
         page.select_creator("@zqcut00")
         _pump()
         page.details.open_button.click()
-        _pump(3)
+        _pump(8)
         self.assertTrue(page.profile_browser_open)
         self.assertTrue(page.profile_browser.isVisible())
         self.assertFalse(page.gallery_panel.isVisible())
         self.assertTrue(page.details_scroll.isVisible())     # Creator Details stays
         self.assertTrue(page.search.isVisible())             # header stays
         self.assertTrue(page.chip_scroll.isVisible())        # niche chips stay
-        self.assertEqual(self.views[-1].calls[0], ("setUrl", "https://www.instagram.com/zqcut00/"))
+        self.assertEqual(_loads(self.views[-1])[0], ("setUrl", "https://www.instagram.com/zqcut00/"))
 
     def test_youtube_creator_opens_youtube(self):
         page = self._page()
         page.select_creator("@mrbeast")
         page.open_creator_page("@mrbeast")
-        _pump(3)
-        self.assertEqual(self.views[-1].calls[0], ("setUrl", "https://www.youtube.com/@mrbeast"))
+        _pump(8)
+        self.assertEqual(_loads(self.views[-1])[0], ("setUrl", "https://www.youtube.com/@mrbeast"))
         self.assertEqual(page.profile_browser.url_field.text(), "youtube.com")
 
     def test_back_restores_mode_search_filters_page_scroll_selection(self):
@@ -442,7 +465,7 @@ class CreatorsPageBrowserTests(unittest.TestCase):
         before = page.capture_view_state()
 
         page.open_creator_page("@zqcut12")
-        _pump(3)
+        _pump(8)
         self.assertTrue(page.profile_browser_open)
         self.views[-1].finish()
         page.profile_browser.back_button.click()
@@ -473,9 +496,9 @@ class CreatorsPageBrowserTests(unittest.TestCase):
         page = self._page()
         page.select_creator("@zqcut00")
         page.open_creator_page("@zqcut00")
-        _pump(3)
+        _pump(8)
         page.search.setText("mrbeast")
-        _pump(3)
+        _pump(8)
         self.assertFalse(page.profile_browser_open)
         self.assertEqual(page.search_text, "mrbeast")
 
@@ -487,7 +510,7 @@ class CreatorsPageBrowserTests(unittest.TestCase):
                                avatar=0, platform="", source="manual"))
         page = self._page()
         page.open_creator_page("@zqnoplat")
-        _pump(3)
+        _pump(8)
         self.assertTrue(page.profile_browser_open)
         self.assertEqual(page.profile_browser.state, ERROR)
 

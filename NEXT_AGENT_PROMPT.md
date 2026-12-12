@@ -5,7 +5,42 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-12 · **Version:** 1.38.0 · **Branch:** `main`
+**Last updated:** 2026-12-12 · **Version:** 1.38.1 · **Branch:** `main`
+
+## LAST CHANGE - v1.38.1 Profile browser uses the saved Facebook / Instagram session (2026-12-12 ~07:00 PKT)
+- Bug (owner screenshot): Open Creator Page showed "Login required" for Facebook (@absopretty) and Instagram creators
+  although live cookies were saved in Settings > Platform Accounts. Not a false positive: the pages really loaded
+  logged out. Cookies WERE stored (facebook: 11 cookies incl. c_user / xs, domain ".facebook.com"; instagram: 11
+  incl. sessionid / ds_user_id, saved by `instagram_auth` WITHOUT a domain) and `load_cookies` was asked for the
+  right keys ("facebook" / "instagram").
+- Root cause 1 (Instagram, always): cookies without a domain were handed to `QWebView.setCookie` as "instagram.com".
+  WebView2 treats a domain without the leading dot as a HOST-ONLY cookie, so www.instagram.com never received
+  sessionid (document.cookie on the page showed only csrftoken / wd) -> logged-out page + "Log in" dialog.
+  Fix: `profile_browser.cookie_domain()` -> always a domain cookie (".instagram.com", ".facebook.com", ...) when the
+  saved domain is missing or the bare platform domain; explicit sub-domains are kept.
+- Root cause 2 (Facebook, ~50 % of opens): on the FIRST open the QWebView was created, cookies set and the profile
+  navigated in the same tick. WebView2's AddOrUpdateCookie is asynchronous and raced the first page request; Facebook
+  then answered logged out and deleted c_user / xs (a plain reload did not recover). Measured on the real WebView2:
+  4 of 9 fresh opens failed before, 6 of 6 succeeded after.
+  Fix: a new view first loads about:blank (boot), the cookies are set when that load reports back (or after
+  `WARMUP_TIMEOUT_MS` = 4 s), and the profile loads `COOKIE_SETTLE_MS` = 400 ms later (`_start_load` -> `_warmed` ->
+  `_navigate` -> `_load_target`). An existing view re-applies the cookies and loads after the same settle delay.
+  Opening another creator while booting loads only the latest; Back during boot loads nothing.
+- Mobile UA: not the cause. With the session, www.facebook.com/<page> stays on www (no m.facebook.com / login
+  redirect). The PAGE_STATE_JS detection was correct in every run (password form only on the logged-out page).
+- Files: `app/widgets/profile_browser.py`; tests: new `tests/test_v139_profile_browser_session.py` (9), updated
+  `tests/test_v138_profile_browser.py` (fake view finishes about:blank like WebView2, settle delay 0, page loads
+  checked without the boot load).
+- Tests: test_v139 9/9, test_v138 20/20, test_v137 14/14, test_v135 11/11 (fresh CMP_DATA_DIR; a reused old temp
+  dir double-counts videos), test_platform_sessions 17/17, test_smoke 31/31. Full discover NOT run (known v129 stall).
+- Real-app check (real MainWindow + WebView2, DB copy `E:\ToolProjects\cmp_verify\db_copy_139` + settings.ini there,
+  owner's cookies imported with `platform_sessions.save_cookies` like Settings, separate WebView2 profile):
+  `E:\ToolProjects\cmp_verify\verify139.py` -> `E:\ToolProjects\cmp_verify\shots_139\`: Facebook @absopretty
+  logged in (avatar, 146K followers, own account menu) and Instagram @safro_fades logged in (posts / followers /
+  "Followed by ..."). Temp cookie copies and the test WebView2 profiles were deleted afterwards.
+- Owner: run SYNC_FROM_GITHUB.bat and restart the app. Saved cookies stay valid (no re-import needed) unless
+  Facebook already logged that session out; if Facebook still shows the login card once, export fresh cookies and
+  Save them again in Settings > Platform Accounts.
 
 ## LAST CHANGE - v1.38.0 In-app creator profile browser (2026-12-12 ~05:20 PKT)
 - Creators > Creator Details > "Open Creator Page" no longer launches the default browser: the centre Grid / List area

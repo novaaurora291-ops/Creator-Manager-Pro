@@ -13,6 +13,13 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [creators] Profile browser: no in-page Back / Forward buttons; browser state not remembered after restart.
 - [ ] [P2] [creators] Instagram in the profile browser needs a saved Instagram session (Settings > Platform Accounts) or
       "Sign in here" once; without it the Login required card shows (expected, v1.38.0).
+- [x] [P1] [creators] Profile browser showed "Login required" for Facebook / Instagram despite saved live cookies
+      (host-only "instagram.com" cookie; cookies racing the first load of a new WebView2) (v1.38.1).
+- [ ] [P3] [creators] Profile browser: when Facebook / Instagram rotate a cookie in the page, the next open re-applies
+      the (older) saved value from Settings; harmless so far, but a session refreshed in-app is not saved back.
+- [ ] [P3] [webview] In verification runs `navigator.userAgent` in the profile browser reported the desktop Windows UA
+      although `configure_mobile_emulation()` sets an iPhone `--user-agent`; check whether the quoted argument is
+      applied by WebView2 (found in v1.38.1, not changed).
 - [x] [P1] [creators] Platform badge always showed Instagram (Grid / List / Details / dialog); shared platform helper,
       alias + URL detection, neutral "Unknown" badge (v1.37.0).
 - [ ] [P3] [videos] Video Manager creator options (`app/pages/videos.py`) still fall back to "Instagram" for a creator
