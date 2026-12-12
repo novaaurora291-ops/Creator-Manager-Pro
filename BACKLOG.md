@@ -5,6 +5,12 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [dashboard] Recent Videos and Top Performing Creators in one row (2 : 1), bottom row Tasks + Activity
+      (v1.39.3).
+- [ ] [P2] [dashboard] At 150 % (maximized) the fit-window factor clips the 5th Recent Videos row and the Video
+      Activity x-labels (seen in v1.39.3 verify; likely pre-existing - not checked on the base commit).
+- [ ] [P3] [dashboard] Restored ~1280 x 800 window stacks Recent Videos / Top Performing Creators (2/3 width is too
+      narrow for the video table's columns); owner to decide if one row is wanted there too (v1.39.3).
 - [x] [P1] [assets] Asset Details: no empty bottom band, Linked Creators 3 + 2 centred grid, bigger Recent
       Performance, Quick Actions Open | Link + full-width Delete (Monetize / Edit buttons removed) (v1.39.2).
 - [x] [P1] [creators] Category chip strip removed from the Creators page; niche + Favorites only via the Filter

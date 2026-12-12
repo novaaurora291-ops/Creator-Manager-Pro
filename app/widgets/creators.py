@@ -33,7 +33,7 @@ class TopCreatorsCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setFixedHeight(190)  # v1.34.0: Dashboard bottom row height (dashboard.BOTTOM_ROW_HEIGHT)
+        self.setFixedHeight(200)  # v1.39.3: same height as Recent Videos, its row on the Dashboard (v1.34.0: 190)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(17, 9, 15, 8)
         layout.setSpacing(2)

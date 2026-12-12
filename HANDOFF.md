@@ -6,9 +6,27 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-13 02:50 PKT
-**Version:** 1.39.2
+**Last updated:** 2026-12-13 03:20 PKT
+**Version:** 1.39.3
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.39.3 Dashboard: Recent Videos + Top Performing Creators in one row (2026-12-13 ~03:20 PKT)
+
+**Maqsad (owner voice note):** Dashboard par Recent Videos (left) aur Top Performing Creators (right) ek hi row mein,
+tops / heights barabar, saaf spacing.
+
+**Kya hua (DONE, pushed):** `app/pages/dashboard.py`: naya `videos_row` (QGridLayout, stretch 2 : 1) +
+`_set_videos_row_columns` (page width >= 1240 design px -> ek row, warna stacked); `_set_insights_columns` ab sirf
+Today's Tasks + Recent Activity (2 columns / stacked). `app/widgets/creators.py` `TopCreatorsCard` height 200.
+
+**Verification:** test_v144_dashboard_row 4/4 + test_dashboard_layout 4/4; v130_responsive + v134_fit_window 26 OK;
+smoke + creator_picker + v127 + v123 + v142 + v143 76 OK; v135-v140 76 OK; v141_* 48 OK. Real window
+`E:\ToolProjects\cmp_verify\verify144.py`: 100 % max (ek row), restored 1280 x 800 (stacked - wahan 2/3 width mein
+table ke columns poore nahi aate), 150 % max (ek row). Shots `E:\ToolProjects\cmp_shots_v1393\`.
+
+**Pending / risks:** 150 % maximized par fit-window factor Recent Videos ki 5th row aur Video Activity chart ke x-labels
+ko thoda kaat-ta hai (card height pehle jaisi; is change se nahi lagta - inferred, base par alag se check nahi kiya).
+Restored window mein bhi ek row chahiye to owner bataye (table ko horizontal scroll ya kam columns chahiye honge).
 
 ## LAST CHANGE - v1.39.2 My Assets: Asset Details layout, Linked Creators grid, Quick Actions (2026-12-13 ~02:50 PKT)
 

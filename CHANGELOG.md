@@ -3,7 +3,21 @@
 
 # CHANGELOG.md
 
-All notable changes. Newest first. Format: `## [1.39.2] - 2026-12-13 - My Assets: Asset Details layout, Linked Creators grid and Quick Actions
+All notable changes. Newest first. Format: `## [1.39.3] - 2026-12-13 - Dashboard: Recent Videos and Top Performing Creators in one row
+### Changed (owner request)
+- Dashboard: Recent Videos (left, ~2/3 width) and Top Performing Creators (right, ~1/3 - the old three-card bottom row
+  proportion) now share one row (`DashboardPage.videos_row`, 10 px gap like the other rows), equal top edges and
+  heights (`TopCreatorsCard` 200 px = Recent Videos, was 190). The bottom row is Today's Tasks + Recent Activity (two
+  equal columns; stacked when narrow). Below ~1240 design px of page width (e.g. a 1280 x 800 restored window) the
+  two cards stack, Recent Videos first, so the video table never needs a horizontal scrollbar. Values unchanged.
+### Tests
+- New `tests/test_v144_dashboard_row.py` (4): same row + order + equal top / height + 2 : 1 split + edges aligned,
+  row order and the two-card bottom row, Top Performing Creators text not clipped, narrow stacking.
+  `tests/test_dashboard_layout.py` bottom-row test updated (two cards now).
+- Real-window check (outside the repo, `E:\ToolProjects\cmp_verify\verify144.py`): 100 % maximized (one row,
+  table without horizontal scroll), 100 % restored (stacked), 150 % maximized (one row).
+
+## [1.39.2] - 2026-12-13 - My Assets: Asset Details layout, Linked Creators grid and Quick Actions
 ### Changed (owner mockup)
 - Asset Details no longer ends in an empty band: the trailing stretch under Quick Actions is gone and the spare panel
   height goes to Recent Performance, so Quick Actions sit at the panel's normal bottom inset. A short window scrolls

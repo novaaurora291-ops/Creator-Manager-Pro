@@ -104,10 +104,10 @@ class DashboardLayoutTests(unittest.TestCase):
                     self.assertFalse(card.more.geometry().intersects(card.name.geometry()))
 
     def test_bottom_row_three_cards_and_compact_sections(self):
-        """v1.34.0: Top Performing Creators, Today's Tasks and Recent Activity form one bottom row of three equal
-        cards under Recent Videos; both charts side by side; six stats in one row."""
+        """v1.34.0 bottom row; v1.39.3: Top Performing Creators moved up next to Recent Videos, so the bottom row is
+        Today's Tasks + Recent Activity (two equal cards under that row); both charts side by side; six stats."""
         page = self.page(1600)
-        cards = (page.top_creators, page.tasks, page.activity)
+        cards = (page.tasks, page.activity)
         tops = {card.mapTo(page, card.rect().topLeft()).y() for card in cards}
         self.assertEqual(len(tops), 1)
         videos_bottom = page.recent_videos.mapTo(page, page.recent_videos.rect().bottomLeft()).y()

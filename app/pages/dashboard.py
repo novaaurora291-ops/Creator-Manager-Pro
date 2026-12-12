@@ -35,6 +35,8 @@ from app.widgets.videos import RecentVideosCard
 # v1.34.0 "fits window": section heights (design px) chosen so the whole Dashboard fits a maximized window
 # (design canvas >= ~1829 x 990, content viewport ~1565 x 929) - owner's mockup: 6 stats, both charts side by side,
 # Recent Creators, Recent Videos, then Top Performing Creators / Today's Tasks / Recent Activity as one bottom row.
+# v1.39.3 (owner): Recent Videos (left) and Top Performing Creators (right) share one row; Today's Tasks / Recent
+# Activity are the bottom row.
 CHART_HEIGHT = 158
 BOTTOM_ROW_HEIGHT = 190
 
@@ -297,6 +299,14 @@ class DashboardPage(QWidget):
         self.recent_creators.addCreatorClicked.connect(lambda: self.navigateRequested.emit("creators"))
         self.recent_videos = RecentVideosCard()
         self.recent_videos.viewAllClicked.connect(lambda: self.navigateRequested.emit("videos"))
+        # v1.39.3: Recent Videos | Top Performing Creators in one row (2 : 1 like the old three-card bottom row)
+        self.videos_row = QWidget()
+        self.videos_row.setObjectName("DashboardVideosRow")
+        self.videos_row_layout = QGridLayout(self.videos_row)
+        self.videos_row_layout.setContentsMargins(0, 0, 0, 0)
+        self.videos_row_layout.setHorizontalSpacing(10)
+        self.videos_row_layout.setVerticalSpacing(8)
+        self._videos_row_columns = 0
 
         self.insights_container = QWidget()
         self.insights_layout = QGridLayout(self.insights_container)
@@ -357,27 +367,41 @@ class DashboardPage(QWidget):
             self.charts_layout.setColumnStretch(0, 1)
             self.charts_layout.setColumnStretch(1, 0)
 
+    def _set_videos_row_columns(self, columns: int) -> None:
+        """v1.39.3: Recent Videos (left, 2/3) | Top Performing Creators (right, 1/3) in one row; stacked when narrow."""
+        if columns == self._videos_row_columns:
+            return
+        self._videos_row_columns = columns
+        for card in (self.recent_videos, self.top_creators):
+            self.videos_row_layout.removeWidget(card)
+        if columns == 2:
+            self.videos_row_layout.addWidget(self.recent_videos, 0, 0)
+            self.videos_row_layout.addWidget(self.top_creators, 0, 1)
+            self.videos_row_layout.setColumnStretch(0, 2)
+            self.videos_row_layout.setColumnStretch(1, 1)
+        else:
+            self.videos_row_layout.addWidget(self.recent_videos, 0, 0)
+            self.videos_row_layout.addWidget(self.top_creators, 1, 0)
+            self.videos_row_layout.setColumnStretch(0, 1)
+            self.videos_row_layout.setColumnStretch(1, 0)
+
     def _set_insights_columns(self, columns: int, wide: bool = False) -> None:
-        """v1.34.0: Top Performing Creators / Today's Tasks / Recent Activity - 3 equal columns in one bottom row
-        (wide), 2 + 1 (medium) or stacked (narrow)."""
+        """v1.34.0: bottom row; since v1.39.3 Today's Tasks / Recent Activity - 2 equal columns, stacked when narrow
+        (Top Performing Creators moved up next to Recent Videos)."""
+        columns = min(columns, 2)
         if columns == self._insights_columns:
             return
         self._insights_columns = columns
-        for card in (self.top_creators, self.tasks, self.activity):
+        for card in (self.tasks, self.activity):
             self.insights_layout.removeWidget(card)
         self.insights_container.setMinimumWidth(0)
         self.insights_container.setMaximumWidth(16777215)
-        if columns >= 3:
-            for index, card in enumerate((self.top_creators, self.tasks, self.activity)):
-                self.insights_layout.addWidget(card, 0, index)
-        elif columns == 2:
-            self.insights_layout.addWidget(self.top_creators, 0, 0)
-            self.insights_layout.addWidget(self.tasks, 0, 1, alignment=Qt.AlignmentFlag.AlignTop)
-            self.insights_layout.addWidget(self.activity, 1, 0, 1, 2)
+        if columns == 2:
+            self.insights_layout.addWidget(self.tasks, 0, 0)
+            self.insights_layout.addWidget(self.activity, 0, 1)
         else:
-            self.insights_layout.addWidget(self.top_creators, 0, 0)
-            self.insights_layout.addWidget(self.tasks, 1, 0)
-            self.insights_layout.addWidget(self.activity, 2, 0)
+            self.insights_layout.addWidget(self.tasks, 0, 0)
+            self.insights_layout.addWidget(self.activity, 1, 0)
         for column in range(3):
             self.insights_layout.setColumnStretch(column, 1 if column < columns else 0)
 
@@ -385,7 +409,7 @@ class DashboardPage(QWidget):
         if mode == self._mode:
             return
         self._mode = mode
-        widgets = (self.charts_container, self.recent_creators, self.recent_videos, self.insights_container)
+        widgets = (self.charts_container, self.recent_creators, self.videos_row, self.insights_container)
         for widget in widgets:
             self.body_layout.removeWidget(widget)
         # v1.34.0: every width stacks the sections (the old wide right column is now the bottom row of 3 cards)
@@ -409,6 +433,7 @@ class DashboardPage(QWidget):
         self._set_statistics_columns(statistics_columns)
         self._set_chart_columns(chart_columns)
         self._set_mode(mode)
+        self._set_videos_row_columns(2 if width >= 1240 else 1)  # the video table keeps its columns
         self._set_insights_columns(insights_columns)
         self.recent_creators.set_columns(gallery_columns)
         outer_layout = self.layout()

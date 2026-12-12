@@ -5,7 +5,16 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-13 · **Version:** 1.39.2 · **Branch:** `main`
+**Last updated:** 2026-12-13 · **Version:** 1.39.3 · **Branch:** `main`
+
+## LAST CHANGE - v1.39.3 Dashboard: Recent Videos + Top Performing Creators in one row (2026-12-13 ~03:20 PKT)
+- `app/pages/dashboard.py`: `videos_row` / `videos_row_layout` / `_set_videos_row_columns` (2 : 1 row at page design
+  width >= 1240, stacked below); bottom row `insights_container` = Today's Tasks + Recent Activity only.
+  `TopCreatorsCard` fixed height 200 (= `RecentVideosCard`).
+- Tests: `tests/test_v144_dashboard_row.py`; `tests/test_dashboard_layout.py` bottom row = 2 cards.
+  Real window: `E:\ToolProjects\cmp_verify\verify144.py <scale> <maximized|restored> <outdir>`.
+- Open: at 150 % the fit-window factor clips the 5th Recent Videos row / chart x-labels (looks pre-existing, check);
+  test_v131 hang; BACKLOG.
 
 ## LAST CHANGE - v1.39.2 My Assets: Asset Details layout, Linked Creators grid, Quick Actions (2026-12-13 ~02:50 PKT)
 - `app/widgets/assets.py` `AssetDetailsPanel`: no trailing stretch (spare height -> `youtube_card` /
