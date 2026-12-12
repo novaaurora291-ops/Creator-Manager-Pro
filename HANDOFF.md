@@ -10,6 +10,45 @@
 **Version:** 1.38.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
+## LAST CHANGE - v1.39.0 UI AUDIT (WIP, NOT STARTED IN REPO) - 2026-12-12
+
+**Maqsad:** App-wide UI audit + fix: sahi platform logos/flags/icons, aur har dropdown/menu anchored + visible bounds ke andar, phir 100/125/150% scaling par verify.
+
+**Owner ki instructions (unke lafz):**
+1. "Platform icons sahi jagah lagao. “Platform” label aur “All Platforms” ke liye neutral outline icon use karo. Jahan actual platform value dikhe, uske naam se pehle asli brand logo lagao. Creator Details mein logo right-side value ke saath rahe. Platform dropdown ki har option aur selected value par sahi Instagram, Facebook, YouTube ya TikTok logo ho. Cards, lists, details, filters aur forms mein ek hi platform-to-icon mapping reuse karo. Unknown platform ka neutral fallback rakho."
+2. "Country dropdown mein “All Countries” ke saath globe aur actual countries ke saath unke flags dikhao. Baqi icons apne field ya action se match karein aur ek size mein cleanly aligned hon."
+3. "Har dropdown aur submenu apne control se anchored rahe aur app/dialog ke visible bounds ke andar khule. Neeche jagah kam ho to upar kholo. Side submenu zarurat par opposite side kholo. Lambi list ki height cap karke andar scroll do. Keyboard selection, Escape aur outside-click dismissal verify karo."
+4. "Screenshots ke issues ke ilawa khud missing ya wrong icons, clipped text, overlapping controls, uneven spacing aur broken menu behavior dhundo aur fix karo. Existing light theme aur lime-green accent follow karo."
+- "Maximized aur restored window mein, 100%, 125% aur 150% Windows scaling par verify karo. End mein concise fix list aur screenshots do, including Platform aur Country menus open state mein."
+- Standing rules: AGENTS.md (smallest change, theme.qss styling, tests after every change, CHANGELOG/HANDOFF/NEXT_AGENT_PROMPT/BACKLOG update, commit `type: summary (vX)`, push main). Owner Roman Urdu mein baat karta hai. Owner ka real DB/settings kabhi write na karo (temp CMP_DATA_DIR / DB copy).
+- Owner screenshots (Filter Creators dialog): Hark chat uploads image-93192d138e1e.webp, image-262eaf62fd5b.webp, image-af000f04bfce.webp (repo mein nahi).
+
+**Kahan:** Windows PC, repo `E:\ToolProjects\Creator Manager Pro`, branch `main`, HEAD `f8d9010` (v1.38.2), GitHub novaaurora291-ops/Creator-Manager-Pro. Repo working tree mein koi code change nahi. Extra worktree: `E:\ToolProjects\cmp_wt_icons` (branch `fix/v139-icons` @ f8d9010, khali) — use karo ya `git worktree remove E:\ToolProjects\cmp_wt_icons`.
+
+**Mukammal kaam:** Sirf investigation + adhoora draft. Root cause (dropdowns): app Fusion style use karti hai; Fusion combo list ko combo ke upar current item par kholta hai, is liye list control ke upar aa kar Filter Creators panel se bahar nikal jati hai.
+
+**WIP files (untested, repo mein NAHI):** `E:\ToolProjects\cmp_wip_v139\`
+- `popup_position.py` -> `app/widgets/popup_position.py` (shared helper: combo/button menu niche ya upar, side submenu flip, context menu edge flip, height cap + scroll, window/panel + screen ke andar clamp, app-wide `install(app)` hook, Windows menu/combo animations off). Sirf pyflakes clean.
+- `menus_wip.patch` -> `git apply` (niche_filter.py: menu upar flip; creator_filter.py + creator_picker.py: shared helper use). Untested.
+- `countries.py` -> `app/services/countries.py` (country name/alias -> ISO code; flag drawing module abhi likhna hai). Unwired.
+- `ui_menus_report.md`, `ui_icons_report.md`: agents ke detailed plans.
+
+**Pending (priority):**
+1. Menus: `popup_position.install(app)` main.py mein; theme.qss mein `QComboBox { combobox-popup: 0; }`; Filter Creators panel ko bounds mark karo. tests/test_v141_popups.py (geometry math). Run test_creator_picker, test_v123_pagination_creator_filter, test_v127_niche_cascade (timeouts ke saath).
+2. Icons: ek shared icon helper (app/services/platforms.py + icons.platform_pixmap() extend karo): brand logos har Platform dropdown option + selected value par; "Platform" label/"All Platforms"/Unknown neutral outline icon. Jagahein: Filter Creators Platform+Country; add/edit creator form (3 dropdowns; platform dropdown abhi sirf pehli option Instagram ko icon deta hai); Creator Details Platform+Country rows (logo/flag value ke saath right side); My Assets, Link Creators, Reports platform dropdowns; asset import country dropdown; bulk import + video import icon lists.
+3. Flags: code mein draw karo (no network, no licensing risk); "All Countries" globe.
+4. Instagram fallback hatao: `app/pages/videos.py:238`, `app/services/asset_import.py:606`, `app/services/video_import.py:655`, `sample_data.py:96-97` -> Unknown.
+5. Baqi audit: clipped text, overlaps, spacing, context menus har screen/dialog mein.
+6. Verify harness (repo ke bahar) `E:\ToolProjects\cmp_verify\verify141.py`: maximized + restored, QT_SCALE_FACTOR 1/1.25/1.5 (Windows scaling emulate), Platform + Country menus open state screenshots; keyboard arrows/Enter, Escape, outside-click.
+7. Docs: CHANGELOG 1.39.0, HANDOFF/NEXT_AGENT_PROMPT LAST CHANGE, BACKLOG; commit `fix: app-wide icons and popup placement (v1.39.0)`; push; owner ko SYNC_FROM_GITHUB.bat batao.
+
+**Verification:** Koi test nahi chala (NOT RUN). Koi screenshot nahi. Last green state v1.38.2: v140 7/7, v139 9/9, v138 20/20, v137 14/14, v135 11/11, smoke 31/31, v133 7/7, v124 14/14, platform_sessions 17/17.
+
+**Risks/known issues:** full `unittest discover` test_v129 mein atak jata hai (module subsets + timeout chalao); test_v130_responsive ~270s. App-wide popup hook har QComboBox/QMenu ko affect karega — creator_picker/niche cascade tests zaroor chalao. Device-scale flag process-wide (v1.38.2 P3). Owner ki app purane main.py par chal sakti hai; restart + SYNC_FROM_GITHUB.bat.
+
+**Next agent ka pehla step:** `cd "E:\ToolProjects\Creator Manager Pro" && git pull && copy E:\ToolProjects\cmp_wip_v139\popup_position.py app\widgets\ && git apply E:\ToolProjects\cmp_wip_v139\menus_wip.patch` phir `E:\ToolProjects\cmp_wip_v139\ui_menus_report.md` kholo.
+
+
 ## LAST CHANGE - v1.38.2 Profile browser shows the desktop web (Facebook desktop layout) (2026-12-12 ~08:30 PKT)
 - Bug (owner screenshot): Creators > Open Creator Page showed Facebook (@absopretty) in the MOBILE layout
   (m.facebook.com-style header "<  Amanda B  search ...", grey cover, blue "Open app" bar).
