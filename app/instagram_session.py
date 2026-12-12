@@ -109,6 +109,10 @@ class InstagramSession(QObject):
             if not available:
                 raise RuntimeError(message)
             self._browser = QWebView()
+            # v1.38.2: the Reel preview keeps its iPhone UA per view (the app-wide flag is ignored by some runtimes).
+            from app.webview2_mobile import MOBILE_USER_AGENT, apply_user_agent
+
+            apply_user_agent(self._browser, MOBILE_USER_AGENT)
             if self._pending_clear:
                 self._browser.deleteAllCookies()
             for domain, name, value in self._pending_cookies:

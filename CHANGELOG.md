@@ -5,6 +5,21 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.38.2] - 2026-12-12 - Profile browser shows the desktop web (Facebook desktop layout)
+### Fixed
+- Open Creator Page showed Facebook in the mobile layout (grey cover, "Open app" bar): the iPhone user agent that
+  `configure_mobile_emulation()` sets for the Video Manager preview is process-wide in WebView2 and also reached the
+  profile browser on runtimes that honour `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (others ignore it, so it was not
+  seen on every PC). The profile browser now sets a desktop Edge (Windows) user agent on its own view
+  (`QWebView.setHttpUserAgentString`); Instagram / YouTube / TikTok there are desktop too.
+### Changed
+- The Video Manager Reel preview sets its iPhone user agent on its own view as well, so it stays mobile on every
+  runtime. `app/webview2_mobile.py`: `desktop_user_agent()`, `apply_user_agent()`.
+### Tests
+- New `tests/test_v140_profile_browser_desktop_ua.py` (7): desktop UA format / runtime version fallback, the profile
+  view gets the desktop UA before any load and keeps it across platforms, the Reel preview keeps the iPhone UA,
+  app-wide flags unchanged.
+
 ## [1.38.1] - 2026-12-12 - Profile browser: saved Facebook / Instagram sessions really log in
 ### Fixed
 - Open Creator Page showed "Login required" for Instagram creators with a saved session: the session (saved without a

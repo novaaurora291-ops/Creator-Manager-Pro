@@ -6,9 +6,47 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-12 07:00 PKT
-**Version:** 1.38.1
+**Last updated:** 2026-12-12 08:30 PKT
+**Version:** 1.38.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.38.2 Profile browser shows the desktop web (Facebook desktop layout) (2026-12-12 ~08:30 PKT)
+- Bug (owner screenshot): Creators > Open Creator Page showed Facebook (@absopretty) in the MOBILE layout
+  (m.facebook.com-style header "<  Amanda B  search ...", grey cover, blue "Open app" bar).
+- Root cause: `app/webview2_mobile.configure_mobile_emulation()` (main.py, for the Video Manager Reel preview) puts
+  an iPhone `--user-agent` + `--force-device-scale-factor` into `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Those flags
+  are PROCESS-WIDE: every QWebView of the app shares one WebView2 browser process, so the profile browser got the
+  iPhone UA too. Order does not matter (same flags at every view creation).
+- Why the dev PC showed desktop before: its WebView2 runtime (158.0.4370.61) IGNORES the environment variable
+  entirely (also when set in the shell before python starts; the msedgewebview2.exe command line has none of the
+  flags, `navigator.userAgent` = desktop, `devicePixelRatio` = 1). The owner's runtime honours it -> mobile.
+  So behaviour depended on the runtime; it is now deterministic.
+- Fix (option a, per-view user agent): Qt WebView 6.11 exposes `QWebView.setHttpUserAgentString`
+  (= `ICoreWebView2Settings2.UserAgent`, per view, applied when the controller is created; overrides the process
+  default). New in `app/webview2_mobile.py`: `desktop_user_agent()` (Windows Edge UA with the installed runtime's
+  major version from the EdgeUpdate registry `pv`, fallback 131), `apply_user_agent(view, agent)`.
+  `app/widgets/profile_browser.py` `_start_load`: the new view gets the desktop UA before its about:blank boot load
+  (all platforms in that view are desktop now). `app/instagram_session.py` `InstagramSession.browser()`: the Reel
+  preview view gets `MOBILE_USER_AGENT` per view, so it stays mobile even on runtimes that ignore the flags.
+  `configure_mobile_emulation()` itself is unchanged (still sets the flags; scale factor stays process-wide).
+- Device scale: `--force-device-scale-factor` cannot be set per view. On runtimes that honour it the profile browser
+  renders at that factor (290 x system scale / 390, e.g. 0.93 at 125 %), i.e. slightly smaller text and MORE CSS px,
+  so the desktop layout fits the ~1150 px centre area even better. On the dev PC it is ignored (dpr 1, 1506 CSS px).
+- Files: `app/webview2_mobile.py`, `app/widgets/profile_browser.py`, `app/instagram_session.py`; new
+  `tests/test_v140_profile_browser_desktop_ua.py` (7).
+- Tests (offscreen, fresh temp CMP_DATA_DIR each): test_v140 7/7, test_v139 9/9, test_v138 20/20, test_v137 14/14,
+  test_v135 11/11, test_smoke 31/31, test_v133_grid_inline_playback 7/7, test_v124_video_media 14/14,
+  test_platform_sessions 17/17. Full discover NOT run (known v129 stall).
+- Real-app check: `E:\ToolProjects\cmp_verify\verify140.py before|after` (real MainWindow + WebView2 + main.py's
+  flags, DB/settings COPY, owner's cookies imported like Settings, separate WebView2 profile CmpVerify140; order:
+  Video Manager preview FIRST -> Facebook -> Instagram -> preview again). Because the dev PC runtime ignores the flag,
+  `EXP_OWNER_UA=1` emulates the owner's runtime (the profile view starts on the iPhone UA). Before: Facebook = the
+  owner's mobile page with "Open app" (reproduced exactly). After: Facebook = www.facebook.com desktop layout, logged
+  in (top nav + search, cover, Subscribe / Follow, All / About / Reels / Photos tabs, Contact info + Posts columns);
+  Instagram = desktop layout, logged in (left icon rail, profile header, grid); Video Manager preview UA = iPhone
+  before and after the profile pages. Temp cookie copies + test profiles deleted afterwards.
+- Owner: run SYNC_FROM_GITHUB.bat and restart the app. Facebook / Instagram / YouTube / TikTok in Open Creator Page
+  now show the normal desktop site; the Video Manager Reel preview stays the phone view.
 
 ## LAST CHANGE - v1.38.1 Profile browser uses the saved Facebook / Instagram session (2026-12-12 ~07:00 PKT)
 - Bug (owner screenshot): Open Creator Page showed "Login required" for Facebook (@absopretty) and Instagram creators

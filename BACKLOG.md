@@ -7,9 +7,11 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 ## Features (not built yet)
 - [x] [P1] [creators] Open Creator Page opens the creator's real platform page inside the Creators centre area
       (WebView2, Loading / Login required / Page error, Back restores the gallery state) (v1.38.0).
-- [ ] [P3] [creators] Profile browser: app-wide WebView2 mobile emulation (iPhone UA + scale factor from
-      `webview2_mobile.py`) also applies here, so Instagram / TikTok show their mobile layout; a per-view user agent is
-      not available in QtWebView 6.11 (found in v1.38.0).
+- [x] [P1] [creators] Profile browser showed Facebook (and others) in the mobile layout: the app-wide iPhone UA reached
+      it; now a per-view desktop UA (`QWebView.setHttpUserAgentString`, which QtWebView 6.11 does have) (v1.38.2).
+- [ ] [P3] [creators] Profile browser: `--force-device-scale-factor` from `webview2_mobile.py` is process-wide and still
+      applies to it on runtimes that honour the flags (slightly smaller page text); per-view zoom is not exposed by
+      QtWebView. Only worth doing if the owner finds the text too small (found in v1.38.2).
 - [ ] [P3] [creators] Profile browser: no in-page Back / Forward buttons; browser state not remembered after restart.
 - [ ] [P2] [creators] Instagram in the profile browser needs a saved Instagram session (Settings > Platform Accounts) or
       "Sign in here" once; without it the Login required card shows (expected, v1.38.0).
@@ -17,9 +19,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       (host-only "instagram.com" cookie; cookies racing the first load of a new WebView2) (v1.38.1).
 - [ ] [P3] [creators] Profile browser: when Facebook / Instagram rotate a cookie in the page, the next open re-applies
       the (older) saved value from Settings; harmless so far, but a session refreshed in-app is not saved back.
-- [ ] [P3] [webview] In verification runs `navigator.userAgent` in the profile browser reported the desktop Windows UA
-      although `configure_mobile_emulation()` sets an iPhone `--user-agent`; check whether the quoted argument is
-      applied by WebView2 (found in v1.38.1, not changed).
+- [x] [P3] [webview] Desktop UA seen in v1.38.1 verification: the dev PC's WebView2 runtime 158 ignores
+      `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` entirely (no flags on the msedgewebview2 command line); per-view UAs now
+      make both views deterministic (v1.38.2).
+- [ ] [P3] [webview] On runtimes that ignore `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` the Video Manager preview also
+      loses `--force-device-scale-factor` and the occlusion / autoplay flags (UA is per view since v1.38.2). If the
+      preview misbehaves on such a PC, pass the flags another way (found in v1.38.2, not changed).
 - [x] [P1] [creators] Platform badge always showed Instagram (Grid / List / Details / dialog); shared platform helper,
       alias + URL detection, neutral "Unknown" badge (v1.37.0).
 - [ ] [P3] [videos] Video Manager creator options (`app/pages/videos.py`) still fall back to "Instagram" for a creator

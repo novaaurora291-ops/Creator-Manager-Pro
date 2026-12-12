@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 
 from app.resources.icons import icon, pixmap
 from app.services.profile_urls import ProfileTarget, display_domain, is_web_url, login_required_url
+from app.webview2_mobile import apply_user_agent, desktop_user_agent
 
 IDLE, LOADING, READY, LOGIN, ERROR = "idle", "loading", "ready", "login", "error"
 LOAD_REVEAL_MS = 12000      # show the page even when WebView2 has not reported "succeeded" yet
@@ -365,6 +366,9 @@ class ProfileBrowserPanel(QFrame):
                 self.view = self.container = None
                 self._show_card(ERROR, "Page error", f"The in-app browser is unavailable: {error}")
                 return
+            # v1.38.2: a desktop browser (www.facebook.com desktop layout, not m.facebook.com "Open app"), whatever the
+            # app-wide WebView2 flags say (the iPhone UA there is for the Video Manager preview, see webview2_mobile).
+            apply_user_agent(self.view, desktop_user_agent())
             self.view.loadingChanged.connect(self._loading_changed)
             self.view.urlChanged.connect(self._url_changed)
             self.container.setObjectName("ProfileBrowserSurface")
