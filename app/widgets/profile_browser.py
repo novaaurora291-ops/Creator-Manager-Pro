@@ -1,0 +1,508 @@
+"""In-app creator profile browser (v1.38.0): Creators page centre area -> the creator's real platform page.
+
+Reuses the app's existing native Qt WebView2 integration (``PySide6.QtWebView.QWebView`` with
+``QT_WEBVIEW_PLUGIN=webview2``, the same plugin / WebView2 profile as the Video Manager preview in
+``app/widgets/video_preview.py``), with the same proven surface rules:
+
+* the ``QWebView`` is created lazily on the first open, when the panel is already on screen (ROOT CAUSE FIX in
+  video_preview.py: a WebView2 bound to a hidden HWND never paints);
+* its native container is a child of the top-level window and is NEVER hidden: it is moved onto the viewport while
+  the page is shown and parked as a 1x1 px rect on the window's bottom edge otherwise (loading / login / error cards,
+  Back to Creators, another app page, the filter panel overlay).
+
+The user's saved platform session (Settings > Platform Accounts, ``app.services.platform_sessions``) is handed to
+WebView2 in memory with ``setCookie`` before the page loads (values are never logged or stored), so a logged-in
+Instagram / TikTok / YouTube / Facebook page renders when a session exists. Without one the platform's login
+redirect / login form is detected and the "Login required" card is shown.
+"""
+
+import json
+from typing import Callable
+
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QCursor, QDesktopServices
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QProgressBar,
+    QPushButton,
+    QSizePolicy,
+    QStackedWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.resources.icons import icon, pixmap
+from app.services.profile_urls import ProfileTarget, display_domain, is_web_url, login_required_url
+
+IDLE, LOADING, READY, LOGIN, ERROR = "idle", "loading", "ready", "login", "error"
+LOAD_REVEAL_MS = 12000      # show the page even when WebView2 has not reported "succeeded" yet
+INSPECT_DELAYS_MS = (1200, 5000)
+
+_COOKIE_DOMAINS = {
+    "instagram": "instagram.com",
+    "tiktok": "tiktok.com",
+    "youtube": "youtube.com",
+    "facebook": "facebook.com",
+}
+
+# Login form / wall on the loaded page (URL redirects are caught by profile_urls.login_required_url).
+PAGE_STATE_JS = r"""
+(() => {
+    const pw = document.querySelector('input[type="password"]');
+    const user = document.querySelector('input[name="username"], input[name="email"], input[type="email"], input[name="identifier"]');
+    const text = (document.body && document.body.innerText || '').slice(0, 20000).toLowerCase();
+    // Instagram logged out: a "Log in / Sign up" dialog covers the profile (no ds_user_id cookie = no session)
+    const instagram = location.hostname.endsWith('instagram.com');
+    const loggedIn = document.cookie.split(';').some(item => item.trim().startsWith('ds_user_id='));
+    const dialogs = Array.from(document.querySelectorAll('[role="dialog"]'));
+    const loginDialog = dialogs.some(item => /log ?in/.test((item.innerText || '').toLowerCase()));
+    return JSON.stringify({
+        href: location.href,
+        loginForm: Boolean(pw && user),
+        loginWall: instagram && !loggedIn && (loginDialog || text.includes('never miss a post from')),
+        unavailable: text.includes("sorry, this page isn't available") || text.includes("this page isn't available") ||
+            text.includes("this account doesn't exist") || text.includes("couldn't find this account")
+    });
+})()
+"""
+
+
+def page_state(data) -> str:
+    """READY / LOGIN / ERROR from the PAGE_STATE_JS result (dict or JSON text); READY when it can't be read."""
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            return READY
+    if not isinstance(data, dict):
+        return READY
+    if data.get("loginForm") or data.get("loginWall") or login_required_url(str(data.get("href") or "")):
+        return LOGIN
+    if data.get("unavailable"):
+        return ERROR
+    return READY
+
+
+def apply_session_cookies(view, platform: str) -> int:
+    """Hand the saved session cookies of ``platform`` to the web view (in memory). Returns how many were set."""
+    if platform not in _COOKIE_DOMAINS or not hasattr(view, "setCookie"):
+        return 0
+    try:
+        from app.services import platform_sessions
+
+        cookies = platform_sessions.load_cookies(platform)
+    except Exception:  # noqa: BLE001 - a broken settings store must never block opening the page
+        return 0
+    count = 0
+    for cookie in cookies:
+        name, value = str(cookie.get("name") or ""), cookie.get("value")
+        if not name or value is None:
+            continue
+        domain = str(cookie.get("domain") or "").strip() or _COOKIE_DOMAINS[platform]
+        try:
+            view.setCookie(domain, name, str(value))
+            count += 1
+        except (RuntimeError, TypeError):
+            continue
+    return count
+
+
+def native_view_factory(root: QWidget):
+    """(QWebView, native container) on the app's WebView2 plugin; raises RuntimeError when it is unavailable."""
+    from PySide6.QtWebView import QWebView
+
+    from app.instagram_session import find_native_webview2_plugin
+
+    from PySide6.QtGui import QGuiApplication
+
+    if QGuiApplication.platformName().lower() in ("offscreen", "minimal"):
+        raise RuntimeError("WebView2 needs a real window (offscreen session).")
+    available, message = find_native_webview2_plugin()
+    if not available:
+        raise RuntimeError(message)
+    view = QWebView()
+    container = QWidget.createWindowContainer(view, root)
+    return view, container
+
+
+class ProfileBrowserPanel(QFrame):
+    backRequested = Signal()
+    stateChanged = Signal(str)
+
+    # tests swap these (no WebView2 / no real browser launch offscreen)
+    view_factory: Callable = staticmethod(native_view_factory)
+    open_external_url: Callable | None = None       # None = QDesktopServices.openUrl (the default browser)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("ProfileBrowserCard")
+        self.view = None
+        self.container: QWidget | None = None
+        self._root: QWidget | None = None
+        self.target = ProfileTarget(False)
+        self.username = ""
+        self.state = IDLE
+        self._active = False
+        self._closing = False
+        self._signing_in = False
+        self._generation = 0
+        self.covered: Callable[[], bool] = lambda: False   # page sets it (filter panel overlay open)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(14, 14, 14, 14)
+        outer.setSpacing(10)
+        bar = QHBoxLayout()
+        bar.setSpacing(10)
+        self.back_button = QPushButton("  Back to Creators")
+        self.back_button.setObjectName("ProfileBrowserBack")
+        self.back_button.setIcon(icon("arrow-left", "#171717", 18))
+        self.back_button.setIconSize(QSize(18, 18))
+        self.back_button.setFixedHeight(40)
+        self.back_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.back_button.clicked.connect(self.backRequested)
+        bar.addWidget(self.back_button)
+        self.url_bar = QFrame()
+        self.url_bar.setObjectName("ProfileBrowserUrlBar")
+        self.url_bar.setFixedHeight(40)
+        url_layout = QHBoxLayout(self.url_bar)
+        url_layout.setContentsMargins(12, 0, 12, 0)
+        url_layout.setSpacing(8)
+        self.lock_icon = QLabel()
+        self.lock_icon.setFixedSize(18, 18)
+        self.lock_icon.setPixmap(pixmap("lock", "#55554E", 18))
+        url_layout.addWidget(self.lock_icon)
+        self.url_field = QLineEdit()
+        self.url_field.setObjectName("ProfileBrowserUrl")
+        self.url_field.setReadOnly(True)
+        self.url_field.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        url_layout.addWidget(self.url_field, stretch=1)
+        bar.addWidget(self.url_bar, stretch=1)
+        self.refresh_button = self._action("refresh", "Refresh page", self.refresh)
+        self.external_button = self._action("external-link", "Open in external browser", self.open_external)
+        bar.addWidget(self.refresh_button)
+        bar.addWidget(self.external_button)
+        outer.addLayout(bar)
+        self.loading_bar = QProgressBar()
+        self.loading_bar.setObjectName("ProfileBrowserLoading")
+        self.loading_bar.setRange(0, 0)
+        self.loading_bar.setTextVisible(False)
+        self.loading_bar.setFixedHeight(3)
+        self.loading_bar.setVisible(False)
+        outer.addWidget(self.loading_bar)
+
+        self.content = QStackedWidget()
+        self.viewport = QFrame()
+        self.viewport.setObjectName("ProfileBrowserViewport")
+        self.content.addWidget(self.viewport)
+        self.state_page = QFrame()
+        self.state_page.setObjectName("ProfileBrowserState")
+        state_layout = QVBoxLayout(self.state_page)
+        state_layout.setContentsMargins(24, 24, 24, 24)
+        state_layout.setSpacing(10)
+        state_layout.addStretch()
+        self.state_icon = QLabel()
+        self.state_icon.setFixedSize(40, 40)
+        self.state_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        state_layout.addWidget(self.state_icon, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.state_title = QLabel()
+        self.state_title.setObjectName("ProfileBrowserStateTitle")
+        self.state_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        state_layout.addWidget(self.state_title)
+        self.state_text = QLabel()
+        self.state_text.setObjectName("ProfileBrowserStateText")
+        self.state_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.state_text.setWordWrap(True)
+        self.state_text.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        state_layout.addWidget(self.state_text)    # full width: a centred word-wrapped label is squeezed and clipped
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
+        buttons.addStretch()
+        self.state_primary = QPushButton(" Open External")
+        self.state_primary.setObjectName("OpenCreatorButton")
+        self.state_primary.setIcon(icon("external-link", "#171717", 16))
+        self.state_primary.clicked.connect(self.open_external)
+        self.state_retry = QPushButton("Try Again")
+        self.state_retry.setObjectName("SecondaryButton")
+        self.state_retry.clicked.connect(self.refresh)
+        self.state_show_page = QPushButton("Sign in here")
+        self.state_show_page.setObjectName("SecondaryButton")
+        self.state_show_page.setToolTip("Show the platform's sign-in page inside the app")
+        self.state_show_page.clicked.connect(self.show_page)
+        for button in (self.state_primary, self.state_retry, self.state_show_page):
+            button.setFixedHeight(38)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            buttons.addWidget(button)
+        buttons.addStretch()
+        state_layout.addLayout(buttons)
+        state_layout.addStretch()
+        self.content.addWidget(self.state_page)
+        outer.addWidget(self.content, stretch=1)
+
+        self._reveal_timer = QTimer(self)
+        self._reveal_timer.setSingleShot(True)
+        self._reveal_timer.timeout.connect(self._reveal_after_timeout)
+        self.geometry_timer = QTimer(self)
+        self.geometry_timer.setInterval(120)
+        self.geometry_timer.timeout.connect(self.sync_geometry)
+        self.geometry_timer.start()
+        self._set_state(IDLE)
+
+    def _action(self, name: str, tooltip: str, slot) -> QToolButton:
+        button = QToolButton()
+        button.setObjectName("ProfileBrowserAction")
+        button.setIcon(icon(name, "#171717", 18))
+        button.setIconSize(QSize(18, 18))
+        button.setFixedSize(42, 40)
+        button.setToolTip(tooltip)
+        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        button.clicked.connect(slot)
+        return button
+
+    # ----- public API
+    @property
+    def active(self) -> bool:
+        return self._active
+
+    def open(self, target: ProfileTarget, username: str = "") -> None:
+        """Load the creator's page (or show the error card when ``target`` is not valid)."""
+        self.target = target
+        self.username = username
+        self._active = True
+        self._signing_in = False
+        self._generation += 1
+        if not target.ok:
+            self._set_url_text("")
+            self._show_card(ERROR, "Can't open this creator's page", target.error or "No valid profile URL.")
+            return
+        self._set_url_text(target.url)
+        self._show_card(LOADING, "Loading profile…", f"Opening {target.label}: {display_domain(target.url)}")
+        generation = self._generation
+        QTimer.singleShot(0, lambda: self._start_load(generation))   # after the page layout put us on screen
+
+    def stop(self) -> None:
+        """Back to Creators: stop the page (audio / video) and park the native surface."""
+        self._active = False
+        self._generation += 1
+        self._reveal_timer.stop()
+        self.loading_bar.setVisible(False)
+        if self.view is not None:
+            try:
+                self.view.stop()
+                self.view.setUrl(QUrl("about:blank"))
+            except (RuntimeError, AttributeError):
+                pass
+        self._set_state(IDLE)
+        self.sync_geometry()
+
+    def current_url(self) -> str:
+        """The page on screen (after in-page navigation), else the creator's profile URL."""
+        if self.view is not None:
+            try:
+                url = self.view.url()
+                text = url.toString() if hasattr(url, "toString") else str(url or "")
+            except RuntimeError:
+                text = ""
+            if is_web_url(text) and not login_required_url(text):
+                return text
+        return self.target.url if self.target.ok else ""
+
+    def refresh(self) -> None:
+        if not self._active or not self.target.ok:
+            return
+        if self.view is None:
+            self.open(self.target, self.username)
+            return
+        self._generation += 1
+        self._signing_in = False
+        self.loading_bar.setVisible(True)
+        if self.state == READY:
+            self.view.reload()                      # the current page (after in-page navigation too)
+            return
+        self._show_card(LOADING, "Loading profile…", f"Opening {self.target.label}: {display_domain(self.target.url)}")
+        self._reveal_timer.start(LOAD_REVEAL_MS)
+        self.view.setUrl(QUrl(self.target.url))
+
+    def open_external(self) -> None:
+        url = self.current_url()
+        if url:
+            (self.open_external_url or QDesktopServices.openUrl)(QUrl(url))
+
+    def show_page(self) -> None:
+        """Show the web page as it is (e.g. the platform's sign-in page, to sign in inside the app)."""
+        if self.view is not None and self._active:
+            self._signing_in = True
+            self._set_state(READY)
+
+    # ----- loading
+    def _start_load(self, generation: int) -> None:
+        if not self._active or generation != self._generation or self._closing:
+            return
+        if self.view is None:
+            try:
+                self._root = self.window()
+                self.view, self.container = self.view_factory(self._root)
+            except Exception as error:  # noqa: BLE001 - plugin missing / WebView2 runtime missing
+                self.view = self.container = None
+                self._show_card(ERROR, "Page error", f"The in-app browser is unavailable: {error}")
+                return
+            self.view.loadingChanged.connect(self._loading_changed)
+            self.view.urlChanged.connect(self._url_changed)
+            self.container.setObjectName("ProfileBrowserSurface")
+            self.container.setGeometry(self._rest_rect())
+            self.container.show()                  # never hidden afterwards
+        apply_session_cookies(self.view, self.target.platform)
+        self.loading_bar.setVisible(True)
+        self._reveal_timer.start(LOAD_REVEAL_MS)
+        self.view.setUrl(QUrl(self.target.url))
+        self.sync_geometry()
+
+    @staticmethod
+    def _status_name(info) -> str:
+        try:
+            status = info.status()
+        except (AttributeError, TypeError, RuntimeError):
+            status = info
+        return str(getattr(status, "name", status))
+
+    def _loading_changed(self, info) -> None:
+        if not self._active:
+            return
+        name = self._status_name(info)
+        if "Start" in name:
+            self.loading_bar.setVisible(True)
+            return
+        if "Fail" in name:
+            self.loading_bar.setVisible(False)
+            self._reveal_timer.stop()
+            try:
+                detail = info.errorString()
+            except (AttributeError, TypeError, RuntimeError):
+                detail = ""
+            self._show_card(ERROR, "Page error", (detail or "The page could not be loaded.")
+                            + " Check your connection, then try again or open it in your browser.")
+            return
+        if "Succeed" not in name and "Success" not in name:
+            return
+        self.loading_bar.setVisible(False)
+        self._reveal_timer.stop()
+        if self.state in (LOADING, ERROR):
+            self._set_state(READY)
+        generation = self._generation
+        for delay in INSPECT_DELAYS_MS:
+            QTimer.singleShot(delay, lambda: self._inspect(generation))
+
+    def _reveal_after_timeout(self) -> None:
+        if self._active and self.state == LOADING and self.view is not None:
+            self._set_state(READY)
+
+    def _inspect(self, generation: int) -> None:
+        if not self._active or generation != self._generation or self.view is None or self.state != READY:
+            return
+        try:
+            self.view.runJavaScript(PAGE_STATE_JS, lambda result: self._inspected(generation, result))
+        except (RuntimeError, TypeError, AttributeError):
+            pass
+
+    def _inspected(self, generation: int, result) -> None:
+        if not self._active or generation != self._generation or self.state != READY:
+            return
+        state = page_state(result)
+        if state == LOGIN and not self._signing_in:
+            self._show_login()
+        elif state == ERROR:
+            self._show_card(ERROR, "Page not available",
+                            f"{self.target.label} says this page isn't available. It may be private, renamed or removed.")
+
+    def _url_changed(self, url) -> None:
+        text = url.toString() if hasattr(url, "toString") else str(url or "")
+        if not self._active or not is_web_url(text):
+            return
+        self._set_url_text(text)
+        if login_required_url(text) and self.state != READY:   # a page the user is on (e.g. "Sign in here") stays
+            self._show_login()
+
+    def _show_login(self) -> None:
+        self.loading_bar.setVisible(False)
+        self._reveal_timer.stop()
+        self._show_card(LOGIN, "Login required",
+                        f"{self.target.label} asked for a login to show this page. Sign in here, add your session in "
+                        f"Settings > Platform Accounts, or open the page in your browser.")
+
+    # ----- states
+    def _show_card(self, state: str, title: str, text: str) -> None:
+        names = {LOADING: ("loader", "#77776F"), LOGIN: ("lock", "#B7791F"), ERROR: ("info", "#C64D4D")}
+        name, color = names.get(state, ("info", "#77776F"))
+        self.state_icon.setPixmap(pixmap(name, color, 34))
+        self.state_title.setText(title)
+        self.state_text.setText(text)
+        self._set_state(state)
+
+    def _set_state(self, state: str) -> None:
+        self.state = state
+        has_url = self.target.ok
+        self.content.setCurrentWidget(self.viewport if state == READY else self.state_page)
+        self.state_primary.setVisible(state in (LOADING, LOGIN, ERROR))
+        self.state_primary.setEnabled(has_url)
+        self.state_retry.setVisible(state in (LOGIN, ERROR) and has_url)
+        self.state_show_page.setVisible(state == LOGIN and self.view is not None)
+        self.refresh_button.setEnabled(has_url and state != IDLE)
+        self.external_button.setEnabled(has_url)
+        self.setProperty("state", state)
+        self.sync_geometry()
+        self.stateChanged.emit(state)
+
+    def _set_url_text(self, url: str) -> None:
+        domain = display_domain(url)
+        self.url_field.setText(domain)
+        self.url_field.setToolTip(url)
+        self.url_field.setCursorPosition(0)
+        secure = url.lower().startswith("https://") or not url
+        self.lock_icon.setPixmap(pixmap("lock" if secure else "globe", "#55554E", 18))
+
+    # ----- native surface geometry (same rules as video_preview.FocusVideoPreview)
+    def _rest_rect(self) -> QRect:
+        root = self._root or self.window()
+        return QRect(max(0, root.width() // 2), max(0, root.height() - 1), 1, 1)
+
+    def _screen_rect(self) -> QRect:
+        root = self._root or self.window()
+        return QRect(self.viewport.mapTo(root, QPoint(0, 0)), self.viewport.size())
+
+    def surface_visible(self) -> bool:
+        return (
+            self._active and not self._closing and self.state == READY and self.isVisible()
+            and self.content.currentWidget() is self.viewport and self.viewport.width() > 10 and not self.covered()
+        )
+
+    def sync_geometry(self) -> None:
+        if self._closing or self.container is None:
+            return
+        try:
+            target = self._screen_rect() if self.surface_visible() else self._rest_rect()
+            if self.container.geometry() != target:
+                self.container.setGeometry(target)
+                self.container.raise_()
+        except RuntimeError:
+            pass
+
+    def hideEvent(self, event) -> None:
+        if self.container is not None and not self._closing:
+            try:
+                self.container.setGeometry(self._rest_rect())   # never float over another page
+            except RuntimeError:
+                pass
+        super().hideEvent(event)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self.sync_geometry)
+
+    def closeEvent(self, event) -> None:
+        self._closing = True
+        self.geometry_timer.stop()
+        super().closeEvent(event)
+

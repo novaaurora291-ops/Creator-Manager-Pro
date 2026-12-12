@@ -5,6 +5,14 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [creators] Open Creator Page opens the creator's real platform page inside the Creators centre area
+      (WebView2, Loading / Login required / Page error, Back restores the gallery state) (v1.38.0).
+- [ ] [P3] [creators] Profile browser: app-wide WebView2 mobile emulation (iPhone UA + scale factor from
+      `webview2_mobile.py`) also applies here, so Instagram / TikTok show their mobile layout; a per-view user agent is
+      not available in QtWebView 6.11 (found in v1.38.0).
+- [ ] [P3] [creators] Profile browser: no in-page Back / Forward buttons; browser state not remembered after restart.
+- [ ] [P2] [creators] Instagram in the profile browser needs a saved Instagram session (Settings > Platform Accounts) or
+      "Sign in here" once; without it the Login required card shows (expected, v1.38.0).
 - [x] [P1] [creators] Platform badge always showed Instagram (Grid / List / Details / dialog); shared platform helper,
       alias + URL detection, neutral "Unknown" badge (v1.37.0).
 - [ ] [P3] [videos] Video Manager creator options (`app/pages/videos.py`) still fall back to "Instagram" for a creator

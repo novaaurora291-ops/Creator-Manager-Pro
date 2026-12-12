@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -47,12 +48,30 @@ from app.widgets.common import IconLabel
 from app.widgets.creator_cards import CreatorCard, PendingCreatorCard
 from app.widgets.creator_details import CreatorDetailsPanel
 from app.widgets.pagination import DEFAULT_PAGE_SIZE, PaginationBar, page_bounds, showing_text
+from app.widgets.profile_browser import ProfileBrowserPanel
+from app.services.profile_urls import resolve_creator
 from app.widgets.selection import RubberBandHost, band_hits, band_selection, context_targets, toggle_key
 
 
 def _short(text: str, limit: int = 70) -> str:
     text = " ".join((text or "").split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+@dataclass
+class CreatorsViewState:
+    """v1.38.0: what "Back to Creators" restores after the in-app profile browser."""
+
+    mode: str = "grid"
+    search: str = ""
+    category: str = "All"
+    favorites_only: bool = False
+    advanced_filters: AdvancedFilterState = field(default_factory=AdvancedFilterState)
+    page: int = 1
+    page_size: int = DEFAULT_PAGE_SIZE
+    scroll: int = 0
+    selected: str | None = None
+    details_open: bool = True
 
 
 class GalleryContainer(RubberBandHost):
@@ -359,6 +378,17 @@ class CreatorsPage(QWidget):
         self.pagination.pageRequested.connect(self.go_to_page)
         self.pagination.pageSizeChanged.connect(self.set_page_size)
         panel_layout.addWidget(self.pagination, alignment=Qt.AlignmentFlag.AlignHCenter)
+        # v1.38.0: the centre area switches between the Grid / List gallery and the in-app profile browser
+        # (Open Creator Page); header, niche chips and Creator Details stay as they are.
+        self.center_stack = QStackedWidget()
+        self.center_stack.setObjectName("CreatorCenterStack")
+        self.center_stack.setMinimumSize(0, 0)
+        self.center_stack.addWidget(self.gallery_panel)
+        self.profile_browser = ProfileBrowserPanel()
+        self.profile_browser.backRequested.connect(self.close_creator_page)
+        self.center_stack.addWidget(self.profile_browser)
+        self._browser_state: CreatorsViewState | None = None
+        self._restoring_view = False
         self.gallery_container.bandChanged.connect(self._on_band)
         self.gallery_container.bandFinished.connect(lambda: setattr(self, "_band_base", set(self.checked_usernames)))
         self.gallery_container.emptyClicked.connect(self.unselect_all)
@@ -797,17 +827,20 @@ class CreatorsPage(QWidget):
         return len(added)
 
     def set_search(self, text: str) -> None:
+        self._leave_profile_browser()
         self.search_text = text.strip()
         self.current_page = 1
         self.refresh_all()
 
     def set_category(self, category: str) -> None:
+        self._leave_profile_browser()
         self.category = category
         self.category_buttons[category].setChecked(True)
         self.current_page = 1
         self.refresh_all()
 
     def set_favorites_only(self, enabled: bool) -> None:
+        self._leave_profile_browser()
         self.favorites_only = enabled
         self.favorites_button.setChecked(enabled)
         self.current_page = 1
@@ -842,6 +875,7 @@ class CreatorsPage(QWidget):
         self.apply_advanced_filters(filters)
 
     def apply_advanced_filters(self, state: AdvancedFilterState) -> None:
+        self._leave_profile_browser()
         self.advanced_filters = state
         self.current_page = 1
         self.filter_button.setProperty("active", state.is_active())
@@ -905,6 +939,7 @@ class CreatorsPage(QWidget):
         self.apply_advanced_filters(AdvancedFilterState())
 
     def clear_filters(self) -> None:
+        self._leave_profile_browser()
         self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
@@ -924,6 +959,7 @@ class CreatorsPage(QWidget):
         self.refresh_all()
 
     def set_view_mode(self, mode: str) -> None:
+        self._leave_profile_browser()
         if mode == self.view_mode:
             return
         self.view_mode = mode
@@ -969,6 +1005,8 @@ class CreatorsPage(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        if self.profile_browser_open and self.profile_browser.username == username:
+            self.close_creator_page()
         if creator.id is not None:
             self.store.delete(creator.id)
             self.video_library.pop(username, None)
@@ -1315,19 +1353,93 @@ class CreatorsPage(QWidget):
         previous = previous_username or updated.username
         self.creators = [updated if creator.username == previous else creator for creator in self.creators]
 
-    def open_creator_page(self, username: str) -> None:
-        creator = self._creator(username)
-        if creator and creator.profile_url:
-            from PySide6.QtCore import QUrl
-            from PySide6.QtGui import QDesktopServices
+    # ----- v1.38.0 in-app profile browser (Creator Details > Open Creator Page)
+    @property
+    def profile_browser_open(self) -> bool:
+        return self.center_stack.currentWidget() is self.profile_browser
 
-            QDesktopServices.openUrl(QUrl(creator.profile_url))
-            return
-        QMessageBox.information(
-            self,
-            "Demo Action",
-            f"Opening {username} externally is not connected in the GUI-only demo.",
+    def capture_view_state(self) -> CreatorsViewState:
+        return CreatorsViewState(
+            mode=self.view_mode,
+            search=self.search.text(),
+            category=self.category,
+            favorites_only=self.favorites_only,
+            advanced_filters=self.advanced_filters,
+            page=self.current_page,
+            page_size=self.page_size,
+            scroll=self.gallery_scroll.verticalScrollBar().value(),
+            selected=self.selected_username,
+            details_open=not self.details_scroll.isHidden(),
         )
+
+    def restore_view_state(self, state: CreatorsViewState) -> None:
+        self._restoring_view = True
+        try:
+            if state.mode != self.view_mode:
+                self.set_view_mode(state.mode)
+            self.search.blockSignals(True)
+            self.search.setText(state.search)
+            self.search.blockSignals(False)
+            self.search_text = state.search.strip()
+            self.category = state.category if state.category in self.category_buttons else "All"
+            self.category_buttons[self.category].setChecked(True)
+            self.favorites_only = state.favorites_only
+            self.favorites_button.blockSignals(True)
+            self.favorites_button.setChecked(state.favorites_only)
+            self.favorites_button.blockSignals(False)
+            self.advanced_filters = state.advanced_filters
+            self.filter_button.setProperty("active", state.advanced_filters.is_active())
+            self.filter_button.style().unpolish(self.filter_button)
+            self.filter_button.style().polish(self.filter_button)
+            self._refresh_active_chips()
+            self.page_size = max(1, int(state.page_size))
+            self.pagination.set_page_size(self.page_size, emit=False)
+            self.current_page = state.page
+            self.refresh_all()
+            if state.selected and self._creator(state.selected) is not None:
+                self.select_creator(state.selected)
+            elif not state.details_open or not state.selected:
+                self.clear_selection()
+            self._apply_layout(self.width())
+        finally:
+            self._restoring_view = False
+        self._restore_scroll(state.scroll)
+        QTimer.singleShot(0, lambda: self._restore_scroll(state.scroll))
+        QTimer.singleShot(60, lambda: self._restore_scroll(state.scroll))
+
+    def _restore_scroll(self, value: int) -> None:
+        bar = self.gallery_scroll.verticalScrollBar()
+        if self.gallery_container.layout() is not None:
+            self.gallery_container.layout().activate()
+        bar.setValue(min(value, bar.maximum()) if bar.maximum() else value)
+
+    def open_creator_page(self, username: str) -> None:
+        """Creator Details > Open Creator Page: the creator's real platform page in the centre area (v1.38.0)."""
+        creator = self._creator(username)
+        if creator is None:
+            return
+        if not self.profile_browser_open:
+            self._browser_state = self.capture_view_state()
+            self.center_stack.setCurrentWidget(self.profile_browser)
+        self.profile_browser.open(resolve_creator(creator), creator.username)
+
+    def close_creator_page(self) -> None:
+        """Back to Creators: the gallery comes back exactly as it was (mode, search, filters, page, scroll, selection)."""
+        if not self.profile_browser_open:
+            return
+        self.profile_browser.stop()
+        self.center_stack.setCurrentWidget(self.gallery_panel)
+        state, self._browser_state = self._browser_state, None
+        if state is not None:
+            self.restore_view_state(state)
+
+    def _leave_profile_browser(self) -> None:
+        """The user changed search / chips / filters / view while the browser was open: show the new results."""
+        if self._restoring_view or not getattr(self, "center_stack", None) or not self.profile_browser_open:
+            return
+        self.profile_browser.stop()
+        self._browser_state = None
+        self.center_stack.setCurrentWidget(self.gallery_panel)
 
     def _set_top_columns(self, columns: int) -> None:
         if columns == self._top_columns:
@@ -1371,15 +1483,15 @@ class CreatorsPage(QWidget):
         if mode == self._body_mode:
             return
         self._body_mode = mode
-        self.body_layout.removeWidget(self.gallery_panel)
+        self.body_layout.removeWidget(self.center_stack)
         self.body_layout.removeWidget(self.details_scroll)
         if side_by_side:
-            self.body_layout.addWidget(self.gallery_panel, 0, 0)
+            self.body_layout.addWidget(self.center_stack, 0, 0)
             self.body_layout.addWidget(self.details_scroll, 0, 1)
             self.body_layout.setColumnStretch(0, 1)
             self.body_layout.setColumnStretch(1, 0)
         else:
-            self.body_layout.addWidget(self.gallery_panel, 0, 0)
+            self.body_layout.addWidget(self.center_stack, 0, 0)
             self.body_layout.addWidget(self.details_scroll, 1, 0)
             self.body_layout.setColumnStretch(0, 1)
             self.body_layout.setColumnStretch(1, 0)
@@ -1441,6 +1553,8 @@ class CreatorsPageContainer(QFrame):
         self.filter_panel = AdvancedFilterPanel(self)
         self.filter_panel.applied.connect(self.page.apply_advanced_filters)
         self.page.filterRequested.connect(self.open_filter_panel)
+        # v1.38.0: the native WebView2 surface would cover the sliding filter panel, so it is parked while it is open
+        self.page.profile_browser.covered = lambda: self.filter_panel.isVisible()
         self.installEventFilter(self)
 
     def open_filter_panel(self) -> None:

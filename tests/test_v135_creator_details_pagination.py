@@ -172,10 +172,14 @@ class CreatorDetailsPanelTests(unittest.TestCase):
         self.assertEqual(open_button.y(), delete_button.y())
         self.assertLessEqual(abs(open_button.width() - delete_button.width()), 2)
         self.assertLess(open_button.x(), delete_button.x())
-        with mock.patch("PySide6.QtGui.QDesktopServices.openUrl") as opened:
+        # v1.38.0: Open Creator Page opens the in-app profile browser (centre area) on the saved profile URL
+        with mock.patch.object(page.profile_browser, "open") as opened:
             open_button.click()
         opened.assert_called_once()
-        self.assertEqual(opened.call_args[0][0].toString(), "https://www.instagram.com/zqempty/")
+        self.assertEqual(opened.call_args[0][0].url, "https://www.instagram.com/zqempty/")
+        self.assertTrue(page.profile_browser_open)
+        page.close_creator_page()
+        self.assertFalse(page.profile_browser_open)
         with mock.patch.object(module.QMessageBox, "question", return_value=module.QMessageBox.StandardButton.No) as ask:
             delete_button.click()
         ask.assert_called_once()

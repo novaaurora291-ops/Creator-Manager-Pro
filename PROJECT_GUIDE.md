@@ -55,6 +55,8 @@ app/
     filter_controls.py      IconCheck (checkbox + Lucide icon + text) and SubNicheList (search + two-column list, counts)
     niche_fields.py         SubNicheSelector, AudioTypeSelector
     video_table.py, videos.py, video_details.py         Video table and details
+    profile_browser.py      ProfileBrowserPanel (v1.38.0): Creators centre-area browser card for Open Creator Page
+                            (native WebView2 QWebView, lazy + never-hidden surface; Loading / Login / Error states)
     video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2 (v1.24.0: fallback only);
                             (VideoPreview poster no longer used since v1.25.0: PlayerPoster replaced it)
     video_player.py         InlineVideoPlayer (v1.24.0): Video Details in-panel QMediaPlayer (local file or resolved
@@ -468,3 +470,10 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 - Reconnect: a stream error / InvalidMedia during stream playback triggers one `play(force_refresh=True, resume_at=pos)`
   (cache cleared, re-resolved, position + paused state restored on LoadedMedia); `_awaiting_stream` ignores late
   errors of the dropped source.
+
+## Creators in-app profile browser (v1.38.0)
+- Creator Details > Open Creator Page -> `CreatorsPage.open_creator_page` -> `center_stack` shows `profile_browser`
+  (`app/widgets/profile_browser.py`) with `app.services.profile_urls.resolve_creator(creator)` (saved URL validated per
+  platform, else built from confirmed platform + username, else error). Back -> `close_creator_page` restores the
+  `CreatorsViewState` snapshot (mode, search, chip, favorites, filters, page, page size, scroll, selection).
+- WebView2: same plugin / profile as the Video Manager preview; saved Platform Accounts cookies are set in memory.

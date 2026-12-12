@@ -5,7 +5,47 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-12 · **Version:** 1.37.0 · **Branch:** `main`
+**Last updated:** 2026-12-12 · **Version:** 1.38.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.38.0 In-app creator profile browser (2026-12-12 ~05:20 PKT)
+- Creators > Creator Details > "Open Creator Page" no longer launches the default browser: the centre Grid / List area
+  (only) becomes a browser card (`CreatorsPage.center_stack`: `gallery_panel` | `profile_browser`); header, niche
+  chips and Creator Details stay. Bar: "Back to Creators", read-only URL bar (lock + domain), Refresh (reloads the
+  CURRENT page), Open External (CURRENT page URL via `QDesktopServices.openUrl`).
+- Reuses the existing native Qt WebView2 integration (`PySide6.QtWebView.QWebView`, `QT_WEBVIEW_PLUGIN=webview2`,
+  same plugin check `instagram_session.find_native_webview2_plugin` and WebView2 profile as the Video Manager preview).
+  Same surface rules as `video_preview.FocusVideoPreview`: QWebView created lazily on the first open; its native
+  container is a child of the top-level window, never hidden, moved onto the viewport when the page is shown and parked
+  1x1 px on the window's bottom edge otherwise (states, Back, other pages, Advanced Filter panel open).
+  No QtWebEngine. Offscreen sessions refuse to create a WebView2 (tests use a fake view via `view_factory`).
+- Saved sessions (Settings > Platform Accounts, `platform_sessions.load_cookies`) are handed to the view with
+  `setCookie` in memory before load (never logged / stored).
+- URLs: new `app/services/profile_urls.py` (`resolve_profile` / `resolve_creator`): saved profile URL validated per
+  platform (host + profile path, https), else built from platform + username ONLY when `platforms.platform_key` confirms
+  the platform, else error card. `login_required_url` (instagram accounts/login + challenge, accounts.google.com,
+  tiktok /login, facebook /login + /checkpoint).
+- States (`app/widgets/profile_browser.py`): Loading card -> Ready (on WebView2 "succeeded", or after 12 s) ->
+  page inspection at 1.2 s / 5 s (`PAGE_STATE_JS`: password form, Instagram logged-out "Log in" dialog without the
+  ds_user_id cookie, "page isn't available") -> Login required / Page error cards, each with Open External (+ Try Again,
+  + "Sign in here" to show the platform's sign-in page inside the app).
+- Back to Creators restores `CreatorsViewState` (Grid/List mode, search text, niche chip, favorites, advanced filters,
+  page, page size, scroll, selected creator, details open). Changing search / chip / filters / view WHILE the browser
+  is open returns to the gallery with the new results (snapshot dropped). Deleting the browsed creator closes it.
+- Files: new `app/services/profile_urls.py`, `app/widgets/profile_browser.py`, `tests/test_v138_profile_browser.py`;
+  changed `app/pages/creators.py`, `app/styles/theme.qss` (ProfileBrowser* objectNames),
+  `tests/test_v135_creator_details_pagination.py` (Open Creator Page now opens the in-app browser).
+  `app/widgets/creator_details.py` unchanged (its existing `openRequested` signal is reused).
+- Tests: test_v138 20/20; test_v135 11/11; test_v137 14/14; test_v130_responsive 19/19 (~280 s, same as baseline);
+  test_smoke 31/31; combined creators run (smoke, selection, picker, v123, quick add, v131, link creators,
+  v137, v135, v138) 145/145 OK. Full discover NOT run
+  (known v129 stall).
+- Real-app check (real WebView2, DB COPY `E:\ToolProjects\cmp_verify\db_copy_browser`):
+  `E:\ToolProjects\cmp_verify_browser.py prep|run` -> `E:\ToolProjects\cmp_verify\browser_shots\`.
+  Instagram without a saved session -> Login required card (expected); YouTube @mrbeast renders live; Refresh /
+  Open External (logged, not launched) / Back (List, search "a", page 2 of 6/page, scroll 141, selection) verified.
+- Limits: the app-wide WebView2 flags from `webview2_mobile.py` (iPhone user agent, device scale factor) apply to this
+  browser too, so Instagram / TikTok get their mobile layout; no back/forward history buttons (Back = Creators);
+  the browser state is not remembered after a restart.
 
 ## LAST CHANGE - v1.37.0 Creator platform badges (2026-12-12 ~04:40 PKT)
 - Bug: every creator showed the Instagram badge (CreatorAvatar hard-coded `instagram_badge`, `Creator.platform`

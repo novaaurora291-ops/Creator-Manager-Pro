@@ -1547,3 +1547,48 @@ QToolButton#VideoRowRetry {
 QToolButton#VideoRowRetry:hover { background: #C9F348; }
 QLabel#VideoImportThumb { background: #EDEDE8; border-radius: 7px; }
 QLabel#VideoImportThumb[state="failed"] { background: #FBEDEB; }
+
+/* v1.38.0 Creators > in-app profile browser (Open Creator Page) */
+QFrame#ProfileBrowserCard {
+    background: #FFFFFF;
+    border: 1px solid #E5E5DE;
+    border-radius: 12px;
+}
+QPushButton#ProfileBrowserBack {
+    background: #FFFFFF;
+    color: #171717;
+    border: 1px solid #DCDCD3;
+    border-radius: 8px;
+    padding: 0 16px;
+    font-size: 13px;
+    font-weight: 600;
+}
+QPushButton#ProfileBrowserBack:hover { background: #F6F7F0; border-color: #C8DF9F; }
+QPushButton#ProfileBrowserBack:pressed { background: #EEF0E6; }
+QFrame#ProfileBrowserUrlBar {
+    background: #F7F6F0;
+    border: 1px solid #DDDDD4;
+    border-radius: 8px;
+}
+QLineEdit#ProfileBrowserUrl {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: #171717;
+    font-size: 14px;
+    selection-background-color: #D7FF59;
+}
+QToolButton#ProfileBrowserAction {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD3;
+    border-radius: 8px;
+}
+QToolButton#ProfileBrowserAction:hover { background: #F6F7F0; border-color: #C8DF9F; }
+QToolButton#ProfileBrowserAction:pressed { background: #EEF0E6; }
+QToolButton#ProfileBrowserAction:disabled { background: #F7F7F2; border-color: #E8E8E1; }
+QProgressBar#ProfileBrowserLoading { background: #ECECE5; border: none; border-radius: 1px; }
+QProgressBar#ProfileBrowserLoading::chunk { background: #C4F25A; border-radius: 1px; }
+QFrame#ProfileBrowserViewport { background: #FFFFFF; border: none; }
+QFrame#ProfileBrowserState { background: #FAFAF6; border: 1px solid #EDEDE6; border-radius: 10px; }
+QLabel#ProfileBrowserStateTitle { background: transparent; color: #171717; font-size: 18px; font-weight: 700; }
+QLabel#ProfileBrowserStateText { background: transparent; color: #77776F; font-size: 12px; }

@@ -5,6 +5,31 @@
 
 All notable changes. Newest first. Format: `## [version] - YYYY-MM-DD` then Added / Changed / Fixed / Removed.
 
+## [1.38.0] - 2026-12-12 - In-app creator profile browser (Open Creator Page)
+### Added
+- Creators > Creator Details > "Open Creator Page" opens the creator's real platform page INSIDE the app: only the
+  centre Grid / List area is replaced by a rounded browser card (header, niche chips and Creator Details stay), per the
+  owner's mockup. Bar: "Back to Creators", read-only URL bar (lock icon + domain), Refresh (reloads the current page),
+  Open External (opens the CURRENT page URL in the default browser).
+- Reuses the existing native Qt WebView2 integration (QtWebView + webview2 plugin, same WebView2 profile as the Video
+  Manager preview; lazy creation and never-hidden native surface, as in `video_preview.py`). No QtWebEngine.
+- Saved platform sessions (Settings > Platform Accounts) are handed to the web view in memory, so a page renders logged
+  in when a session exists.
+- `app/services/profile_urls.py`: saved profile URL validated per platform (Instagram / TikTok / YouTube / Facebook),
+  else built from platform + username only when the platform is confirmed (`app.services.platforms`), else an error card;
+  login-redirect detection.
+- `app/widgets/profile_browser.py`: Loading, Login required (login redirect, login form, Instagram logged-out dialog)
+  and Page error states, each with Open External (+ Try Again, + "Sign in here").
+- "Back to Creators" restores Grid/List mode, search, niche chip, favorites, advanced filters, page, page size, scroll
+  position and the selected creator.
+### Changed
+- `CreatorsPage.open_creator_page` no longer calls `QDesktopServices.openUrl` directly (Open External in the browser bar
+  does). Changing search / chips / filters / view while the browser is open returns to the gallery with the new results.
+### Tests
+- New `tests/test_v138_profile_browser.py` (20): URL validation / building per platform, login detection, page
+  inspection, states, Refresh / Open External wiring (fake web view, mocked QDesktopServices), state save / restore.
+  `test_v135` updated for the in-app browser.
+
 ## [1.37.0] - 2026-12-12 - Creator platform badges follow the real platform (no Instagram default)
 ### Fixed
 - Creators tab: every creator showed the Instagram badge (Grid card, List View, Creator Details header) even when its
