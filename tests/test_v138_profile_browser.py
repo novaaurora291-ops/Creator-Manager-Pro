@@ -275,8 +275,9 @@ class ProfileBrowserWidgetTests(unittest.TestCase):
         self.panel.view_factory = _factory(self.views)
         self.panel.open(self.target, "@celestebarber")
         self.assertEqual(self.panel.state, LOADING)
-        self.assertEqual(self.panel.url_field.text(), "instagram.com")
-        self.assertTrue(self.panel.url_field.isReadOnly())
+        # v1.42.3: the address bar shows the full URL and is editable (was the read-only domain)
+        self.assertEqual(self.panel.url_field.url(), "https://www.instagram.com/celestebarber/")
+        self.assertFalse(self.panel.url_field.isReadOnly())
         _pump(8)
         view = self.views[-1]
         self.assertEqual(_loads(view)[0], ("setUrl", "https://www.instagram.com/celestebarber/"))
@@ -438,7 +439,7 @@ class CreatorsPageBrowserTests(unittest.TestCase):
         page.open_creator_page("@mrbeast")
         _pump(8)
         self.assertEqual(_loads(self.views[-1])[0], ("setUrl", "https://www.youtube.com/@mrbeast"))
-        self.assertEqual(page.profile_browser.url_field.text(), "youtube.com")
+        self.assertEqual(page.profile_browser.url_field.url(), "https://www.youtube.com/@mrbeast")   # v1.42.3 full URL
 
     def test_back_restores_mode_search_filters_page_scroll_selection(self):
         from app.widgets.advanced_filter import AdvancedFilterState

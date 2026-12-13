@@ -3,7 +3,36 @@
 
 # CHANGELOG.md
 
-All notable changes. Newest first. Format: `## [1.42.2] - 2026-12-14 - Frameless two-panel Edit Asset dialog
+All notable changes. Newest first. Format: `## [version] - date - title`.
+
+## [1.42.3] - 2026-12-14 - In-app browser Back / Forward and full editable URL bar
+### Added (owner-approved by voice)
+- In-app browser toolbar (Creators > Open Creator Page and My Assets > Open Asset share
+  `app.widgets.profile_browser.ProfileBrowserPanel`): browser-style Back ← / Forward → arrows between
+  "Back to Creators" / "Back to Assets" and the address bar. They step through the pages / videos visited inside the
+  panel and are greyed out when there is no history in that direction. They never step back past the page the panel
+  opened (the WebView2 boot about:blank page / an earlier creator); a guard steps forward again if that ever happens.
+- Address bar (`UrlField`) shows the FULL current URL (e.g. `https://www.youtube.com/watch?v=...`) and updates on
+  every navigation, including in-page (pushState) navigation. It is selectable / copyable; type or paste a URL and
+  press Enter to open it in the panel (`https://` is added when the scheme is missing; only http / https web
+  addresses, anything else restores the current URL); Esc restores the current URL. Long URLs elide at the right
+  while not focused; full text on focus + tooltip. Placeholder "Type or paste a URL".
+- New `arrow-right` line icon; QSS block "In-app browser Back / Forward ..." (`QToolButton#ProfileBrowserNav`, lime
+  hover).
+### Fixed (root cause found during the real-window check)
+- The Qt webview2 plugin emits `urlChanged` / updates `QWebView.url()` only for new documents. YouTube (and Instagram /
+  TikTok / Facebook) open videos with pushState, so the panel now polls `location.href` every 700 ms while a page is
+  shown (`URL_POLL_MS`, `_poll_url`). `current_url()` (Open External) now returns that page too.
+### Unchanged
+- "Back to Creators" / "Back to Assets", Refresh (reload of the page on screen), Open External, login / error cards,
+  session cookies, native surface rules.
+### Tests
+- New `tests/test_v150_browser_nav.py` (17): arrow placement, enable state, back / forward steps, forward cleared by a
+  new navigation, never back into an earlier open, pushState picked up by the poll, full URL + tooltip, elide / full
+  on focus, Enter navigates + scheme added, invalid text restores, Esc restores, typing not clobbered, shared panel.
+- `test_v138_profile_browser` / `test_v146_asset_browser`: URL bar assertions now expect the full URL (was domain).
+
+## [1.42.2] - 2026-12-14 - Frameless two-panel Edit Asset dialog
 ### Changed (owner-approved design)
 - My Assets > Edit Asset (`app.pages.assets.AssetDialog`) is a frameless rounded card (no native title bar) on a dim
   backdrop with a soft shadow: own × (top right), Esc closes, drag the card by its header (it stays inside the

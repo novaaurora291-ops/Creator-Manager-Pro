@@ -202,7 +202,7 @@ class OpenAssetInAppTests(unittest.TestCase):
         self.assertTrue(page.asset_browser_open)
         self.assertIs(page.center_stack.currentWidget(), page.asset_browser)
         self.assertEqual(_loads(self.views[0]), ["https://www.instagram.com/urban.cuts/"])
-        self.assertEqual(page.asset_browser.url_field.text(), "instagram.com")
+        self.assertEqual(page.asset_browser.url_field.url(), "https://www.instagram.com/urban.cuts/")   # v1.42.3
         self.assertEqual(page.asset_browser.url_field.toolTip(), "https://www.instagram.com/urban.cuts/")
         self.assertIn("Back to Assets", page.asset_browser.back_button.text())
         self.assertFalse(page.details_scroll.isHidden())     # Asset Details stays on the right

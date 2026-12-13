@@ -1628,6 +1628,15 @@ QToolButton#ProfileBrowserAction {
 QToolButton#ProfileBrowserAction:hover { background: #F6F7F0; border-color: #C8DF9F; }
 QToolButton#ProfileBrowserAction:pressed { background: #EEF0E6; }
 QToolButton#ProfileBrowserAction:disabled { background: #F7F7F2; border-color: #E8E8E1; }
+/* In-app browser Back / Forward web-history arrows + editable full-URL address bar (v1.42.3) */
+QToolButton#ProfileBrowserNav {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD3;
+    border-radius: 8px;
+}
+QToolButton#ProfileBrowserNav:hover { background: #F4FADF; border-color: #B9DC6A; }
+QToolButton#ProfileBrowserNav:pressed { background: #E9F5C4; border-color: #A6CF4A; }
+QToolButton#ProfileBrowserNav:disabled { background: #F7F7F2; border-color: #E8E8E1; }
 QProgressBar#ProfileBrowserLoading { background: #ECECE5; border: none; border-radius: 1px; }
 QProgressBar#ProfileBrowserLoading::chunk { background: #C4F25A; border-radius: 1px; }
 QFrame#ProfileBrowserViewport { background: #FFFFFF; border: none; }

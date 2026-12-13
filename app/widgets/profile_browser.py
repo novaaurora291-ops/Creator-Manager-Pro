@@ -14,13 +14,18 @@ The user's saved platform session (Settings > Platform Accounts, ``app.services.
 WebView2 in memory with ``setCookie`` before the page loads (values are never logged or stored), so a logged-in
 Instagram / TikTok / YouTube / Facebook page renders when a session exists. Without one the platform's login
 redirect / login form is detected and the "Login required" card is shown.
+
+v1.42.3: browser-style Back / Forward arrows (the web history of this panel only, never past the page it opened) and
+an editable address bar (``UrlField``) with the full current URL: select / copy it, type or paste a URL + Enter to
+open it (``https://`` added when the scheme is missing), Esc restores the current URL. Elided at the right while not
+focused (full text on focus + tooltip). Creators > Open Creator Page and My Assets > Open Asset share this panel.
 """
 
 import json
 from typing import Callable
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QCursor, QDesktopServices
+from PySide6.QtGui import QCursor, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -35,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.resources.icons import icon, pixmap
+from app.resources.icons import ICON_SCALES, icon, pixmap, render_svg
 from app.services.profile_urls import ProfileTarget, display_domain, is_web_url, login_required_url
 from app.webview2_mobile import apply_user_agent, desktop_user_agent
 
@@ -43,6 +48,8 @@ IDLE, LOADING, READY, LOGIN, ERROR = "idle", "loading", "ready", "login", "error
 LOAD_REVEAL_MS = 12000      # show the page even when WebView2 has not reported "succeeded" yet
 INSPECT_DELAYS_MS = (1200, 5000)
 WARMUP_TIMEOUT_MS = 4000    # a new WebView2 first loads about:blank; navigate anyway when it never reports back
+URL_POLL_MS = 700          # v1.42.3: WebView2 / QWebView report no urlChanged for in-page (pushState) navigation
+URL_JS = "location.href"
 COOKIE_SETTLE_MS = 400      # setCookie -> AddOrUpdateCookie is asynchronous: let it land before the page request
 
 # v1.38.1: always a DOMAIN cookie (".instagram.com"). WebView2 treats "instagram.com" without the leading dot as a
@@ -74,6 +81,93 @@ PAGE_STATE_JS = r"""
     });
 })()
 """
+
+
+NAV_ICON_COLOR, NAV_ICON_DISABLED = "#171717", "#BDBDB3"
+
+
+def normalize_typed_url(text: str | None) -> str:
+    """The address-bar text as a web URL ("https://" added when no scheme); "" when it is not a web address."""
+    value = (text or "").strip()
+    if not value or any(char.isspace() for char in value):
+        return ""
+    if "://" not in value:
+        if value.lower().startswith(("about:", "javascript:", "file:", "data:")):
+            return ""
+        value = "https://" + value.lstrip("/")
+    return value if is_web_url(value) else ""
+
+
+def nav_icon(name: str, size: int = 18) -> QIcon:
+    """Line icon with an explicit grey Disabled variant (Back / Forward greyed when there is no history)."""
+    result = QIcon()
+    for scale in ICON_SCALES:
+        result.addPixmap(render_svg(name, NAV_ICON_COLOR, size, scale), QIcon.Mode.Normal)
+        result.addPixmap(render_svg(name, NAV_ICON_DISABLED, size, scale), QIcon.Mode.Disabled)
+    return result
+
+
+class UrlField(QLineEdit):
+    """Address bar: the full URL, elided at the right while not focused; Enter -> ``urlEntered``, Esc restores."""
+
+    urlEntered = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._url = ""
+        self.returnPressed.connect(self._commit)
+
+    def url(self) -> str:
+        return self._url
+
+    def set_url(self, url: str) -> None:
+        self._url = url or ""
+        self.setToolTip(self._url)
+        if self.hasFocus() and self.isModified():   # never clobber what the user is typing
+            return
+        self._show()
+
+    def restore(self) -> None:
+        self.setText(self._url)
+        self.setModified(False)
+        self.selectAll()
+
+    def _show(self) -> None:
+        if self.hasFocus():
+            self.setText(self._url)
+        else:
+            width = max(0, self.contentsRect().width() - 6)
+            self.setText(self.fontMetrics().elidedText(self._url, Qt.TextElideMode.ElideRight, width)
+                         if width > 20 else self._url)
+            self.setCursorPosition(0)
+        self.setModified(False)
+
+    def _commit(self) -> None:
+        text = self.text()
+        self.clearFocus()
+        self.urlEntered.emit(text)
+
+    def focusInEvent(self, event) -> None:
+        super().focusInEvent(event)
+        self.setText(self._url)
+        self.setModified(False)
+        QTimer.singleShot(0, self.selectAll)        # click selects the whole address (browser-like)
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        self._show()
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key.Key_Escape:
+            self.restore()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if not self.hasFocus():
+            self._show()
 
 
 def page_state(data) -> str:
@@ -167,6 +261,13 @@ class ProfileBrowserPanel(QFrame):
         self._signing_in = False
         self._generation = 0
         self._warming: int | None = None    # generation whose new view is still booting on about:blank
+        # v1.42.3 web history of THIS open: back / forward steps available, the page on screen, pending direction.
+        # The view's own history also holds the about:blank boot page and earlier opens; never step back into those.
+        self._back_steps = 0
+        self._forward_steps = 0
+        self._nav_url = ""
+        self._nav_pending = ""
+        self._history_ready = False
         self.covered: Callable[[], bool] = lambda: False   # page sets it (filter panel overlay open)
 
         outer = QVBoxLayout(self)
@@ -182,6 +283,10 @@ class ProfileBrowserPanel(QFrame):
         self.back_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.back_button.clicked.connect(self.backRequested)
         bar.addWidget(self.back_button)
+        self.nav_back_button = self._action("arrow-left", "Back", self.go_back, "ProfileBrowserNav")
+        self.nav_forward_button = self._action("arrow-right", "Forward", self.go_forward, "ProfileBrowserNav")
+        bar.addWidget(self.nav_back_button)
+        bar.addWidget(self.nav_forward_button)
         self.url_bar = QFrame()
         self.url_bar.setObjectName("ProfileBrowserUrlBar")
         self.url_bar.setFixedHeight(40)
@@ -192,10 +297,11 @@ class ProfileBrowserPanel(QFrame):
         self.lock_icon.setFixedSize(18, 18)
         self.lock_icon.setPixmap(pixmap("lock", "#55554E", 18))
         url_layout.addWidget(self.lock_icon)
-        self.url_field = QLineEdit()
+        self.url_field = UrlField()
         self.url_field.setObjectName("ProfileBrowserUrl")
-        self.url_field.setReadOnly(True)
         self.url_field.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.url_field.setPlaceholderText("Type or paste a URL")
+        self.url_field.urlEntered.connect(self.navigate_to)
         url_layout.addWidget(self.url_field, stretch=1)
         bar.addWidget(self.url_bar, stretch=1)
         self.refresh_button = self._action("refresh", "Refresh page", self.refresh)
@@ -266,12 +372,18 @@ class ProfileBrowserPanel(QFrame):
         self.geometry_timer.setInterval(120)
         self.geometry_timer.timeout.connect(self.sync_geometry)
         self.geometry_timer.start()
+        # v1.42.3 ROOT CAUSE: the webview2 plugin emits urlChanged / updates url() only for new documents. YouTube,
+        # Instagram, TikTok and Facebook open videos with pushState (same document), so the page URL is polled.
+        self.url_poll = QTimer(self)
+        self.url_poll.setInterval(URL_POLL_MS)
+        self.url_poll.timeout.connect(self._poll_url)
+        self.url_poll.start()
         self._set_state(IDLE)
 
-    def _action(self, name: str, tooltip: str, slot) -> QToolButton:
+    def _action(self, name: str, tooltip: str, slot, object_name: str = "ProfileBrowserAction") -> QToolButton:
         button = QToolButton()
-        button.setObjectName("ProfileBrowserAction")
-        button.setIcon(icon(name, "#171717", 18))
+        button.setObjectName(object_name)
+        button.setIcon(nav_icon(name) if object_name == "ProfileBrowserNav" else icon(name, "#171717", 18))
         button.setIconSize(QSize(18, 18))
         button.setFixedSize(42, 40)
         button.setToolTip(tooltip)
@@ -291,6 +403,7 @@ class ProfileBrowserPanel(QFrame):
         self._active = True
         self._signing_in = False
         self._generation += 1
+        self._reset_history()
         if not target.ok:
             self._set_url_text("")
             self._show_card(ERROR, "Can't open this creator's page", target.error or "No valid profile URL.")
@@ -313,11 +426,14 @@ class ProfileBrowserPanel(QFrame):
                 self.view.setUrl(QUrl("about:blank"))
             except (RuntimeError, AttributeError):
                 pass
+        self._reset_history()
         self._set_state(IDLE)
         self.sync_geometry()
 
     def current_url(self) -> str:
         """The page on screen (after in-page navigation), else the creator's profile URL."""
+        if self._active and is_web_url(self._nav_url) and not login_required_url(self._nav_url):
+            return self._nav_url                  # v1.42.3: also in-page (pushState) navigation, see _poll_url
         if self.view is not None:
             try:
                 url = self.view.url()
@@ -341,9 +457,125 @@ class ProfileBrowserPanel(QFrame):
         if self.state == READY:
             self.view.reload()                      # the current page (after in-page navigation too)
             return
+        self._reset_history()                      # the profile loads again as a fresh start
         self._show_card(LOADING, self.loading_text, f"Opening {self.target.label}: {display_domain(self.target.url)}")
         self._reveal_timer.start(LOAD_REVEAL_MS)
         self.view.setUrl(QUrl(self.target.url))
+
+    # ----- v1.42.3 web history + address bar
+    def can_go_back(self) -> bool:
+        return self._nav_available() and self._back_steps > 0 and self._view_can("canGoBack")
+
+    def can_go_forward(self) -> bool:
+        return self._nav_available() and self._forward_steps > 0 and self._view_can("canGoForward")
+
+    def go_back(self) -> None:
+        if not self.can_go_back():
+            return
+        self._nav_pending = "back"
+        self._step("goBack")
+
+    def go_forward(self) -> None:
+        if not self.can_go_forward():
+            return
+        self._nav_pending = "forward"
+        self._step("goForward")
+
+    def navigate_to(self, text: str) -> None:
+        """Address bar Enter: open the typed / pasted URL in this panel; anything else restores the current URL."""
+        url = normalize_typed_url(text)
+        if not url or not self._active or self.view is None or self._warming is not None:
+            self._set_url_text(self._nav_url or self.current_url())
+            return
+        self._generation += 1
+        self._signing_in = False
+        self._nav_pending = ""
+        self._set_url_text(url)
+        self.loading_bar.setVisible(True)
+        if self.state != READY:
+            self._show_card(LOADING, self.loading_text, f"Opening {display_domain(url)}")
+        self._reveal_timer.start(LOAD_REVEAL_MS)
+        try:
+            self.view.setUrl(QUrl(url))
+        except RuntimeError:
+            pass
+        self.sync_geometry()
+
+    def _step(self, method: str) -> None:
+        self._generation += 1
+        self._signing_in = False
+        self.loading_bar.setVisible(True)
+        try:
+            getattr(self.view, method)()
+        except (RuntimeError, AttributeError):
+            self._nav_pending = ""
+            self.loading_bar.setVisible(False)
+        self._update_nav()
+
+    def _poll_url(self) -> None:
+        if not self._active or self.view is None or self._warming is not None or self.state != READY \
+                or not self._history_ready or self._closing or not self.isVisible():
+            return
+        generation = self._generation
+        try:
+            self.view.runJavaScript(URL_JS, lambda result: self._polled(generation, result))
+        except (RuntimeError, TypeError, AttributeError):
+            pass
+
+    def _polled(self, generation: int, result) -> None:
+        if not self._active or generation != self._generation:
+            return
+        text = result if isinstance(result, str) else ""
+        if text.startswith('"'):
+            try:
+                text = json.loads(text)
+            except ValueError:
+                return
+        text = str(text or "").strip()
+        if is_web_url(text) and text != self._nav_url:
+            self._url_changed(QUrl(text))
+
+    def _nav_available(self) -> bool:
+        return self._active and self.view is not None and self._warming is None and self._history_ready
+
+    def _view_can(self, name: str) -> bool:
+        method = getattr(self.view, name, None)
+        if method is None:
+            return True                            # a view without the API: trust our own count
+        try:
+            return bool(method())
+        except RuntimeError:
+            return False
+
+    def _reset_history(self) -> None:
+        self._back_steps = self._forward_steps = 0
+        self._nav_url = ""
+        self._nav_pending = ""
+        self._history_ready = False
+        self._update_nav()
+
+    def _track_url(self, text: str) -> None:
+        """Count web-history steps from the view's urlChanged (only after this open's first page finished loading)."""
+        pending, self._nav_pending = self._nav_pending, ""
+        if not self._history_ready or text == self._nav_url:
+            self._nav_url = text
+            return
+        if pending == "back":
+            self._back_steps = max(0, self._back_steps - 1)
+            self._forward_steps += 1
+        elif pending == "forward":
+            self._forward_steps = max(0, self._forward_steps - 1)
+            self._back_steps += 1
+        elif self._nav_url:
+            self._back_steps += 1
+            self._forward_steps = 0
+        self._nav_url = text
+
+    def _update_nav(self) -> None:
+        if not hasattr(self, "nav_back_button"):
+            return
+        self.nav_back_button.setEnabled(self.can_go_back())
+        self.nav_forward_button.setEnabled(self.can_go_forward())
 
     def open_external(self) -> None:
         url = self.current_url()
@@ -445,8 +677,13 @@ class ProfileBrowserPanel(QFrame):
             return
         self.loading_bar.setVisible(False)
         self._reveal_timer.stop()
+        if not self._history_ready:
+            self._history_ready = True
+            self._nav_url = self._nav_url or self.current_url()
         if self.state in (LOADING, ERROR):
             self._set_state(READY)
+        self._update_nav()
+        QTimer.singleShot(300, self._update_nav)   # WebView2 updates its history a moment after the load event
         generation = self._generation
         for delay in INSPECT_DELAYS_MS:
             QTimer.singleShot(delay, lambda: self._inspect(generation))
@@ -475,9 +712,26 @@ class ProfileBrowserPanel(QFrame):
 
     def _url_changed(self, url) -> None:
         text = url.toString() if hasattr(url, "toString") else str(url or "")
-        if not self._active or not is_web_url(text):
+        if not self._active:
             return
+        if not is_web_url(text):
+            if self._nav_pending == "back" and self._history_ready and self.view is not None:
+                # stepped back past this open (about:blank boot page / an earlier creator): return and stop there
+                self._nav_pending = "forward-floor"
+                self._back_steps = 0
+                try:
+                    self.view.goForward()
+                except (RuntimeError, AttributeError):
+                    pass
+            return
+        if self._nav_pending == "forward-floor":
+            self._nav_pending = ""
+            self._nav_url = text
+        else:
+            self._track_url(text)
         self._set_url_text(text)
+        self._update_nav()
+        QTimer.singleShot(300, self._update_nav)
         if login_required_url(text) and self.state != READY:   # a page the user is on (e.g. "Sign in here") stays
             self._show_login()
 
@@ -507,15 +761,13 @@ class ProfileBrowserPanel(QFrame):
         self.state_show_page.setVisible(state == LOGIN and self.view is not None)
         self.refresh_button.setEnabled(has_url and state != IDLE)
         self.external_button.setEnabled(has_url)
+        self._update_nav()
         self.setProperty("state", state)
         self.sync_geometry()
         self.stateChanged.emit(state)
 
     def _set_url_text(self, url: str) -> None:
-        domain = display_domain(url)
-        self.url_field.setText(domain)
-        self.url_field.setToolTip(url)
-        self.url_field.setCursorPosition(0)
+        self.url_field.set_url(url)                # v1.42.3: the full URL (elided when not focused), was the domain
         secure = url.lower().startswith("https://") or not url
         self.lock_icon.setPixmap(pixmap("lock" if secure else "globe", "#55554E", 18))
 
@@ -560,5 +812,6 @@ class ProfileBrowserPanel(QFrame):
     def closeEvent(self, event) -> None:
         self._closing = True
         self.geometry_timer.stop()
+        self.url_poll.stop()
         super().closeEvent(event)
 

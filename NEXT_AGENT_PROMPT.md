@@ -5,7 +5,28 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-14 · **Version:** 1.42.2 · **Branch:** `main`
+**Last updated:** 2026-12-14 · **Version:** 1.42.3 · **Branch:** `main`
+
+## LAST CHANGE - v1.42.3 In-app browser Back / Forward + full editable URL bar (2026-12-14 ~02:45 PKT)
+- `app/widgets/profile_browser.py` `ProfileBrowserPanel` (shared by Creators `profile_browser` and My Assets
+  `asset_browser`): `nav_back_button` / `nav_forward_button` (objectName `ProfileBrowserNav`, `nav_icon()` with grey
+  Disabled pixmaps) between `back_button` and `url_bar`. Enable = `can_go_back()` / `can_go_forward()` = own step
+  counters (`_back_steps` / `_forward_steps`, updated in `_track_url` from URL changes, `_nav_pending` = direction)
+  AND the view's `canGoBack()` / `canGoForward()`, only after this open's first page finished (`_history_ready`).
+  The view's history also holds the about:blank boot page and earlier opens: never step into them (counters reset in
+  `open()` / `stop()` / card refresh; guard in `_url_changed` goes forward again when Back lands on about:blank).
+- `url_field` = `UrlField(QLineEdit)`: `url()` full URL, `set_url()`, `text()` is ELIDED when not focused (tests should
+  read `url()`), Enter -> `urlEntered` -> `navigate_to(text)` (`normalize_typed_url`, http / https only), Esc ->
+  `restore()`. Never overwrites text the user is typing.
+- ROOT CAUSE: the webview2 plugin emits no `urlChanged` (and `url()` stays stale) for pushState navigation (YouTube
+  video click). `url_poll` QTimer (`URL_POLL_MS` = 700) runs `URL_JS` ("location.href") while READY + visible and
+  feeds `_url_changed`. `current_url()` prefers `_nav_url`.
+- Icon `arrow-right`; QSS block "In-app browser Back / Forward ... (v1.42.3)".
+- Tests: `tests/test_v150_browser_nav.py` (17, fake view with a real history + `spa_push`). Known pre-existing
+  failures: `test_youtube_sync` `test_sync_now_fills_recent_performance`, `test_v124_video_media` reel fallback; hang:
+  `test_v131_linked_creators`. Never run full discover (hangs test_v129).
+- Verify script outside the repo: `E:\ToolProjects\cmp_verify\verify1423.py <outdir>` (needs network; temp
+  CMP_DATA_DIR asserted).
 
 ## LAST CHANGE - v1.42.2 Frameless two-panel Edit Asset dialog (2026-12-14 ~01:05 PKT)
 - `app/pages/assets.py` `AssetDialog` = frameless translucent window over the main window (dim backdrop + soft shadow

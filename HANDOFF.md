@@ -6,9 +6,42 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-14 01:05 PKT
-**Version:** 1.42.2
+**Last updated:** 2026-12-14 02:45 PKT
+**Version:** 1.42.3
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.42.3 In-app browser Back / Forward + full editable URL bar (2026-12-14 ~02:45 PKT)
+
+**Maqsad (owner ne voice se approve kiya):** Creators > Open Creator Page (aur My Assets > Open Asset, same panel) ke
+toolbar mein browser jaisa Back ← / Forward → (web history, history na ho to grey), Refresh wahi, address bar mein
+POORA current URL (video kholo to `https://www.youtube.com/watch?v=...`), select / copy ho, naya URL paste / type +
+Enter se khule (`https://` khud lage), Esc current URL wapas. Lamba URL unfocused right par elide, focus par poora +
+tooltip.
+
+**Kya hua (DONE, pushed):**
+1. `app/widgets/profile_browser.py`: `nav_back_button` / `nav_forward_button` (`ProfileBrowserNav`, `nav_icon()` grey
+   Disabled pixmap) "Back to ..." aur address bar ke beech; `go_back()` / `go_forward()` / `can_go_back()` /
+   `can_go_forward()` = apni step counting (`_back_steps` / `_forward_steps`, `_track_url`, `_nav_pending`) AND view
+   ka `canGoBack()` / `canGoForward()`; history sirf is open ki (first load ke baad `_history_ready`), kabhi
+   about:blank boot page / pichle creator tak nahi (guard: back about:blank par pohanche to `goForward`).
+   `UrlField(QLineEdit)` (`url()`, `set_url()`, elide, focus par poora + select all, Enter -> `urlEntered` ->
+   `navigate_to()`, Esc -> `restore()`, typing ke dauran page URL overwrite nahi karta). `normalize_typed_url()`.
+2. ROOT CAUSE (real window mein mila): webview2 plugin pushState (YouTube video click) par `urlChanged` nahi bhejta
+   aur `view.url()` purana rehta hai -> `url_poll` QTimer (`URL_POLL_MS` 700) `location.href` runJavaScript se.
+   `current_url()` ab `_nav_url` deta hai (Open External sahi page kholta hai).
+3. `app/resources/icons.py` `arrow-right`; `theme.qss` block "In-app browser Back / Forward ... (v1.42.3)".
+
+**Verification:** tests (offscreen, temp CMP_DATA_DIR, har module alag process): test_v150_browser_nav 17,
+test_v138_profile_browser 20, test_v139_profile_browser_session 9, test_v140_profile_browser_desktop_ua 7,
+test_v146_asset_browser 8, test_v141_icons 16, test_smoke 31, test_v147_asset_performance 16, test_v141_popups 18,
+test_v143_asset_details 6 - OK. Real window `E:\ToolProjects\cmp_verify\verify1423.py <outdir>` (temp
+CMP_DATA_DIR, @MrBeast YouTube): profile load (arrows grey) -> video click (URL = watch?v=..., Back on) -> Back
+(profile, Forward on) -> Forward (video) -> paste `www.youtube.com/@MrBeast/shorts` + Enter (https added) -> Esc
+restore. Shots `C:\Users\Public\cmp_v1423_shots\` (widget.grab: WebView2 content is a native surface, so the
+viewport is white in grabs).
+
+**Pending / risks:** pushState URL 0.7 s tak late; replaceState wali sites par Back ek step zyada enable ho sakta hai
+(guard about:blank se wapas forward). Address bar sirf http / https.
 
 ## LAST CHANGE - v1.42.2 Frameless two-panel Edit Asset dialog (2026-12-14 ~01:05 PKT)
 

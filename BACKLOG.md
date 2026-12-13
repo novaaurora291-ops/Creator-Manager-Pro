@@ -5,6 +5,12 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [browser] In-app browser Back / Forward arrows (web history, greyed when empty) + address bar with the full
+      current URL, selectable, Enter opens a typed / pasted URL (https:// added), Esc restores (v1.42.3).
+- [ ] [P3] [browser] In-page (pushState) URL changes are picked up by a 700 ms `location.href` poll (the webview2
+      plugin sends no urlChanged for them), so the address bar / arrows can lag up to ~0.7 s (v1.42.3).
+- [ ] [P3] [browser] Back / Forward count history steps from URL changes; a site that rewrites its URL with
+      replaceState can make Back enabled one step too many (a guard returns forward if it reaches about:blank) (v1.42.3).
 - [x] [P1] [assets] Edit Asset = frameless rounded two-panel card (form left, Linked Creators right: badge, numbered
       rows, × unlink, search, "+ Link", greyed "Linked"; applied on Save), own ×, Esc, drag, dim backdrop (v1.42.2).
 - [ ] [P3] [assets] Edit Asset card is sized in logical px (max 1200 x 860) while the app's automatic UI scale makes
