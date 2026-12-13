@@ -279,31 +279,34 @@ class VideosPage(QWidget):
         self.outer_layout.addWidget(self.filter_scroll)
 
     def _build_status_tabs(self) -> None:
+        """v1.42.1 (owner mockup A): underline status tabs (icon + label + count pill, lime underline on the active one)
+        on a thin baseline instead of boxed chips. One line; at narrow widths the row scrolls horizontally (tabs are
+        never elided). Behaviour / filtering unchanged (`status_buttons`, `set_status_tab`, "Label (count)" text)."""
+        from app.widgets.status_tabs import StatusTab
+
         self.tabs_scroll = QScrollArea()
-        self.tabs_scroll.setObjectName("CategoryScroll")
+        self.tabs_scroll.setObjectName("StatusTabsScroll")
         self.tabs_scroll.setWidgetResizable(True)
         self.tabs_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.tabs_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.tabs_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.tabs_scroll.setFixedHeight(42)
+        self.tabs_scroll.setFixedHeight(46)
         content = QWidget()
+        content.setObjectName("StatusTabsRow")
         self.tabs_layout = QHBoxLayout(content)
-        self.tabs_layout.setContentsMargins(0, 0, 0, 0)
-        self.tabs_layout.setSpacing(8)
+        self.tabs_layout.setContentsMargins(0, 0, 0, 1)   # 1 px = the light-grey baseline (QSS border)
+        self.tabs_layout.setSpacing(4)
         self.status_group = QButtonGroup(self)
         self.status_group.setExclusive(True)
         self.status_buttons = {}
         labels = ("All Videos", "Pending Download", "Downloading", "Downloaded", "Failed", "Pending Upload", "Scheduled", "Uploaded", "Favorites")
         for label in labels:
-            button = QPushButton(label)
-            button.setObjectName("FavoriteChip" if label == "Favorites" else "CategoryChip")
-            button.setCheckable(True)
+            button = StatusTab(label)
             button.setChecked(label == self.active_tab)
-            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             button.clicked.connect(lambda checked=False, value=label: self.set_status_tab(value))
             self.status_group.addButton(button)
             self.status_buttons[label] = button
-            self.tabs_layout.addWidget(button)
+            self.tabs_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignBottom)
         self.tabs_layout.addStretch()
         self.tabs_scroll.setWidget(content)
         self.outer_layout.addWidget(self.tabs_scroll)

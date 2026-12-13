@@ -76,6 +76,7 @@ app/
     bulk_import.py          Add Creator > Auto Import (v1.10.0): URL Queue (text box + queued URL list) | Import Results
                             table + Import Settings / Gemini Analysis cards, footer
     asset_performance.py    v1.42.0 Asset Details Recent Performance card + in-app Performance window (QPainter charts)
+    status_tabs.py          v1.42.1 Video Manager underline status tabs (icon + label + count pill)
     asset_import.py         Add Asset > Auto Import tab: URLs box, Gemini Auto-Analyze toggle, Detected Assets table, Edit dialog
     creator_picker.py       Searchable creator picker (v1.22.0): CreatorPicker trigger + popup (search, avatar + platform
                             badge, name, "@handle • IG"), Up / Down / Enter / Esc, choice kept by creator ID

@@ -6,9 +6,21 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-13 18:40 PKT
-**Version:** 1.42.0
+**Last updated:** 2026-12-13 19:10 PKT
+**Version:** 1.42.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.42.1 Video Manager underline status tabs (2026-12-13 ~19:10 PKT)
+
+**Maqsad (owner mockup A):** Video Manager ke status chips (boxed) ki jagah saaf underline tabs: icon + label + count
+pill, active = bold + 3 px lime underline + lime pill, row ke neeche halki baseline.
+
+**Kya hua (DONE, pushed):** `app/widgets/status_tabs.py` (naya `StatusTab`, khud paint karta hai; `text()` ab bhi
+"Label (count)"), `app/pages/videos.py` `_build_status_tabs()` StatusTab use karta hai (`StatusTabsScroll` /
+`StatusTabsRow`), icons `alert-triangle` / `cloud-check` / `star`, QSS block "Video Manager underline status tabs".
+Narrow width par row horizontal scroll hoti hai (elide nahi). Filtering / counts / filter row same.
+
+**Verification:** CHANGELOG 1.42.1. Shots `v1421_vm_tabs_100.png` / `_150.png` (verify148.py, QT_SCALE_FACTOR emulation).
 
 ## LAST CHANGE - v1.42.0 Compact Asset performance card + in-app Performance window (2026-12-13 ~18:40 PKT)
 

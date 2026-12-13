@@ -5,7 +5,13 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-13 · **Version:** 1.42.0 · **Branch:** `main`
+**Last updated:** 2026-12-13 · **Version:** 1.42.1 · **Branch:** `main`
+
+## LAST CHANGE - v1.42.1 Video Manager underline status tabs (2026-12-13 ~19:10 PKT)
+- Video Manager status row = `StatusTab` (`app/widgets/status_tabs.py`): painted icon + label + count pill + lime
+  underline; `split_text("All Videos (720)")`; pill colours `PILL_COLORS` (Failed red, Downloading blue), active
+  `PILL_ACTIVE`. Keep `text()` = "Label (count)" (tests read it). Narrow = horizontal scroll, never elide.
+- Tests: `tests/test_v148_vm_status_tabs.py`.
 
 ## LAST CHANGE - v1.42.0 Compact Asset performance card + in-app Performance window (2026-12-13 ~18:40 PKT)
 - Asset Details > Recent Performance = `AssetPerformanceCard` (`app/widgets/asset_performance.py`): Total views (30d)

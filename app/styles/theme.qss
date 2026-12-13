@@ -1673,3 +1673,13 @@ QPushButton#PerfExportButton {
     color: #171717;
 }
 QPushButton#PerfExportButton:hover { background: #C7F23F; }
+
+/* ---- Video Manager underline status tabs (v1.42.1) ---- */
+QScrollArea#StatusTabsScroll { background: transparent; border: none; }
+QWidget#StatusTabsRow { background: transparent; border: none; border-bottom: 1px solid #E6E6DF; }
+QPushButton#StatusTab {
+    background: transparent; border: none; padding: 0; font-size: 12px; color: #44443E; text-align: left;
+}
+QScrollArea#StatusTabsScroll QScrollBar:horizontal { height: 5px; background: transparent; }
+QScrollArea#StatusTabsScroll QScrollBar::handle:horizontal { background: #D9D9D1; border-radius: 2px; min-width: 30px; }
+QScrollArea#StatusTabsScroll QScrollBar::add-line:horizontal, QScrollArea#StatusTabsScroll QScrollBar::sub-line:horizontal { width: 0; }

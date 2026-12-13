@@ -3,7 +3,27 @@
 
 # CHANGELOG.md
 
-All notable changes. Newest first. Format: `## [1.42.0] - 2026-12-13 - Compact Asset performance card + in-app Performance window
+All notable changes. Newest first. Format: `## [1.42.1] - 2026-12-13 - Video Manager underline status tabs
+### Changed (owner mockup A)
+- Video Manager status row (All Videos, Pending Download, Downloading, Downloaded, Failed, Pending Upload, Scheduled,
+  Uploaded, Favorites) = clean underline tabs (`app.widgets.status_tabs.StatusTab`) instead of boxed chips: small
+  status icon (list, clock, download, check, alert-triangle, upload, calendar, cloud-check, star - `alert-triangle`,
+  `cloud-check`, `star` added to the icon set), label in dark grey, count in a small rounded pill (light grey; Failed
+  soft red; Downloading soft blue), active tab bold black with a 3 px lime underline and a lime pill, thin light-grey
+  baseline under the row (`QWidget#StatusTabsRow`). Width of the bold label is reserved, so tabs don't jump.
+- One line; at narrow widths the row scrolls horizontally (thin 5 px scrollbar) - tabs are never elided or squeezed.
+- Behaviour unchanged: `status_buttons`, `set_status_tab`, filtering, counts, `text()` = "Label (count)".
+  Filter dropdown row unchanged. `QPushButton#CategoryChip` styling stays (My Assets / Creators chips use it).
+### Tests
+- New `tests/test_v148_vm_status_tabs.py` (7). No old test asserted the Video Manager chip styling (they read
+  `status_buttons[...].text()`, kept).
+- test_v148 + test_v132_reels_grid + test_v136_clipboard_import + test_v141_icons + test_smoke + test_creator_picker +
+  test_v123 + test_v127 118/118; test_dashboard_layout + test_v134 + test_v135-v140 87/87; test_v141_popups +
+  test_v141_reports + test_v142-v146_* + test_v147 115/115; test_v130_responsive 19/19 (alone, 256 s) - all OK.
+- Real window `E:\ToolProjects\cmp_verify\verify148.py` (temp CMP_DATA_DIR, app widgets only, QT_SCALE_FACTOR 1 /
+  1.5): `v1421_vm_tabs_100.png`, `v1421_vm_tabs_150.png`.
+
+## [1.42.0] - 2026-12-13 - Compact Asset performance card + in-app Performance window
 ### Changed (owner mockups B + detail)
 - My Assets > Asset Details > Recent Performance is one compact card (`app.widgets.asset_performance.
   AssetPerformanceCard`): "Total views (30d)" + "▲/▼ x% vs prev." chip (hidden when the previous 30 days are not covered

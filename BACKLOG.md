@@ -5,6 +5,7 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P2] [videos] Video Manager status chips -> underline tabs with icons and count pills (v1.42.1).
 - [x] [P1] [assets] Asset Details Recent Performance = compact card (30d views + change, Views/Uploads 8-week bars,
       Videos / Best / Avg) + in-app Performance window (KPIs, charts, Videos table, in-app Open, Export CSV) (v1.42.0).
 - [ ] [P3] [assets] Performance window is a dialog and does not follow the automatic UI scale (like every app dialog);
