@@ -7,6 +7,11 @@
 
 **Last updated:** 2026-12-14 · **Version:** 1.42.3 · **Branch:** `main`
 
+## LAST CHANGE - v1.42.4 No blank window flash on launch (2026-12-14 ~03:30 PKT)
+- `app/widgets/filter_controls.py` `SubNicheChecklist.set_entries`: sub-niche `IconCheck` items are parented to
+  `self.options` at creation. Rule: never `setVisible(True)` / `show()` a parentless widget during startup - it becomes
+  a native top-level window and flashes before the main window.
+
 ## LAST CHANGE - v1.42.3 In-app browser Back / Forward + full editable URL bar (2026-12-14 ~02:45 PKT)
 - `app/widgets/profile_browser.py` `ProfileBrowserPanel` (shared by Creators `profile_browser` and My Assets
   `asset_browser`): `nav_back_button` / `nav_forward_button` (objectName `ProfileBrowserNav`, `nav_icon()` with grey

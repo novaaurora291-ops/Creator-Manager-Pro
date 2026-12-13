@@ -5,6 +5,8 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [startup] Tiny blank window flashed on launch: parentless sub-niche items shown in
+      `SubNicheChecklist._reflow` before the grid adopted them; now parented at creation (v1.42.4).
 - [x] [P1] [browser] In-app browser Back / Forward arrows (web history, greyed when empty) + address bar with the full
       current URL, selectable, Enter opens a typed / pasted URL (https:// added), Esc restores (v1.42.3).
 - [ ] [P3] [browser] In-page (pushState) URL changes are picked up by a 700 ms `location.href` poll (the webview2

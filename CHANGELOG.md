@@ -5,6 +5,14 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.42.4] - 2026-12-14 - No blank window flash on launch
+### Fixed
+- Launch no longer flashes tiny blank "Creator Manager Pro" windows before the main window. Cause:
+  `SubNicheChecklist.set_entries` (app/widgets/filter_controls.py, built by Creators > Advanced Filter while
+  `MainWindow()` is constructed) created each sub-niche `IconCheck` without a parent, and `_reflow()` called
+  `item.setVisible(True)` before `grid.addWidget` adopted it, so every sub-niche briefly became its own native
+  top-level window (216x61, title bar + crown icon). Items are now parented to the options widget at creation.
+
 ## [1.42.3] - 2026-12-14 - In-app browser Back / Forward and full editable URL bar
 ### Added (owner-approved by voice)
 - In-app browser toolbar (Creators > Open Creator Page and My Assets > Open Asset share

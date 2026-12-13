@@ -10,6 +10,15 @@
 **Version:** 1.42.3
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
+## LAST CHANGE - v1.42.4 No blank window flash on launch (2026-12-14 ~03:30 PKT)
+
+**Maqsad:** app launch par main window se pehle chhoti blank window (crown icon, "Cre...", min/max/close) flash hoti thi.
+**Wajah:** `app/widgets/filter_controls.py` `SubNicheChecklist.set_entries` har sub-niche `IconCheck` bina parent ke
+banata tha aur `_reflow()` grid mein add karne se pehle `item.setVisible(True)` karta tha -> har item ek lamhe ke liye
+alag top-level native window ban jata tha (MainWindow() banate waqt, Creators > Advanced Filter).
+**Fix:** item banate hi `item.setParent(self.options)`. Real launch probe (EnumWindows, temp CMP_DATA_DIR): pehle ~10
+216x61 windows, ab sirf main window + shadow.
+
 ## LAST CHANGE - v1.42.3 In-app browser Back / Forward + full editable URL bar (2026-12-14 ~02:45 PKT)
 
 **Maqsad (owner ne voice se approve kiya):** Creators > Open Creator Page (aur My Assets > Open Asset, same panel) ke

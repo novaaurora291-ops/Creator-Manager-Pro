@@ -202,6 +202,9 @@ class SubNicheList(QWidget):
         self.items = {}
         for entry in self.entries:
             item = IconCheck(self._label(entry), entry.icon, 18)
+            # v1.42.4: parent it now - _reflow() shows items before the grid adopts them, and a parentless
+            # setVisible(True) flashed a tiny top-level window per sub-niche on launch
+            item.setParent(self.options)
             item.setObjectName("SubNicheItem")
             item.setChecked(entry.key in self._selected)
             item.toggled.connect(lambda checked, key=entry.key: self._toggle(key, checked))
