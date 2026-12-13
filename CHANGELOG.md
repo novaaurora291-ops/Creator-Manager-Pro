@@ -5,6 +5,17 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.43.0] - 2026-12-14 - Splash screen (design B)
+### Added
+- Startup splash (`app/splash.py`): frameless rounded card centred where the main window opens - lime panel with a
+  creator / platforms line illustration (`app/resources/splash_illustration.png`), crown logo, name, tagline, thin
+  lime progress bar, status ("Starting…", "Checking WebView2…", "Loading settings…", "Loading creators…", "Building
+  interface…", "Ready") and version. Shown right after QApplication, before the heavy imports and `MainWindow()`;
+  closes when the main window is shown (at least 0.8 s). Skipped with `CMP_NO_SPLASH=1`, offscreen and tests.
+  Styles: `splash:start/end` block in `theme.qss`.
+- `APP_VERSION` in `app/__init__.py` (1.43.0) - shown in the splash, the header (was a fixed "v1.0.0") and
+  `QApplication.applicationVersion`.
+
 ## [1.42.4] - 2026-12-14 - No blank window flash on launch
 ### Fixed
 - Launch no longer flashes tiny blank "Creator Manager Pro" windows before the main window. Cause:

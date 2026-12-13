@@ -27,6 +27,7 @@ app/
   main_window.py            Frameless rounded MainWindow, HeaderBar, Sidebar, StorageCard, WindowShadow, page stack
   instagram_session.py      Singleton InstagramSession: cookie import/parse/clear, lazy QWebView, WebView2 plugin check
   webview2_mobile.py        WebView2 browser args: iPhone UA, device scale, anti-occlusion flags
+  splash.py                 v1.43.0 startup splash card (StartupSplash, start_splash; CMP_NO_SPLASH=1 skips)
   data/
     sample_data.py          Creator dataclass, niches (hair niches, audio types), demo creators, stats, NAVIGATION
     video_data.py           Video dataclass, download/upload statuses, demo VIDEO_RECORDS
@@ -87,6 +88,7 @@ app/
     pagination.py           Shared pagination (v1.23.0): PaginationBar (counter, Prev / pages / Next, "30 / page"),
                             page_bounds, showing_text, page_numbers (also used by VideosPage.page_numbers)
   resources/brand_logos.py  Full-colour Instagram / TikTok / YouTube / Facebook logos as inline SVG (BrandLogo, brand_pixmap)
+  resources/splash_illustration.png  Splash line art (transparent, drawn on the lime panel)
   services/
     video_media.py          Video Manager media (v1.24.0): media_key, local_video_path, thumb cache paths,
                             platform_cookies (memory only), pick_format, resolve_stream (yt-dlp), fetch_image_bytes

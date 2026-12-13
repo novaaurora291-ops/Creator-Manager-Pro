@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app import ui_scale
+from app import APP_VERSION, ui_scale
 from app.data.sample_data import DEMO, NAVIGATION
 from app.pages.assets import AssetsPageContainer
 from app.pages.creators import CreatorsPageContainer
@@ -60,7 +60,7 @@ class HeaderBar(QFrame):
         self.brand_name = QLabel("Creator Manager Pro")
         self.brand_name.setObjectName("BrandName")
         brand_layout.addWidget(self.brand_name)
-        self.version = QLabel("v1.0.0")
+        self.version = QLabel(f"v{APP_VERSION}")
         self.version.setObjectName("VersionLabel")
         brand_layout.addWidget(self.version, alignment=Qt.AlignmentFlag.AlignVCenter)
         brand_layout.addStretch()

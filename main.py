@@ -9,12 +9,10 @@ from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtWebView import QtWebView
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from app import ui_scale
+from app import APP_VERSION, ui_scale
 from app.instagram_session import WEBVIEW2_APPLICATION, WEBVIEW2_ORGANIZATION, find_native_webview2_plugin
-from app.main_window import MainWindow
-from app.resources.icons import icon
+from app.splash import start_splash
 from app.webview2_mobile import configure_mobile_emulation
-from app.widgets import popup_position
 
 
 def main() -> int:
@@ -33,16 +31,26 @@ def main() -> int:
     QtWebView.initialize()
     app = QApplication(sys.argv)
     app.setApplicationDisplayName("Creator Manager Pro")
-    app.setApplicationVersion("1.0.0")
+    app.setApplicationVersion(APP_VERSION)
     app.setStyle("Fusion")
     app.setFont(QFont("Segoe UI", 10))
+    # v1.43.0: splash first (before the heavy page imports and MainWindow construction); skipped by CMP_NO_SPLASH=1,
+    # offscreen and tests. Progress follows the real startup stages below.
+    splash = start_splash()
+    splash.step(10, "Starting…")
+
+    from app.resources.icons import icon
+    from app.widgets import popup_position
     app.setWindowIcon(icon("crown", size=32))
 
+    splash.step(20, "Checking WebView2…")
     available, message = find_native_webview2_plugin()
     if not available:
+        splash.finish()
         QMessageBox.critical(None, "WebView2 Unavailable", message)
         return 2
 
+    splash.step(35, "Loading settings…")
     styles = Path(__file__).parent / "app" / "styles"
     stylesheet = (styles / "theme.qss").read_text(encoding="utf-8")
     for page_qss in ("reports.qss", "excel_sync.qss"):  # page styles, kept separate from theme.qss
@@ -55,8 +63,14 @@ def main() -> int:
     # v1.39.0: every combo popup / menu / submenu anchored to its control and kept inside the app window
     popup_position.install(app)
 
+    splash.step(50, "Loading creators…")
+    from app.main_window import MainWindow   # heavy: every page module, stores, services
+
+    splash.step(70, "Building interface…")
     window = MainWindow()
+    splash.step(100, "Ready")
     window.show()
+    splash.finish(window)
     return app.exec()
 
 

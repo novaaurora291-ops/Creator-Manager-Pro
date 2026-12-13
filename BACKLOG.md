@@ -5,6 +5,9 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [startup] Splash screen design B (lime illustration card, progress + status, version) (v1.43.0).
+- [ ] [P3] [startup] Splash progress pauses at "Building interface…" for the ~6-7 s `MainWindow()` build (no event loop
+      during construction); finer stages inside MainWindow would make it move (v1.43.0).
 - [x] [P1] [startup] Tiny blank window flashed on launch: parentless sub-niche items shown in
       `SubNicheChecklist._reflow` before the grid adopted them; now parented at creation (v1.42.4).
 - [x] [P1] [browser] In-app browser Back / Forward arrows (web history, greyed when empty) + address bar with the full

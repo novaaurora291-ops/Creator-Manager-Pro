@@ -7,8 +7,27 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-14 02:45 PKT
-**Version:** 1.42.3
+**Version:** 1.43.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.43.0 Splash screen design B (2026-12-14 ~04:30 PKT)
+
+**Maqsad (owner ne design "B" approve kiya, mockup `C:\Users\Public\cmp_splash_mockups\splash_B.png`):** launch par
+foran ek splash card, main window banne tak progress + status.
+**Kya hua:** naya `app/splash.py` (`StartupSplash`, `NullSplash`, `start_splash`, `splash_enabled`): frameless rounded
+card 660x390 (radius 20, painted soft shadow, translucent window), left 40% lime `#D7FF59` + line illustration
+`app/resources/splash_illustration.png` (mockup se crop, transparent black lines, HiDPI smooth scale), right: lime crown
+tile, "Creator Manager Pro", tagline, `SplashProgress` bar, status, `v{APP_VERSION}`. Styles: `splash:start/end` block
+at the end of `theme.qss` (splash khud apply karta hai, app stylesheet se pehle dikhta hai). `app/__init__.py`
+`APP_VERSION = "1.43.0"` (header version label + QApplication bhi isi se). `main.py`: splash QApplication ke foran baad,
+heavy imports (`app.main_window`, icons, popup_position) ab `main()` ke andar splash ke baad; stages Starting ->
+Checking WebView2 -> Loading settings -> Loading creators (import) -> Building interface (MainWindow()) -> Ready ->
+`window.show()` -> `splash.finish(window)` (min 0.8 s total, WA_DeleteOnClose). Skip: `CMP_NO_SPLASH=1`,
+`QT_QPA_PLATFORM=offscreen/minimal`, ya `unittest`/`pytest` loaded; `CMP_SPLASH_NO_WAIT=1` min-wait band.
+**Verify:** real launch probe (EnumWindows, temp CMP_DATA_DIR): sirf splash 704x434 (t 0.39 s) + main 1680x960 + shadow,
+koi flash nahi. Screenshot `C:\Users\Public\cmp_v143_shots\splash_live.png`. Tests `tests/test_v151_splash.py`.
+**Caveat:** `MainWindow()` ~6-7 s leta hai aur us dauran event loop nahi chalta, isliye bar 70 % "Building interface…"
+par rukta hai (progress ke liye MainWindow ke andar stages chahiye hon to agla kaam).
 
 ## LAST CHANGE - v1.42.4 No blank window flash on launch (2026-12-14 ~03:30 PKT)
 

@@ -1750,3 +1750,15 @@ QFrame#EditAssetFooter { background: transparent; border: none; border-top: 1px 
 /* Edit / Add Asset form captions (icon + text; was an inline style) */
 QWidget#AssetFormCaptionBox { background: transparent; }
 QLabel#AssetFormCaption { background: transparent; font-size: 12px; color: #55554E; }
+
+/* splash:start - v1.43.0 startup splash (app/splash.py applies this block itself; the card is painted in code) */
+QWidget#StartupSplash { background: transparent; }
+QWidget#StartupSplash QLabel { font-family: "Segoe UI"; }
+QLabel#SplashLogo { background: #D7FF59; border: 1px solid #E4EDCE; border-radius: 15px; }
+QLabel#SplashTitle { color: #171717; font-size: 27px; font-weight: 700; }
+QLabel#SplashTagline { color: #6F6F68; font-size: 15px; }
+QLabel#SplashStatus { color: #2B2B28; font-size: 13px; }
+QLabel#SplashVersion { color: #9A9A92; font-size: 12px; }
+QProgressBar#SplashProgress { background: #ECECE6; border: none; border-radius: 4px; }
+QProgressBar#SplashProgress::chunk { background: #C6F135; border-radius: 4px; }
+/* splash:end */
