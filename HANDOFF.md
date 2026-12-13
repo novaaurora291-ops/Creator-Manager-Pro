@@ -6,9 +6,37 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-13 13:15 PKT
-**Version:** 1.41.0
+**Last updated:** 2026-12-13 18:40 PKT
+**Version:** 1.42.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.42.0 Compact Asset performance card + in-app Performance window (2026-12-13 ~18:40 PKT)
+
+**Maqsad (owner mockups B + detail):** Asset Details > Recent Performance mein har synced video ki lambi list aur
+Reach / Engagement / Earnings dash tiles + khali "Monthly earnings" chart ki jagah ek compact card; "Details ›" se
+in-app Performance window.
+
+**Kya hua (DONE, pushed):**
+1. `app/services/asset_performance.py` (naya): `performance_videos(store.video_snapshots(id))`, `summarize(videos,
+   days, now, weeks)` (30d total, prev-period change sirf jab synced list us period tak pohanchti ho, weekly buckets,
+   best, avg, engagement = likes/views), `format_compact`, `relative_date`, `export_csv`.
+2. `app/widgets/asset_performance.py` (naya): `BarChart`, `AreaChart`, `Sparkline`, `AssetPerformanceCard`,
+   `PerformanceDialog` (QPainter, koi chart library nahi). `app/widgets/assets.py`: `EarningsChart` +
+   `YouTubePerformanceBox` + demo tiles hata diye; `AssetDetailsPanel.performance` (alias `youtube_card`),
+   `performanceRequested`. `app/pages/assets.py`: `youtube_state()` mein `perf_videos`, `open_performance()`,
+   `close_performance()`, `open_performance_video()` (in-app browser), sync ke baad khula window refresh.
+3. QSS `theme.qss` "Recent Performance card + Performance window (v1.42.0)" block; icon `heart`.
+
+**Real vs not available:** views / likes / publish date / capture time = YouTube RSS snapshots (real). 30d views =
+us period mein publish hui videos ke views (RSS mein per-day views nahi). Engagement = RSS like count / views (likes na
+hon to "—"). Trend = har sync ka dated count (2+ counts par). Instagram / TikTok / Facebook ke liye koi sync source
+nahi -> empty state, Sync Now nahi.
+
+**Verification:** tests CHANGELOG 1.42.0 mein. Shots `E:\ToolProjects\cmp_shots_v142\` (verify147.py, 100 % / 150 %
+QT_SCALE_FACTOR emulation).
+
+**Pending / risks:** Performance window ek dialog hai, is liye app ke auto UI scale se bara nahi hota (baqi dialogs
+jaisa); bohot bari screen par text chhota lagta hai. Thumbnails real network se aate hain (offline -> placeholder).
 
 ## LAST CHANGE - v1.41.0 In-app Open Asset, no Interface size, min window, Link Asset guard, Reports fixes (2026-12-13 ~13:15 PKT)
 

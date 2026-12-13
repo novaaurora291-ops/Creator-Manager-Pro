@@ -487,6 +487,7 @@ class AssetsPage(QWidget):
         self.youtube_fetch = None    # v1.12.0 Sync Now fetcher (None = youtube_sync.http_get); tests inject a fake
         self.sync_in_background = True
         self.syncing: set[int] = set()  # store ids with a sync running
+        self.performance_dialog = None  # v1.42.0 open Performance window (Recent Performance > Details)
         self._sync_emitter = _SyncEmitter(self)
         self._sync_emitter.finished.connect(self._on_sync_finished)
         # v1.15.0 linked-creator photos: refresher(creator) -> new path; None = real profile sync, except offscreen
@@ -887,6 +888,7 @@ class AssetsPage(QWidget):
         self.details.monetizationRequested.connect(self.toggle_monetization)
         self.details.linkCreatorRequested.connect(self.link_creator)
         self.details.syncRequested.connect(self.sync_now)
+        self.details.performanceRequested.connect(self.open_performance)
         self.details.unlinkCreatorRequested.connect(self.confirm_unlink_creator)
         self.details.openCreatorRequested.connect(self.openCreatorRequested)
         root.addWidget(self.details_scroll)
@@ -998,22 +1000,67 @@ class AssetsPage(QWidget):
         """Recent Performance data for a saved YouTube asset (None for demo / other platforms)."""
         if asset is None or asset.store_id is None or asset.platform != "YouTube":
             return None
+        from app.services.asset_performance import performance_videos
         from app.services.youtube_sync import recent_performance
 
         try:
             record = self.store().get_asset(asset.store_id)
             videos = recent_performance(self.store(), asset.store_id)
+            perf_videos = performance_videos(self.store().video_snapshots(asset.store_id))  # v1.42.0 every synced video
             metrics = self.store().asset_metrics(asset.store_id)
         except Exception:  # an unreadable database must not break the page
-            return {"videos": [], "metrics": {}, "syncing": asset.store_id in self.syncing}
+            return {"videos": [], "perf_videos": [], "metrics": {}, "syncing": asset.store_id in self.syncing}
         if record is None:
             return None
         return {
             "channel_id": record.youtube_channel_id, "last_sync_at": record.last_sync_at,
             "sync_status": record.sync_status, "sync_error": record.sync_error,
-            "sync_attempt_at": record.sync_attempt_at, "videos": videos, "metrics": metrics,
-            "syncing": asset.store_id in self.syncing,
+            "sync_attempt_at": record.sync_attempt_at, "videos": videos, "perf_videos": perf_videos,
+            "metrics": metrics, "syncing": asset.store_id in self.syncing,
         }
+
+    def open_performance(self, identifier: int):
+        """v1.42.0 Recent Performance "Details ›" / chart click: the in-app Performance window (modal, real synced data
+        only). Returns the dialog (None when the asset has nothing synced)."""
+        from app.widgets.asset_performance import PerformanceDialog
+
+        asset = self._asset(identifier)
+        state = self.youtube_state(asset)
+        if asset is None or not state or not state.get("perf_videos"):
+            return None
+        self.close_performance()
+        dialog = PerformanceDialog(asset, state, self.window())
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.asset_identifier = identifier
+        dialog.openVideoRequested.connect(lambda url, ident=identifier: self.open_performance_video(ident, url))
+        dialog.syncRequested.connect(lambda ident=identifier: self.sync_now(ident))
+        dialog.finished.connect(lambda *_: setattr(self, "performance_dialog", None))
+        self.performance_dialog = dialog
+        dialog.open()
+        return dialog
+
+    def close_performance(self) -> None:
+        dialog = getattr(self, "performance_dialog", None)
+        self.performance_dialog = None
+        if dialog is not None:
+            try:
+                dialog.close()
+            except RuntimeError:
+                pass
+
+    def open_performance_video(self, identifier: int, url: str) -> None:
+        """Performance window > Open: the video page inside the app (same in-app browser as Open Asset), never the
+        system browser. The window closes; "Back to Assets" returns to the grid."""
+        from app.services.profile_urls import ProfileTarget
+
+        asset = self._asset(identifier)
+        if asset is None or not url:
+            return
+        self.close_performance()
+        platform = asset_target(asset).platform or asset.platform.lower()
+        self.browser_asset_id = identifier
+        self.center_stack.setCurrentWidget(self.asset_browser)
+        self.asset_browser.open(ProfileTarget(True, url, platform, "saved"), asset.handle)
 
     def _show_asset_details(self, asset: Asset | None) -> None:
         self.details.set_asset(asset, self.youtube_state(asset))
@@ -1030,6 +1077,7 @@ class AssetsPage(QWidget):
         self.syncing.add(store_id)
         if self.selected_id == identifier:
             self._show_asset_details(asset)
+        self._refresh_performance_dialog()
 
         def work() -> None:
             try:
@@ -1049,6 +1097,18 @@ class AssetsPage(QWidget):
         self.reload_saved()
         self.selected_id = selected
         self._show_asset_details(self._asset(selected))
+        self._refresh_performance_dialog()
+
+    def _refresh_performance_dialog(self) -> None:
+        dialog = getattr(self, "performance_dialog", None)
+        if dialog is None:
+            return
+        try:
+            state = self.youtube_state(self._asset(dialog.asset_identifier))
+            if state is not None:
+                dialog.set_state(state)
+        except RuntimeError:
+            self.performance_dialog = None
 
     # ----- multi-select (v1.11.0)
     def _sync_checks(self) -> None:

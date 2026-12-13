@@ -5,6 +5,11 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [assets] Asset Details Recent Performance = compact card (30d views + change, Views/Uploads 8-week bars,
+      Videos / Best / Avg) + in-app Performance window (KPIs, charts, Videos table, in-app Open, Export CSV) (v1.42.0).
+- [ ] [P3] [assets] Performance window is a dialog and does not follow the automatic UI scale (like every app dialog);
+      consider a shared dialog scale on very large screens (v1.42.0).
+- [ ] [P3] [assets] Instagram / TikTok / Facebook assets have no performance sync source yet (empty state) (v1.42.0).
 - [x] [P1] [assets] Open Asset opens the asset page inside the app (in-app browser, like Creators), never the
       system browser (v1.41.0).
 - [x] [P1] [ui] Settings > Interface size removed (automatic scale only, legacy `ui/zoom` ignored + deleted); minimum

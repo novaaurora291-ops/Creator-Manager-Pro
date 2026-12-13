@@ -75,6 +75,7 @@ app/
     excel_sync.py           Excel Sync widgets: status cards, change preview / conflict table (Keep Excel / Keep Tool / Skip)
     bulk_import.py          Add Creator > Auto Import (v1.10.0): URL Queue (text box + queued URL list) | Import Results
                             table + Import Settings / Gemini Analysis cards, footer
+    asset_performance.py    v1.42.0 Asset Details Recent Performance card + in-app Performance window (QPainter charts)
     asset_import.py         Add Asset > Auto Import tab: URLs box, Gemini Auto-Analyze toggle, Detected Assets table, Edit dialog
     creator_picker.py       Searchable creator picker (v1.22.0): CreatorPicker trigger + popup (search, avatar + platform
                             badge, name, "@handle • IG"), Up / Down / Enter / Esc, choice kept by creator ID
@@ -93,6 +94,7 @@ app/
     excel_template.py       Workbook layout: 4 sheets, headers, validation, conditional formatting, autofilter; create_template()
     excel_sync.py           Two-way sync engine: preview(), apply(), snapshots, backups, Sync History
     import_queue.py         ImportQueue state machine + QThreadPool workers (fetch -> photo -> Gemini -> save), service limits
+    asset_performance.py    v1.42.0 performance numbers from synced snapshots only (30d / change / weekly / CSV)
     asset_import.py         Add Asset Auto Import: per-line link parsing + duplicates, AssetFetchJob (fetch -> avatar -> Gemini
                             niche/country), AssetImportRunner (shared QThreadPool), AssetRecord <-> Asset bridge, save_ready_rows
   storage/

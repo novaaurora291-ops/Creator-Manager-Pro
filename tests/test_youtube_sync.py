@@ -270,62 +270,60 @@ class YouTubePanelTests(unittest.TestCase):
         return [label.text() for label in box.findChildren(QLabel) if label.isVisibleTo(box)]
 
     def test_sync_now_fills_recent_performance(self):
-        from PySide6.QtWidgets import QFrame
-
+        # v1.42.0: the compact performance card replaced the synced-video list (rows -> metrics + Details window)
         page = self._page(fetch_ok(FEED_1))
-        box = page.details.youtube
-        self.assertTrue(box.isVisibleTo(page.details))
-        self.assertFalse(page.details.demo_stats.isVisibleTo(page.details))
-        self.assertFalse(page.details.chart_card.isVisibleTo(page.details))
-        self.assertIn("Never synced", box.last_sync.text())
+        card = page.details.performance
+        self.assertTrue(card.isVisibleTo(page.details))
+        self.assertTrue(card.empty.isVisibleTo(card))                     # nothing synced yet
+        self.assertIn("Never synced", card.last_sync.text())
         page.details.sync_button.click()
         self.app.processEvents()
-        box = page.details.youtube
-        self.assertTrue(box.last_sync.text().startswith("Last Sync:"))
-        self.assertIn("YouTube RSS", box.last_sync.text())
-        rows = [f for f in box.findChildren(QFrame, "YouTubeVideoRow")]
-        self.assertEqual(len(rows), 3)
-        texts = " | ".join(self._texts(box))
-        self.assertIn("First & best", texts)
-        self.assertIn("Views 1,000", texts)
-        self.assertIn("Views —", texts)          # missing views
-        self.assertNotIn("24h", texts)           # single count: no gain
-        self.assertFalse(box.stale.isVisibleTo(box))
-        self.assertEqual(box.metrics.count(), 0)  # no subscribers / channel views from RSS
-        self.assertIn("Source: YouTube RSS", rows[0].toolTip())
+        card = page.details.performance
+        self.assertTrue(card.last_sync.text().startswith("Last sync:"))
+        self.assertIn("YouTube RSS", card.last_sync.text())
+        self.assertTrue(card.body.isVisibleTo(card))
+        self.assertEqual(len(card.state["perf_videos"]), 3)
+        views = {v.video_id: v.views for v in card.state["perf_videos"]}
+        self.assertEqual(views["aaa11111111"], 1000)
+        self.assertIsNone(views["bbb22222222"])                           # missing views stay None
+        self.assertFalse(card.stale.isVisibleTo(card))
+        self.assertFalse(card.channel_metrics.isVisibleTo(card))         # no subscribers / channel views from RSS
 
     def test_failed_sync_shows_stale_with_old_data_and_survives_reopen(self):
-        from PySide6.QtWidgets import QFrame
-
         page = self._page(fetch_ok(FEED_1))
         page.details.sync_button.click()
         page.youtube_fetch = fetch_fail
         page.details.sync_button.click()
         self.app.processEvents()
-        box = page.details.youtube
-        self.assertTrue(box.stale.isVisibleTo(box))
-        self.assertIn("timed out", box.error.text())
-        self.assertEqual(len(box.findChildren(QFrame, "YouTubeVideoRow")), 3)
+        card = page.details.performance
+        self.assertTrue(card.stale.isVisibleTo(card))
+        self.assertIn("timed out", card.error.text())
+        self.assertEqual(len(card.state["perf_videos"]), 3)
         reopened = self._page()
-        box = reopened.details.youtube
-        self.assertTrue(box.stale.isVisibleTo(box))
-        self.assertEqual(len(box.findChildren(QFrame, "YouTubeVideoRow")), 3)
-        self.assertTrue(box.last_sync.text().startswith("Last Sync:"))
+        card = reopened.details.performance
+        self.assertTrue(card.stale.isVisibleTo(card))
+        self.assertEqual(len(card.state["perf_videos"]), 3)
+        self.assertTrue(card.last_sync.text().startswith("Last sync:"))
 
     def test_metrics_shown_only_when_source_saved_them(self):
         self.store.set_asset_metric(self.asset.id, "subscribers", 1290000, "vidIQ", "https://vidiq.com/")
         page = self._page(fetch_ok(FEED_1))
-        self.assertEqual(page.details.youtube.metrics.count(), 1)
-        self.assertIn("1,290,000", " ".join(self._texts(page.details.youtube)))
+        page.details.sync_button.click()
+        self.app.processEvents()
+        card = page.details.performance
+        self.assertTrue(card.channel_metrics.isVisibleTo(card))
+        self.assertIn("1,290,000", card.channel_metrics.text())
 
-    def test_demo_assets_keep_demo_panel(self):
+    def test_demo_assets_show_empty_state(self):
         from app.pages.assets import AssetsPage
 
         page = AssetsPage(store=self.store)
         self.pages.append(page)
         demo = next(a for a in page.assets if a.store_id is None)
         page.select_asset(demo.identifier)
-        self.assertFalse(page.details.youtube.isVisibleTo(page.details))
+        card = page.details.performance
+        self.assertTrue(card.empty.isVisibleTo(card))
+        self.assertFalse(card.body.isVisibleTo(card))
         self.assertFalse(page.details.sync_button.isVisibleTo(page.details))
 
     def test_form_saves_channel_id(self):

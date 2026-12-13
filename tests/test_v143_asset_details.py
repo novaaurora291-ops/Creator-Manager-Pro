@@ -3,7 +3,7 @@
 Quick Actions = "Open Asset" | "Link Creator" (one row, equal width) + red-outline "Delete Asset" full width directly
 below (no "Mark as Monetized" / "Edit Asset"; editing stays on Basic Information "Edit" and the right-click menu);
 Linked Creators in rows of three, a short last row centred (5 -> 3 + 2), reflowing by the saved count; no empty band
-under Quick Actions (spare height goes to Recent Performance); a short panel scrolls inside its scroll area.
+under Quick Actions (v1.42.0: compact Recent Performance, Quick Actions right below it); a short panel scrolls inside its scroll area.
 Temp LibraryStore + CreatorStore only (the real creators.db is never touched).
 """
 
@@ -196,13 +196,16 @@ class AssetDetailsLayoutTests(unittest.TestCase):
             last_centre = sum(x for x, _ in rows[-1]) / len(rows[-1])
             self.assertLessEqual(abs(first_centre - last_centre), 2, count)   # every row centred on one axis
 
-    def test_no_empty_band_under_quick_actions(self):
+    def test_quick_actions_follow_compact_performance(self):
+        # v1.42.0: Recent Performance is a compact card (no stretching chart); Quick Actions sit right below it
         page = self._page(1600, 1000)
         details, scroll = page.details, page.details_scroll
         self.assertEqual(scroll.verticalScrollBar().maximum(), 0)
-        bottom = details.delete_button.mapTo(details, details.delete_button.rect().bottomLeft()).y()
-        self.assertLessEqual(details.height() - bottom, 24)                  # normal inset only
-        self.assertGreaterEqual(details.chart.height(), 92)                  # Recent Performance got the room
+        card = details.performance
+        card_bottom = card.mapTo(details, card.rect().bottomLeft()).y()
+        actions_top = details.open_button.mapTo(details, details.open_button.rect().topLeft()).y()
+        self.assertLess(actions_top - card_bottom, 60)
+        self.assertLess(card.height(), 120)                                   # nothing synced: one-line empty state
 
     def test_small_height_scrolls_inside(self):
         page = self._page(1300, 560)

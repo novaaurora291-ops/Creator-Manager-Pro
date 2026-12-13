@@ -5,7 +5,18 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-13 · **Version:** 1.41.0 · **Branch:** `main`
+**Last updated:** 2026-12-13 · **Version:** 1.42.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.42.0 Compact Asset performance card + in-app Performance window (2026-12-13 ~18:40 PKT)
+- Asset Details > Recent Performance = `AssetPerformanceCard` (`app/widgets/asset_performance.py`): Total views (30d)
+  + change chip, Views | Uploads toggle, 8-week bars, Videos / Best / Avg, Last sync line, "Details ›" / chart click ->
+  `AssetsPage.open_performance(identifier)` -> `PerformanceDialog` (modal, frameless, Last 30 / 90 / All, KPIs,
+  area + upload charts, Videos table, Open -> `open_performance_video()` in the in-app browser, Sync Now, Export CSV).
+- Math in `app/services/asset_performance.py` from `library_store.video_snapshots` only (never invent numbers). Old
+  `EarningsChart` / `YouTubePerformanceBox` / demo Reach tiles are gone; `AssetDetailsPanel.performance`.
+- Don't name a QWidget attribute `metric` (shadows `QWidget.metric()` -> crash); the card uses `chart_metric`.
+- Tests: `tests/test_v147_asset_performance.py`; test_v130_responsive takes ~245 s - run it alone (it crawls when
+  other Qt test runs share the PC).
 
 ## LAST CHANGE - v1.41.0 In-app Open Asset, no Interface size, min window, Link Asset guard, Reports fixes (2026-12-13 ~13:15 PKT)
 - Open Asset (Details button + right-click) -> `AssetsPage.open_asset()` shows `asset_target(asset)` in

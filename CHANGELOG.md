@@ -3,7 +3,37 @@
 
 # CHANGELOG.md
 
-All notable changes. Newest first. Format: `## [1.41.0] - 2026-12-13 - In-app Open Asset, no Interface size, minimum window, Link Asset guard, Reports search / dates / Top 5
+All notable changes. Newest first. Format: `## [1.42.0] - 2026-12-13 - Compact Asset performance card + in-app Performance window
+### Changed (owner mockups B + detail)
+- My Assets > Asset Details > Recent Performance is one compact card (`app.widgets.asset_performance.
+  AssetPerformanceCard`): "Total views (30d)" + "▲/▼ x% vs prev." chip (hidden when the previous 30 days are not covered
+  by the synced list or had no views), Views | Uploads segmented toggle, 8-week bar chart (lime, latest week dark green,
+  small week labels, click = Details), Videos / Best video / Avg/video, muted "Last sync: … · Source: YouTube RSS" +
+  "Details ›". Replaces the long list of every synced video AND the Reach / Engagement / Earnings Δ tiles + "Monthly
+  earnings" chart (`EarningsChart`, `YouTubePerformanceBox` removed). Saved subscribers / channel views (only when a
+  source saved them) show as one muted line. No synced data -> one-line empty state "No performance data yet" (+ Sync
+  Now for saved YouTube channels; Instagram / TikTok / Facebook / demo assets say sync is YouTube-only). The panel no
+  longer stretches Recent Performance; Quick Actions follow right below it.
+- New in-app modal `PerformanceDialog` ("Performance — <asset> (<platform type>)", platform logo, close X, Last 30 / 90
+  days / All): KPI cards Total Views (+ change), Avg. Views / Video (+ change), Uploads, Engagement (likes ÷ views from
+  the RSS like counts; "—" + tooltip "Not available from this source" when no like counts), "Views over time" area
+  chart (lime line + gradient), "Upload frequency" bars, Videos table (thumbnail via the shared thumbnail provider /
+  placeholder, title, published, views, Trend sparkline only when a video has 2+ dated counts - else the column is
+  dropped, Open). Open = the video page in the app's own browser (`AssetsPage.open_performance_video`, same
+  `ProfileBrowserPanel` as Open Asset), never the system browser. Footer: Last sync · Source, Sync Now (refreshes the
+  open window), lime Export CSV (save dialog; `asset_performance.export_csv`). Frameless, sized relative to the main
+  window, scrolls inside.
+- Numbers only from synced snapshots (`app.services.asset_performance`): a video's views/likes = newest snapshot;
+  "views in a period" = views of the videos PUBLISHED in it (the RSS feed has lifetime counts only). `heart` icon added.
+### Tests
+- New `tests/test_v147_asset_performance.py` (16). Updated `test_youtube_sync` (panel tests now check the card),
+  `test_v143_asset_details` (Quick Actions follow the compact card instead of "no empty band").
+- test_v147_asset_performance 16/16, test_youtube_sync + test_v143_asset_details + test_v146_asset_browser + test_v141_icons 46/46, test_smoke + test_assets_multiselect + test_asset_creator_photos + test_v126_asset_context_menu + test_asset_linked_picker 61/61, test_creator_picker 11, test_v123 11, test_v127 12, test_dashboard_layout 4, test_v130_responsive 19 (245 s, run alone), test_v134_fit_window 7, test_v135-v140 76/76, test_v141_popups + test_v141_reports + test_v142 + test_v144 + test_v145 + test_v146_link_asset_picker + test_v146_reports + test_v146_window_size 85/85 - all OK. Pre-existing failure `test_v124_video_media::test_failed_resolution_shows_message_and_reel_fallback` not run
+  / not touched (fails on older commits too).
+- Real window `E:\ToolProjects\cmp_verify\verify147.py` (temp CMP_DATA_DIR with sample sync data, app widgets only,
+  QT_SCALE_FACTOR 1 / 1.5 emulation): shots `v1420_*` in `E:\ToolProjects\cmp_shots_v142\`.
+
+## [1.41.0] - 2026-12-13 - In-app Open Asset, no Interface size, minimum window, Link Asset guard, Reports search / dates / Top 5
 ### Changed (owner voice note, 6 items)
 - My Assets > Asset Details "Open Asset" (and the card right-click "Open Asset") opens the asset's page INSIDE the
   app, never the system browser: the same `ProfileBrowserPanel` (WebView2 + saved platform session, Refresh, URL bar)

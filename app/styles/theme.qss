@@ -1607,3 +1607,69 @@ QFrame#ProfileBrowserViewport { background: #FFFFFF; border: none; }
 QFrame#ProfileBrowserState { background: #FAFAF6; border: 1px solid #EDEDE6; border-radius: 10px; }
 QLabel#ProfileBrowserStateTitle { background: transparent; color: #171717; font-size: 18px; font-weight: 700; }
 QLabel#ProfileBrowserStateText { background: transparent; color: #77776F; font-size: 12px; }
+
+/* ---- Asset Details > Recent Performance card + Performance window (v1.42.0) ---- */
+QFrame#AssetPerformanceCard QWidget#PerfBody, QFrame#AssetPerformanceCard QWidget#PerfEmpty { background: transparent; }
+QLabel#PerfCaption { background: transparent; font-size: 11px; font-weight: 600; color: #33332E; }
+QLabel#PerfBigNumber { background: transparent; font-size: 24px; font-weight: 800; color: #111111; }
+QLabel#PerfChangeChip { border-radius: 8px; padding: 2px 7px; font-size: 10px; font-weight: 700; }
+QLabel#PerfChangeChip[trend="up"] { background: #E8FAD0; color: #3F6F1C; }
+QLabel#PerfChangeChip[trend="down"] { background: #FDECEA; color: #B23F3F; }
+QFrame#PerfSegment { background: #F0F0EA; border: 1px solid #E3E3DC; border-radius: 8px; }
+QToolButton#PerfSegmentButton {
+    background: transparent; border: none; border-radius: 6px; padding: 3px 9px; font-size: 10px; color: #55554E;
+}
+QToolButton#PerfSegmentButton:checked { background: #FFFFFF; color: #111111; font-weight: 700; }
+QToolButton#PerfSegmentButton:hover:!checked { color: #111111; }
+QFrame#PerfDivider { background: #E6E6DF; border: none; }
+QLabel#PerfMiniCaption { background: transparent; font-size: 10px; color: #66665E; }
+QLabel#PerfMiniValue { background: transparent; font-size: 14px; font-weight: 800; color: #111111; }
+QLabel#PerfMuted { background: transparent; font-size: 10px; color: #77776F; }
+QLabel#PerfEmptyTitle { background: transparent; font-size: 11px; font-weight: 700; color: #33332E; }
+QPushButton#PerfSyncButton {
+    background: #FFFFFF; border: 1px solid #E5E5DE; border-radius: 6px; padding: 4px 8px; font-size: 10px;
+}
+QPushButton#PerfSyncButton:hover { background: #F0FFCC; border-color: #C7EC76; }
+QFrame#PerfFooter {
+    background: #F4F5EE; border: none; border-top: 1px solid #E8E8E1;
+    border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;
+}
+QLabel#YouTubeLastSync { background: transparent; font-size: 10px; color: #77776F; }
+QLabel#YouTubeSyncError { background: transparent; font-size: 10px; color: #A77A38; }
+QLabel#PerfStaleBadge {
+    background: #FFF4DF; color: #A77A38; border-radius: 8px; padding: 1px 6px; font-size: 10px; font-weight: 700;
+}
+QToolButton#PerfDetailsLink {
+    background: transparent; border: none; padding: 2px 4px; font-size: 11px; font-weight: 600; color: #4C7A22;
+}
+QToolButton#PerfDetailsLink:hover { color: #2E4E12; text-decoration: underline; }
+QDialog#PerformanceDialog { background: #FFFFFF; border: 1px solid #D9D9D1; }
+QFrame#PerfDialogHeader { background: #FFFFFF; border: none; border-bottom: 1px solid #EFEFE8; }
+QLabel#PerfDialogTitle { background: transparent; font-size: 20px; font-weight: 800; color: #111111; }
+QLabel#PerfDialogSubtitle { background: transparent; font-size: 15px; color: #66665E; }
+QToolButton#PerfCloseButton { background: transparent; border: none; padding: 4px; border-radius: 8px; }
+QToolButton#PerfCloseButton:hover { background: #F2F2EC; }
+QScrollArea#PerfDialogScroll, QWidget#PerfDialogHost { background: #F7F7F2; border: none; }
+QFrame#PerfKpiCard, QFrame#PerfPanel { background: #FFFFFF; border: 1px solid #E5E5DE; border-radius: 10px; }
+QLabel#PerfKpiIcon { background: #F0FFCC; border-radius: 9px; }
+QLabel#PerfKpiCaption { background: transparent; font-size: 11px; color: #55554E; }
+QLabel#PerfKpiValue { background: transparent; font-size: 20px; font-weight: 800; color: #111111; }
+QLabel#PerfKpiChange { background: transparent; font-size: 11px; font-weight: 700; }
+QLabel#PerfKpiChange[trend="up"] { color: #4C8520; }
+QLabel#PerfKpiChange[trend="down"] { color: #B23F3F; }
+QLabel#PerfPanelTitle { background: transparent; font-size: 14px; font-weight: 700; color: #111111; }
+QWidget#PerfTableHost { background: transparent; }
+QLabel#PerfTableHead { background: transparent; font-size: 11px; color: #55554E; padding: 4px 0; }
+QFrame#PerfTableLine { background: #EFEFE8; border: none; }
+QLabel#PerfTableCell { background: transparent; font-size: 12px; color: #1A1A17; }
+QLabel#PerfTableTitle { background: transparent; font-size: 12px; font-weight: 600; color: #111111; }
+QLabel#PerfThumb { background: transparent; }
+QToolButton#PerfOpenButton { background: transparent; border: none; padding: 4px; border-radius: 6px; }
+QToolButton#PerfOpenButton:hover { background: #F0FFCC; }
+QFrame#PerfDialogFooter { background: #FFFFFF; border: none; border-top: 1px solid #EFEFE8; }
+QLabel#PerfDialogSync { background: transparent; font-size: 12px; color: #55554E; }
+QPushButton#PerfExportButton {
+    background: #D7FF59; border: none; border-radius: 7px; padding: 7px 14px; font-size: 12px; font-weight: 700;
+    color: #171717;
+}
+QPushButton#PerfExportButton:hover { background: #C7F23F; }
