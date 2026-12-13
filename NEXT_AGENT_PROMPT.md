@@ -5,7 +5,25 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-13 · **Version:** 1.42.1 · **Branch:** `main`
+**Last updated:** 2026-12-14 · **Version:** 1.42.2 · **Branch:** `main`
+
+## LAST CHANGE - v1.42.2 Frameless two-panel Edit Asset dialog (2026-12-14 ~01:05 PKT)
+- `app/pages/assets.py` `AssetDialog` = frameless translucent window over the main window (dim backdrop + soft shadow
+  painted in `paintEvent`, colours = QSS `qproperty-backdropColor` / `qproperty-shadowColor` on
+  `QDialog#EditAssetDialog`), `card` child (`EditAssetCard`) sized by `edit_card_size(available, ref_width)` (72 % of
+  the window, 960..1200 wide, <= 860 tall, never above the screen's available area - 2 x `CARD_MARGIN`), drag by
+  `header` (eventFilter -> `drag_card_to`, clamped), `close_button` / Esc = reject. Header chips follow the form.
+  Body = `form_panel` (AssetForm with `linked_panel=True`, captions with line icons) | `linked_panel` (form.creators).
+- `app/widgets/link_creators.py` `LinkedCreatorsPicker(creators, fill=False)`: `count_badge`, `linked_rows` (numbered
+  `LinkedRow`s with `unlink_button`; rows are a pool built once per entry and shown / hidden - recreating them after
+  the dialog is shown skipped the UI scaler's size scaling), `rows` = `PickerRow` with `check` = checkable "+ Link"
+  QPushButton (linked -> disabled "Linked", grey row). Keep `count_label` = "N selected" and `toggle()` / `handles()`
+  semantics (old tests use them). Add Asset > Manual Add uses `fill=False` (fixed heights inside the form).
+- Long names: ElidedLabel min width 1 in the rows (QLabel's min size hint would otherwise widen the list).
+- Tests: `tests/test_v149_edit_asset_dialog.py` (12). Known pre-existing failure: `test_youtube_sync`
+  `test_sync_now_fills_recent_performance` (fails on 2208351 too), `test_v124_video_media` reel fallback; hang:
+  `test_v131_linked_creators`.
+- Verify script outside the repo: `E:\ToolProjects\cmp_verify\verify1422.py <scale> <maximized|restored> <outdir>`.
 
 ## LAST CHANGE - v1.42.1 Video Manager underline status tabs (2026-12-13 ~19:10 PKT)
 - Video Manager status row = `StatusTab` (`app/widgets/status_tabs.py`): painted icon + label + count pill + lime

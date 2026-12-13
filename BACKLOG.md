@@ -5,6 +5,12 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [assets] Edit Asset = frameless rounded two-panel card (form left, Linked Creators right: badge, numbered
+      rows, × unlink, search, "+ Link", greyed "Linked"; applied on Save), own ×, Esc, drag, dim backdrop (v1.42.2).
+- [ ] [P3] [assets] Edit Asset card is sized in logical px (max 1200 x 860) while the app's automatic UI scale makes
+      fonts bigger on very wide screens (2560 px @ 100 %), so the Linked Creators lists show fewer rows there (they
+      scroll); consider scaling the card with `ui_scale.current_factor()` if the owner wants (v1.42.2).
+- [ ] [P3] [assets] Edit Asset dim backdrop covers the main window only (not other monitors / the taskbar) (v1.42.2).
 - [x] [P2] [videos] Video Manager status chips -> underline tabs with icons and count pills (v1.42.1).
 - [x] [P1] [assets] Asset Details Recent Performance = compact card (30d views + change, Views/Uploads 8-week bars,
       Videos / Best / Avg) + in-app Performance window (KPIs, charts, Videos table, in-app Open, Export CSV) (v1.42.0).

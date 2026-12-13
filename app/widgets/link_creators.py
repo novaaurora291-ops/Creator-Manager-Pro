@@ -13,7 +13,7 @@ Every change is saved at once through the `link` / `unlink` callbacks the page p
 only the creator-asset relation. Linked rows also list handles linked earlier that are not saved creators.
 
 `AssetPickerDialog` (v1.20.0): Creators page right-click "Link to Asset" -> choose one saved asset.
-`LinkedCreatorsPicker` (v1.14.0): the Edit Asset form's linked-creator list.
+`LinkedCreatorsPicker` (v1.14.0, v1.42.2 panel): the Edit / Add Asset linked-creator list (link / unlink on Save).
 """
 
 from dataclasses import replace
@@ -830,7 +830,7 @@ class AssetPickerDialog(QDialog):
             super().accept()
 
 
-# --------------------------------------------------------------------------- Edit Asset picker (v1.14.0)
+# --------------------------------------------------------------------------- Edit Asset picker (v1.14.0 / v1.42.2)
 
 def picker_followers(value) -> str:
     text = followers_text(value)
@@ -838,7 +838,11 @@ def picker_followers(value) -> str:
 
 
 class PickerRow(QFrame):
-    """Edit Asset > Linked Creators row: avatar, name + @handle, 'N followers', lime checkbox on the right."""
+    """Linked Creators > search result row: avatar, name + @handle, 'N followers', lime "+ Link" on the right.
+
+    v1.42.2: the lime checkbox became a "+ Link" button (`check`, still checkable so `isChecked()` = linked); a linked
+    creator stays in the list greyed out with a disabled "Linked" button - unlink is the × in the linked list.
+    """
 
     toggled = Signal(str)
 
@@ -848,17 +852,21 @@ class PickerRow(QFrame):
                  parent: QWidget | None = None):
         super().__init__(parent)
         self.key = key
+        self.name = name
+        self.handle = handle
+        self.photo = photo
+        self.palette = palette
         self.setObjectName("PickerRow")
         self.setProperty("checked", "false")
         self.setFixedHeight(self.HEIGHT)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 0, 14, 0)
-        layout.setSpacing(12)
+        layout.setContentsMargins(12, 0, 12, 0)
+        layout.setSpacing(10)
         avatar = QLabel()
         avatar.setObjectName("PickerAvatar")
-        avatar.setFixedSize(38, 38)
-        pixmap, self.has_photo = avatar_pixmap(name, photo, 38, palette)
+        avatar.setFixedSize(36, 36)
+        pixmap, self.has_photo = avatar_pixmap(name, photo, 36, palette)
         avatar.setPixmap(pixmap)
         layout.addWidget(avatar)
         names = QVBoxLayout()
@@ -867,66 +875,186 @@ class PickerRow(QFrame):
         self.name_label = ElidedLabel(name)
         self.name_label.setObjectName("PickerName")
         names.addWidget(self.name_label)
+        second = QHBoxLayout()  # v1.42.2: "@handle   48.2K followers" under the name, so the name keeps the width
+        second.setSpacing(8)
         self.handle_label = ElidedLabel(handle)
         self.handle_label.setObjectName("PickerHandle")
-        names.addWidget(self.handle_label)
-        names.addStretch()
-        layout.addLayout(names, stretch=1)
+        second.addWidget(self.handle_label, stretch=1)
         self.followers_label = QLabel(picker_followers(followers))
         self.followers_label.setObjectName("PickerFollowers")
         self.followers_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(self.followers_label)
-        self.check = SelectCheck()
-        self.check.setToolTip("Link / unlink this creator")
-        self.check.clicked.connect(lambda _c=False: self.toggled.emit(self.key))
+        second.addWidget(self.followers_label)
+        names.addLayout(second)
+        names.addStretch()
+        for label in (self.name_label, self.handle_label):  # a long name must elide, never widen the list
+            label.setMinimumWidth(1)
+        layout.addLayout(names, stretch=1)
+        self.check = QPushButton("+ Link")
+        self.check.setObjectName("PickerLinkButton")
+        self.check.setCheckable(True)
+        self.check.setAutoDefault(False)
+        self.check.setFixedSize(72, 30)
+        self.check.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.check.setToolTip("Link this creator (saved when you click Save)")
+        self.check.clicked.connect(self._link_clicked)
         layout.addWidget(self.check)
+
+    def _link_clicked(self, _checked: bool = False) -> None:
+        self.check.setChecked(self.property("checked") == "true")  # the picker decides; `set_checked` follows
+        self.toggled.emit(self.key)
 
     def set_checked(self, checked: bool) -> None:
         self.check.setChecked(checked)
+        self.check.setEnabled(not checked)
+        self.check.setText("Linked" if checked else "+ Link")
+        self.check.setToolTip("Already linked - use × in the list above to unlink" if checked
+                              else "Link this creator (saved when you click Save)")
+        self.setCursor(QCursor(Qt.CursorShape.ArrowCursor if checked else Qt.CursorShape.PointingHandCursor))
         value = "true" if checked else "false"
         if self.property("checked") != value:
             self.setProperty("checked", value)
-            self.style().unpolish(self)
-            self.style().polish(self)
+            for widget in (self, self.name_label, self.handle_label, self.followers_label, self.check):
+                widget.style().unpolish(widget)
+                widget.style().polish(widget)
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
-            self.toggled.emit(self.key)
+            if self.property("checked") != "true":  # click = link; a linked row is unlinked with its × only
+                self.toggled.emit(self.key)
             event.accept()
             return
         super().mouseReleaseEvent(event)
 
 
+class LinkedRow(QFrame):
+    """Linked Creators > linked list row: number, avatar, name + @handle (elided, tooltip), × unlink."""
+
+    unlinkRequested = Signal(str)
+
+    HEIGHT = 56
+
+    def __init__(self, number: int, key: str, name: str, handle: str, photo: str = "", palette: int = 0,
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        self.key = key
+        self.setObjectName("LinkedRow")
+        self.setFixedHeight(self.HEIGHT)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 0, 6, 0)
+        layout.setSpacing(10)
+        self.number_label = QLabel(str(number))
+        self.number_label.setObjectName("LinkedRowNumber")
+        self.number_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.number_label.setFixedSize(22, 22)
+        layout.addWidget(self.number_label)
+        avatar = QLabel()
+        avatar.setObjectName("PickerAvatar")
+        avatar.setFixedSize(32, 32)
+        avatar.setPixmap(avatar_pixmap(name, photo, 32, palette)[0])
+        layout.addWidget(avatar)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addStretch()
+        self.name_label = ElidedLabel(name)
+        self.name_label.setObjectName("LinkedRowName")
+        names.addWidget(self.name_label)
+        self.handle_label = ElidedLabel(handle)
+        self.handle_label.setObjectName("LinkedRowHandle")
+        names.addWidget(self.handle_label)
+        names.addStretch()
+        for label in (self.name_label, self.handle_label):  # a long name must elide, never widen the list
+            label.setMinimumWidth(1)
+        layout.addLayout(names, stretch=1)
+        self.unlink_button = QToolButton()
+        self.unlink_button.setObjectName("LinkedUnlinkButton")
+        self.unlink_button.setIcon(icon("close", "#77776F", 14))
+        self.unlink_button.setIconSize(QSize(14, 14))
+        self.unlink_button.setFixedSize(28, 28)
+        self.unlink_button.setToolTip(f"Unlink {handle} (saved when you click Save)")
+        self.unlink_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.unlink_button.clicked.connect(lambda _c=False: self.unlinkRequested.emit(self.key))
+        layout.addWidget(self.unlink_button)
+
+
 class LinkedCreatorsPicker(QWidget):
-    """Edit Asset > Linked Creators: "Search creators..." (name or @handle), live "N selected", scrollable rows.
+    """Edit Asset / Add Asset > Linked Creators panel (v1.14.0, redesigned v1.42.2).
+
+    Top: "Linked Creators" + count badge, then the linked creators as numbered rows with a × (unlink). Below: "Add
+    creators" + live "N selected", "Search creators..." (name or @handle) and every creator with a lime "+ Link"
+    (already linked = greyed "Linked"). Nothing is saved here: the dialog's Save Asset applies link + unlink.
 
     Rows = saved creators (creator_store) plus any handle already linked to the asset that is not a saved creator
-    (initials, followers "—"). `load(handles)` checks the linked ones; selections survive search changes.
-    `handles()` = checked handles: the asset's existing order first, then newly checked rows in list order.
+    (initials, followers "—"). `load(handles)` marks the linked ones; selections survive search changes.
+    `handles()` = linked handles: the asset's existing order first, then newly linked creators in list order.
+    `fill=True` (Edit Asset side panel) lets both lists grow with the panel; `False` (Add Asset form) = fixed heights.
     """
 
     changed = Signal(int)
 
-    def __init__(self, creators: list | None = None, parent: QWidget | None = None):
+    LINKED_ROWS_COMPACT = 3
+
+    def __init__(self, creators: list | None = None, parent: QWidget | None = None, fill: bool = False):
         super().__init__(parent)
         self.setObjectName("LinkedCreatorsPicker")
+        self.fill = fill
         self.creators = list(creators or [])
         self.entries: list[dict] = []
         self.rows: dict[str, PickerRow] = {}
+        self.linked_rows: dict[str, LinkedRow] = {}   # the visible (linked) rows, in list order
+        self._linked_pool: dict[str, LinkedRow] = {}
         self.selected: set[str] = set()
         self.initial: list[str] = []
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 6, 0, 0)
+        layout.setContentsMargins(0, 6 if not fill else 0, 0, 0)
         layout.setSpacing(8)
         head = QHBoxLayout()
+        head.setSpacing(8)
         title = QLabel("Linked Creators")
         title.setObjectName("PickerTitle")
         head.addWidget(title)
+        self.count_badge = QLabel("0")
+        self.count_badge.setObjectName("PickerCountBadge")
+        self.count_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.count_badge.setMinimumWidth(24)
+        self.count_badge.setFixedHeight(22)
+        head.addWidget(self.count_badge)
         head.addStretch()
+        layout.addLayout(head)
+
+        linked_frame = QFrame()
+        linked_frame.setObjectName("PickerList")
+        lf = QVBoxLayout(linked_frame)
+        lf.setContentsMargins(1, 1, 1, 1)
+        self.linked_scroll = QScrollArea()
+        self.linked_scroll.setObjectName("PickerScroll")
+        self.linked_scroll.setWidgetResizable(True)
+        self.linked_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.linked_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        linked_host = QWidget()
+        linked_host.setObjectName("PickerHost")
+        self.linked_layout = QVBoxLayout(linked_host)
+        self.linked_layout.setContentsMargins(0, 0, 0, 0)
+        self.linked_layout.setSpacing(0)
+        self.linked_empty = QLabel("No creators linked yet.")
+        self.linked_empty.setObjectName("PickerEmpty")
+        self.linked_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.linked_empty.setMinimumHeight(LinkedRow.HEIGHT)
+        self.linked_layout.addWidget(self.linked_empty)
+        self.linked_layout.addStretch()
+        self.linked_scroll.setWidget(linked_host)
+        lf.addWidget(self.linked_scroll)
+        layout.addWidget(linked_frame, stretch=2)
+
+        add_head = QHBoxLayout()
+        add_title = QLabel("Add creators")
+        add_title.setObjectName("PickerSubtitle")
+        add_head.addWidget(add_title)
+        add_head.addStretch()
         self.count_label = QLabel("0 selected")
         self.count_label.setObjectName("PickerCount")
-        head.addWidget(self.count_label)
-        layout.addLayout(head)
+        add_head.addWidget(self.count_label)
+        layout.addSpacing(4)
+        layout.addLayout(add_head)
         self.search = QLineEdit()
         self.search.setObjectName("PickerSearch")
         self.search.setPlaceholderText("Search creators...")
@@ -945,7 +1073,11 @@ class LinkedCreatorsPicker(QWidget):
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.scroll.setFixedHeight(PickerRow.HEIGHT * 3 + 2)
+        if fill:
+            self.scroll.setMinimumHeight(PickerRow.HEIGHT * 2 + 2)
+            self.linked_scroll.setMinimumHeight(LinkedRow.HEIGHT * 2 + 2)
+        else:
+            self.scroll.setFixedHeight(PickerRow.HEIGHT * 3 + 2)
         host = QWidget()
         host.setObjectName("PickerHost")
         self.list_layout = QVBoxLayout(host)
@@ -959,7 +1091,7 @@ class LinkedCreatorsPicker(QWidget):
         self.list_layout.addStretch()
         self.scroll.setWidget(host)
         fl.addWidget(self.scroll)
-        layout.addWidget(frame)
+        layout.addWidget(frame, stretch=3)
         for creator in self.creators:
             self._add_entry(creator_name(creator), creator_handle(creator), creator.followers,
                             getattr(creator, "photo_path", ""), int(getattr(creator, "avatar", 0) or 0))
@@ -969,11 +1101,16 @@ class LinkedCreatorsPicker(QWidget):
         key = handle_key(handle) or f"row{len(self.entries)}"
         if key in self.rows:
             return key
-        self.entries.append({"key": key, "name": name, "handle": handle})
+        self.entries.append({"key": key, "name": name, "handle": handle, "photo": photo, "palette": palette})
         row = PickerRow(key, name, handle, followers, photo, palette)
         row.toggled.connect(self.toggle)
         self.rows[key] = row
         self.list_layout.insertWidget(self.list_layout.count() - 2, row)
+        linked = LinkedRow(0, key, name, handle, photo, palette)  # built once (hidden), shown while linked
+        linked.unlinkRequested.connect(self.unlink)
+        linked.hide()
+        self._linked_pool[key] = linked
+        self.linked_layout.insertWidget(self.linked_layout.count() - 1, linked)
         return key
 
     def load(self, handles) -> None:
@@ -1010,14 +1147,43 @@ class LinkedCreatorsPicker(QWidget):
             self.selected ^= {key}
             self._refresh()
 
+    def unlink(self, key: str) -> None:
+        if key in self.selected:
+            self.toggle(key)
+
+    def linked_keys(self) -> list[str]:
+        """Linked creators in save order: the asset's existing order first, then newly linked ones in list order."""
+        order = [k for k in self.initial if k in self.selected]
+        order += [e["key"] for e in self.entries if e["key"] in self.selected and e["key"] not in order]
+        return order
+
+    def _rebuild_linked(self) -> None:
+        keys = self.linked_keys()
+        for row in self._linked_pool.values():
+            self.linked_layout.removeWidget(row)
+        for row in self._linked_pool.values():
+            if row.key not in keys:
+                row.hide()
+        self.linked_rows = {}
+        for number, key in enumerate(keys, start=1):
+            row = self._linked_pool[key]
+            row.number_label.setText(str(number))
+            self.linked_layout.insertWidget(self.linked_layout.count() - 1, row)
+            row.show()
+            self.linked_rows[key] = row
+        self.linked_empty.setVisible(not keys)
+        if not self.fill:  # Add Asset form: up to 3 rows tall, then it scrolls
+            shown = min(max(len(keys), 1), self.LINKED_ROWS_COMPACT)
+            self.linked_scroll.setFixedHeight(LinkedRow.HEIGHT * shown + 2)
+
     def _refresh(self) -> None:
         for key, row in self.rows.items():
             row.set_checked(key in self.selected)
+        self._rebuild_linked()
         self.count_label.setText(f"{len(self.selected)} selected")
+        self.count_badge.setText(str(len(self.selected)))
         self.changed.emit(len(self.selected))
 
     def handles(self) -> tuple[str, ...]:
         by_key = {e["key"]: e["handle"] for e in self.entries}
-        order = [k for k in self.initial if k in self.selected]
-        order += [e["key"] for e in self.entries if e["key"] in self.selected and e["key"] not in order]
-        return tuple(by_key[k] for k in order)
+        return tuple(by_key[k] for k in self.linked_keys())

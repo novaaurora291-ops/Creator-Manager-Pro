@@ -6,9 +6,46 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-13 19:10 PKT
-**Version:** 1.42.1
+**Last updated:** 2026-12-14 01:05 PKT
+**Version:** 1.42.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.42.2 Frameless two-panel Edit Asset dialog (2026-12-14 ~01:05 PKT)
+
+**Maqsad (owner ne design approve kiya):** Edit Asset ko frameless rounded card banao: soft shadow, apna ×, Esc,
+header se drag, dim backdrop, native title bar nahi. Header = avatar, "Edit Asset", asset name, platform chip, status
+chip. Left ~60 % form (sab fields, line icons), right ~40 % light-grey Linked Creators panel (count badge, numbered
+rows, × unlink, search, lime "+ Link", already linked = grey "Linked"); link / unlink sirf Save par. Width 960-1200,
+screen se kabhi bara nahi; lambe naam elide + tooltip; panels andar scroll. Footer outlined Cancel + lime Save Asset.
+
+**Kya hua (DONE, pushed):**
+1. `app/pages/assets.py`: `AssetDialog` dobara likha (frameless + translucent window jo main window ko cover karti hai,
+   backdrop + shadow `paintEvent` mein, rangen QSS `qproperty-backdropColor` / `qproperty-shadowColor`; `card` child
+   widget, `header` eventFilter se drag -> `drag_card_to()` clamp; `close_button`, `name_label` / `platform_chip` /
+   `status_chip` (form ke saath live), `form_panel` | `linked_panel` 3 : 2, `cancel_button` / `save_button`
+   (`AssetFooterSecondary` / `AssetFooterPrimary`), `subtitle` footer note). `edit_card_size(available, ref_width)`.
+   `AssetForm(..., linked_panel=True)` picker ko form mein nahi daalta; captions = icon + text (`CAPTION_ICONS`,
+   `_caption()`, QSS `AssetFormCaption`). `_accept` / `values()` / page ka `edit_asset` same.
+2. `app/widgets/link_creators.py`: `PickerRow` ("+ Link" `check` QPushButton checkable, linked = disabled "Linked",
+   row grey; followers handle ke saath doosri line par), naya `LinkedRow` (number, avatar, naam, ×),
+   `LinkedCreatorsPicker(creators, fill=)` (count_badge, linked list = har entry ka ek LinkedRow pool, show / hide +
+   reorder, `unlink()`, `linked_keys()`; `count_label` "N selected", `handles()` order same).
+3. `app/resources/icons.py` `mail`; `theme.qss` blocks "v1.42.2 Linked Creators panel" + "Edit Asset dialog:
+   frameless two-panel card (v1.42.2)"; `PickerFollowers` 12 px.
+
+**Verification:** tests (offscreen, temp CMP_DATA_DIR, har module alag process): test_v149_edit_asset_dialog 12,
+test_asset_linked_picker 6, test_smoke 31, test_assets_multiselect 9, test_asset_creator_photos 5, test_asset_import
+13, test_link_creators 9, test_link_manage 8, test_v126_asset_context_menu 10, test_v141_icons 16, test_v141_popups 18,
+test_v143_asset_details 6, test_v146_link_asset_picker 7, test_v146_asset_browser 8, test_v147_asset_performance 16,
+test_creator_picker 11, test_v146_window_size 10, test_creator_selection 11, test_quick_add 12 - OK; test_youtube_sync 15/16
+(`test_sync_now_fills_recent_performance` pehle se fail, baseline 2208351 par bhi). Real window
+`E:\ToolProjects\cmp_verify\verify1422.py <scale> <maximized|restored> <outdir>` (QT_SCALE_FACTOR 1 / 1.25 / 1.5):
+shots `C:\Users\Public\cmp_v1422_shots\` (edit_dialog, edit_card_only, edit_card_linked_search,
+edit_dialog_dragged, add_asset_manual_scrolled).
+
+**Pending / risks:** card logical px mein (max 1200 x 860); 2560 px @ 100 % par app ka auto UI scale fonts bara karta
+hai to Linked Creators lists kam rows dikhati hain (scroll hoti hain). Backdrop sirf main window par. Translucent
+dialog sirf is dialog ke liye (main window opaque hi hai - WebView2 rule safe).
 
 ## LAST CHANGE - v1.42.1 Video Manager underline status tabs (2026-12-13 ~19:10 PKT)
 

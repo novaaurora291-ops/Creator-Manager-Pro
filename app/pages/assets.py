@@ -17,8 +17,10 @@ import threading
 from dataclasses import replace
 from functools import partial
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtCore import Property, QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QIcon, QKeySequence, QPainter, QPixmap, QShortcut,
+)
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -40,6 +42,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSpinBox,
     QStackedWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -80,7 +83,17 @@ def saved_creator_list() -> list:
 class AssetForm(QScrollArea):
     """The Manual Add / Edit Asset form (fields unchanged since v1.0). Used by AssetDialog and AddAssetDialog."""
 
-    def __init__(self, parent: QWidget | None = None, creators: list | None = None):
+    # v1.42.2: a line icon in front of every caption (same fields / order as before)
+    CAPTION_ICONS = {
+        "Asset name": "pencil", "Handle": "user", "Platform": "globe", "Asset type": "layers",
+        "Monetization": "money", "Status": "check-circle", "Niche": "tag", "Country": "map-pin",
+        "Followers": "users", "Avg. monthly earnings": "chart", "Contact email": "mail",
+        "YouTube Channel ID": "video", "About / Notes": "clipboard",
+    }
+
+    def __init__(self, parent: QWidget | None = None, creators: list | None = None, linked_panel: bool = False):
+        """`linked_panel=True` (v1.42.2 Edit Asset): `self.creators` is built as a side panel and NOT put in the form;
+        the dialog places it. Default (Add Asset > Manual Add): the picker stays inside the form as before."""
         super().__init__(parent)
         from app.widgets.link_creators import LinkedCreatorsPicker
 
@@ -111,7 +124,7 @@ class AssetForm(QScrollArea):
         self.notes.setPlaceholderText("About this asset, posting plan, monetization notes...")
         self.notes.setFixedHeight(76)
         # v1.14.0: mockup picker (saved creators, search, live count, lime checkboxes) replaces the demo list
-        self.creators = LinkedCreatorsPicker(saved_creator_list() if creators is None else creators)
+        self.creators = LinkedCreatorsPicker(saved_creator_list() if creators is None else creators, fill=linked_panel)
         for label, widget in (
             ("Asset name", self.name), ("Handle", self.handle), ("Platform", self.platform),
             ("Asset type", self.asset_type), ("Monetization", self.monetization), ("Status", self.status),
@@ -121,14 +134,28 @@ class AssetForm(QScrollArea):
             (None, self.creators), ("About / Notes", self.notes),
         ):
             if label is None:
-                form.addRow(widget)  # full-width section
+                if not linked_panel:
+                    form.addRow(widget)  # full-width section
                 continue
-            caption = QLabel(label)
-            caption.setStyleSheet("font-size:12px;color:#55554E;")
-            form.addRow(caption, widget)
+            form.addRow(self._caption(label), widget)
         holder = QWidget()
         holder.setLayout(form)
         self.setWidget(holder)
+
+    @classmethod
+    def _caption(cls, label: str) -> QWidget:
+        caption = QWidget()
+        caption.setObjectName("AssetFormCaptionBox")
+        row = QHBoxLayout(caption)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(7)
+        if label in cls.CAPTION_ICONS:
+            row.addWidget(IconLabel(cls.CAPTION_ICONS[label], 15, "#7A7A70"))
+        text = QLabel(label)
+        text.setObjectName("AssetFormCaption")
+        row.addWidget(text)
+        row.addStretch()
+        return caption
 
     @staticmethod
     def _line(placeholder: str) -> QLineEdit:
@@ -218,51 +245,294 @@ class AssetForm(QScrollArea):
         }
 
 
+def edit_card_size(available: QSize, reference_width: int) -> QSize:
+    """v1.42.2 Edit Asset card size: width ~72 % of the window between 960 and 1200, height up to 860; never larger
+    than the screen's available area minus the shadow margin."""
+    margin = AssetDialog.CARD_MARGIN * 2
+    width = min(AssetDialog.MAX_CARD_WIDTH, max(AssetDialog.MIN_CARD_WIDTH, int(reference_width * .72)))
+    width = max(200, min(width, available.width() - margin))
+    height = max(200, min(AssetDialog.MAX_CARD_HEIGHT, available.height() - margin))
+    return QSize(width, height)
+
+
 class AssetDialog(QDialog):
-    """Edit Asset (and the pre-v1.8 single Add form): the AssetForm in a card."""
+    """Edit Asset (v1.42.2): frameless rounded card on a dimmed backdrop, own × / Esc closes, drag by the header.
+
+    Header = asset picture, "Edit Asset", asset name (elided + tooltip), platform chip, status chip. Body = the
+    AssetForm (all fields, line icons) on the left (~60 %) and the Linked Creators panel (`form.creators`, link / unlink
+    only applied on Save) on the right (~40 %); both scroll on their own. Footer = Cancel + lime Save Asset.
+    Validation and the values returned (`values()`) are unchanged. The dialog window covers the main window (the dim
+    backdrop); the card is a child widget sized by `edit_card_size`. Colours: theme.qss (qproperty-*).
+    """
+
+    MIN_CARD_WIDTH = 960
+    MAX_CARD_WIDTH = 1200
+    MAX_CARD_HEIGHT = 860
+    CARD_MARGIN = 24
 
     def __init__(self, asset: Asset | None = None, parent: QWidget | None = None, creators: list | None = None):
         super().__init__(parent)
+        from app.widgets.assets import platform_logo, status_text
+        from app.widgets.link_creators import asset_logo, lime_initials
+
+        self._platform_logo = platform_logo
+        self._status_text = status_text
         self.asset = asset
-        self.setObjectName("VideoDialog")
+        self._backdrop = QColor(17, 17, 14, 92)
+        self._shadow = QColor(20, 24, 10, 70)
+        self._drag_from: QPoint | None = None
+        self._card_offset = QPoint(0, 0)
+        self.setObjectName("EditAssetDialog")
         self.setModal(True)
-        self.setWindowTitle("Edit Asset" if asset else "Add Asset")
-        self.setMinimumWidth(520)
-        self.resize(600, 820)
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint
+                            | Qt.WindowType.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setWindowTitle(("Edit Asset" if asset else "Add Asset") + " - Creator Manager Pro")
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(18, 18, 18, 18)
-        card = QFrame()
-        card.setObjectName("DialogCard")
-        outer.addWidget(card)
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(12)
-        title = QLabel("Edit Asset" if asset else "Add Asset")
-        title.setStyleSheet("font-size:20px;font-weight:700;")
-        layout.addWidget(title)
+        self.card = QFrame(self)
+        self.card.setObjectName("EditAssetCard")
+        card_layout = QVBoxLayout(self.card)
+        card_layout.setContentsMargins(0, 0, 0, 0)
+        card_layout.setSpacing(0)
+
+        # ----- header (drag handle)
+        self.header = QFrame()
+        self.header.setObjectName("EditAssetHeader")
+        self.header.setCursor(QCursor(Qt.CursorShape.SizeAllCursor))
+        self.header.installEventFilter(self)
+        head = QHBoxLayout(self.header)
+        head.setContentsMargins(24, 18, 16, 16)
+        head.setSpacing(14)
+        self.avatar = QLabel()
+        self.avatar.setObjectName("EditAssetAvatar")
+        self.avatar.setFixedSize(52, 52)
+        self.avatar.setPixmap(asset_logo(asset, 52)[0] if asset else lime_initials("+", 52))
+        head.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignVCenter)
+        titles = QVBoxLayout()
+        titles.setSpacing(4)
+        self.title = QLabel("Edit Asset" if asset else "Add Asset")
+        self.title.setObjectName("EditAssetTitle")
+        titles.addWidget(self.title)
+        info = QHBoxLayout()
+        info.setSpacing(8)
+        self.name_label = ElidedLabel("")
+        self.name_label.setObjectName("EditAssetName")
+        info.addWidget(self.name_label, stretch=1)
+        self.platform_chip = QFrame()
+        self.platform_chip.setObjectName("EditAssetChip")
+        chip = QHBoxLayout(self.platform_chip)
+        chip.setContentsMargins(8, 2, 10, 2)
+        chip.setSpacing(6)
+        self.platform_logo = QLabel()
+        self.platform_logo.setFixedSize(16, 16)
+        chip.addWidget(self.platform_logo)
+        self.platform_text = QLabel()
+        self.platform_text.setObjectName("EditAssetChipText")
+        chip.addWidget(self.platform_text)
+        self.platform_chip.setFixedHeight(24)
+        info.addWidget(self.platform_chip)
+        self.status_chip = QLabel()
+        self.status_chip.setObjectName("EditAssetStatusChip")
+        self.status_chip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_chip.setFixedHeight(24)
+        info.addWidget(self.status_chip)
+        info.addStretch(0)
+        titles.addLayout(info)
+        head.addLayout(titles, stretch=1)
+        self.close_button = QToolButton()
+        self.close_button.setObjectName("EditAssetClose")
+        self.close_button.setIcon(icon("close", "#1A1A17", 18))
+        self.close_button.setIconSize(QSize(18, 18))
+        self.close_button.setFixedSize(34, 34)
+        self.close_button.setToolTip("Close (Esc)")
+        self.close_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.close_button.clicked.connect(self.reject)
+        head.addWidget(self.close_button, alignment=Qt.AlignmentFlag.AlignTop)
+        card_layout.addWidget(self.header)
+
+        # ----- body: form (left ~60 %) | Linked Creators (right ~40 %)
+        body = QWidget()
+        body.setObjectName("EditAssetBody")
+        panels = QHBoxLayout(body)
+        panels.setContentsMargins(22, 16, 22, 14)
+        panels.setSpacing(16)
+        self.form_panel = QFrame()
+        self.form_panel.setObjectName("EditAssetFormPanel")
+        left = QVBoxLayout(self.form_panel)
+        left.setContentsMargins(18, 14, 6, 10)
+        left.setSpacing(10)
+        section = QLabel("Asset details")
+        section.setObjectName("EditAssetSection")
+        left.addWidget(section)
+        self.form = AssetForm(creators=creators, linked_panel=True)
+        left.addWidget(self.form, stretch=1)
+        panels.addWidget(self.form_panel, stretch=3)
+        self.linked_panel = QFrame()
+        self.linked_panel.setObjectName("EditAssetLinkedPanel")
+        right = QVBoxLayout(self.linked_panel)
+        right.setContentsMargins(16, 14, 16, 12)
+        right.setSpacing(8)
+        right.addWidget(self.form.creators, stretch=1)
+        hint = QLabel("Link / unlink is applied when you click Save Asset.")
+        hint.setObjectName("EditAssetHint")
+        hint.setWordWrap(True)
+        right.addWidget(hint)
+        panels.addWidget(self.linked_panel, stretch=2)
+        card_layout.addWidget(body, stretch=1)
+
+        # ----- footer
+        footer = QFrame()
+        footer.setObjectName("EditAssetFooter")
+        buttons = QHBoxLayout(footer)
+        buttons.setContentsMargins(24, 12, 22, 16)
+        buttons.setSpacing(12)
         saved = asset is None or asset.store_id is not None
-        subtitle = QLabel("Saved to your asset library." if saved else "Demo only: changes stay in this session.")
-        subtitle.setObjectName("MutedText")
-        layout.addWidget(subtitle)
-        self.form = AssetForm(creators=creators)
-        layout.addWidget(self.form, stretch=1)
+        self.subtitle = QLabel("Saved to your asset library." if saved else "Demo only: changes stay in this session.")
+        self.subtitle.setObjectName("AssetFooterNote")
+        buttons.addWidget(self.subtitle, stretch=1)
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setObjectName("AssetFooterSecondary")
+        self.cancel_button.setFixedSize(110, 42)
+        self.cancel_button.setAutoDefault(False)
+        self.cancel_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.cancel_button.clicked.connect(self.reject)
+        buttons.addWidget(self.cancel_button)
+        self.save_button = QPushButton("Save Asset")
+        self.save_button.setObjectName("AssetFooterPrimary")
+        self.save_button.setFixedHeight(42)
+        self.save_button.setMinimumWidth(150)
+        self.save_button.setAutoDefault(False)
+        self.save_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.save_button.clicked.connect(self._accept)
+        buttons.addWidget(self.save_button)
+        card_layout.addWidget(footer)
 
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        cancel = QPushButton("Cancel")
-        cancel.setObjectName("SecondaryButton")
-        cancel.setFixedHeight(36)
-        cancel.clicked.connect(self.reject)
-        buttons.addWidget(cancel)
-        save = QPushButton("Save Asset")
-        save.setObjectName("AddCreatorButton")
-        save.setFixedHeight(36)
-        save.clicked.connect(self._accept)
-        buttons.addWidget(save)
-        layout.addLayout(buttons)
         if asset:
             self.form.load(asset)
+            self.form.name.setCursorPosition(0)  # a long name shows its start
+        self.form.name.textChanged.connect(self._update_header)
+        self.form.platform.currentTextChanged.connect(self._update_header)
+        self.form.status.currentTextChanged.connect(self._update_header)
+        self._update_header()
+        self._fit()
+
+    # ----- colours from theme.qss (qproperty-backdropColor / qproperty-shadowColor)
+    def _get_backdrop(self) -> QColor:
+        return QColor(self._backdrop)
+
+    def _set_backdrop(self, color: QColor) -> None:
+        self._backdrop = QColor(color)
+        self.update()
+
+    def _get_shadow(self) -> QColor:
+        return QColor(self._shadow)
+
+    def _set_shadow(self, color: QColor) -> None:
+        self._shadow = QColor(color)
+        self.update()
+
+    backdropColor = Property(QColor, _get_backdrop, _set_backdrop)
+    shadowColor = Property(QColor, _get_shadow, _set_shadow)
+
+    # ----- header text
+    def _update_header(self, *_args) -> None:
+        name = self.form.name.text().strip() or (self.asset.name if self.asset else "") or "New asset"
+        self.name_label.setText(name)
+        self.name_label.ensurePolished()
+        self.name_label.setMaximumWidth(self.name_label.fontMetrics().horizontalAdvance(name) + 6)
+        platform = self.form.platform.currentText()
+        self.platform_logo.setPixmap(self._platform_logo(platform, 16))
+        self.platform_text.setText(platform)
+        self.platform_chip.setToolTip(f"Platform: {platform}")
+        status = self.form.status.currentText()
+        self.status_chip.setText(self._status_text(status))
+        self.status_chip.setToolTip(f"Status: {status}")
+        key = {"Active": "active", "Paused": "paused", "Under Review": "review"}.get(status, "other")
+        if self.status_chip.property("status") != key:
+            self.status_chip.setProperty("status", key)
+            self.status_chip.style().unpolish(self.status_chip)
+            self.status_chip.style().polish(self.status_chip)
+
+    # ----- geometry: backdrop window over the main window, card centred (+ drag offset)
+    def _host(self) -> QWidget | None:
+        parent = self.parentWidget()
+        return parent.window() if parent is not None else None
+
+    def _available(self) -> QRect:
+        host = self._host()
+        screen = (host.screen() if host is not None else None) or self.screen() or QGuiApplication.primaryScreen()
+        return screen.availableGeometry() if screen is not None else QRect(0, 0, 1280, 800)
+
+    def _fit(self) -> None:
+        available = self._available()
+        host = self._host()
+        visible_host = host is not None and host.isVisible() and host.width() >= 200
+        reference = host.width() if visible_host else available.width()
+        size = edit_card_size(available.size(), reference)
+        self.card.resize(size)
+        margin = self.CARD_MARGIN
+        if visible_host:
+            area = host.frameGeometry().intersected(available)
+            if area.width() < size.width() + 2 * margin or area.height() < size.height() + 2 * margin:
+                area = available
+        else:
+            area = QRect(0, 0, size.width() + 2 * margin, size.height() + 2 * margin)
+            area.moveCenter(available.center())
+        self.setGeometry(area)
+        self._place_card()
+
+    def _place_card(self) -> None:
+        size = self.card.size()
+        centred = QPoint((self.width() - size.width()) // 2, (self.height() - size.height()) // 2)
+        self.card.move(self._clamp(centred + self._card_offset))
+
+    def _clamp(self, point: QPoint) -> QPoint:
+        max_x = max(0, self.width() - self.card.width())
+        max_y = max(0, self.height() - self.card.height())
+        return QPoint(min(max(0, point.x()), max_x), min(max(0, point.y()), max_y))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._place_card()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._fit()
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self.header:
+            kind = event.type()
+            if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                self._drag_from = event.globalPosition().toPoint() - self.card.pos()
+                return True
+            if kind == QEvent.Type.MouseMove and self._drag_from is not None:
+                self.drag_card_to(event.globalPosition().toPoint() - self._drag_from)
+                return True
+            if kind == QEvent.Type.MouseButtonRelease and self._drag_from is not None:
+                self._drag_from = None
+                return True
+        return super().eventFilter(watched, event)
+
+    def drag_card_to(self, point: QPoint) -> None:
+        """Move the card (header drag); it always stays inside the backdrop."""
+        target = self._clamp(point)
+        self.card.move(target)
+        size = self.card.size()
+        self._card_offset = target - QPoint((self.width() - size.width()) // 2, (self.height() - size.height()) // 2)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), self._backdrop)
+        painter.setPen(Qt.PenStyle.NoPen)
+        rect = QRectF(self.card.geometry())
+        steps = 14
+        for step in range(steps, 0, -1):  # soft shadow: stacked rounded rects, fading outwards
+            color = QColor(self._shadow)
+            color.setAlphaF(self._shadow.alphaF() * (1 - step / (steps + 1)) / 5)
+            painter.setBrush(color)
+            painter.drawRoundedRect(rect.adjusted(-step, -step + 6, step, step + 6), 16 + step, 16 + step)
+        painter.end()
 
     def _accept(self) -> None:
         if self.form.validate(self):

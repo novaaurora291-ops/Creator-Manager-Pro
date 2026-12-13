@@ -3,7 +3,39 @@
 
 # CHANGELOG.md
 
-All notable changes. Newest first. Format: `## [1.42.1] - 2026-12-13 - Video Manager underline status tabs
+All notable changes. Newest first. Format: `## [1.42.2] - 2026-12-14 - Frameless two-panel Edit Asset dialog
+### Changed (owner-approved design)
+- My Assets > Edit Asset (`app.pages.assets.AssetDialog`) is a frameless rounded card (no native title bar) on a dim
+  backdrop with a soft shadow: own × (top right), Esc closes, drag the card by its header (it stays inside the
+  backdrop). The dialog window covers the main window (translucent, backdrop + shadow painted; colours from theme.qss
+  `qproperty-backdropColor` / `qproperty-shadowColor`); the card is a child widget.
+- Header: asset picture (lime initials fallback), "Edit Asset", asset name (elided + full-name tooltip, follows the
+  Asset name field), platform chip (logo + name) and status chip (Active green / Paused amber / Reviewing blue).
+- Body: left ~60 % "Asset details" = the same AssetForm (every field kept, same order) with a line icon before each
+  caption (new `mail` icon); right ~40 % light-grey Linked Creators panel. Both scroll on their own.
+- Linked Creators (`LinkedCreatorsPicker`, also used by Add Asset > Manual Add): title + lime count badge, linked
+  creators as numbered rows with × unlink, "Add creators" + "N selected", search box, every creator with a lime
+  "+ Link"; an already-linked creator stays listed greyed out with a disabled "Linked". Link / unlink are applied only
+  when Save Asset is clicked (Cancel / × / Esc discard). Followers moved under the name ("@handle · N followers") so long
+  names elide instead of pushing the button out.
+- Size: card width = 72 % of the main window, min 960, max 1200, height up to 860, never larger than the screen's
+  available area (minus a 24 px margin) - `edit_card_size()`.
+- Footer: save-location note, outlined Cancel + lime "Save Asset". Validation, `values()` and the page's save path
+  are unchanged; save order of linked handles unchanged (existing first, then new in list order).
+- Asset name field now shows the start of a long name (cursor at 0) when the dialog opens.
+- Add Asset > Manual Add keeps the picker inline (compact: linked list up to 3 rows, then it scrolls; result list 3
+  rows) - same component, checked visually. Form captions: inline style moved to theme.qss (`AssetFormCaption`).
+### Tests
+- New `tests/test_v149_edit_asset_dialog.py` (12): card size limits, frameless + translucent, × / Esc, header elide +
+  chips, all fields + two panels, card never larger than the screen + drag clamp, header drag, badge / numbered rows /
+  "+ Link" / greyed "Linked" / × unlink, link-unlink only on Save, validation unchanged, long creator name, Add Asset
+  inline picker.
+- Offscreen, temp CMP_DATA_DIR, one module per process: see HANDOFF LAST CHANGE v1.42.2 for the list (all OK except
+  the pre-existing `test_youtube_sync::test_sync_now_fills_recent_performance` - also fails on 2208351).
+- Real window `E:\ToolProjects\cmp_verify\verify1422.py` (temp CMP_DATA_DIR, app widgets only; QT_SCALE_FACTOR 1 /
+  1.25 / 1.5, maximized + restored): shots `C:\Users\Public\cmp_v1422_shots\`.
+
+## [1.42.1] - 2026-12-13 - Video Manager underline status tabs
 ### Changed (owner mockup A)
 - Video Manager status row (All Videos, Pending Download, Downloading, Downloaded, Failed, Pending Upload, Scheduled,
   Uploaded, Favorites) = clean underline tabs (`app.widgets.status_tabs.StatusTab`) instead of boxed chips: small

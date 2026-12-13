@@ -1422,8 +1422,35 @@ QFrame#PickerRow:hover { background: #FAFDF2; }
 QFrame#PickerRow[checked="true"] { background: #F1FBDC; }
 QLabel#PickerName { background: transparent; font-size: 14px; font-weight: 700; color: #111111; }
 QLabel#PickerHandle { background: transparent; font-size: 12px; color: #55554E; }
-QLabel#PickerFollowers { background: transparent; font-size: 13px; font-weight: 600; color: #1A1A17; padding-right: 6px; }
+QLabel#PickerFollowers { background: transparent; font-size: 12px; font-weight: 600; color: #4A4A44; }
 QLabel#PickerEmpty { background: transparent; font-size: 12px; color: #77776F; }
+/* v1.42.2 Linked Creators panel: count badge, numbered linked rows with × unlink, "+ Link" / greyed "Linked" */
+QLabel#PickerCountBadge {
+    background: #D7FF59; border-radius: 11px; padding: 0 8px; font-size: 12px; font-weight: 800; color: #171717;
+}
+QLabel#PickerSubtitle { background: transparent; font-size: 13px; font-weight: 700; color: #1A1A17; }
+QFrame#PickerRow[checked="true"] { background: #F6F6F2; }
+QFrame#PickerRow[checked="true"]:hover { background: #F6F6F2; }
+QFrame#PickerRow[checked="true"] QLabel#PickerName,
+QFrame#PickerRow[checked="true"] QLabel#PickerHandle,
+QFrame#PickerRow[checked="true"] QLabel#PickerFollowers { color: #A3A39A; }
+QPushButton#PickerLinkButton {
+    background: #D7FF59; border: 1px solid #C9EE4A; border-radius: 8px; padding: 0 8px;
+    font-size: 12px; font-weight: 700; color: #171717;
+}
+QPushButton#PickerLinkButton:hover { background: #C9F348; }
+QPushButton#PickerLinkButton:checked, QPushButton#PickerLinkButton:disabled {
+    background: #EEEEE8; border-color: #E2E2DA; color: #9A9A90;
+}
+QFrame#LinkedRow { background: #FFFFFF; border: none; border-bottom: 1px solid #EDEDE7; }
+QFrame#LinkedRow:hover { background: #FAFDF2; }
+QLabel#LinkedRowNumber {
+    background: #F0FFCC; border-radius: 11px; font-size: 11px; font-weight: 800; color: #3F6A12;
+}
+QLabel#LinkedRowName { background: transparent; font-size: 13px; font-weight: 700; color: #111111; }
+QLabel#LinkedRowHandle { background: transparent; font-size: 11px; color: #66665E; }
+QToolButton#LinkedUnlinkButton { background: transparent; border: none; border-radius: 14px; }
+QToolButton#LinkedUnlinkButton:hover { background: #FBE9E7; }
 
 /* ---- Video Manager > Import Excel dialog (v1.19.0) ---- */
 QDialog#VideoImportDialog { background: #F7F6F0; }
@@ -1683,3 +1710,34 @@ QPushButton#StatusTab {
 QScrollArea#StatusTabsScroll QScrollBar:horizontal { height: 5px; background: transparent; }
 QScrollArea#StatusTabsScroll QScrollBar::handle:horizontal { background: #D9D9D1; border-radius: 2px; min-width: 30px; }
 QScrollArea#StatusTabsScroll QScrollBar::add-line:horizontal, QScrollArea#StatusTabsScroll QScrollBar::sub-line:horizontal { width: 0; }
+
+/* ---- Edit Asset dialog: frameless two-panel card (v1.42.2) ---- */
+QDialog#EditAssetDialog {
+    background: transparent;
+    qproperty-backdropColor: rgba(17, 17, 14, 92);
+    qproperty-shadowColor: rgba(20, 24, 10, 80);
+}
+QFrame#EditAssetCard { background: #FFFFFF; border: 1px solid #E1E1D9; border-radius: 16px; }
+QFrame#EditAssetHeader { background: transparent; border: none; border-bottom: 1px solid #EFEFE8; }
+QLabel#EditAssetAvatar { background: transparent; }
+QLabel#EditAssetTitle { background: transparent; font-size: 20px; font-weight: 800; color: #111111; }
+QLabel#EditAssetName { background: transparent; font-size: 14px; font-weight: 600; color: #3A3A35; }
+QFrame#EditAssetChip { background: #F4F4EF; border: 1px solid #E6E6DE; border-radius: 12px; }
+QLabel#EditAssetChipText { background: transparent; font-size: 12px; font-weight: 600; color: #3A3A35; }
+QLabel#EditAssetStatusChip { border-radius: 12px; padding: 0 10px; font-size: 12px; font-weight: 700; }
+QLabel#EditAssetStatusChip[status="active"] { background: #E3F7D3; color: #3F7A1E; }
+QLabel#EditAssetStatusChip[status="paused"] { background: #FFF1D6; color: #8A5A00; }
+QLabel#EditAssetStatusChip[status="review"] { background: #E6EEFF; color: #2F55A8; }
+QLabel#EditAssetStatusChip[status="other"] { background: #EFEFEA; color: #6B6B63; }
+QToolButton#EditAssetClose { background: transparent; border: none; border-radius: 17px; }
+QToolButton#EditAssetClose:hover { background: #F2F2EC; }
+QWidget#EditAssetBody { background: transparent; }
+QFrame#EditAssetFormPanel { background: #FFFFFF; border: 1px solid #ECECE5; border-radius: 12px; }
+QFrame#EditAssetLinkedPanel { background: #F5F5F1; border: 1px solid #E8E8E1; border-radius: 12px; }
+QFrame#EditAssetLinkedPanel QWidget#LinkedCreatorsPicker { background: transparent; }
+QLabel#EditAssetSection { background: transparent; font-size: 15px; font-weight: 700; color: #111111; }
+QLabel#EditAssetHint { background: transparent; font-size: 11px; color: #77776F; }
+QFrame#EditAssetFooter { background: transparent; border: none; border-top: 1px solid #EFEFE8; }
+/* Edit / Add Asset form captions (icon + text; was an inline style) */
+QWidget#AssetFormCaptionBox { background: transparent; }
+QLabel#AssetFormCaption { background: transparent; font-size: 12px; color: #55554E; }

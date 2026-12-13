@@ -93,6 +93,8 @@ _PATHS = {
     "dumbbell": '<rect x="5" y="6.5" width="3" height="11" rx="1"/><rect x="16" y="6.5" width="3" height="11" rx="1"/><path d="M2.5 10v4M21.5 10v4M8 12h8"/>',
     "flag": '<path d="M5 21V4m0 0h11l-1.5 4L16 12H5"/>',
     "circle-help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.6M12 17h.01"/>',
+    # v1.42.2 Edit Asset form caption (Lucide mail)
+    "mail": '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
 }
 
 
