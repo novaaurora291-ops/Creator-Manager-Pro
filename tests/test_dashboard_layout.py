@@ -33,6 +33,7 @@ class FollowersTextTests(unittest.TestCase):
         self.assertEqual(followers_text("125K"), "125K Followers")
         self.assertEqual(followers_text("1.2M Followers"), "1.2M Followers")
         self.assertEqual(followers_text(""), "— Followers")
+        self.assertEqual(followers_text("1.2M", "YouTube"), "1.2M Subscribers")  # v1.40.0
 
 
 @requires_qt
@@ -69,8 +70,8 @@ class DashboardLayoutTests(unittest.TestCase):
         self.assertEqual(len(rights), 1)
 
     def test_five_recent_creator_tiles_one_row_equal_and_no_overlap(self):
-        """v1.34.0 (owner's "fits window" mockup): avatar on the left, @handle / followers / niche beside it, then
-        Videos / Pending in two equal columns below; the five tiles stay in one row."""
+        """v1.34.0 (owner's "fits window" mockup): avatar on the left, the text beside it, then Videos / Pending in two
+        equal columns below; the five tiles stay in one row. v1.40.0: display name / @handle / followers / niche."""
         for width in (1250, 1400, 1700):
             with self.subTest(width=width):
                 page = self.page(width)
@@ -82,16 +83,16 @@ class DashboardLayoutTests(unittest.TestCase):
                 self.assertLessEqual(max(widths) - min(widths), 1)
                 self.assertEqual({card.height() for card in cards}, {cards[0].CARD_HEIGHT})
                 for card in cards:
-                    self.assertTrue(card.followers.text().endswith("Followers"))
+                    self.assertTrue(card.followers.text().endswith(("Followers", "Subscribers")))
                     avatar = card.avatar.geometry()
 
                     def box(widget):
                         top_left = widget.mapTo(card, widget.rect().topLeft())
                         return top_left.x(), top_left.y(), top_left.x() + widget.width(), top_left.y() + widget.height()
 
-                    for widget in (card.name, card.followers, card.niche):  # text column right of the avatar
+                    for widget in (card.name, card.handle, card.followers, card.niche):  # text right of the avatar
                         self.assertGreaterEqual(box(widget)[0], avatar.right(), (card.creator.username, widget))
-                    stack = [card.name, card.followers, card.niche]
+                    stack = [card.name, card.handle, card.followers, card.niche]
                     for upper, lower in zip(stack, stack[1:]):
                         self.assertLessEqual(box(upper)[3], box(lower)[1], (card.creator.username, upper, lower))
                     value_top = box(card.stat_labels[0][0])[1]

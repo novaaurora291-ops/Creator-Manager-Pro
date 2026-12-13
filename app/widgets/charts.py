@@ -1,44 +1,200 @@
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import QWidget
+import math
+from dataclasses import dataclass
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QConicalGradient, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from app.data.sample_data import PLATFORMS, VIDEO_ACTIVITY
+from app.resources.icons import platform_color, platform_logo
+from app.services.platforms import normalize_platform, platform_label
+
+
+# --------------------------------------------------------------------------- v1.40.0 platform distribution donut
+
+PLATFORM_ORDER = ("instagram", "facebook", "youtube", "tiktok", "")
+INSTAGRAM_GRADIENT = ("#F56040", "#E1306C", "#C13584")   # clockwise end -> start of the Instagram segment
+EMPTY_RING_COLOR = "#ECECE5"
+SEAM_COLOR = QColor(255, 255, 255, 215)                  # faint white seam between two segments
+RING_RATIO = 0.23                                        # ring thickness / outer diameter
+LOGO_RATIO = 0.60                                        # in-ring logo size / ring thickness
+LOGO_FIT = 1.5                                           # arc length a segment needs per logo size to show one
+
+
+def format_percent(count: int, total: int) -> str:
+    """'50%', '25%', '12.5%' (one decimal, trailing .0 dropped); '0%' when there is nothing to share."""
+    if total <= 0:
+        return "0%"
+    value = round(count * 100 / total, 1)
+    return f"{value:.1f}".rstrip("0").rstrip(".") + "%"
+
+
+@dataclass(frozen=True)
+class PlatformSlice:
+    key: str            # app.services.platforms key ("" = unknown / other)
+    label: str
+    count: int
+    percent: str        # format_percent text
+    color: str
+
+
+def platform_slices(items) -> list[PlatformSlice]:
+    """Rows of the donut + legend from ``(platform, count, ...)`` items (extra tuple fields ignored).
+
+    Platforms are merged by key (aliases / casing), empty counts dropped, known platforms in the usual order with the
+    unknown / other bucket last. Percentages come from the counts, never from stored percent strings."""
+    counts: dict[str, int] = {}
+    for item in items or ():
+        platform, count = item[0], int(item[1] or 0)
+        if count <= 0:
+            continue
+        key = normalize_platform(platform)
+        counts[key] = counts.get(key, 0) + count
+    total = sum(counts.values())
+    order = {key: index for index, key in enumerate(PLATFORM_ORDER)}
+    return [PlatformSlice(key, platform_label(key), counts[key], format_percent(counts[key], total), platform_color(key))
+            for key in sorted(counts, key=lambda k: order.get(k, len(order)))]
+
+
+def donut_geometry(width: float, height: float) -> tuple[QPointF, float, float]:
+    """(centre, outer radius, inner radius) of the ring drawn in a ``width`` x ``height`` widget."""
+    side = max(1.0, min(width, height) - 4)
+    outer = side / 2
+    return QPointF(width / 2, height / 2), outer, outer - max(8.0, side * RING_RATIO)
+
+
+def segment_angles(slices: list[PlatformSlice]) -> list[tuple[float, float]]:
+    """(start, span) in Qt degrees (counter-clockwise from 3 o'clock): clockwise from 12 o'clock, span < 0."""
+    total = sum(s.count for s in slices)
+    result, start = [], 90.0
+    for item in slices:
+        span = -360.0 * item.count / total if total else 0.0
+        result.append((start, span))
+        start += span
+    return result
+
+
+def logo_rects(width: float, height: float, slices: list[PlatformSlice]) -> list[QRectF | None]:
+    """Where each segment's logo goes: a square centred on the ring's middle line at the segment's middle angle,
+    small enough to stay inside the ring (its corners never reach past either ring edge). None when the segment is too
+    short to hold the logo without crossing into its neighbours."""
+    center, outer, inner = donut_geometry(width, height)
+    ring = outer - inner
+    middle = (outer + inner) / 2
+    size = ring * LOGO_RATIO
+    rects = []
+    for start, span in segment_angles(slices):
+        if abs(span) < 359.9 and middle * math.radians(abs(span)) < size * LOGO_FIT:
+            rects.append(None)
+            continue
+        angle = math.radians(start + span / 2)
+        x = center.x() + middle * math.cos(angle)
+        y = center.y() - middle * math.sin(angle)
+        rects.append(QRectF(x - size / 2, y - size / 2, size, size))
+    return rects
 
 
 class DonutChart(QWidget):
-    def __init__(self, parent: QWidget | None = None):
+    """v1.40.0 Platform Distribution donut: brand-coloured segments with faint white seams, each platform's white logo
+    inside its own segment (hidden when the segment is too small), total + "Total Assets" in the hole. Always square:
+    its width follows the height the card gives it."""
+
+    MIN_SIDE = 96
+
+    def __init__(self, items=None, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setMinimumSize(130, 118)
+        self.setObjectName("PlatformDonut")
+        self.setMinimumSize(self.MIN_SIDE, self.MIN_SIDE)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.slices: list[PlatformSlice] = []
+        self.set_items(PLATFORMS if items is None else items)
+
+    @property
+    def total(self) -> int:
+        return sum(item.count for item in self.slices)
+
+    def set_items(self, items) -> None:
+        self.slices = platform_slices(items)
+        self.update()
+
+    def logo_rects(self) -> list[QRectF | None]:
+        return logo_rects(self.width(), self.height(), self.slices)
+
+    def sizeHint(self) -> QSize:
+        side = max(self.MIN_SIDE, self.height())
+        return QSize(side, side)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        side = max(self.MIN_SIDE, self.height())
+        if self.width() != side:
+            self.setFixedWidth(side)  # stay round: no empty band left / right of the ring
+
+    def _segment_path(self, center: QPointF, outer: float, inner: float, start: float, span: float) -> QPainterPath:
+        outer_rect = QRectF(center.x() - outer, center.y() - outer, 2 * outer, 2 * outer)
+        inner_rect = QRectF(center.x() - inner, center.y() - inner, 2 * inner, 2 * inner)
+        path = QPainterPath()
+        if abs(span) >= 359.9:
+            path.setFillRule(Qt.FillRule.OddEvenFill)
+            path.addEllipse(outer_rect)
+            path.addEllipse(inner_rect)
+            return path
+        path.arcMoveTo(outer_rect, start)
+        path.arcTo(outer_rect, start, span)
+        path.arcTo(inner_rect, start + span, -span)
+        path.closeSubpath()
+        return path
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        side = min(self.width(), self.height()) - 14
-        x = (self.width() - side) / 2
-        y = (self.height() - side) / 2
-        ring_width = max(15, int(side * .145))
-        rect = QRectF(x + ring_width / 2, y + ring_width / 2, side - ring_width, side - ring_width)
-        start_angle = 90 * 16
-        total = sum(item[1] for item in PLATFORMS)
-        for _, value, _, color in PLATFORMS:
-            span = int(360 * 16 * value / total)
-            painter.setPen(QPen(QColor(color), ring_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
-            painter.drawArc(rect, start_angle, -span)
-            start_angle -= span
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        center, outer, inner = donut_geometry(self.width(), self.height())
+        painter.setPen(Qt.PenStyle.NoPen)
+        if not self.slices:
+            painter.setBrush(QColor(EMPTY_RING_COLOR))
+            painter.drawPath(self._segment_path(center, outer, inner, 90, -360))
+        angles = segment_angles(self.slices)
+        for item, (start, span) in zip(self.slices, angles):
+            if item.key == "instagram":
+                gradient = QConicalGradient(center, start + span)
+                fraction = min(1.0, abs(span) / 360)
+                first, middle, last = INSTAGRAM_GRADIENT
+                gradient.setColorAt(0.0, QColor(first))
+                gradient.setColorAt(fraction / 2, QColor(middle))
+                gradient.setColorAt(fraction, QColor(last))
+                if fraction < 1.0:
+                    gradient.setColorAt(1.0, QColor(last))
+                painter.setBrush(gradient)
+            else:
+                painter.setBrush(QColor(item.color))
+            painter.drawPath(self._segment_path(center, outer, inner, start, span))
+        if len(self.slices) > 1:  # seams on every segment boundary
+            painter.setPen(QPen(SEAM_COLOR, max(1.5, (outer - inner) * 0.07), Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            for start, _span in angles:
+                angle = math.radians(start)
+                direction = QPointF(math.cos(angle), -math.sin(angle))
+                painter.drawLine(center + direction * (inner - 0.5), center + direction * (outer + 0.5))
+            painter.setPen(Qt.PenStyle.NoPen)
+        for item, rect in zip(self.slices, self.logo_rects()):
+            if rect is None:
+                continue
+            knockout = INSTAGRAM_GRADIENT[1] if item.key == "instagram" else item.color
+            painter.drawPixmap(rect, platform_logo(item.key, max(1, round(rect.width())), "#FFFFFF", knockout),
+                               QRectF())
 
-        # v1.34.0: centre text sized from the ring's inner hole, so a compact chart never overlaps the ring
-        center = self.rect().center()
-        hole = max(1.0, side - 2 * ring_width)
+        # centre text sized from the ring's inner hole, so a compact chart never overlaps the ring
+        hole = max(1.0, 2 * inner)
         painter.setPen(QColor("#171717"))
         font = QFont(self.font())
-        font.setPixelSize(max(12, int(hole * 0.30)))
+        font.setPixelSize(max(12, int(hole * 0.32)))
         font.setBold(True)
         painter.setFont(font)
         value_height = font.pixelSize() * 1.25
         painter.drawText(QRectF(0, center.y() - value_height * 0.78, self.width(), value_height),
-                         Qt.AlignmentFlag.AlignCenter, str(total))
-        painter.setPen(QColor("#68685F"))
-        font.setPixelSize(max(8, min(13, int(hole * 0.125))))
+                         Qt.AlignmentFlag.AlignCenter, str(self.total))
+        painter.setPen(QColor("#4F4F48"))
+        font.setPixelSize(max(8, min(14, int(hole * 0.14))))
         font.setBold(False)
         painter.setFont(font)
         painter.drawText(QRectF(0, center.y() + value_height * 0.22, self.width(), font.pixelSize() * 1.5),

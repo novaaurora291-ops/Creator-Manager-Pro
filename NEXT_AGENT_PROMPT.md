@@ -5,7 +5,22 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-13 · **Version:** 1.39.3 · **Branch:** `main`
+**Last updated:** 2026-12-13 · **Version:** 1.40.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.40.0 Dashboard: platform donut with in-ring logos + richer Recent Creators (2026-12-13 ~12:30 PKT)
+- `app/widgets/charts.py` `DonutChart(items)` + helpers `format_percent`, `platform_slices`, `donut_geometry`,
+  `segment_angles`, `logo_rects` (logo = square on the ring's middle line, side = ring x 0.60, hidden when the arc is
+  < 1.5 x side). `app/pages/dashboard.py` `PlatformLegendRow`, `PlatformDistributionCard.set_items(items)` (items =
+  `(platform, count, ...)`; still fed from demo `PLATFORMS`), `legend_rows` / `legend_widgets`, `CHART_HEIGHT` 162.
+- `app/resources/icons.py` `platform_logo()` white logos on brand colour, `platform_color()`.
+- `app/widgets/creators.py` `CreatorGalleryCard`: `name` / `handle` / `followers` / `niche` / `avatar.badge` /
+  `stat_labels` / `more`; `followers_text(value, platform)`; Recent Creators = `sample_data.RECENT_CREATORS`.
+- Height budget: maximized 1829 x 990 design canvas had 10 px spare; now ~4 px (CHART +4, tile +2). Any new Dashboard
+  height must come from somewhere else (`test_v134_fit_window`).
+- Tests: `tests/test_v145_dashboard_platform_donut.py` (14; 248 OK across the 20 required modules); real window `E:\ToolProjects\cmp_verify\verify140.py
+  <scale> <maximized|restored> <outdir>` (run with `QT_SCALE_FACTOR` = scale, temp CMP_DATA_DIR).
+- Open: wire the Dashboard to saved data (assets per platform -> `set_items`, newest saved creators -> Recent
+  Creators) if the owner wants; 150 % clipping of chart labels / 5th video row (pre-existing); test_v131 hang.
 
 ## LAST CHANGE - v1.39.3 Dashboard: Recent Videos + Top Performing Creators in one row (2026-12-13 ~03:20 PKT)
 - `app/pages/dashboard.py`: `videos_row` / `videos_row_layout` / `_set_videos_row_columns` (2 : 1 row at page design

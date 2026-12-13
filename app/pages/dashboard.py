@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import ui_scale
-from app.resources.brand_logos import BrandLogo
+from app.resources.icons import platform_pixmap
 from app.data.sample_data import ACTIVITIES, DEMO, PLATFORMS, STATISTICS, TASKS
 from app.widgets.charts import ActivityBarChart, DonutChart
 from app.widgets.common import (
@@ -37,7 +37,7 @@ from app.widgets.videos import RecentVideosCard
 # Recent Creators, Recent Videos, then Top Performing Creators / Today's Tasks / Recent Activity as one bottom row.
 # v1.39.3 (owner): Recent Videos (left) and Top Performing Creators (right) share one row; Today's Tasks / Recent
 # Activity are the bottom row.
-CHART_HEIGHT = 158
+CHART_HEIGHT = 162  # v1.40.0: room for the larger Platform Distribution donut (was 158)
 BOTTOM_ROW_HEIGHT = 190
 
 
@@ -65,43 +65,101 @@ class DateRangeButton(QPushButton):
         layout.addWidget(IconLabel("chevron-down", 18))
 
 
+class PlatformLegendRow(QWidget):
+    """v1.40.0 legend row: logo tile, platform name, bold "count (pct%)" right-aligned, thin brand-coloured underline."""
+
+    def __init__(self, item, compact: bool = False, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.item = item
+        self.setObjectName("PlatformLegendRow")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(1 if compact else 2)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        size = 18 if compact else 22
+        self.logo = QLabel()
+        self.logo.setObjectName("PlatformLegendLogo")
+        self.logo.setFixedSize(size, size)
+        self.logo.setPixmap(platform_pixmap(item.key, size))  # shared brand logo (app.resources.icons)
+        self.logo.setToolTip(item.label)
+        row.addWidget(self.logo, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.name = ElidedLabel(item.label)
+        self.name.setObjectName("PlatformLegendName")
+        self.name.setMinimumWidth(self.name.fontMetrics().horizontalAdvance("Inst…") + 2)
+        row.addWidget(self.name, stretch=1, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.amount = QLabel(f"{item.count} ({item.percent})")
+        self.amount.setObjectName("PlatformLegendCount")
+        self.amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(self.amount, alignment=Qt.AlignmentFlag.AlignVCenter)
+        column.addLayout(row)
+        self.line = QFrame()
+        self.line.setObjectName("PlatformLegendLine")
+        self.line.setFixedHeight(2)
+        self.line.setStyleSheet(f"background:{item.color};border:none;")  # per-platform colour (one-off)
+        column.addWidget(self.line)
+
+
 class PlatformDistributionCard(Card):
-    def __init__(self, parent: QWidget | None = None):
+    """v1.40.0 (owner's mockup V3): a large round donut on the left (logos inside their segments, total in the hole),
+    the legend filling the right side, vertically centred with the donut."""
+
+    def __init__(self, items=None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFixedHeight(CHART_HEIGHT)  # v1.34.0: fits the maximized window (was 229)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 10, 18, 8)
-        layout.setSpacing(2)
+        layout.setContentsMargins(18, 10, 18, 6)
+        layout.setSpacing(0)
         layout.addWidget(SectionHeader("Platform Distribution"))
         content = QHBoxLayout()
-        content.setSpacing(10)
-        content.addWidget(DonutChart(), stretch=1)
-        legend = QVBoxLayout()
-        legend.setSpacing(8)
-        legend.setContentsMargins(0, 2, 0, 2)
-        legend.addStretch()
-        self.legend_rows = []
-        for label, value, percent, color in PLATFORMS:
-            row = QHBoxLayout()
-            row.setSpacing(10)
-            logo = BrandLogo(label.lower(), 22)  # v1.18.0: brand icon instead of a colored dot
-            logo.setObjectName("PlatformLegendLogo")
-            logo.setToolTip(label)
-            row.addWidget(logo, alignment=Qt.AlignmentFlag.AlignVCenter)
-            name = QLabel(label)
-            name.setObjectName("PlatformLegendName")
-            row.addWidget(name, alignment=Qt.AlignmentFlag.AlignVCenter)
-            row.addStretch()
-            amount = QLabel(f"{value} ({percent})")
-            amount.setObjectName("PlatformLegendCount")
-            amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            amount.setMinimumWidth(amount.fontMetrics().horizontalAdvance("00 (100%)") + 4)
-            row.addWidget(amount, alignment=Qt.AlignmentFlag.AlignVCenter)
-            legend.addLayout(row)
-            self.legend_rows.append((logo, name, amount))
-        legend.addStretch()
-        content.addLayout(legend, stretch=1)
-        layout.addLayout(content)
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(12)
+        # the donut sits centred in the left ~38 % (even gaps on both sides), the legend fills the rest
+        self.donut_area = QWidget()
+        donut_layout = QHBoxLayout(self.donut_area)
+        donut_layout.setContentsMargins(0, 0, 0, 0)
+        donut_layout.setSpacing(0)
+        self.donut = DonutChart([])
+        donut_layout.addStretch(1)
+        donut_layout.addWidget(self.donut)
+        donut_layout.addStretch(1)
+        content.addWidget(self.donut_area, stretch=38)
+        self.legend = QVBoxLayout()
+        self.legend.setContentsMargins(0, 0, 0, 0)
+        content.addLayout(self.legend, stretch=62)
+        layout.addLayout(content, stretch=1)
+        self.legend_rows: list[tuple[QLabel, QLabel, QLabel]] = []
+        self.legend_widgets: list[QWidget] = []
+        self.set_items(PLATFORMS if items is None else items)
+
+    @property
+    def slices(self):
+        return self.donut.slices
+
+    def set_items(self, items) -> None:
+        """Show ``(platform, count, ...)`` items (the saved / demo platform counts); percentages from the counts."""
+        self.donut.set_items(items)
+        while self.legend.count():
+            entry = self.legend.takeAt(0)
+            if entry.widget() is not None:
+                entry.widget().deleteLater()
+        self.legend_rows, self.legend_widgets = [], []
+        compact = len(self.slices) > 4
+        self.legend.setSpacing(2 if compact else 4)
+        self.legend.addStretch(1)
+        if not self.slices:
+            empty = QLabel("No assets yet")
+            empty.setObjectName("PlatformLegendEmpty")
+            self.legend.addWidget(empty)
+            self.legend_widgets.append(empty)
+        for item in self.slices:
+            row = PlatformLegendRow(item, compact)
+            self.legend.addWidget(row)
+            self.legend_widgets.append(row)
+            self.legend_rows.append((row.logo, row.name, row.amount))
+        self.legend.addStretch(1)
 
 
 class VideoActivityCard(Card):

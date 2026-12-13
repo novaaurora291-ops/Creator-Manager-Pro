@@ -3,7 +3,40 @@
 
 # CHANGELOG.md
 
-All notable changes. Newest first. Format: `## [1.39.3] - 2026-12-13 - Dashboard: Recent Videos and Top Performing Creators in one row
+All notable changes. Newest first. Format: `## [1.40.0] - 2026-12-13 - Dashboard: platform donut with in-ring logos, richer Recent Creators
+### Changed (owner mockup V3)
+- Platform Distribution: a larger round donut on the left of the card (centred in the left ~38 %, ~122-171 px at
+  100 %), brand-coloured segments (Instagram pink-purple-orange gradient, Facebook blue, YouTube red, TikTok black,
+  unknown grey) with faint white seams; each platform's white logo sits inside its own segment on the ring's middle
+  line (corners never past either ring edge), hidden when a segment is too short to hold it. Total + "Total Assets"
+  in the hole. The legend fills the right side, vertically centred with the donut: brand logo tile, name, bold
+  "count (pct%)" right-aligned, thin brand-coloured underline per row. Percentages are computed from the counts with
+  one decimal ("1 (12.5%)", was "12%"); 0 assets = grey ring + "No assets yet"; one platform = full ring, one logo;
+  5 rows (unknown bucket) switch to compact rows. New pure helpers in `app/widgets/charts.py`: `format_percent`,
+  `platform_slices`, `donut_geometry`, `segment_angles`, `logo_rects`; `PlatformDistributionCard.set_items(items)`.
+- Shared `app.resources.icons.platform_logo(platform, size, color, knockout)` (single-colour logos for drawing on a
+  brand colour) + `platform_color()` / `PLATFORM_BRAND_COLORS`.
+- Recent Creators tiles: bold display name, @handle, followers ("Subscribers" for YouTube), niche tag, the platform
+  logo badge on the avatar corner, Videos / Pending, options button; long names / handles elide (tooltip keeps the
+  full text). Tile height 114 (was 112). Avatars stay the app's code-drawn ones (no photos).
+- Demo data: new `RECENT_CREATORS` in `app/data/sample_data.py` (fictional: Ayesha Khan @ayesha.cooks Instagram
+  482K Food, Tech With Hamza @techwithhamza YouTube 1.2M Tech, Sara Malik @saramalik.style TikTok 2.4M Fashion, Usman
+  Fitness @usmanfit Facebook 310K Fitness, Zara Travels @zara.wanders Instagram 156K Travel) feeds the Recent
+  Creators row; `CREATORS` (Recent Videos / Top Performing Creators / other pages) is unchanged.
+- `CHART_HEIGHT` 162 (was 158) for the larger donut; the maximized Dashboard still fits without a scrollbar.
+### Tests
+- New `tests/test_v145_dashboard_platform_donut.py` (14): percent formatting, slices (aliases merged, unknown last),
+  logos inside the ring and their segment at 5 sizes, tiny segment hides its logo, single platform, logo pixmaps,
+  round donut left / legend right + centred + filling, legend values / bold / underline / not squeezed, white logo
+  pixels inside the rendered segments, empty + single + 5-platform states, Recent Creators fields + badges, elision,
+  saved creator without display name. `tests/test_dashboard_layout.py` updated (handle line, Subscribers).
+- Runs (offscreen, temp data dir, one module per process): smoke 31, creator_picker 11, v123 11, v127 12,
+  dashboard_layout 4, v130_responsive 19, v134_fit_window 7, v135 11, v136 15, v137 14, v138 20, v139 9, v140 7,
+  v141_icons 16, v141_popups 18, v141_reports 14, v142 5, v143 6, v144 4, v145 14 - all OK (248).
+- Real-window check (outside the repo, `E:\ToolProjects\cmp_verify\verify140.py`, temp data dir, app widgets
+  only): 100 % maximized + restored, 125 % and 150 % maximized emulated with `QT_SCALE_FACTOR`.
+
+## [1.39.3] - 2026-12-13 - Dashboard: Recent Videos and Top Performing Creators in one row
 ### Changed (owner request)
 - Dashboard: Recent Videos (left, ~2/3 width) and Top Performing Creators (right, ~1/3 - the old three-card bottom row
   proportion) now share one row (`DashboardPage.videos_row`, 10 px gap like the other rows), equal top edges and

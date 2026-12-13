@@ -6,9 +6,44 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-13 03:20 PKT
-**Version:** 1.39.3
+**Last updated:** 2026-12-13 12:30 PKT
+**Version:** 1.40.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.40.0 Dashboard: platform donut with in-ring logos + richer Recent Creators (2026-12-13 ~12:30 PKT)
+
+**Maqsad (owner mockup V3, `cmp_mockups\mockup_dashboard_v3.png`):** sirf do Dashboard areas: (1) Platform
+Distribution = bada round donut left mein, brand-colour segments + white seams, har platform ka logo apne segment ke
+andar ring par, beech mein total + "Total Assets", legend right side bharta hua (logo tile, naam, bold "count (pct%)",
+brand underline); (2) Recent Creators tiles = bold display name, @handle, followers (YouTube = Subscribers), niche
+chip, avatar corner par platform badge, Videos / Pending, ⋮.
+
+**Kya hua (DONE, pushed):**
+- `app/widgets/charts.py`: `DonutChart` naya (square widget, filled segment paths, Instagram conical gradient, seams,
+  `logo_rects()` - logo ring ki middle line par, corners ring ke andar, chhote segment par logo hide) + pure helpers
+  `format_percent` / `platform_slices` / `donut_geometry` / `segment_angles` / `logo_rects`.
+- `app/pages/dashboard.py`: `PlatformLegendRow` + `PlatformDistributionCard.set_items(items)` (donut left ~38 %
+  centred, legend 62 %; 5 rows = compact). `CHART_HEIGHT` 162 (158 tha).
+- `app/resources/icons.py`: `platform_logo(platform, size, color, knockout)` (white single-colour logos),
+  `platform_color`, `PLATFORM_BRAND_COLORS`.
+- `app/widgets/creators.py`: `CreatorGalleryCard` - `name` (display name, fallback @handle), naya `handle`,
+  `followers_text(value, platform)` (Subscribers for YouTube), `handle_text`, niche tag slimmer, height 114.
+  `RecentCreatorsCard` ab `RECENT_CREATORS` dikhata hai.
+- `app/data/sample_data.py`: `RECENT_CREATORS` (5 fictional multi-platform demo creators). `CREATORS` same rakha (Recent
+  Videos / Top Performing / doosre pages aur purane tests usi par).
+- `theme.qss`: `RecentCreatorHandle`, `PlatformLegendName/Count` 14 px, `PlatformLegendEmpty`.
+
+**Data note:** Dashboard pehle bhi aur ab bhi sample data (`PLATFORMS`, demo badge) se chalta hai - koi saved-DB
+wiring nahi thi. Ab percentages counts se compute hote hain aur card `set_items()` se real counts le sakta hai
+(wiring baqi - BACKLOG).
+
+**Verification:** 20 modules, 248 tests OK (smoke 31, creator_picker 11, v123 11, v127 12, dashboard_layout 4,
+v130 19, v134 7, v135-v140 76, v141_* 48, v142 5, v143 6, v144 4, v145 14). Real window `E:\ToolProjects\cmp_verify\verify140.py`
+(temp CMP_DATA_DIR, sirf app widgets): 100 % max + restored, 125 % / 150 % max (QT_SCALE_FACTOR emulation) - logos ring
+ke andar, legend squeeze nahi, label clipping nahi, maximized par scrollbar nahi. Shots `E:\ToolProjects\cmp_shots_v140\`.
+
+**Pending / risks:** 150 % par Video Activity x-labels / Recent Videos 5th row ka clipping pehle se hai (v1.39.3 shots
+mein bhi) - is change ka hissa nahi. Restored 1280 x 800 par 5th creator tile doosri row mein (pehle jaisa).
 
 ## LAST CHANGE - v1.39.3 Dashboard: Recent Videos + Top Performing Creators in one row (2026-12-13 ~03:20 PKT)
 

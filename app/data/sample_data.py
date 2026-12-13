@@ -92,6 +92,21 @@ CREATOR_RECORDS = [
     Creator("@heartbraids.kids", "Female Kids Styles", "106K", "680K", 21, 5, 1, joined="13 Feb 2025", sub_niches=("Heart Braids", "Box Braids Kids"), audio_types=AUDIO_TYPES),
 ]
 
+# v1.40.0: Dashboard "Recent Creators" demo row (owner's mockup V3) - fictional multi-platform creators shown with the
+# app's code-drawn avatars (no photos of real people). Kept apart from CREATORS, which the other demo sections use.
+RECENT_CREATORS = [
+    Creator("@ayesha.cooks", "Food", "482K", "3.1M", 64, 9, 1, platform="Instagram", country="Pakistan",
+            display_name="Ayesha Khan"),
+    Creator("@techwithhamza", "Tech", "1.2M", "8.4M", 128, 12, 2, platform="YouTube", country="Pakistan",
+            display_name="Tech With Hamza"),
+    Creator("@saramalik.style", "Fashion", "2.4M", "12M", 96, 15, 3, platform="TikTok", country="Pakistan",
+            display_name="Sara Malik"),
+    Creator("@usmanfit", "Fitness", "310K", "1.9M", 41, 6, 4, platform="Facebook", country="Pakistan",
+            display_name="Usman Fitness"),
+    Creator("@zara.wanders", "Travel", "156K", "940K", 37, 4, 5, platform="Instagram", country="United Arab Emirates",
+            display_name="Zara Travels"),
+]
+
 # v1.37.0: the dataclass no longer defaults to Instagram. v1.39.0: neither does the demo data - a demo creator
 # without a stated platform shows the neutral "Unknown" badge like any other unconfirmed creator.
 

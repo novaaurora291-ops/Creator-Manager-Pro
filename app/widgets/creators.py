@@ -12,9 +12,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.data.sample_data import CREATORS, Creator
+from app.data.sample_data import CREATORS, RECENT_CREATORS, Creator
 from app.resources.icons import icon
-from app.services.platforms import creator_platform
+from app.services.platforms import creator_platform, normalize_platform
 from app.widgets.avatar import Avatar, CreatorAvatar
 from app.widgets.common import Card, ElidedLabel, Pill, SectionHeader, ViewAllButton
 
@@ -25,6 +25,7 @@ NICHE_COLORS = {
     "Tech": ("#E3F2F7", "#517D8D"),
     "Food": ("#E3F5D6", "#5C853E"),
     "Fitness": ("#DDF3F5", "#4B8990"),
+    "Travel": ("#FFF1D6", "#8A6420"),
 }
 
 
@@ -69,20 +70,32 @@ class TopCreatorsCard(Card):
         layout.addStretch(1)
 
 
-def followers_text(value: str) -> str:
-    """'125K' -> '125K Followers' (v1.18.0 Dashboard Recent Creators)."""
+def followers_text(value: str, platform: str = "") -> str:
+    """'125K' -> '125K Followers' (v1.18.0 Dashboard Recent Creators); v1.40.0: '1.2M Subscribers' for YouTube."""
+    word = "Subscribers" if normalize_platform(platform) == "youtube" else "Followers"
     value = (value or "").strip()
     if not value:
-        return "— Followers"
-    return value if "follower" in value.lower() else f"{value} Followers"
+        return f"— {word}"
+    lowered = value.lower()
+    return value if "follower" in lowered or "subscriber" in lowered else f"{value} {word}"
+
+
+def handle_text(username: str) -> str:
+    """'ayesha.cooks' / '@ayesha.cooks' -> '@ayesha.cooks' (a URL-like or spaced name is shown as it is)."""
+    text = (username or "").strip()
+    if not text or text.startswith("@") or " " in text or "/" in text:
+        return text
+    return "@" + text
 
 
 class _TagPill(Pill):
     """Niche tag that always keeps its full text height (font height + the 3 px top/bottom padding)."""
 
+    PADDING = 6  # top + bottom
+
     def sizeHint(self):
         size = super().sizeHint()
-        size.setHeight(max(size.height(), self.fontMetrics().height() + 6))
+        size.setHeight(max(size.height(), self.fontMetrics().height() + self.PADDING))
         return size
 
     def minimumSizeHint(self):
@@ -90,14 +103,14 @@ class _TagPill(Pill):
 
 
 class CreatorGalleryCard(QFrame):
-    """Dashboard Recent Creators tile. v1.34.0 (owner's "fits window" mockup): circular avatar on the left with
-    @handle, "125K Followers" and the colored niche tag beside it, then Videos / Pending in two equal columns below.
-    The options button floats in the top-right corner. Compact enough that the whole Dashboard fits a maximized
-    window."""
+    """Dashboard Recent Creators tile. v1.34.0 (owner's "fits window" mockup): circular avatar on the left with the
+    text beside it, then Videos / Pending in two equal columns below; the options button floats in the top-right corner.
+    v1.40.0 (mockup V3): bold display name, @handle, followers ("Subscribers" for YouTube) and the colored niche tag,
+    the platform logo badge on the avatar's corner. Compact enough that the whole Dashboard fits a maximized window."""
 
-    CARD_HEIGHT = 112  # room for the niche tag at every scale (its text must not clip)
+    CARD_HEIGHT = 114  # room for name / handle / followers / niche tag + the counts at every scale (was 112)
     MIN_WIDTH = 190
-    AVATAR = 44
+    AVATAR = 46
 
     def __init__(self, creator: Creator, parent: QWidget | None = None):
         super().__init__(parent)
@@ -107,27 +120,34 @@ class CreatorGalleryCard(QFrame):
         self.setMinimumWidth(self.MIN_WIDTH - 10)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 10, 6)
-        layout.setSpacing(2)
+        layout.setContentsMargins(12, 5, 10, 4)
+        layout.setSpacing(0)
 
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(10)
-        self.avatar = CreatorAvatar(creator.avatar, self.AVATAR, platform=creator_platform(creator))
+        platform = creator_platform(creator)
+        self.avatar = CreatorAvatar(creator.avatar, self.AVATAR, platform=platform)
         top.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignTop)
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 18, 0)  # room for the floating options button
-        text.setSpacing(1)
-        self.name = ElidedLabel(creator.username)
+        text.setSpacing(0)
+        handle = handle_text(creator.username)
+        self.name = ElidedLabel((creator.display_name or "").strip() or handle)
         self.name.setObjectName("RecentCreatorName")
         text.addWidget(self.name)
-        self.followers = ElidedLabel(followers_text(creator.followers))
+        self.handle = ElidedLabel(handle)
+        self.handle.setObjectName("RecentCreatorHandle")
+        text.addWidget(self.handle)
+        self.followers = ElidedLabel(followers_text(creator.followers, platform))
         self.followers.setObjectName("RecentCreatorFollowers")
         text.addWidget(self.followers)
         background, foreground = NICHE_COLORS.get(creator.niche, ("#F0F0E9", "#626258"))
         self.niche = _TagPill(creator.niche, background, foreground)
-        self.niche.setStyleSheet(self.niche.styleSheet() + "font-weight:600;")
-        text.addSpacing(2)
+        self.niche.PADDING = 2  # v1.40.0: slimmer tag, the tile has one more text line
+        self.niche.setStyleSheet(self.niche.styleSheet() + "font-weight:600;padding:1px 8px;")
+        self.niche.setVisible(bool((creator.niche or "").strip()))
+        text.addSpacing(1)
         text.addWidget(self.niche, alignment=Qt.AlignmentFlag.AlignLeft)
         text.addStretch(1)
         top.addLayout(text, stretch=1)
@@ -190,7 +210,7 @@ class RecentCreatorsCard(Card):
         self.gallery = QGridLayout()
         self.gallery.setContentsMargins(0, 0, 0, 0)
         self.gallery.setSpacing(13)  # v1.30.0: 1rem gap (scaled with the UI)
-        self.cards = [CreatorGalleryCard(creator) for creator in CREATORS]
+        self.cards = [CreatorGalleryCard(creator) for creator in RECENT_CREATORS]  # v1.40.0 demo row
         self._columns = 0
         layout.addLayout(self.gallery)
         self.set_columns(5)

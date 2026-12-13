@@ -210,6 +210,67 @@ def platform_icon(platform: str, size: int = 16) -> QIcon:
     return icon(name, color, size)
 
 
+# v1.40.0: single-colour platform logos (white by default) drawn ON a brand-coloured surface - the Dashboard Platform
+# Distribution donut puts one inside each platform's ring segment. Same artwork family as the brand logos above.
+PLATFORM_BRAND_COLORS = {
+    "instagram": "#E1306C", "facebook": "#1877F2", "youtube": "#FF0000", "tiktok": "#121212", "": "#A3A39A",
+}
+
+
+def platform_color(platform: str | None) -> str:
+    """Brand colour of a platform key / label / alias; neutral grey when it is unknown."""
+    from app.services.platforms import normalize_platform
+
+    return PLATFORM_BRAND_COLORS[normalize_platform(platform)]
+
+
+def _glyph_svg(key: str, color: str, knockout: str) -> QByteArray:
+    from app.resources.brand_logos import _TIKTOK_NOTE
+
+    if key == "instagram":
+        body = (f'<rect x="3" y="3" width="18" height="18" rx="5.5" fill="none" stroke="{color}" stroke-width="2.2"/>'
+                f'<circle cx="12" cy="12" r="4.3" fill="none" stroke="{color}" stroke-width="2.2"/>'
+                f'<circle cx="17.4" cy="6.6" r="1.35" fill="{color}"/>')
+    elif key == "youtube":
+        body = (f'<rect x="1.5" y="5" width="21" height="14.5" rx="4.2" fill="{color}"/>'
+                f'<path d="m9.8 8.9 5.6 3.35-5.6 3.35Z" fill="{knockout}"/>')
+    elif key == "facebook":
+        body = (f'<path d="M13.4 22v-8.6h2.9l.45-3.4h-3.35V7.85c0-1 .3-1.65 1.7-1.65h1.8v-3a24 24 0 0 0-2.6-.15'
+                f'c-2.6 0-4.35 1.6-4.35 4.5V10H7.05v3.4h2.9V22Z" fill="{color}"/>')
+    elif key == "tiktok":
+        body = f'<g transform="translate(2.4 1.6) scale(.82)"><path d="{_TIKTOK_NOTE}" fill="{color}"/></g>'
+    else:
+        body = (f'<circle cx="12" cy="12" r="9" fill="none" stroke="{color}" stroke-width="2"/>'
+                f'<path d="M9.5 9a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.6M12 17h.01" fill="none" stroke="{color}"'
+                ' stroke-width="2" stroke-linecap="round"/>')
+    return QByteArray(('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+                       + body + "</svg>").encode())
+
+
+@lru_cache(maxsize=128)
+def _platform_glyph(key: str, size: int, color: str, knockout: str, scale: float) -> QPixmap:
+    pixels = max(1, int(round(size * scale)))
+    image = QPixmap(pixels, pixels)
+    image.setDevicePixelRatio(scale)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    QSvgRenderer(_glyph_svg(key, color, knockout)).render(painter, QRectF(0, 0, size, size))
+    painter.end()
+    return image
+
+
+def platform_logo(platform: str | None, size: int = 20, color: str = "#FFFFFF", knockout: str | None = None) -> QPixmap:
+    """Single-colour logo of a platform (key / label / alias) for drawing on its brand colour; unknown -> "?".
+
+    ``knockout`` is the colour of the cut-out parts (YouTube's play triangle), default the platform's brand colour."""
+    from app.services.platforms import normalize_platform
+    from app.ui_scale import render_scale
+
+    key = normalize_platform(platform)
+    return _platform_glyph(key, max(1, int(size)), color, knockout or PLATFORM_BRAND_COLORS[key], render_scale())
+
+
 # v1.39.0: country flags (app.resources.flags, code-drawn) - "All Countries" -> globe, a country without a drawn flag /
 # "Unknown" / "Other" -> neutral grey flag outline. The name -> code mapping lives in app.services.countries.
 FLAG_HEIGHT_RATIO = 0.7
