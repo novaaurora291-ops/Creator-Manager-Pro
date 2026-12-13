@@ -28,6 +28,8 @@ SHADOW = 22                       # transparent margin around the card for the s
 LEFT_RATIO = 0.40
 LIME = QColor("#D7FF59")          # theme accent (header logo tile)
 MIN_VISIBLE_SECONDS = 0.8
+_ACTIVE: "StartupSplash | None" = None   # the splash on screen, if any (see keep_alive)
+_last_peek = 0.0
 
 
 def splash_enabled() -> bool:
@@ -49,6 +51,27 @@ def splash_stylesheet() -> str:
     return text[start:end] if 0 <= start < end else ""
 
 
+def keep_alive() -> None:
+    """v1.43.1: called between the heavy MainWindow build steps while the splash is up. Peeks the Windows message queue
+    (PM_NOREMOVE: nothing is removed or dispatched, no Qt event runs) so Windows never flags the app "Not Responding".
+    The MainWindow build can take several seconds with no event loop; after ~5 s Windows used to replace the splash with
+    a "Not Responding" ghost window that shows the busy (wait) cursor. No-op without a splash or off Windows."""
+    global _last_peek
+    if _ACTIVE is None or sys.platform != "win32":
+        return
+    now = time.monotonic()
+    if now - _last_peek < 0.05:
+        return
+    _last_peek = now
+    try:
+        import ctypes
+        from ctypes import wintypes
+        msg = wintypes.MSG()
+        ctypes.windll.user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)   # 0 = PM_NOREMOVE
+    except Exception:  # noqa: BLE001 - never stop the app from starting
+        pass
+
+
 class NullSplash:
     """Stand-in when the splash is skipped: same API, does nothing."""
 
@@ -67,6 +90,8 @@ class StartupSplash(QWidget):
         self.setWindowTitle("Creator Manager Pro")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        # v1.43.1: normal arrow over the splash, never the Windows busy / app-starting cursor
+        self.setCursor(Qt.CursorShape.ArrowCursor)
         self.setFixedSize(CARD_WIDTH + 2 * SHADOW, CARD_HEIGHT + 2 * SHADOW)
         self.setStyleSheet(splash_stylesheet())
         self._shown_at: float | None = None
@@ -152,6 +177,8 @@ class StartupSplash(QWidget):
 
     # -- API ---------------------------------------------------------------------------------------------------------
     def present(self) -> None:
+        global _ACTIVE
+        _ACTIVE = self
         self.center_on_screen()
         self.show()
         self.raise_()
@@ -167,6 +194,9 @@ class StartupSplash(QWidget):
 
     def finish(self, window: QWidget | None = None) -> None:
         """Close once ``window`` is up; keeps the splash on screen for at least MIN_VISIBLE_SECONDS in total."""
+        global _ACTIVE
+        if _ACTIVE is self:
+            _ACTIVE = None
         if self._shown_at is not None and not os.environ.get("CMP_SPLASH_NO_WAIT"):
             remaining = MIN_VISIBLE_SECONDS - (time.monotonic() - self._shown_at)
             if remaining > 0:

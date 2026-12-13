@@ -5,6 +5,10 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [startup] No console / tiny-window blink before or over the splash; arrow cursor on the splash, no
+      "Not Responding" ghost (v1.43.1). Launch via Desktop shortcut / `Creator Manager Pro.vbs`.
+- [ ] [P2] [startup] `MainWindow()` takes ~7-8 s on the owner's PC vs ~1.7 s without the app-wide `ui_scale` /
+      `popup_position` / advanced_filter event filters (~107k Python eventFilter calls + QSS polish during construction).
 - [x] [P1] [startup] Splash screen design B (lime illustration card, progress + status, version) (v1.43.0).
 - [ ] [P3] [startup] Splash progress pauses at "Building interface…" for the ~6-7 s `MainWindow()` build (no event loop
       during construction); finer stages inside MainWindow would make it move (v1.43.0).

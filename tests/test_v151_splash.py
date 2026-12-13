@@ -89,5 +89,58 @@ class SplashTests(unittest.TestCase):
         self.assertNotIn("\nfrom app.main_window import", text)   # heavy import happens after the splash is up
 
 
+class V1431LaunchTests(unittest.TestCase):
+    """v1.43.1: nothing blinks before / over the splash, arrow cursor on the splash."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_splash_uses_arrow_cursor(self):
+        from app.splash import start_splash
+        splash = start_splash(force=True)
+        self.assertEqual(splash.cursor().shape(), Qt.CursorShape.ArrowCursor)
+        self.assertIsNone(QApplication.overrideCursor())   # no app-wide wait cursor during startup
+        splash.finish()
+
+    def test_keep_alive_tracks_the_active_splash(self):
+        from app import splash as mod
+        mod.keep_alive()                    # no splash: no-op, never raises
+        splash = mod.start_splash(force=True)
+        self.assertIs(mod._ACTIVE, splash)
+        mod.keep_alive()                    # peeks the queue (PM_NOREMOVE), dispatches nothing
+        self.assertTrue(splash.isVisible())
+        splash.finish()
+        self.assertIsNone(mod._ACTIVE)
+
+    def test_main_window_keeps_the_splash_responsive(self):
+        text = (ROOT / "app" / "main_window.py").read_text(encoding="utf-8")
+        self.assertIn("from app.splash import keep_alive as splash_keep_alive", text)
+        loop = text[text.index("for key, label, icon_name in NAVIGATION:"):text.index("body.addWidget(self.stack")]
+        self.assertIn("splash_keep_alive()", loop)
+
+    def test_gallery_card_niche_pill_is_never_a_top_level_window(self):
+        from app.data.sample_data import RECENT_CREATORS
+        from app.widgets.creators import CreatorGalleryCard
+        before = set(QApplication.topLevelWidgets())
+        creator = next(c for c in RECENT_CREATORS if (c.niche or "").strip())
+        card = CreatorGalleryCard(creator)
+        self.assertIs(card.niche.parentWidget(), card)
+        self.assertFalse(card.niche.isWindow())
+        stray = [w for w in QApplication.topLevelWidgets() if w not in before and w is not card and w.isVisible()]
+        self.assertEqual(stray, [])
+        card.deleteLater()
+
+    def test_launcher_starts_pythonw_without_console(self):
+        vbs = (ROOT / "Creator Manager Pro.vbs").read_text(encoding="utf-8")
+        self.assertIn(r"\.venv\Scripts\pythonw.exe", vbs)
+        self.assertIn("main.py", vbs)
+        self.assertIn("RUN_APP.bat", vbs)            # first run / repair falls back to the setup script
+        self.assertTrue((ROOT / "app" / "resources" / "app.ico").is_file())
+        bat = (ROOT / "RUN_APP.bat").read_text(encoding="utf-8")
+        self.assertNotIn('-c "import PySide6', bat)  # the slow import check kept the console up for seconds
+        self.assertIn('start "" ".venv\\Scripts\\pythonw.exe" main.py', bat)
+
+
 if __name__ == "__main__":
     unittest.main()

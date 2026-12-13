@@ -7,8 +7,25 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-14 02:45 PKT
-**Version:** 1.43.0
+**Version:** 1.43.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.43.1 No blink before splash, arrow cursor on splash (2026-12-14 ~05:30 PKT)
+- What blinked (measured: all visible top-level windows system-wide every ~5 ms, launch via ShellExecute exactly like a
+  double-click): (1) `cmd.exe` `ConsoleWindowClass` "Creator Manager Pro" from `RUN_APP.bat`, visible 1.1-3 s (the slow
+  `python -c "import PySide6, playwright, openpyxl, yt_dlp"` check) before the splash; (2) after the splash, 5 x 136x56
+  `Qt6113QWindowIcon` windows = parentless niche `_TagPill` in `CreatorGalleryCard` (app/widgets/creators.py) made visible
+  before being parented -> now `setParent(self)` first.
+- Launcher: `Creator Manager Pro.vbs` (repo root) -> `.venv\Scripts\pythonw.exe main.py`, no console; falls back to
+  `RUN_APP.bat` for first run / repair. Desktop shortcut `C:\Users\PC LINK\Desktop\Creator Manager Pro.lnk` = wscript.exe +
+  that vbs, icon `app/resources/app.ico`. `RUN_APP.bat` requirements check = folder exists (fast), not imports.
+- Cursor: GetCursorInfo while hovering the splash (SetCursorPos) was IDC_WAIT because `MainWindow()` (~7-8 s on the
+  owner's PC, app-wide event filters + QSS polish) never pumped messages -> Windows ghosted the splash "Not Responding".
+  `app.splash.keep_alive()` (PeekMessageW PM_NOREMOVE, throttled, only while the splash is up) is called after every page
+  in `MainWindow.__init__`; splash `setCursor(Qt.ArrowCursor)`. Now ARROW the whole splash time; only a ~150 ms wait cursor
+  remains during `window.show()` at the hand-over (WebView2 / native window creation), not over the splash build.
+- Tests: tests/test_v151_splash.py `V1431LaunchTests` (arrow cursor, keep_alive, pill parent, launcher).
+- Open: MainWindow build is slow (~7-8 s real vs ~1.7 s without the app-wide event filters) - see BACKLOG.
 
 ## LAST CHANGE - v1.43.0 Splash screen design B (2026-12-14 ~04:30 PKT)
 

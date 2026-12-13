@@ -5,6 +5,20 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.43.1] - 2026-12-14 - No blink before the splash, arrow cursor on the splash
+### Fixed
+- Launch blink before the splash: the app was started with `RUN_APP.bat` (no Desktop / Start Menu shortcut existed),
+  so a `cmd.exe` console (`ConsoleWindowClass`, title "Creator Manager Pro") was on screen for 1-3 s while the bat
+  import-checked PySide6 / Playwright / openpyxl / yt_dlp, then closed when `pythonw main.py` started. New launcher
+  `Creator Manager Pro.vbs` (wscript, no window) starts `.venv\Scripts\pythonw.exe main.py` directly (falls back to
+  `RUN_APP.bat` when `.venv` / PySide6 is missing); Desktop shortcut "Creator Manager Pro" (icon `app/resources/app.ico`)
+  points to it. `RUN_APP.bat` now checks the package folders instead of importing them (console ~50 ms instead of 1-3 s).
+- Five tiny "Creator Manager Pro" windows (136x56, `Qt6113QWindowIcon`) blinked over the splash: Dashboard > Recent
+  Creators `CreatorGalleryCard` called `niche.setVisible()` before the niche `_TagPill` had a parent. Now parented first.
+- Busy cursor over the splash: `MainWindow()` runs several seconds with no event loop, so after ~5 s Windows replaced the
+  splash with a "Not Responding" ghost window (wait cursor). `app.splash.keep_alive()` (PeekMessage, PM_NOREMOVE, nothing
+  dispatched) is called after each page is built; the splash also sets `Qt.ArrowCursor`.
+
 ## [1.43.0] - 2026-12-14 - Splash screen (design B)
 ### Added
 - Startup splash (`app/splash.py`): frameless rounded card centred where the main window opens - lime panel with a

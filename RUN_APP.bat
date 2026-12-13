@@ -19,8 +19,11 @@ if not exist ".venv\Scripts\python.exe" (
 set "PY=.venv\Scripts\python.exe"
 
 rem ---- 2) install requirements if anything is missing (PySide6, Playwright, ...)
-"%PY%" -c "import PySide6, playwright, openpyxl, yt_dlp" >nul 2>&1
-if errorlevel 1 (
+rem v1.43.1: a folder check instead of importing them (that took 1-3 s with this console on screen).
+rem For a launch with no console at all use the Desktop shortcut / "Creator Manager Pro.vbs".
+set "MISSING="
+for %%m in (PySide6 playwright openpyxl yt_dlp) do if not exist ".venv\Lib\site-packages\%%m\__init__.py" set "MISSING=1"
+if defined MISSING (
     echo Installing requirements, one time only ...
     "%PY%" -m pip install --upgrade pip >nul
     "%PY%" -m pip install -r requirements.txt

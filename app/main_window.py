@@ -30,6 +30,7 @@ from app.pages.reports import ReportsScrollArea
 from app.pages.settings import SettingsPageContainer
 from app.pages.videos import VideosPageContainer
 from app.resources.icons import icon
+from app.splash import keep_alive as splash_keep_alive
 from app.widgets.avatar import Avatar
 from app.widgets.common import Card, IconButton, IconLabel, IconTile
 
@@ -446,6 +447,7 @@ class MainWindow(QMainWindow):
             else:
                 page = PlaceholderPage(label, icon_name)
             self.pages[key] = self.stack.addWidget(page)
+            splash_keep_alive()   # v1.43.1: no "Not Responding" ghost / busy cursor over the splash while pages build
             if key == "creators":
                 self.creators_page = page.page
             elif key == "assets":
@@ -457,6 +459,7 @@ class MainWindow(QMainWindow):
                 # v1.41.0: Reports > Top 5 Videos > Link -> the video in Video Manager (in-app, never the browser)
                 page.page.openVideoRequested.connect(self.open_video)
         body.addWidget(self.stack, stretch=1)
+        splash_keep_alive()
         # v1.31.0: My Assets > Asset Details > Linked Creators avatar / @handle opens that creator in Creators
         if getattr(self, "assets_page", None) is not None and getattr(self, "creators_page", None) is not None:
             self.assets_page.openCreatorRequested.connect(self.open_creator_profile)

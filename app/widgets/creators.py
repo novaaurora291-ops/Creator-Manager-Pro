@@ -144,6 +144,9 @@ class CreatorGalleryCard(QFrame):
         text.addWidget(self.followers)
         background, foreground = NICHE_COLORS.get(creator.niche, ("#F0F0E9", "#626258"))
         self.niche = _TagPill(creator.niche, background, foreground)
+        # v1.43.1: parent it before setVisible() - a parentless widget made visible is a top-level window, and these
+        # five pills used to blink as tiny windows over the splash while the Dashboard was being built.
+        self.niche.setParent(self)
         self.niche.PADDING = 2  # v1.40.0: slimmer tag, the tile has one more text line
         self.niche.setStyleSheet(self.niche.styleSheet() + "font-weight:600;padding:1px 8px;")
         self.niche.setVisible(bool((creator.niche or "").strip()))
