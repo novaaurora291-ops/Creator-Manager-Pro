@@ -5,6 +5,17 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [assets] Open Asset opens the asset page inside the app (in-app browser, like Creators), never the
+      system browser (v1.41.0).
+- [x] [P1] [ui] Settings > Interface size removed (automatic scale only, legacy `ui/zoom` ignored + deleted); minimum
+      window = 1680 x 960 capped to the screen's available area (v1.41.0).
+- [x] [P1] [creators] Link to Asset picker: already-linked asset greyed out "Already linked", not selectable (v1.41.0).
+- [x] [P1] [reports] All Creators / All Assets dropdown with a search box; From / To date picking by active field;
+      Top 5 Videos Link -> Video Manager (select + in-app play) (v1.41.0).
+- [ ] [P3] [videos] Top 5 Link switches Video Manager to List View (Video Details is List View only) and that view
+      mode is saved; owner to say if Grid View should open the inline player instead (v1.41.0).
+- [ ] [P3] [ui] v1.41.0 minimum size verified only with `QT_SCALE_FACTOR` emulation (2560 x 1440 screen at 100 / 125 /
+      150 / 200 %); check on a real 1920 x 1080 laptop at 125 % / 150 % Windows scaling.
 - [x] [P1] [dashboard] Platform Distribution donut: larger round ring, brand segments + seams, logos inside their
       segments, centred legend with brand underlines, one-decimal percentages; Recent Creators tiles with display
       name / @handle / followers (Subscribers for YouTube) / niche / platform badge (v1.40.0).

@@ -77,7 +77,9 @@ def asset_icon(asset_id: int | None, photos: dict, size: int = 20) -> QIcon:
 
 # ---------------------------------------------------------------------------------------------- calendar
 class MiniCalendar(QWidget):
-    """Painted month grid. A click picks the range: first click = start (and end), second click = end."""
+    """Painted month grid. v1.41.0: a click sets the ACTIVE field's day - ``target`` "from" (start) or "to" (end), the
+    field the user tapped in the popover. Picking From moves on to To; From never ends after To (picking From after
+    To moves To to that day too, picking To before From moves From) - the picked field always gets exactly the day."""
 
     rangeChanged = Signal(object, object)   # date, date (sorted)
     BASE = (42, 27, 34, 26)    # cell width / height, header, weekday row - design px (x the UI factor)
@@ -102,7 +104,7 @@ class MiniCalendar(QWidget):
         self.setFixedSize(self.CELL_W * 7, self.HEADER_H + self.WEEK_H + self.CELL_H * 6)
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt name
-        self.fit()          # follows the UI factor of the moment (window size / Interface size)
+        self.fit()          # follows the UI factor of the moment (window size / display scaling)
         super().showEvent(event)
 
     def __init__(self, parent: QWidget | None = None):
@@ -113,7 +115,7 @@ class MiniCalendar(QWidget):
         today = date.today()
         self.month = date(today.year, today.month, 1)
         self.start = self.end = today
-        self._anchor: date | None = None    # first click of a new range
+        self.target = "from"                # v1.41.0: which field a click sets ("from" / "to")
         self.hover: date | None = None
         ui_scale.set_no_scale(self, "size")   # its size follows ui_scale.px() itself
         self.fit()
@@ -121,7 +123,6 @@ class MiniCalendar(QWidget):
     # --------------------------------------------------------------- model
     def set_range(self, start: date, end: date, show: bool = True) -> None:
         self.start, self.end = sorted((start, end))
-        self._anchor = None
         if show:
             self.month = date(self.end.year, self.end.month, 1)
         self.update()
@@ -141,14 +142,24 @@ class MiniCalendar(QWidget):
         first = self.month - timedelta(days=self.month.weekday())
         return [first + timedelta(days=index) for index in range(42)]
 
+    def set_target(self, target: str, show: bool = True) -> None:
+        """v1.41.0: the field the next click sets; shows that field's month."""
+        self.target = "to" if target == "to" else "from"
+        if show:
+            day = self.end if self.target == "to" else self.start
+            self.month = date(day.year, day.month, 1)
+        self.update()
+
     def pick(self, day: date) -> None:
-        if self._anchor is None:
-            self._anchor = day
-            self.start = self.end = day
+        if self.target == "to":
+            self.end = day
+            if day < self.start:
+                self.start = day
         else:
-            self.start, self.end = sorted((self._anchor, day))
-            self._anchor = None
-        if day.month != self.month.month:
+            self.start = day
+            if day > self.end:
+                self.end = day
+        if day.month != self.month.month or day.year != self.month.year:
             self.month = date(day.year, day.month, 1)
         self.update()
         self.rangeChanged.emit(self.start, self.end)
@@ -201,7 +212,6 @@ class MiniCalendar(QWidget):
                 self.start, self.end = sorted((self.start, day))
             else:
                 self.start = self.end = day
-            self._anchor = None
             self.month = date(day.year, day.month, 1)
             self.update()
             self.rangeChanged.emit(self.start, self.end)
@@ -265,6 +275,7 @@ class DateField(QLineEdit):
     ``dateChanged`` and switches the popover to Custom Range; an invalid entry snaps back to the last valid date."""
 
     dateChanged = Signal(QDate)
+    activated = Signal()     # v1.41.0: the user tapped / focused this field -> the calendar sets this field
     FORMAT = "d MMM yyyy"
 
     def __init__(self, parent: QWidget | None = None):
@@ -274,6 +285,24 @@ class DateField(QLineEdit):
         self._date = QDate.currentDate()
         self.setText(self._date.toString(self.FORMAT))
         self.editingFinished.connect(self._parse)
+        self.setProperty("active", "false")
+
+    def set_active(self, active: bool) -> None:
+        value = "true" if active else "false"
+        if self.property("active") != value:
+            self.setProperty("active", value)
+            self.style().unpolish(self)
+            self.style().polish(self)
+            self.update()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
+        super().mousePressEvent(event)
+        self.activated.emit()
+
+    def focusInEvent(self, event) -> None:  # noqa: N802 - Qt name
+        super().focusInEvent(event)
+        if event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason):
+            self.activated.emit()
 
     def date(self) -> QDate:
         return QDate(self._date)
@@ -362,6 +391,7 @@ class DateRangePopover(QFrame):
         self.calendar = MiniCalendar()
         self.calendar.rangeChanged.connect(self._calendar_changed)
         right.addWidget(self.calendar, 0, Qt.AlignmentFlag.AlignHCenter)
+        right.addStretch(1)   # v1.41.0: spare height under the calendar, captions stay right on their fields
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         self.cancel_button = QPushButton("Cancel")
@@ -376,8 +406,12 @@ class DateRangePopover(QFrame):
         self.apply_button.clicked.connect(self.apply)
         right.addLayout(buttons)
         outer.addLayout(right)
-        self.from_edit.dateChanged.connect(self._fields_changed)
-        self.to_edit.dateChanged.connect(self._fields_changed)
+        self.from_edit.dateChanged.connect(lambda _d: self._fields_changed("from"))
+        self.to_edit.dateChanged.connect(lambda _d: self._fields_changed("to"))
+        # v1.41.0: tap From -> calendar clicks set From; tap To -> they set To (the active field is highlighted)
+        self.from_edit.activated.connect(lambda: self.set_target("from"))
+        self.to_edit.activated.connect(lambda: self.set_target("to"))
+        self.set_target("from", show=False)
 
     def _date_field(self) -> QLineEdit:
         edit = DateField(self)
@@ -385,6 +419,16 @@ class DateRangePopover(QFrame):
         return edit
 
     # --------------------------------------------------------------- state
+    @property
+    def target(self) -> str:
+        return self.calendar.target
+
+    def set_target(self, target: str, show: bool = True) -> None:
+        """v1.41.0: which field the next calendar click sets ("from" / "to"); that field is highlighted."""
+        self.calendar.set_target(target, show)
+        self.from_edit.set_active(self.calendar.target == "from")
+        self.to_edit.set_active(self.calendar.target == "to")
+
     def range(self) -> tuple[date, date]:
         return self.calendar.start, self.calendar.end
 
@@ -425,14 +469,21 @@ class DateRangePopover(QFrame):
         finally:
             self._syncing = False
         self._to_custom()
+        if self.calendar.target == "from":
+            self.set_target("to", show=False)   # v1.41.0: From picked -> the next click sets To
 
-    def _fields_changed(self, *_args) -> None:
+    def _fields_changed(self, changed: str = "") -> None:
+        """A typed From / To: the typed field keeps its day; the other follows only when From would end after To."""
         if self._syncing:
             return
         first, last = self.from_edit.date().toPython(), self.to_edit.date().toPython()
+        if first > last:
+            first, last = (first, first) if changed != "to" else (last, last)
         self._syncing = True
         try:
             self.calendar.set_range(first, last)
+            self.from_edit.setDate(QDate(first.year, first.month, first.day))
+            self.to_edit.setDate(QDate(last.year, last.month, last.day))
         finally:
             self._syncing = False
         self._to_custom()
@@ -442,6 +493,7 @@ class DateRangePopover(QFrame):
         """Show anchored under ``anchor`` (above it without room below), inside the app window."""
         self.anchor = anchor
         self.set_state(preset, start, end)
+        self.set_target("from", show=False)   # v1.41.0: a fresh open starts with From
         self.adjustSize()
         self._place()
         self.show()

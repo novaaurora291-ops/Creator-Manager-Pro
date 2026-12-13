@@ -283,7 +283,9 @@ class CreatorSelectionTests(unittest.TestCase):
                          "@ali.reels, @sana.style, @techwithhamza")
         with self._pick(self.daily.id):
             self.assertEqual(page.link_to_asset("@ali.reels"), 0)
-        self.assertIn("Already linked", page.link_notice.text())
+        # v1.41.0: the asset @ali.reels is already linked to is greyed out in the picker and can't be chosen
+        self.assertTrue(self.picker.rows[self.daily.id].linked)
+        self.assertIsNone(self.picker.chosen_id())
         fresh = LibraryStore(self.tmp / "creators.db")  # simulated restart
         self.assertEqual(fresh.get_asset(self.daily.id).linked_creators, "@ali.reels, @sana.style, @techwithhamza")
 

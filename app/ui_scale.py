@@ -1,11 +1,12 @@
-"""v1.30.0 shared UI scale: design tokens, fluid base font, HiDPI setup, grid / side-panel maths and a runtime zoom.
+"""v1.30.0 shared UI scale: design tokens, fluid base font, HiDPI setup, grid / side-panel maths (automatic, no user zoom).
 
 How it works
 ------------
 * Every size in ``theme.qss`` and in widget code is a *design pixel* at the 13 px base font ("1rem").
 * The base font follows the window like CSS ``clamp(13px, 0.85vw, 18px)``: ``fluid_font_px(window_width)``.
-  ``scale_factor()`` turns it into one factor (times the user's Settings > "Interface size" zoom), quantised
-  to 0.05 steps so resizing only re-styles when the step really changes.
+  ``scale_factor()`` turns it into one factor, quantised to 0.05 steps so resizing only re-styles when the step
+  really changes. (v1.41.0: the Settings > "Interface size" zoom is gone - the factor is always automatic; a zoom
+  value saved by an older version is ignored and removed, see ``load_zoom``.)
 * v1.34.0 "Auto (fits window)" also follows the window HEIGHT: the factor is capped at
   ``window_height / FIT_HEIGHT`` (floored to a step), so the design canvas is never shorter than ~1000 design px
   and the pages (laid out to fit that canvas) fit a maximized window instead of being blown up by the width alone
@@ -42,8 +43,7 @@ MIN_FACTOR = 0.85
 MAX_FACTOR = 1.75
 FIT_HEIGHT = 1000            # v1.34.0: design window height every page is laid out to fit (maximized)
 MIN_FIT_FACTOR = 0.7         # lowest factor the height cap may pick (only on 125 %+ screens, see fit_floor)
-ZOOM_CHOICES = (("Auto (fits window)", 1.0), ("Smaller (90%)", 0.9), ("Larger (110%)", 1.1), ("Largest (125%)", 1.25))
-ZOOM_SETTING_KEY = "ui/zoom"
+ZOOM_SETTING_KEY = "ui/zoom"  # v1.41.0: legacy (Interface size removed); a stored value is ignored and deleted
 QWIDGETSIZE_MAX = 16777215
 NO_SCALE_PROPERTY = "cmpNoScale"
 SCOPE_PROPERTY = "cmpScaleScope"
@@ -138,6 +138,21 @@ def side_panel_width(content_width: int, minimum: int, maximum: int, fraction: f
     if min_main and content_width - width < min_main:
         width = max(minimum, content_width - min_main)
     return width
+
+
+# v1.41.0: the app's default design window size is also its minimum (the layouts are designed for it and lose their
+# alignment below it); it may grow freely. Capped to the screen's available area so it always fits on screen
+# (e.g. 1920x1080 at 125 % = 1536x~824 logical px, at 150 % = 1280x~688).
+DESIGN_WINDOW_SIZE = (1680, 960)
+
+
+def minimum_window_size(available: tuple[int, int] | None = None,
+                        design: tuple[int, int] = DESIGN_WINDOW_SIZE) -> tuple[int, int]:
+    """The main window's minimum size: the design size, capped to the screen's ``available`` (w, h) when given."""
+    width, height = design
+    if available and available[0] > 0 and available[1] > 0:
+        width, height = min(width, int(available[0])), min(height, int(available[1]))
+    return int(width), int(height)
 
 
 @dataclass(frozen=True)
@@ -279,17 +294,16 @@ def _settings():
 
 
 def load_zoom() -> float:
+    """v1.41.0: always 1.0 (automatic). Settings > Interface size was removed; a value an older version saved
+    under ``ZOOM_SETTING_KEY`` is ignored and removed (any type, even a broken one), so old settings never crash."""
     try:
-        value = float(_settings().value(ZOOM_SETTING_KEY, 1.0))
-    except (TypeError, ValueError):
-        value = 1.0
-    return value if value in {zoom for _label, zoom in ZOOM_CHOICES} else 1.0
-
-
-def save_zoom(value: float) -> None:
-    settings = _settings()
-    settings.setValue(ZOOM_SETTING_KEY, float(value))
-    settings.sync()
+        settings = _settings()
+        if settings.contains(ZOOM_SETTING_KEY):
+            settings.remove(ZOOM_SETTING_KEY)
+            settings.sync()
+    except Exception:  # noqa: BLE001 - a broken settings store must never block startup
+        pass
+    return 1.0
 
 
 def _read_stamp(obj) -> dict:
@@ -329,12 +343,6 @@ def register_scope(widget) -> None:
     """Give ``widget`` (header, left nav, a page) its own copy of the scaled QSS (no-op without a scaler)."""
     if _scaler is not None:
         _scaler.register_scope(widget)
-
-
-def set_user_zoom(value: float) -> None:
-    save_zoom(value)
-    if _scaler is not None:
-        _scaler.set_zoom(value)
 
 
 def install(app, base_qss: str, window_width: int = 1680, zoom: float | None = None, debounce_ms: int = 180,

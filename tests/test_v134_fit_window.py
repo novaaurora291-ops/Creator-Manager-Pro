@@ -140,10 +140,8 @@ class FitWindowPageTests(unittest.TestCase):
             self.app.processEvents()
         bar = settings.tab_bar
         centers = {button.mapTo(bar, button.rect().center()).y() for button in settings.settings_tabs.values()}
-        centers.add(settings.ui_scale_combo.mapTo(bar, settings.ui_scale_combo.rect().center()).y())
-        self.assertLessEqual(max(centers) - min(centers), 1)  # tabs + Interface size aligned in one row
-        combo = settings.ui_scale_combo
-        self.assertGreaterEqual(combo.width(), combo.fontMetrics().horizontalAdvance("Auto (fits window)") + 20)
+        self.assertLessEqual(max(centers) - min(centers), 1)  # tabs aligned in one row
+        self.assertFalse(hasattr(settings, "ui_scale_combo"))   # v1.41.0: Interface size removed
         self.assertEqual(settings.gemini_bar._layout_mode, "two-rows")
         self.assertEqual(settings.platform_section._columns, 2)  # 2 x 2 platform accounts
 

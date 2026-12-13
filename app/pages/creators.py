@@ -749,7 +749,8 @@ class CreatorsPage(QWidget):
             records = self.library_store().list_assets()
         except Exception:
             records = []
-        dialog = AssetPickerDialog(records, len(creators), self)
+        # v1.41.0: assets the creator(s) are already linked to are greyed out ("Already linked") and can't be picked
+        dialog = AssetPickerDialog(records, len(creators), self, handles=[creator.username for creator in creators])
         self.last_asset_picker = dialog
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.chosen_id() is None:
             return 0

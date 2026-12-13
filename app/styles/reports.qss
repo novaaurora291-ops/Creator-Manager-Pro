@@ -36,6 +36,26 @@ QComboBox#RptPresetCombo { padding-left: 46px; font-size: 15px; }
 QComboBox#RptCombo:hover, QComboBox#RptPresetCombo:hover { border-color: #C9DE9E; }
 QComboBox#RptCombo::drop-down, QComboBox#RptPresetCombo::drop-down { border: none; width: 30px; }
 QComboBox#RptCombo::down-arrow, QComboBox#RptPresetCombo::down-arrow { width: 0px; height: 0px; image: none; }
+/* v1.41.0: searchable All Creators / All Assets dropdown (search box on top of the list) */
+QFrame#RptComboPopup {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 10px;
+}
+QLineEdit#RptComboSearch {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 8px;
+    padding: 4px 8px 4px 4px;
+    font-size: 14px;
+    color: #171717;
+}
+QLineEdit#RptComboSearch:focus { border-color: #B6D878; }
+QListView#RptComboList { background: #FFFFFF; border: none; padding: 0px; outline: 0; font-size: 14px; }
+QListView#RptComboList::item { min-height: 30px; padding: 2px 8px; color: #171717; border-radius: 6px; }
+QListView#RptComboList::item:hover { background: #F4FBE3; color: #171717; }
+QListView#RptComboList::item:selected { background: #E8FFB0; color: #171717; }
+QLabel#RptComboEmpty { font-size: 13px; color: #77776F; padding: 10px; }
 QPushButton#RptExportButton {
     background: #D7FF4A;
     border: 1px solid #CDEE45;
@@ -99,6 +119,8 @@ QLineEdit#RptDateEdit {
     color: #171717;
 }
 QLineEdit#RptDateEdit:focus { border-color: #B6D878; }
+/* v1.41.0: the field the calendar sets now (tap From / To to switch) */
+QLineEdit#RptDateEdit[active="true"] { border-color: #9CCB3B; background: #F7FDE8; font-weight: 600; }
 QPushButton#RptDateCancel {
     background: #FFFFFF;
     border: 1px solid #E3E3DC;

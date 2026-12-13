@@ -128,8 +128,9 @@ tests/test_v124_video_media.py  Thumbnails (local frame, cache, remote mocked, P
 
 ## 3.1 Responsive / HiDPI scale (v1.30.0)
 - `app/ui_scale.py`: every size in `theme.qss` and widget code is a design px at a 13 px base font. `UiScaler`
-  (installed in `main.py`) turns the main window width into one factor - CSS `clamp(13px, 0.85vw, 18px)` / 13 x the
-  Settings > Interface size zoom (QSettings `ui/zoom`), quantised to 0.05, clamped 0.85-1.75 - and, debounced, applies
+  (installed in `main.py`) turns the main window width into one factor - CSS `clamp(13px, 0.85vw, 18px)` / 13, capped
+  by the window height (v1.34.0), quantised to 0.05, clamped 0.85-1.75 (v1.41.0: no user zoom any more - Settings >
+  Interface size was removed, a legacy QSettings `ui/zoom` is ignored and deleted) - and, debounced, applies
   scaled QSS to the header / nav / pages and scales fixed / min / max sizes, icon sizes, margins and spacing from each
   widget's remembered design values.
 - Windows DPI is Qt's job: `configure_high_dpi()` (high-DPI, PassThrough rounding; `CMP_DPI_ROUNDING=floor` = old
@@ -137,7 +138,8 @@ tests/test_v124_video_media.py  Thumbnails (local frame, cache, remote mocked, P
 - Page rules: breakpoints on `design_width(real)`, sizes set in code with `px(design)`, hand-sized widgets marked
   `set_no_scale(widget)`, grids with `grid_columns()`, Details panels with `details_width()` / `side_panel_width()`.
   Pages may expose `apply_ui_scale()`; `MainWindow._on_ui_scale_changed` re-runs every page layout.
-- Minimum window 900 x 640 (must stay clip-free; My Assets wraps chips 2 x 2, stacks the search and scrolls its summary
+- v1.41.0: minimum window = the default design size 1680 x 960 (`ui_scale.minimum_window_size`), capped to the
+  screen's available area. Older note: minimum window 900 x 640 (must stay clip-free; My Assets wraps chips 2 x 2, stacks the search and scrolls its summary
   cards when the list column is narrow).
 
 ## 4. Navigation

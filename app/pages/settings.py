@@ -2,7 +2,6 @@ from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QCursor, QFontMetrics
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -75,12 +74,12 @@ class PlatformSection(Card):
 
 
 class SettingsTabBar(QWidget):
-    """v1.34.0: the Settings tabs and the Interface size control in one aligned row; in a narrow window the
-    control moves to its own row and the tabs wrap onto as many rows as they need (no clipping, no scrollbar)."""
+    """v1.34.0: the Settings tabs in one aligned row; in a narrow window the tabs wrap onto as many rows as they need
+    (no clipping, no scrollbar). v1.41.0: the Interface size control is gone, ``trailing`` is optional (None)."""
 
     SPACING = 7  # design px
 
-    def __init__(self, tabs: list[QPushButton], trailing: QWidget, parent: QWidget | None = None):
+    def __init__(self, tabs: list[QPushButton], trailing: QWidget | None = None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("SettingsTabBar")
         ui_scale.set_no_scale(self)  # rows / spacing are rebuilt here with ui_scale.px(); the buttons scale themselves
@@ -88,7 +87,7 @@ class SettingsTabBar(QWidget):
         self.trailing = trailing
         self.rows_layout = QVBoxLayout(self)
         self.rows_layout.setContentsMargins(0, 0, 0, 0)
-        for widget in (*tabs, trailing):
+        for widget in (*tabs, *([trailing] if trailing is not None else [])):
             widget.setParent(self)
         for button in tabs:  # design px (built at the design size); ui_scale scales it with the button
             button.ensurePolished()  # theme.qss font before measuring
@@ -102,9 +101,10 @@ class SettingsTabBar(QWidget):
     def rows_for(self, width: int) -> list[list[QWidget]]:
         spacing = ui_scale.px(self.SPACING)
         widths = [max(button.minimumWidth(), button.sizeHint().width()) for button in self.tabs]
-        trailing = self.trailing.sizeHint().width()
+        extra = [self.trailing] if self.trailing is not None else []
+        trailing = self.trailing.sizeHint().width() if self.trailing is not None else 0
         if sum(widths) + spacing * len(widths) + trailing <= width:
-            return [[*self.tabs, self.trailing]]
+            return [[*self.tabs, *extra]]
         rows, row, used = [], [], 0
         for button, w in zip(self.tabs, widths):
             if row and used + spacing + w > width:
@@ -113,7 +113,8 @@ class SettingsTabBar(QWidget):
             row.append(button)
             used += (spacing if used else 0) + w
         rows.append(row)
-        rows.append([self.trailing])
+        if extra:
+            rows.append(extra)
         return rows
 
     def reflow(self, force: bool = False) -> None:
@@ -139,7 +140,7 @@ class SettingsTabBar(QWidget):
                 if widget is self.trailing:
                     line.addStretch(1)
                 line.addWidget(widget, alignment=Qt.AlignmentFlag.AlignVCenter)
-            if self.trailing not in row:
+            if self.trailing is None or self.trailing not in row:
                 line.addStretch(1)
             self.rows_layout.addLayout(line)
             self._rows.append(line)
@@ -176,8 +177,8 @@ class SettingsPage(QWidget):
         self.outer_layout.addStretch(1)
 
     def _build_tabs(self) -> None:
-        """Settings tabs + Interface size in one row (v1.34.0: no horizontal scroll - they wrap onto more rows in a
-        narrow window, see ``SettingsTabBar``)."""
+        """Settings tabs in one row (v1.34.0: no horizontal scroll - they wrap onto more rows in a narrow window, see
+        ``SettingsTabBar``). v1.41.0: the Interface size control was removed (the UI scale is always automatic)."""
         group = QButtonGroup(self)
         group.setExclusive(True)
         tabs = (
@@ -204,42 +205,8 @@ class SettingsPage(QWidget):
             group.addButton(button)
             self.settings_tabs[label] = button
             buttons.append(button)
-        self.tab_bar = SettingsTabBar(buttons, self._build_ui_scale_control())
+        self.tab_bar = SettingsTabBar(buttons)
         self.outer_layout.addWidget(self.tab_bar)
-
-    def _build_ui_scale_control(self) -> QWidget:
-        """v1.30.0: Settings > Interface size (zoom on top of the automatic, window-width based scale)."""
-        box = QWidget()
-        box.setObjectName("UiScaleControl")
-        row = QHBoxLayout(box)
-        row.setContentsMargins(8, 0, 0, 0)
-        row.setSpacing(8)
-        label = QLabel("Interface size")
-        label.setObjectName("MutedText")
-        row.addWidget(label)
-        self.ui_scale_combo = QComboBox()
-        self.ui_scale_combo.setObjectName("FilterComboBox")
-        self.ui_scale_combo.setToolTip(
-            "Auto: text and controls follow the window size (width and height, so a maximized window fits"
-            " without scrolling) and Windows display scaling;"
-            " pick a size to make everything smaller or larger on top of that."
-        )
-        current = ui_scale.load_zoom()
-        for text, zoom in ui_scale.ZOOM_CHOICES:
-            self.ui_scale_combo.addItem(text, zoom)
-            if abs(zoom - current) < 1e-6:
-                self.ui_scale_combo.setCurrentIndex(self.ui_scale_combo.count() - 1)
-        self.ui_scale_combo.setFixedHeight(34)
-        # v1.34.0: wide enough for the longest choice + the chevron (was clipped next to the arrow)
-        self.ui_scale_combo.ensurePolished()
-        metrics = self.ui_scale_combo.fontMetrics()
-        longest = max(metrics.horizontalAdvance(text) for text, _zoom in ui_scale.ZOOM_CHOICES)
-        self.ui_scale_combo.setMinimumWidth(int(longest / max(ui_scale.current_factor(), 0.1)) + 52)
-        self.ui_scale_combo.currentIndexChanged.connect(
-            lambda index: ui_scale.set_user_zoom(float(self.ui_scale_combo.itemData(index)))
-        )
-        row.addWidget(self.ui_scale_combo)
-        return box
 
     def apply_ui_scale(self, _width: int = 0) -> None:
         """v1.30.0: the shared UI factor changed - re-pick the platform card columns for the new design width."""

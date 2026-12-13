@@ -180,12 +180,14 @@ class ScalerTests(unittest.TestCase):
         self._resize(1366, 768)
         self.assertEqual(ui_scale.current_factor(), 1.0)
 
-    def test_user_zoom_multiplies(self):
-        ui_scale.set_user_zoom(1.25)
-        self._settle()
-        self.assertEqual(ui_scale.current_factor(), 1.25)
-        self.assertEqual(ui_scale.load_zoom(), 1.25)
-        ui_scale.set_user_zoom(1.0)
+    def test_saved_zoom_is_ignored(self):
+        """v1.41.0: Settings > Interface size is gone - a zoom an older version saved is ignored (and removed)."""
+        settings = ui_scale._settings()
+        settings.setValue(ui_scale.ZOOM_SETTING_KEY, 1.25)
+        settings.sync()
+        self.assertEqual(ui_scale.load_zoom(), 1.0)
+        self.assertFalse(ui_scale._settings().contains(ui_scale.ZOOM_SETTING_KEY))
+        self.assertFalse(hasattr(ui_scale, "set_user_zoom"))
         self._settle()
         self.assertEqual(ui_scale.current_factor(), 1.0)
 
@@ -277,8 +279,7 @@ class ScalerTests(unittest.TestCase):
             self._resize(width, 1000)
             settings.apply_ui_scale()
             self.assertIn(settings.platform_section._columns, (1, 2, 4))
-        self.assertTrue(hasattr(settings, "ui_scale_combo"))
-        self.assertEqual(settings.ui_scale_combo.count(), len(ui_scale.ZOOM_CHOICES))
+        self.assertFalse(hasattr(settings, "ui_scale_combo"))   # v1.41.0: Interface size removed
 
     def test_key_controls_are_not_clipped(self):
         failures = []

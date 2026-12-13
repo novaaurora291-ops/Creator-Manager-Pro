@@ -3,7 +3,61 @@
 
 # CHANGELOG.md
 
-All notable changes. Newest first. Format: `## [1.40.0] - 2026-12-13 - Dashboard: platform donut with in-ring logos, richer Recent Creators
+All notable changes. Newest first. Format: `## [1.41.0] - 2026-12-13 - In-app Open Asset, no Interface size, minimum window, Link Asset guard, Reports search / dates / Top 5
+### Changed (owner voice note, 6 items)
+- My Assets > Asset Details "Open Asset" (and the card right-click "Open Asset") opens the asset's page INSIDE the
+  app, never the system browser: the same `ProfileBrowserPanel` (WebView2 + saved platform session, Refresh, URL bar)
+  Creators uses for "Open Creator Page", shown in place of the asset grid (`AssetsPage.center_stack`) with the Asset
+  Details panel kept on the right; "Back to Assets" stops the page and restores the grid; deleting the open asset
+  closes its page. URL from `app.widgets.assets.asset_target(asset)` (platform + handle, YouTube channel id fallback,
+  error card when there is no valid page). `open_asset_url` / `QDesktopServices` removed from the asset code.
+  `ProfileBrowserPanel(back_text=, loading_text=)` (defaults unchanged for Creators).
+- Settings: the "Interface size" control is gone (`SettingsPage.ui_scale_combo`, `ui_scale.ZOOM_CHOICES`,
+  `set_user_zoom`, `save_zoom` removed). The scale is always automatic (fluid width + window-height fit + Windows
+  scaling). A zoom saved by an older version under QSettings `ui/zoom` is ignored and deleted by `load_zoom()`
+  (any value, even a broken one - old settings can't crash). `SettingsTabBar(tabs, trailing=None)`.
+- Main window minimum size = the default design size **1680 x 960** (`ui_scale.DESIGN_WINDOW_SIZE`,
+  `minimum_window_size(available)`), capped to the screen's available area so it always fits on screen (2560x1440 at
+  150 % -> 1680 x 933; 1920x1080 at 125 % -> 1536 x ~824, at 150 % -> 1280 x ~688); re-capped when the window moves to
+  another screen. The window starts at that size, centred in the available area, and may grow freely (was min
+  900 x 640, start 1680 x 960).
+- Creators > right-click > Link to Asset: an asset the creator (every target creator, for a group) is already linked
+  to is greyed out (50 % opacity, grey row, "Already linked" instead of "N linked", tooltip) and can't be chosen
+  (click, double-click, Link button). `AssetPickerDialog(records, count, parent, handles=())`,
+  `AssetPickRow.set_linked`, `already_linked(asset, handles)`, `linked_ids()`. Reverse direction (My Assets > Link
+  Creator = Manage Linked Creators) already shows linked creators as "Linked" with Unlink only and "Link Selected"
+  skips them - unchanged, now covered by a test.
+- Reports "All Creators" / "All Assets": the dropdown has a search box at the top that filters the list as you type
+  (case-insensitive, "@" optional, "All ..." row kept on top, avatars / pictures kept, "No matches", the list shrinks
+  to the matches). Up / Down / PageUp / PageDown move, Enter picks, Esc closes, a click picks; a pick applies the
+  report filter like before. `app.widgets.reports.SearchableCombo` / `ComboSearchPopup` / `ComboFilterModel`;
+  styles in `reports.qss` (`RptComboPopup`, `RptComboSearch`, `RptComboList`, `RptComboEmpty`).
+- Reports date popover From / To: tapping From makes calendar clicks set From (it then moves on to To), tapping To
+  makes them set To; the active field is highlighted (lime border). The picked field always gets exactly that day;
+  picking From after To moves To with it, picking To before From moves From (same for typed dates). A fresh open
+  starts on From. `MiniCalendar.target` / `set_target`, `DateRangePopover.set_target`, `DateField.activated` (replaces
+  the old first-click / second-click anchor that mixed the two up). Captions sit right on their fields.
+- Reports > Top 5 Videos > Link ("Open" with a play icon): never the system browser - `ReportsPage.openVideoRequested`
+  -> `MainWindow.open_video(id)` -> Video Manager `VideosPage.show_saved_video(id)`: List View, filters / search /
+  tab cleared only when they hide the video, its page, row selected, Video Details open and the video playing in the
+  in-app player (after the page is on screen). Unknown video -> short notice.
+### Tests
+- New: `tests/test_v146_asset_browser.py` (8), `test_v146_window_size.py` (10), `test_v146_link_asset_picker.py` (7),
+  `test_v146_reports.py` (13). Updated: `test_v130_responsive.py` (saved zoom ignored, no Interface size),
+  `test_v134_fit_window.py` (tab row without the combo), `test_v141_reports.py` (From then To),
+  `test_creator_selection.py` (already-linked asset refused in the picker).
+- Runs (offscreen, temp data dir, one module per process, final code): smoke 31, creator_picker 11, v123 11, v127 12,
+  dashboard_layout 4, v130_responsive 19, v134_fit_window 7, v135 11, v136 15, v137 14, v138 20, v139 9, v140 7,
+  v141_icons 16, v141_popups 18, v141_reports 14, v142 5, v143 6, v144 4, v145 14, v146_asset_browser 8,
+  v146_window_size 10, v146_link_asset_picker 7, v146_reports 13, creator_selection 11, reports 12, v126 10,
+  link_creators 9, link_manage 8, assets_multiselect 9, v125 12, v133 7, platform_accounts 18 - all OK; v124_video_media
+  14 with 1 failure that also fails on 57e5ef7 (`test_failed_resolution_shows_message_and_reel_fallback`, not touched).
+  396 tests in 34 modules.
+- Real-window check (outside the repo, `E:\ToolProjects\cmp_verify\verify146.py`, temp data dir, app widgets only,
+  WebView2 page captured with PrintWindow of the app's own HWND): 100 % / 125 % / 150 % maximized and 200 % restored,
+  scaling emulated with `QT_SCALE_FACTOR`.
+
+## [1.40.0] - 2026-12-13 - Dashboard: platform donut with in-ring logos, richer Recent Creators
 ### Changed (owner mockup V3)
 - Platform Distribution: a larger round donut on the left of the card (centred in the left ~38 %, ~122-171 px at
   100 %), brand-coloured segments (Instagram pink-purple-orange gradient, Facebook blue, YouTube red, TikTok black,

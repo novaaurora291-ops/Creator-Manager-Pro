@@ -637,18 +637,43 @@ class AssetPickRow(QFrame):
         count = len(asset.creators)
         self.count_label = QLabel(f"{count} linked")
         self.count_label.setObjectName("AssetPickCount")
-        self.count_label.setFixedWidth(70)
+        self.count_label.setFixedWidth(104)   # v1.41.0: room for "Already linked" (same width on every row)
         self.count_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(self.count_label)
 
+        self.linked = False
+
+    def set_linked(self, linked: bool) -> None:
+        """v1.41.0: the target creator(s) are already linked to this asset -> greyed out, "Already linked", can't be
+        chosen (click / double-click do nothing)."""
+        self.linked = bool(linked)
+        self.setEnabled(not self.linked)
+        self.setCursor(QCursor(Qt.CursorShape.ArrowCursor if self.linked else Qt.CursorShape.PointingHandCursor))
+        self.count_label.setText("Already linked" if self.linked else f"{len(self.asset.creators)} linked")
+        self.setToolTip("This creator is already linked to this asset" if self.linked else "")
+        for widget in (self, self.count_label):
+            widget.setProperty("linked", "true" if self.linked else "false")
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+        effect = None
+        if self.linked:
+            from PySide6.QtWidgets import QGraphicsOpacityEffect
+
+            effect = QGraphicsOpacityEffect(self)
+            effect.setOpacity(0.5)
+        self.setGraphicsEffect(effect)
+
     def set_checked(self, checked: bool) -> None:
-        value = "true" if checked else "false"
+        value = "true" if checked and not self.linked else "false"
         if self.property("checked") != value:
             self.setProperty("checked", value)
             self.style().unpolish(self)
             self.style().polish(self)
 
     def mouseReleaseEvent(self, event) -> None:
+        if self.linked:
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
             self.chosen.emit(self.store_id)
             event.accept()
@@ -656,6 +681,9 @@ class AssetPickRow(QFrame):
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:
+        if self.linked:
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             self.activated.emit(self.store_id)
             event.accept()
@@ -663,15 +691,28 @@ class AssetPickRow(QFrame):
         super().mouseDoubleClickEvent(event)
 
 
-class AssetPickerDialog(QDialog):
-    """Choose one saved asset (My Assets) to link `count` creators to. `records` = library_store AssetRecords."""
+def _handle_key(handle) -> str:
+    return str(handle or "").strip().lstrip("@").strip().lower()
 
-    def __init__(self, records, count: int, parent: QWidget | None = None):
+
+def already_linked(asset: Asset, handles) -> bool:
+    """v1.41.0: every one of ``handles`` (the creators being linked) is already linked to ``asset`` (any case / @)."""
+    keys = {_handle_key(h) for h in handles or () if _handle_key(h)}
+    return bool(keys) and keys <= {_handle_key(h) for h in asset.creators}
+
+
+class AssetPickerDialog(QDialog):
+    """Choose one saved asset (My Assets) to link `count` creators to. `records` = library_store AssetRecords.
+    v1.41.0: ``handles`` = the creators being linked; an asset they are all already linked to is greyed out with
+    "Already linked" and can't be chosen."""
+
+    def __init__(self, records, count: int, parent: QWidget | None = None, handles=()):
         super().__init__(parent)
         from app.services.asset_import import asset_from_record
 
         self.assets = [asset_from_record(record) for record in reversed(list(records))]  # newest first
         self.count = count
+        self.handles = tuple(handles or ())
         self._chosen: int | None = None
         self.rows: dict[int, AssetPickRow] = {}
         self.setObjectName("LinkCreatorsDialog")
@@ -715,6 +756,7 @@ class AssetPickerDialog(QDialog):
         self.list_layout.setSpacing(0)
         for asset in self.assets:
             row = AssetPickRow(asset)
+            row.set_linked(already_linked(asset, self.handles))
             row.chosen.connect(self.choose)
             row.activated.connect(self._activate)
             self.rows[asset.store_id] = row
@@ -763,8 +805,12 @@ class AssetPickerDialog(QDialog):
         self.empty.setVisible(shown == 0)
         self._refresh()
 
+    def linked_ids(self) -> list[int]:
+        return [sid for sid, row in self.rows.items() if row.linked]
+
     def choose(self, store_id: int) -> None:
-        self._chosen = store_id if store_id in self.rows else None
+        row = self.rows.get(store_id)
+        self._chosen = store_id if row is not None and not row.linked else None
         self._refresh()
 
     def _activate(self, store_id: int) -> None:
@@ -780,7 +826,7 @@ class AssetPickerDialog(QDialog):
         self.link_button.setEnabled(self._chosen is not None)
 
     def accept(self) -> None:
-        if self._chosen is not None:
+        if self._chosen is not None and not self.rows[self._chosen].linked:
             super().accept()
 
 

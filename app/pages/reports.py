@@ -60,6 +60,7 @@ from app.widgets.reports import (
     EmptyState,
     OpenLinkButton,
     ReflowGrid,
+    SearchableCombo,
     StatusPill,
     StatusTile,
     SummaryCard,
@@ -113,6 +114,7 @@ class SyncHistoryDialog(QDialog):
 
 class ReportsPage(QWidget):
     navigateRequested = Signal(str)
+    openVideoRequested = Signal(int)   # v1.41.0: Top 5 Videos > Link -> MainWindow shows it in Video Manager (saved id)
 
     def __init__(self, store: LibraryStore | None = None, parent: QWidget | None = None):
         super().__init__(parent)
@@ -232,8 +234,9 @@ class ReportsPage(QWidget):
         self.filter_layout.setVerticalSpacing(10)
         self.platform_combo = ChevronCombo()
         install_value_icons(self.platform_combo, "platform", 20)   # v1.39.0: layers + brand logos (refilled later)
-        self.creator_combo = ChevronCombo()
-        self.asset_combo = ChevronCombo()
+        # v1.41.0: All Creators / All Assets dropdowns have a search box on top that filters the list as you type
+        self.creator_combo = SearchableCombo("Search creators")
+        self.asset_combo = SearchableCombo("Search assets")
         for combo in (self.platform_combo, self.creator_combo, self.asset_combo):
             combo.setIconSize(QSize(20, 20))   # v1.39.0: the picked option's logo / avatar shows in the closed field
             combo.setFixedHeight(40)
@@ -467,9 +470,15 @@ class ReportsPage(QWidget):
             creator.setObjectName("RptTableText")
             rows.append([str(index), ReportVideoThumb(video), title, creator,   # v1.39.0: real cached thumbnail
                          platform_cell(video.platform, show_name=False), format_count(video.views),
-                         format_count(video.likes), OpenLinkButton(video.url)])
+                         format_count(video.likes), self._video_link(video)])
         table.set_rows(rows)
         self._swap(self.videos_holder, table)
+
+    def _video_link(self, video) -> OpenLinkButton:
+        """v1.41.0: the Link column opens the video inside the app (Video Manager), never the system browser."""
+        button = OpenLinkButton(video.url, video_id=getattr(video, "id", None))
+        button.openRequested.connect(self.openVideoRequested)
+        return button
 
     def _update_earnings(self) -> None:
         earnings = self.report.earnings

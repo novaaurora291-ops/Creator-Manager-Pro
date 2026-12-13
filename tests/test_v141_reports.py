@@ -168,8 +168,8 @@ class DatePopoverTests(unittest.TestCase):
     def test_custom_range_in_the_same_popover(self):
         self.popover.open_for(self.top, "Last 30 Days", date(2026, 11, 13), date(2026, 12, 12))
         self.popover.calendar.set_range(date(2026, 12, 1), date(2026, 12, 1))
+        self.popover.calendar.pick(date(2026, 12, 3))   # v1.41.0: From first (active field), then To
         self.popover.calendar.pick(date(2026, 12, 9))
-        self.popover.calendar.pick(date(2026, 12, 3))
         self.assertEqual(self.popover.preset, "Custom")
         self.assertTrue(self.popover.preset_buttons["Custom"].isChecked())
         self.assertEqual(self.popover.range(), (date(2026, 12, 3), date(2026, 12, 9)))

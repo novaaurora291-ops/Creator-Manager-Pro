@@ -1009,6 +1009,38 @@ class VideosPage(QWidget):
         if self.details.video is not None and self.details.video.identifier == identifier:
             self.details.play_inline()
 
+    def show_saved_video(self, saved_id: int, play: bool = True) -> bool:
+        """v1.41.0 Reports > Top 5 Videos > Link: show a saved video here - List View (where Video Details lives), on
+        the page that holds it (filters / search / tab cleared when they hide it), the row selected, its details open
+        and, with ``play``, playing in the in-app player. Returns False when the video is not saved (any more)."""
+        identifier = SAVED_VIDEO_OFFSET + int(saved_id)
+        if self._video(identifier) is None:
+            self.reload_saved_videos()   # saved after this page was built
+        if self._video(identifier) is None:
+            return False
+        if all(video.identifier != identifier for video in self._filtered_videos()):
+            self.clear_filters()
+        self.set_view_mode("list")
+        filtered = self._filtered_videos()
+        position = next((i for i, video in enumerate(filtered) if video.identifier == identifier), 0)
+        target_page = position // max(1, self.rows_per_page) + 1
+        if target_page != self.current_page:
+            self.current_page = target_page
+            self.refresh_all()
+        self.select_video(identifier)
+        row = next((i for i, video in enumerate(self.table.videos) if video.identifier == identifier), -1)
+        if row >= 0:
+            self.table.selectRow(row)
+            self.table.scrollTo(self.table.model().index(row, 0))
+        if play and self.details.video is not None and self.details.video.identifier == identifier:
+            # after the page switch has put the player on screen (WebView2 must not start on a hidden widget)
+            QTimer.singleShot(0, lambda: self._play_if_shown(identifier))
+        return True
+
+    def _play_if_shown(self, identifier: int) -> None:
+        if self.isVisible() and self.details.video is not None and self.details.video.identifier == identifier:
+            self.details.play_inline()
+
     def _remember_grid_scroll(self) -> None:
         if self.details_scroll.isHidden() and self.focus_preview.isHidden():
             self._grid_scroll_before_details = self.grid.scroll_value()

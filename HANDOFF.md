@@ -6,9 +6,45 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-13 12:30 PKT
-**Version:** 1.40.0
+**Last updated:** 2026-12-13 13:15 PKT
+**Version:** 1.41.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.41.0 In-app Open Asset, no Interface size, min window, Link Asset guard, Reports fixes (2026-12-13 ~13:15 PKT)
+
+**Maqsad (owner Urdu voice note, 6 items):** (1) Asset Details "Open Asset" app ke andar khule (Creators profile jaisa),
+external browser nahi; (2) Settings se "Interface Size" hatao, har Windows scale par UI theek, minimum window = default
+design size (screen se bara ho to screen tak cap); (3) Link Asset picker mein pehle se linked asset grey / disabled
+"Already linked"; (4) Reports "All Creators" / "All Assets" dropdown mein search box; (5) From / To date selection
+reliable; (6) Top 5 Videos ka Link Video Manager mein video dikhaye / chalaye, external browser nahi.
+
+**Kya hua (DONE, pushed):**
+1. `app/pages/assets.py`: `center_stack` (grid `main` | `asset_browser` = `ProfileBrowserPanel(back_text="Back to
+   Assets", loading_text="Loading page…")`), `open_asset()` in-app, `close_asset_page()`, `asset_browser_open`;
+   delete band karta hai. `app/widgets/assets.py`: `asset_target(asset)` (ProfileTarget; YouTube channel id fallback);
+   `open_asset_url` + `QDesktopServices` hata diye. Panel ka "Open in external browser" button (user ki marzi) waisa hi.
+2. `app/ui_scale.py`: `ZOOM_CHOICES` / `set_user_zoom` / `save_zoom` hata diye, `load_zoom()` hamesha 1.0 aur purani
+   `ui/zoom` value delete (koi bhi type). `DESIGN_WINDOW_SIZE = (1680, 960)` + `minimum_window_size(available)`.
+   `app/main_window.py`: `_apply_minimum_size()` (screen ke availableGeometry tak cap, `screenChanged` par dobara),
+   start size = wahi, centred. `app/pages/settings.py`: Interface size control hata, `SettingsTabBar(trailing=None)`.
+3. `app/widgets/link_creators.py`: `already_linked()`, `AssetPickRow.set_linked()` (disabled, 50 % opacity, "Already
+   linked", tooltip), `AssetPickerDialog(..., handles=)`, `linked_ids()`; `creators.py` `link_to_asset` handles pass
+   karta hai. Reverse (Manage Linked Creators) pehle se linked ko sirf Unlink deta hai - test add kiya.
+4. `app/widgets/reports.py`: `SearchableCombo` + `ComboSearchPopup` + `ComboFilterModel`; `reports.py` creator /
+   asset combos ab `SearchableCombo("Search creators" / "Search assets")`. QSS `reports.qss`.
+5. `app/widgets/report_controls.py`: `MiniCalendar.target` ("from" / "to"), `DateField.activated` (tap), active field
+   highlight (`RptDateEdit[active="true"]`), From pick -> To par chala jata hai, From > To kabhi nahi.
+6. `OpenLinkButton(url, video_id=)` -> `openRequested`; `ReportsPage.openVideoRequested`; `MainWindow.open_video()`;
+   `VideosPage.show_saved_video(saved_id, play=True)` (List View, row select, details, in-app play).
+
+**Verification:** tests table CHANGELOG 1.41.0 / NEXT_AGENT_PROMPT mein (34 modules / 396 tests, sab OK siwaye pehle se fail
+`test_v124_video_media::test_failed_resolution_shows_message_and_reel_fallback` - baseline HEAD 57e5ef7 par bhi fail).
+Real window `E:\ToolProjects\cmp_verify\verify146.py` (temp CMP_DATA_DIR, app widgets only): 100 / 125 / 150 %
+maximized + 200 % restored (QT_SCALE_FACTOR emulation). Shots `E:\ToolProjects\cmp_shots_v1410\`.
+
+**Pending / risks:** real 125 % / 150 % Windows scaling sirf emulation se check hua. 1680 x 960 se chhoti screens par
+window ka minimum screen tak cap hota hai (wahan layout breakpoints ab bhi chalte hain). Video Manager mein Top 5
+link List View par switch karta hai (saved view mode bhi List ho jata hai).
 
 ## LAST CHANGE - v1.40.0 Dashboard: platform donut with in-ring logos + richer Recent Creators (2026-12-13 ~12:30 PKT)
 
@@ -487,7 +523,8 @@ Grid with 9:16 portrait video cards, aur purani table List View ban jaye, ek Gri
   (Connected); settings backup in `<data dir>/settings_backups/settings_before_v124_ig_cookie_20261210_183322.json`.
 
 - v1.30.0: responsive / HiDPI layout - one shared UI scale (`app/ui_scale.py`), fluid base font,
-  Settings > Interface size zoom, balanced grids, min window 900 x 640, sharp HiDPI icons.
+  Settings > Interface size zoom (removed in v1.41.0), balanced grids, min window 900 x 640 (v1.41.0: 1680 x 960
+  capped to the screen), sharp HiDPI icons.
 
 ## In progress / queue
 - Bulk import live E2E done (v1.6.0, see below). 3 rows failed only on Gemini Web Chat errors and wait in the queue

@@ -1,7 +1,7 @@
 import sys
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen, QPixmap, QRegion
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -395,8 +395,14 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         self.setWindowTitle("Creator Manager Pro")
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
-        self.setMinimumSize(900, 640)
-        self.resize(1680, 960)
+        # v1.41.0: the default design size is also the minimum (capped to the screen, see _apply_minimum_size)
+        self._apply_minimum_size()
+        self.resize(*ui_scale.minimum_window_size(self._available_size()))
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is not None:   # centred in the available area, so it never starts partly off-screen
+            area = screen.availableGeometry()
+            self.move(area.x() + max(0, (area.width() - self.width()) // 2),
+                      area.y() + max(0, (area.height() - self.height()) // 2))
 
         root = QWidget()
         root.setObjectName("AppRoot")
@@ -444,6 +450,12 @@ class MainWindow(QMainWindow):
                 self.creators_page = page.page
             elif key == "assets":
                 self.assets_page = page.page
+            elif key == "videos":
+                self.videos_page = page.page
+            elif key == "reports":
+                self.reports_page = page.page
+                # v1.41.0: Reports > Top 5 Videos > Link -> the video in Video Manager (in-app, never the browser)
+                page.page.openVideoRequested.connect(self.open_video)
         body.addWidget(self.stack, stretch=1)
         # v1.31.0: My Assets > Asset Details > Linked Creators avatar / @handle opens that creator in Creators
         if getattr(self, "assets_page", None) is not None and getattr(self, "creators_page", None) is not None:
@@ -467,6 +479,19 @@ class MainWindow(QMainWindow):
             for scope in (self.header, self.sidebar, *(self.stack.widget(i) for i in range(self.stack.count()))):
                 scaler.register_scope(scope)
             scaler.changed.connect(self._on_ui_scale_changed)
+
+    # ----- v1.41.0 minimum size = the default design size (1680 x 960), capped to the screen's available area
+    def _available_size(self) -> tuple[int, int] | None:
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is None:
+            return None
+        area = screen.availableGeometry()
+        return area.width(), area.height()
+
+    def _apply_minimum_size(self, *_args) -> None:
+        width, height = ui_scale.minimum_window_size(self._available_size())
+        if (self.minimumWidth(), self.minimumHeight()) != (width, height):
+            self.setMinimumSize(width, height)
 
     def _on_ui_scale_changed(self, _factor: float) -> None:
         """v1.30.0: the shared UI factor changed - re-run every responsive layout with the new design widths."""
@@ -498,6 +523,11 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        handle = self.windowHandle()
+        if handle is not None and not getattr(self, "_screen_hooked", False):
+            self._screen_hooked = True   # another monitor / DPI: re-cap the minimum to that screen
+            handle.screenChanged.connect(self._apply_minimum_size)
+        self._apply_minimum_size()
         QTimer.singleShot(0, self._sync_frame)
 
     def hideEvent(self, event) -> None:
@@ -533,6 +563,17 @@ class MainWindow(QMainWindow):
             return False
         self.navigate("creators")
         return page.show_creator(handle)
+
+    def open_video(self, saved_id: int) -> bool:
+        """Switch to Video Manager and show the saved video there (selected, details open, playing in-app)."""
+        page = getattr(self, "videos_page", None)
+        if page is None:
+            return False
+        self.navigate("videos")
+        if not page.show_saved_video(saved_id):
+            QMessageBox.information(self, "Video not found", "This video is no longer saved in Video Manager.")
+            return False
+        return True
 
     def toggle_maximized(self) -> None:
         if self.isMaximized():

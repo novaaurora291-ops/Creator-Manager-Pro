@@ -3,8 +3,8 @@
 from functools import lru_cache
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -149,8 +149,22 @@ def asset_url(asset: Asset) -> str:
     }[asset.platform]
 
 
-def open_asset_url(asset: Asset) -> None:
-    QDesktopServices.openUrl(QUrl(asset_url(asset)))
+def asset_target(asset: Asset):
+    """v1.41.0: the page "Open Asset" shows in the app's own browser (same ProfileTarget rules as a creator's
+    "Open Creator Page"): the asset's platform + handle (a YouTube asset without a handle -> its saved channel id)."""
+    from app.services.profile_urls import ProfileTarget, resolve_profile
+
+    try:
+        url = asset_url(asset) if asset.handle.strip().lstrip("@") else ""
+    except KeyError:
+        url = ""
+    if not url and asset.platform == "YouTube" and asset.youtube_channel_id:
+        url = f"https://www.youtube.com/channel/{asset.youtube_channel_id}"
+    target = resolve_profile(asset.platform, url, asset.handle)
+    if not target.ok and url:
+        return ProfileTarget(False, "", target.platform, "", "This asset's link is not a valid platform page. "
+                                                             "Edit the asset to fix its handle.")
+    return target
 
 
 def _creator_avatar(username: str) -> int:

@@ -60,7 +60,8 @@ from app.data.sample_data import CREATOR_COUNTRIES, CREATOR_NICHES
 from app.data.video_data import VIDEO_CREATORS
 from app.pages.creator_dialog import CreatorComboBox
 from app.resources.icons import icon, install_value_icons
-from app.widgets.assets import AssetCard, AssetDetailsPanel, AssetGridHost, open_asset_url
+from app.widgets.assets import AssetCard, AssetDetailsPanel, AssetGridHost, asset_target
+from app.widgets.profile_browser import ProfileBrowserPanel
 from app.widgets.common import ElidedLabel, IconLabel, IconTile, ProgressRing
 
 
@@ -515,7 +516,16 @@ class AssetsPage(QWidget):
         self.outer = QVBoxLayout(self.main)
         self.outer.setContentsMargins(0, 0, 0, 0)
         self.outer.setSpacing(10)
-        root.addWidget(self.main, stretch=1)
+        # v1.41.0: Open Asset shows the asset's page in the app's own browser (the panel Creators uses for "Open
+        # Creator Page"), in place of the grid; the Details panel stays on the right. Back to Assets restores the grid.
+        self.center_stack = QStackedWidget()
+        self.center_stack.setObjectName("AssetsCenterStack")
+        self.center_stack.addWidget(self.main)
+        self.asset_browser = ProfileBrowserPanel(back_text="Back to Assets", loading_text="Loading page…")
+        self.asset_browser.backRequested.connect(self.close_asset_page)
+        self.center_stack.addWidget(self.asset_browser)
+        self.browser_asset_id: int | None = None
+        root.addWidget(self.center_stack, stretch=1)
         self._build_header()
         self._build_stats()
         self._build_filters()
@@ -1192,6 +1202,8 @@ class AssetsPage(QWidget):
                 except OSError:
                     pass
         removed = {a.identifier for a in assets}
+        if self.browser_asset_id in removed:
+            self.close_asset_page()   # v1.41.0: the deleted asset's page must not stay open
         self.assets = [a for a in self.assets if a.identifier not in removed]
         if self.selected_id in removed:
             self.selected_id = None
@@ -1310,9 +1322,27 @@ class AssetsPage(QWidget):
         self._delete_assets([asset])
 
     def open_asset(self, identifier: int) -> None:
+        """v1.41.0: Open Asset (Details button / right-click) -> the asset's page inside the app (never the system
+        browser): same in-app ProfileBrowserPanel + WebView2 + saved platform session as Creators > Open Creator Page."""
         asset = self._asset(identifier)
-        if asset is not None:
-            open_asset_url(asset)
+        if asset is None:
+            return
+        self.browser_asset_id = identifier
+        self.center_stack.setCurrentWidget(self.asset_browser)
+        self.asset_browser.open(asset_target(asset), asset.handle)
+
+    @property
+    def asset_browser_open(self) -> bool:
+        return self.center_stack.currentWidget() is self.asset_browser
+
+    def close_asset_page(self) -> None:
+        """Back to Assets: stop the page (audio / video), park the native surface, show the grid again."""
+        self.browser_asset_id = None
+        if not self.asset_browser_open:
+            return
+        self.asset_browser.stop()
+        self.center_stack.setCurrentWidget(self.main)
+        self._apply_layout()
 
     def _persist_monetization(self, asset: Asset) -> None:
         if asset.store_id is None:

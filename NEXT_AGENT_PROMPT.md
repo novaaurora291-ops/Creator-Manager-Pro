@@ -5,7 +5,29 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-13 · **Version:** 1.40.0 · **Branch:** `main`
+**Last updated:** 2026-12-13 · **Version:** 1.41.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.41.0 In-app Open Asset, no Interface size, min window, Link Asset guard, Reports fixes (2026-12-13 ~13:15 PKT)
+- Open Asset (Details button + right-click) -> `AssetsPage.open_asset()` shows `asset_target(asset)` in
+  `AssetsPage.asset_browser` (a `ProfileBrowserPanel`, same WebView2 / session code as Creators) inside
+  `AssetsPage.center_stack`; Back to Assets = `close_asset_page()`. No `QDesktopServices` in asset code (test enforced).
+- Interface size removed: no `ui_scale_combo`, no `ZOOM_CHOICES` / `set_user_zoom` / `save_zoom`; `load_zoom()` = 1.0
+  and deletes legacy QSettings `ui/zoom`. `scale_factor(..., zoom=)` math kept (pure, tests use it).
+- Min window = `ui_scale.minimum_window_size(screen available)` = 1680 x 960 capped to the screen
+  (`MainWindow._apply_minimum_size`, re-run on `screenChanged`). Offscreen tests: the offscreen screen is small, so the
+  cap makes the min tiny there - tests that resize to 900 x 640 still work.
+- Link to Asset picker: `AssetPickerDialog(records, count, parent, handles=[...])` greys out assets all handles are
+  already linked to (`AssetPickRow.linked`, `already_linked()`); `choose` / `accept` refuse them.
+- Reports: `SearchableCombo` (creator / asset filters) opens `ComboSearchPopup` (search on top, `ComboFilterModel`
+  proxy over the combo model, row 0 "All ..." always kept, list height follows the matches).
+- Date popover: `calendar.target` "from" / "to" set by tapping the fields (`DateField.activated`); From pick moves on to
+  To; picked field keeps its day, the other follows only to keep From <= To. Old anchor (first / second click) is gone.
+- Top 5 Videos Link: `OpenLinkButton(url, video_id=)` emits `openRequested`; `ReportsPage.openVideoRequested` ->
+  `MainWindow.open_video()` -> `VideosPage.show_saved_video()` (List View, select, details, `play_inline` after show).
+- Tests (offscreen, temp CMP_DATA_DIR, one module per process): see CHANGELOG 1.41.0; new `tests/test_v146_*.py`
+  (38). Known pre-existing failure (also on 57e5ef7): `test_v124_video_media` InlinePlayerTests
+  `test_failed_resolution_shows_message_and_reel_fallback`. Known hang: `test_v131_linked_creators::test_x_click_does_not_navigate`.
+- Verify script outside the repo: `E:\ToolProjects\cmp_verify\verify146.py <scale> <maximized|restored> <outdir>`.
 
 ## LAST CHANGE - v1.40.0 Dashboard: platform donut with in-ring logos + richer Recent Creators (2026-12-13 ~12:30 PKT)
 - `app/widgets/charts.py` `DonutChart(items)` + helpers `format_percent`, `platform_slices`, `donut_geometry`,

@@ -2,15 +2,18 @@
 
 from functools import lru_cache
 
-from PySide6.QtCore import QByteArray, QRectF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QCursor, QDesktopServices, QPainter, QPen, QPixmap
+from PySide6.QtCore import QByteArray, QEvent, QRectF, QSize, QSortFilterProxyModel, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QAbstractItemView,
     QLabel,
+    QLineEdit,
+    QListView,
     QPushButton,
     QSizePolicy,
     QVBoxLayout,
@@ -188,6 +191,197 @@ class ChevronCombo(QComboBox):
             p.drawPixmap(QRectF(px(14), (self.height() - lead) / 2, lead, lead), self._leading,
                          QRectF(self._leading.rect()))
         p.end()
+
+
+class ComboFilterModel(QSortFilterProxyModel):
+    """v1.41.0: the searchable dropdown's rows - case-insensitive "contains" match ("@" optional); row 0 ("All
+    Creators" / "All Assets") always stays on top so the filter can be reset from the same list."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.query = ""
+
+    def set_query(self, text: str) -> None:
+        if hasattr(self, "beginFilterChange"):   # Qt 6.10+ (invalidateFilter is deprecated there)
+            self.beginFilterChange()
+            self.query = str(text or "").strip().lower().lstrip("@")
+            self.endFilterChange()
+            return
+        self.query = str(text or "").strip().lower().lstrip("@")
+        self.invalidateFilter()
+
+    def filterAcceptsRow(self, row: int, parent) -> bool:  # noqa: N802 - Qt name
+        if not self.query or row == 0:
+            return True
+        text = str(self.sourceModel().index(row, 0, parent).data() or "").lower()
+        return self.query in text or self.query in text.lstrip("@")
+
+    def match_count(self) -> int:
+        """Rows that match the query (without the "All" row)."""
+        return max(0, self.rowCount() - 1)
+
+
+class ComboSearchPopup(QFrame):
+    """v1.41.0: dropdown of a ``SearchableCombo`` - a search box on top that filters the list as you type, the list
+    (with the items' avatars / logos) below. Up / Down move, Enter picks, Esc closes; a click picks."""
+
+    MAX_ROWS = 9
+
+    def __init__(self, combo: QComboBox, placeholder: str = "Search"):
+        super().__init__(combo, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
+                         | Qt.WindowType.NoDropShadowWindowHint)
+        self.setObjectName("RptComboPopup")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        ui_scale.set_no_scale(self, "size")   # sized in real px here (_wanted_size / _place); children scale themselves
+        self.combo = combo
+        self.side = "below"
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(6)
+        self.search = QLineEdit()
+        self.search.setObjectName("RptComboSearch")
+        self.search.setPlaceholderText(placeholder)
+        self.search.setClearButtonEnabled(True)
+        self.search.setFixedHeight(36)
+        self.search.addAction(QIcon(rpixmap("search", "#55554E", 16)), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.textChanged.connect(self.apply_filter)
+        self.search.installEventFilter(self)
+        layout.addWidget(self.search)
+        self.proxy = ComboFilterModel(self)
+        self.proxy.setSourceModel(combo.model())
+        self.list = QListView()
+        self.list.setObjectName("RptComboList")
+        self.list.setModel(self.proxy)
+        self.list.setIconSize(QSize(20, 20))
+        self.list.setUniformItemSizes(True)
+        self.list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)    # typing always goes to the search box
+        self.list.setMouseTracking(True)
+        self.list.clicked.connect(self.choose)
+        layout.addWidget(self.list, stretch=1)
+        self.empty = QLabel("No matches")
+        self.empty.setObjectName("RptComboEmpty")
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.setVisible(False)
+        layout.addWidget(self.empty)
+
+    # ----- filter / pick
+    def apply_filter(self, text: str = "") -> None:
+        self.proxy.set_query(text)
+        none = bool(self.proxy.query) and self.proxy.match_count() == 0
+        self.empty.setVisible(none)
+        row = 1 if self.proxy.query and not none else self._current_row()
+        if self.proxy.rowCount():
+            self.list.setCurrentIndex(self.proxy.index(min(row, self.proxy.rowCount() - 1), 0))
+        if self.isVisible():   # the list shrinks / grows with the matches (no empty block under a short result)
+            self.setFixedSize(*self._wanted_size())
+            self._place()
+
+    def _current_row(self) -> int:
+        index = self.proxy.mapFromSource(self.combo.model().index(max(0, self.combo.currentIndex()), 0))
+        return index.row() if index.isValid() else 0
+
+    def visible_texts(self) -> list[str]:
+        return [str(self.proxy.index(row, 0).data() or "") for row in range(self.proxy.rowCount())]
+
+    def choose(self, index=None) -> None:
+        index = index if index is not None and index.isValid() else self.list.currentIndex()
+        if not index.isValid():
+            return
+        row = self.proxy.mapToSource(index).row()
+        self.hide()
+        self.combo.setCurrentIndex(row)
+        self.combo.activated.emit(row)
+
+    def _move(self, step: int) -> None:
+        count = self.proxy.rowCount()
+        if not count:
+            return
+        current = self.list.currentIndex().row()
+        self.list.setCurrentIndex(self.proxy.index(max(0, min(count - 1, current + step)), 0))
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt name
+        if obj is self.search and event.type() == QEvent.Type.KeyPress:
+            key = event.key()
+            if key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+                self._move(1 if key == Qt.Key.Key_Down else -1)
+                return True
+            if key in (Qt.Key.Key_PageDown, Qt.Key.Key_PageUp):
+                self._move(self.MAX_ROWS if key == Qt.Key.Key_PageDown else -self.MAX_ROWS)
+                return True
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                if not self.empty.isVisible():
+                    self.choose()
+                return True
+            if key == Qt.Key.Key_Escape:
+                self.hide()
+                return True
+        return super().eventFilter(obj, event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt name
+        if event.key() == Qt.Key.Key_Escape:
+            self.hide()
+            return
+        super().keyPressEvent(event)
+
+    # ----- open / place
+    def open(self) -> None:
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.apply_filter("")
+        self.setFixedSize(*self._wanted_size())
+        self._place()
+        self.show()
+        self._place()
+        QTimer.singleShot(0, self._place)
+        self.raise_()
+        self.activateWindow()
+        self.search.setFocus()
+        self.list.scrollTo(self.list.currentIndex())
+
+    def _wanted_size(self) -> tuple[int, int]:
+        px = ui_scale.px
+        rows = max(1, min(self.proxy.rowCount(), self.MAX_ROWS))
+        row_height = max(self.list.sizeHintForRow(0) if self.proxy.rowCount() else 0, px(30))
+        margins = self.layout().contentsMargins()
+        height = (margins.top() + margins.bottom() + self.search.height() + self.layout().spacing()
+                  + rows * row_height + 2 * self.list.frameWidth() + px(8))
+        if self.empty.isVisibleTo(self):
+            height += self.empty.sizeHint().height() + self.layout().spacing()
+        return max(self.combo.width(), px(280)), height
+
+    def _place(self) -> None:
+        from app.widgets import popup_position
+
+        size = (self.width(), self.height())
+        (x, y, width, height), self.side = popup_position.place_dropdown(self.combo, size, gap=4, match_width=True,
+                                                                          min_height=min(size[1], ui_scale.px(160)))
+        self.setProperty("cmpPopupSide", self.side)
+        if (self.x(), self.y(), self.width(), self.height()) != (x, y, width, height):
+            self.setFixedSize(width, height)
+            self.move(x, y)
+
+
+class SearchableCombo(ChevronCombo):
+    """v1.41.0 Reports "All Creators" / "All Assets": a ChevronCombo whose dropdown has a search box at the top that
+    filters the list as you type (``ComboSearchPopup``); picking emits ``activated`` like a normal combo."""
+
+    def __init__(self, placeholder: str = "Search", leading_icon: str | None = None, parent: QWidget | None = None):
+        super().__init__(leading_icon, parent)
+        self.placeholder = placeholder
+        self.search_popup: ComboSearchPopup | None = None
+
+    def showPopup(self) -> None:  # noqa: N802 - Qt name
+        if self.search_popup is None:
+            self.search_popup = ComboSearchPopup(self, self.placeholder)
+        self.search_popup.open()
+
+    def hidePopup(self) -> None:  # noqa: N802 - Qt name
+        if self.search_popup is not None and self.search_popup.isVisible():
+            self.search_popup.hide()
+        super().hidePopup()
 
 
 class ReflowGrid(QWidget):
@@ -531,21 +725,28 @@ class StatusPill(QLabel):
 
 
 class OpenLinkButton(QPushButton):
-    def __init__(self, url: str, parent: QWidget | None = None):
+    """Top 5 Videos > Link column. v1.41.0: never the system browser - a click asks the app to show the video in the
+    Video Manager (selected, details open, playing in its in-app player): ``openRequested(video_id)``."""
+
+    openRequested = Signal(int)
+
+    def __init__(self, url: str, parent: QWidget | None = None, video_id: int | None = None):
         super().__init__("Open ", parent)
         self.setObjectName("RptOpenButton")
         self.url = url
-        self.setIcon(QPixmap(rpixmap("external-link", "#2563EB", 14, 2.1)))
+        self.video_id = video_id
+        self.setIcon(QPixmap(rpixmap("play", "#2563EB", 14, 2.1)))
         self.setIconSize(QSize(14, 14))
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.setEnabled(bool(url))
-        self.setToolTip(url or "No link saved for this video")
+        self.setEnabled(video_id is not None)
+        self.setToolTip("Show and play this video in Video Manager" if video_id is not None
+                        else "This video is not saved in Video Manager")
         self.clicked.connect(self.open)
 
     def open(self) -> None:
-        if self.url:
-            QDesktopServices.openUrl(QUrl.fromUserInput(self.url))
+        if self.video_id is not None:
+            self.openRequested.emit(int(self.video_id))
 
 
 class EarningCard(QFrame):

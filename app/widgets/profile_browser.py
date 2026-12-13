@@ -151,9 +151,11 @@ class ProfileBrowserPanel(QFrame):
     view_factory: Callable = staticmethod(native_view_factory)
     open_external_url: Callable | None = None       # None = QDesktopServices.openUrl (the default browser)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, back_text: str = "Back to Creators",
+                 loading_text: str = "Loading profile…"):
         super().__init__(parent)
         self.setObjectName("ProfileBrowserCard")
+        self.loading_text = loading_text   # v1.41.0: My Assets reuses this panel ("Back to Assets", "Loading page…")
         self.view = None
         self.container: QWidget | None = None
         self._root: QWidget | None = None
@@ -172,7 +174,7 @@ class ProfileBrowserPanel(QFrame):
         outer.setSpacing(10)
         bar = QHBoxLayout()
         bar.setSpacing(10)
-        self.back_button = QPushButton("  Back to Creators")
+        self.back_button = QPushButton(f"  {back_text}")
         self.back_button.setObjectName("ProfileBrowserBack")
         self.back_button.setIcon(icon("arrow-left", "#171717", 18))
         self.back_button.setIconSize(QSize(18, 18))
@@ -294,7 +296,7 @@ class ProfileBrowserPanel(QFrame):
             self._show_card(ERROR, "Can't open this creator's page", target.error or "No valid profile URL.")
             return
         self._set_url_text(target.url)
-        self._show_card(LOADING, "Loading profile…", f"Opening {target.label}: {display_domain(target.url)}")
+        self._show_card(LOADING, self.loading_text, f"Opening {target.label}: {display_domain(target.url)}")
         generation = self._generation
         QTimer.singleShot(0, lambda: self._start_load(generation))   # after the page layout put us on screen
 
@@ -339,7 +341,7 @@ class ProfileBrowserPanel(QFrame):
         if self.state == READY:
             self.view.reload()                      # the current page (after in-page navigation too)
             return
-        self._show_card(LOADING, "Loading profile…", f"Opening {self.target.label}: {display_domain(self.target.url)}")
+        self._show_card(LOADING, self.loading_text, f"Opening {self.target.label}: {display_domain(self.target.url)}")
         self._reveal_timer.start(LOAD_REVEAL_MS)
         self.view.setUrl(QUrl(self.target.url))
 
