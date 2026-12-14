@@ -122,6 +122,24 @@ class CaptionTests(unittest.TestCase):
         self.assertEqual(download_settings.saved_api_key(), "")
 
 
+class SettingsTabTests(unittest.TestCase):
+    def test_download_tab_shows_download_and_caption_cards(self):
+        _app()
+        from app.pages.settings import SettingsPage
+
+        page = SettingsPage()
+        self.assertTrue(page.downloads_card.isHidden())
+        self.assertTrue(page.settings_tabs["Download"].isEnabled())
+        page.settings_tabs["Download"].click()
+        self.assertFalse(page.downloads_card.isHidden())
+        self.assertFalse(page.captions_card.isHidden())
+        self.assertTrue(page.platform_section.isHidden())
+        page.settings_tabs["Platform Accounts"].click()
+        self.assertFalse(page.platform_section.isHidden())
+        self.assertTrue(page.captions_card.isHidden())
+        self.assertEqual(page.downloads_card.folder_field.text(), download_settings.master_folder())
+
+
 class DownloaderOptionTests(unittest.TestCase):
     def test_options_per_platform(self):
         opts = build_ydl_opts("tiktok", str(MASTER))

@@ -175,12 +175,14 @@ class SettingsPage(QWidget):
         self.gemini_bar = GeminiBar()
         self.gemini_card = self.gemini_bar  # pre-1.9.0 name
         self.outer_layout.addWidget(self.gemini_bar)
-        # v1.44.0: real downloads - master folder / parallel downloads, and the caption pipeline (AI & Captions)
+        # v1.44.0: real downloads - master folder / parallel downloads, and the caption pipeline (AI & Captions) live in
+        # the "Download" tab (the Platform Accounts tab keeps its own cards, so each tab fits a maximized window)
         self.downloads_card = DownloadsSettingsCard()
         self.outer_layout.addWidget(self.downloads_card)
         self.captions_card = CaptionSettingsCard()
         self.outer_layout.addWidget(self.captions_card)
         self.outer_layout.addStretch(1)
+        self.show_settings_tab("Platform Accounts")
 
     def _build_tabs(self) -> None:
         """Settings tabs in one row (v1.34.0: no horizontal scroll - they wrap onto more rows in a narrow window, see
@@ -205,14 +207,31 @@ class SettingsPage(QWidget):
             button.setIcon(icon(icon_name, size=16))
             button.setCheckable(True)
             button.setChecked(label == "Platform Accounts")
-            button.setEnabled(label == "Platform Accounts")
-            button.setToolTip("Platform accounts, cookies and Gemini AI" if label == "Platform Accounts" else "Not included in this UI milestone")
+            button.setEnabled(label in ("Platform Accounts", "Download"))
+            button.setToolTip({"Platform Accounts": "Platform accounts, cookies and Gemini AI",
+                               "Download": "Master folder, parallel downloads and AI captions (v1.44.0)"}.get(
+                label, "Not included in this UI milestone"))
+            if label in ("Platform Accounts", "Download"):
+                button.clicked.connect(lambda _checked=False, name=label: self.show_settings_tab(name))
             button.setFixedHeight(36)
             group.addButton(button)
             self.settings_tabs[label] = button
             buttons.append(button)
         self.tab_bar = SettingsTabBar(buttons)
         self.outer_layout.addWidget(self.tab_bar)
+
+    def show_settings_tab(self, label: str) -> None:
+        """v1.44.0: "Platform Accounts" (cookies + Gemini) or "Download" (Downloads + AI & Captions)."""
+        download = label == "Download"
+        self.settings_tabs[label].setChecked(True)
+        for widget in (getattr(self, "platform_section", None), getattr(self, "gemini_bar", None)):
+            if widget is not None:
+                widget.setVisible(not download)
+        for widget in (getattr(self, "downloads_card", None), getattr(self, "captions_card", None)):
+            if widget is not None:
+                widget.setVisible(download)
+        self.outer_layout.invalidate()
+        self.updateGeometry()
 
     def apply_ui_scale(self, _width: int = 0) -> None:
         """v1.30.0: the shared UI factor changed - re-pick the platform card columns for the new design width."""

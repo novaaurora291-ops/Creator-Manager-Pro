@@ -22,7 +22,7 @@
   Rows left "Downloading" by a closed app go back to Pending on start (`library_store.reset_stale_downloads`).
 - **Folders** (`app/services/download_paths.py`): `<Master>\<Asset>\<@creator>\<platform>_<id>.mp4` (+ `.txt`), uploaded
   -> `...\Uploaded\`, no asset -> `<Master>\_Unassigned\<@creator>\`. Master folder default `D:\CMP Videos`
-  (Settings > Downloads). `sanitize_name` for Windows. Asset choice: `app/services/asset_folders.py` (one link -> it;
+  (Settings > Download tab). `sanitize_name` for Windows. Asset choice: `app/services/asset_folders.py` (one link -> it;
   several -> `AssetChooserDialog` once, remembered in settings `downloads/creator_assets`; saved + non-deleted demo assets).
 - **Captions** (`app/services/caption_rules.py` = ported Clipro Layer 1 rules + Layer 2 prompt / parser): original caption
   from metadata -> rules (clean caption finished without API) -> AI (Gemini / DeepSeek / OpenAI-compatible base URL;
@@ -42,7 +42,9 @@
 - Real download check (temp master): YouTube jNQXAC9IVRw 629 KB in 7 s + `.txt`; Facebook /facebook/videos/10153231379946729
   5.4 MB in 4 s + caption; TikTok test video -> "Your IP address is blocked from accessing this post" (TikTok side).
 - Tests: `tests/test_v152_downloads.py` (15); `test_v132_reels_grid` download step now uses a fake downloader.
-- Open: Settings tabs still one page (Downloads / AI & Captions cards sit under Gemini AI); no per-job Cancel button;
+- Settings: the "Download" tab is enabled now (`SettingsPage.show_settings_tab`) and holds the Downloads + AI & Captions
+  cards; Platform Accounts tab unchanged (keeps the maximized-window fit of test_v134).
+- Open: no per-job Cancel button;
   the drag image is the card snapshot; AI provider calls untested against live APIs (no key here, by design).
 
 ## LAST CHANGE - v1.43.1 No blink before splash, arrow cursor on splash (2026-12-14 ~05:30 PKT)

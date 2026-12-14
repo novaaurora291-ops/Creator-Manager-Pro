@@ -15,7 +15,8 @@ All notable changes. Newest first. Format: `## [version] - date - title`.
 - Folder structure: `<Master>\<Asset>\<@creator>\` (+ `Uploaded\`, `_Unassigned\`), Windows-safe names, Master folder
   in Settings (default `D:\CMP Videos`); asset chooser once per creator linked to several assets (remembered).
 - Caption pipeline ported from Clipro (rules -> AI -> cleaned original): Settings > AI & Captions (on/off, Gemini /
-  DeepSeek / OpenAI-compatible base URL, model, masked DPAPI key, max length, prompt). Caption saved in the DB and as
+  DeepSeek / OpenAI-compatible base URL, model, masked DPAPI key, max length, prompt) - Settings "Download" tab
+  (now enabled) holds Downloads + AI & Captions. Caption saved in the DB and as
   `<video>.txt` next to the file.
 - Drag-out of downloaded cards (Ctrl+click multi-select) into a browser upload page / Explorer (copy only); caption copied
   on drag start ("Caption copied"). Mark uploaded (menu + bulk) / accepted drop -> Uploaded with asset + time, file moved
