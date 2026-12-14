@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from app import ui_scale
 from app.resources.icons import icon
 from app.widgets.common import Card
+from app.widgets.download_settings_ui import CaptionSettingsCard, DownloadsSettingsCard
 from app.widgets.gemini_bar import GeminiBar
 from app.widgets.platform_accounts import PLATFORMS, CookieHelpDialog, PlatformAccountCard
 
@@ -174,6 +175,11 @@ class SettingsPage(QWidget):
         self.gemini_bar = GeminiBar()
         self.gemini_card = self.gemini_bar  # pre-1.9.0 name
         self.outer_layout.addWidget(self.gemini_bar)
+        # v1.44.0: real downloads - master folder / parallel downloads, and the caption pipeline (AI & Captions)
+        self.downloads_card = DownloadsSettingsCard()
+        self.outer_layout.addWidget(self.downloads_card)
+        self.captions_card = CaptionSettingsCard()
+        self.outer_layout.addWidget(self.captions_card)
         self.outer_layout.addStretch(1)
 
     def _build_tabs(self) -> None:

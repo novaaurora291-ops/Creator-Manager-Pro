@@ -1751,6 +1751,50 @@ QFrame#EditAssetFooter { background: transparent; border: none; border-top: 1px 
 QWidget#AssetFormCaptionBox { background: transparent; }
 QLabel#AssetFormCaption { background: transparent; font-size: 12px; color: #55554E; }
 
+/* ---- Downloads, captions, drag-out (v1.44.0) ---- */
+QProgressBar#ReelDownloadProgress { background: rgba(255, 255, 255, 140); border: none; border-radius: 0px; }
+QProgressBar#ReelDownloadProgress::chunk { background: #D4F94E; border-radius: 0px; }
+QLabel#ReelSelectBadge {
+    background: #D7FF59;
+    color: #171717;
+    border: 2px solid #FFFFFF;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 800;
+}
+QFrame#ActionToast { background: #1C1C19; border: 1px solid #2E2E29; border-radius: 10px; }
+QLabel#ActionToastText { background: transparent; color: #FFFFFF; font-size: 12px; font-weight: 600; }
+QPushButton#ActionToastButton {
+    background: #D7FF59;
+    color: #171717;
+    border: none;
+    border-radius: 7px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 700;
+}
+QPushButton#ActionToastButton:hover { background: #C7F23F; }
+QDialog#AssetChooserDialog { background: #FFFFFF; }
+QLabel#AssetChooserTitle { font-size: 16px; font-weight: 700; color: #171717; }
+QLabel#AssetChooserHint { font-size: 12px; color: #66665E; }
+QRadioButton#AssetChooserOption { font-size: 13px; spacing: 8px; padding: 4px 2px; }
+QRadioButton#AssetChooserOption::indicator { width: 16px; height: 16px; }
+QLabel#DownloadSettingsLabel { font-size: 12px; font-weight: 600; color: #3A3A35; }
+QLabel#DownloadSettingsHint { font-size: 11px; color: #66665E; }
+QLineEdit#SettingsField, QPlainTextEdit#SettingsPrompt {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD4;
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 12px;
+    selection-background-color: #D7FF59;
+}
+QLineEdit#SettingsField:focus, QPlainTextEdit#SettingsPrompt:focus { border-color: #B6D878; }
+QComboBox#SettingsCombo { padding: 5px 10px; font-size: 12px; min-height: 22px; }
+QCheckBox#SettingsCheck { font-size: 12px; font-weight: 600; spacing: 8px; }
+QCheckBox#SettingsCheck::indicator { width: 16px; height: 16px; border: 1px solid #CFCFC6; border-radius: 4px; background: #FFFFFF; }
+QCheckBox#SettingsCheck::indicator:checked { background: #D4F94E; border-color: #A7C96B; }
+
 /* splash:start - v1.43.0 startup splash (app/splash.py applies this block itself; the card is painted in code) */
 QWidget#StartupSplash { background: transparent; }
 QWidget#StartupSplash QLabel { font-family: "Segoe UI"; }

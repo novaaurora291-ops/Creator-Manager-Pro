@@ -1,5 +1,7 @@
 import os
+import time
 from dataclasses import replace
+from pathlib import Path
 from datetime import datetime
 from math import ceil
 
@@ -49,7 +51,10 @@ from app.data.video_data import (
 from app.pages.creator_dialog import CreatorComboBox
 from app.pages.video_dialog import VideoDialog
 from app.resources.icons import icon
-from app.services import video_import as vi
+from app.services import download_paths, download_settings, video_import as vi
+from app.services.asset_folders import linked_asset_names, resolve_asset
+from app.services.download_queue import DownloadJob, DownloadQueue, JobResult
+from app.services.drag_files import drag_targets, skip_message, split_files
 from app.services.clipboard_import import READY, ClipboardImportController, ImportItem, ImportResult
 from app.services.import_links import parse_count
 from app.services.platforms import canonical_platform
@@ -57,6 +62,7 @@ from app.storage.creator_store import creator_store, display_username, normalize
 from app.storage.library_store import library_store
 from app.widgets.common import IconLabel
 from app.widgets.creator_filter import CreatorFilterButton
+from app.widgets.download_ui import ActionToast, AssetChooserDialog, start_file_drag
 from app.widgets.niche_filter import NicheFilterButton
 from app.widgets.pagination import PaginationBar, page_numbers as shared_page_numbers
 from app.widgets.reels_grid import MAX_COLUMNS, MAX_COLUMNS_WITH_DETAILS, ReelsGridView, ViewModeSwitch
@@ -72,7 +78,9 @@ ADD_VIDEO_TOOLTIP = "Auto-fetches valid URLs from clipboard"   # v1.36.0 one-cli
 TOAST_MS = 3200
 
 
-VIDEO_PAGE_SIZES = (10, 20, 50)   # Video Manager page sizes (unchanged options, v1.35.0 "N / page" selector)
+VIDEO_PAGE_SIZES = (10, 20, 50)
+DROP_MOVE_DELAY_S = 600       # v1.44.0: a file dropped into a browser moves to Uploaded\\ after 10 min (upload done)
+CONFIRM_BULK_OVER = 20        # "Download All" asks first when it would queue more videos than this   # Video Manager page sizes (unchanged options, v1.35.0 "N / page" selector)
 
 
 def _view_settings() -> QSettings:
@@ -103,6 +111,10 @@ class VideosPage(QWidget):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("VideosPage")
+        try:   # v1.44.0: the download queue lives in memory - rows a closed app left "Downloading" are Pending again
+            library_store().reset_stale_downloads()
+        except Exception:  # noqa: BLE001
+            pass
         self.videos = [replace(video) for video in VIDEO_RECORDS]
         self.videos.extend(self._load_saved_videos())
         self.filters = {key: "All" for key in ("creator", "niche", "sub_niche", "audio", "download", "upload")}
@@ -126,6 +138,25 @@ class VideosPage(QWidget):
         self.clipboard_import.saved.connect(self._import_saved)
         self.last_toast_text = ""
         self._import_reload = False
+        # v1.44.0 real downloads: background queue, captions, drag-out, upload moves (+ Undo)
+        self.download_queue = DownloadQueue(download_settings.parallel_downloads(), self)
+        self.download_queue.jobStarted.connect(self._download_started)
+        self.download_queue.jobProgress.connect(self._download_progress)
+        self.download_queue.jobFinished.connect(self._download_finished)
+        self.captions: dict[int, str] = {}
+        self._pending_moves: dict[int, float] = {}     # identifier -> monotonic time its dropped file may move
+        self._batch = {"ok": 0, "failed": 0}
+        self.last_undo = None
+        self.choose_asset = lambda handle, names: AssetChooserDialog.ask(self, handle, names)
+        self.drag_files = start_file_drag
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.setInterval(250)
+        self._refresh_timer.timeout.connect(self.refresh_all)
+        self._move_timer = QTimer(self)
+        self._move_timer.setInterval(60_000)
+        self._move_timer.timeout.connect(self.move_due_uploads)
+        self._move_timer.start()
 
         self.outer_layout = QVBoxLayout(self)
         self.outer_layout.setContentsMargins(20, 16, 20, 18)
@@ -136,8 +167,13 @@ class VideosPage(QWidget):
         self._build_bulk_bar()
         self._build_body()
         self._build_toast()
+        self.action_toast = ActionToast(self)
         self.refresh_all()
         self._apply_layout(1400)
+        QTimer.singleShot(0, self._move_leftover_uploads)
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(lambda: self.download_queue.shutdown(1500))
 
     def _build_header(self) -> None:
         self.top_layout = QGridLayout()
@@ -176,6 +212,15 @@ class VideosPage(QWidget):
         self.add_button.installEventFilter(self)   # light tooltip (mockup) instead of the app's dark QToolTip
         self.add_button.clicked.connect(lambda: self.import_from_clipboard())
         controls_layout.addWidget(self.add_button)
+        self.download_all_button = QPushButton("  Download All")
+        self.download_all_button.setObjectName("AddCreatorButton")
+        self.download_all_button.setIcon(icon("download", size=18))
+        self.download_all_button.setFixedHeight(40)
+        self.download_all_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.download_all_button.setToolTip("Download every Pending / Failed video in the current filters and tab "
+                                            "(background queue)")
+        self.download_all_button.clicked.connect(lambda: self.download_filtered())
+        controls_layout.addWidget(self.download_all_button)
         # v1.32.0: Grid | List segmented toggle right next to the search box
         self.view_switch = ViewModeSwitch(self.view_mode)
         self.view_switch.modeChanged.connect(self.set_view_mode)
@@ -364,6 +409,10 @@ class VideosPage(QWidget):
         self.grid.favoriteRequested.connect(self.table.favoriteRequested)
         self.grid.menuRequested.connect(self.show_row_menu)
         self.grid.retryRequested.connect(self.retry_import)
+        self.grid.dragRequested.connect(self.start_drag)            # v1.44.0
+        self.grid.selectToggled.connect(self.toggle_card_selected)  # v1.44.0
+        self.table.copyCaptionRequested.connect(self.copy_caption)
+        self.table.openFolderRequested.connect(self.open_folder)
         self.table.retryRequested.connect(self.retry_import)
         self.view_stack = QStackedWidget()
         self.view_stack.setObjectName("VideoViewStack")
@@ -801,6 +850,7 @@ class VideosPage(QWidget):
         start = getattr(self, "_page_start", 0)
         if self.view_mode == "grid":
             self.grid.set_videos(self.page_records)
+            self._decorate_cards()
             self.table.videos = list(self.page_records)   # same rows (data) for the table's signals / tests
             self.table._start_index = start
             self._grid_stale, self._table_stale = False, True
@@ -844,6 +894,7 @@ class VideosPage(QWidget):
                 self._apply_layout(self.width())
             if self._grid_stale:
                 self.grid.set_videos(self.page_records)
+                self._decorate_cards()
                 self._grid_stale = False
             self.view_stack.setCurrentWidget(self.grid)
         self._update_back_text()
@@ -1090,37 +1141,391 @@ class VideosPage(QWidget):
         self.videos = [updated if video.identifier == updated.identifier else video for video in self.videos]
         self._persist(updated)
 
-    def bulk_download(self) -> None:
-        selected = self.table.checked_ids
-        self.videos = [replace(video, download_status="Downloaded") if video.identifier in selected else video for video in self.videos]
-        for video in self.videos:
-            if video.identifier in selected:
-                self._persist(video)
-        self.refresh_all()
+    # ------------------------------------------------------------------ v1.44.0 real downloads
+    def _asset_for_video(self, video: Video) -> str:
+        """Asset a video's file belongs to: the asset folder of its file, else the DB value, else its only link."""
+        if video.local_path:
+            folder = Path(video.local_path).parent
+            if download_paths.is_in_uploaded(video.local_path):
+                folder = folder.parent
+            master = Path(download_settings.master_folder())
+            try:
+                relative = folder.relative_to(master)
+                if relative.parts and relative.parts[0] != download_paths.UNASSIGNED:
+                    return relative.parts[0]
+                if relative.parts:
+                    return ""
+            except ValueError:
+                pass
+        if video.saved_id is not None:
+            try:
+                record = library_store().get_video(video.saved_id)
+                if record is not None and record.asset_name:
+                    return record.asset_name
+            except Exception:  # noqa: BLE001
+                pass
+        names = linked_asset_names(video.username)
+        return names[0] if len(names) == 1 else ""
 
-    def bulk_upload(self) -> None:
-        selected = self.table.checked_ids
-        self.videos = [
-            replace(video, download_status="Downloaded", upload_status="Uploaded")
-            if video.identifier in selected else video
-            for video in self.videos
-        ]
-        for video in self.videos:
-            if video.identifier in selected:
-                self._persist(video)
-        self.refresh_all()
+    @staticmethod
+    def _in_master(path: str) -> bool:
+        """Only files CMP downloaded into the master folder are moved (older files elsewhere stay put)."""
+        try:
+            Path(path).resolve().relative_to(Path(download_settings.master_folder()).resolve())
+        except (ValueError, OSError):
+            return False
+        return True
+
+    def _set_videos_state(self, changes: dict[int, Video]) -> None:
+        if changes:
+            self.videos = [changes.get(video.identifier, video) for video in self.videos]
+
+    def _schedule_refresh(self) -> None:
+        if not self._refresh_timer.isActive():
+            self._refresh_timer.start()
+
+    def _decorate_cards(self) -> None:
+        """Live download progress + selection badge on the cards of this page (cards are pooled)."""
+        queue = self.download_queue
+        for card in self.grid.visible_cards():
+            if card.video is None:
+                continue
+            identifier = card.video.identifier
+            running = identifier in queue.running
+            card.set_progress(queue.progress.get(identifier, 0) if running else None,
+                              queued=queue.is_active(identifier) and not running)
+            card.set_selected(identifier in self.table.checked_ids)
+
+    def enqueue_downloads(self, identifiers, announce: bool = True) -> int:
+        """Queue real downloads (background, Settings > Downloads > parallel). Already downloaded / queued videos are
+        skipped. A creator linked to several assets is asked about once (the choice is remembered)."""
+        master = download_settings.master_folder()
+        self.download_queue.set_parallel(download_settings.parallel_downloads())
+        assets: dict[str, str | None] = {}
+        changes: dict[int, Video] = {}
+        saved_ids: list[int] = []
+        skipped = 0
+        for identifier in identifiers:
+            video = self._video(identifier)
+            if video is None or video.import_state:
+                continue
+            if self.download_queue.is_active(identifier):
+                skipped += 1
+                continue
+            if video.download_status == "Downloaded" and video.local_path and Path(video.local_path).is_file():
+                skipped += 1
+                continue
+            key = normalize_username(video.username)
+            if key not in assets:
+                assets[key] = resolve_asset(video.username, self.choose_asset)
+            asset = assets[key]
+            if asset is None:            # chooser cancelled: leave this creator's videos as they are
+                continue
+            folder = download_paths.creator_folder(master, asset, video.username)
+            self.download_queue.enqueue(DownloadJob(identifier, video.url, str(folder), video.username, asset))
+            changes[identifier] = replace(video, download_status="Downloading")
+            if video.saved_id is not None:
+                saved_ids.append(video.saved_id)
+        self._set_videos_state(changes)
+        if saved_ids:
+            try:
+                library_store().set_download_status(saved_ids, "Downloading")
+            except Exception:  # noqa: BLE001
+                pass
+        if changes:
+            self._batch = {"ok": 0, "failed": 0} if len(self.download_queue.jobs) == len(changes) else self._batch
+            self.refresh_all()
+        if announce:
+            if changes:
+                count = len(changes)
+                self.show_toast(f"Downloading {count} video{'s' if count != 1 else ''} in the background…")
+            elif skipped:
+                self.show_toast("Already downloaded or in the queue - drag a downloaded card into an upload page.")
+        return len(changes)
+
+    def bulk_download(self) -> None:
+        order = [video.identifier for video in self.videos if video.identifier in self.table.checked_ids]
+        self.enqueue_downloads(order)
+
+    def download_filtered(self, confirm: bool = True) -> int:
+        """"Download All": every Pending / Failed video of the current filters, search and tab."""
+        targets = [video.identifier for video in self._filtered_videos()
+                   if video.download_status in ("Pending", "Failed") and not self.download_queue.is_active(video.identifier)]
+        if not targets:
+            self.show_toast("Nothing to download in this view.")
+            return 0
+        if confirm and len(targets) > CONFIRM_BULK_OVER:
+            answer = QMessageBox.question(
+                self, "Download All",
+                f"Download {len(targets)} videos into\n{download_settings.master_folder()} ?\n\n"
+                f"They download in the background, {download_settings.parallel_downloads()} at a time.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes)
+            if answer != QMessageBox.StandardButton.Yes:
+                return 0
+        return self.enqueue_downloads(targets)
 
     def download_video(self, identifier: int) -> None:
+        """Card / row / Video Details Download button: queue a real download (Failed = retry)."""
         video = self._video(identifier)
-        if video:
-            self._replace_video(replace(video, download_status="Downloaded"))
-            self.refresh_all()
+        if video is None:
+            return
+        if self.download_queue.is_active(identifier):
+            self.show_toast("This video is already in the download queue.")
+            return
+        self.enqueue_downloads([identifier])
 
-    def mark_uploaded(self, identifier: int) -> None:
+    def _download_started(self, identifier: int) -> None:
+        card = self.grid.card_for(identifier)
+        if card is not None:
+            card.set_progress(0)
+
+    def _download_progress(self, identifier: int, percent: int) -> None:
+        card = self.grid.card_for(identifier)
+        if card is not None:
+            card.set_progress(percent)
+
+    def _download_finished(self, identifier: int, result: JobResult) -> None:
         video = self._video(identifier)
-        if video:
-            self._replace_video(replace(video, download_status="Downloaded", upload_status="Uploaded"))
-            self.refresh_all()
+        if video is None:
+            return
+        stamp = datetime.now().isoformat(timespec="seconds")
+        if result.ok:
+            updated = replace(video, download_status="Downloaded", local_path=result.path)
+            self.captions[identifier] = result.caption
+            self._batch["ok"] += 1
+            fields = dict(download_status="Downloaded", local_path=result.path, caption_text=result.caption,
+                          caption_source=result.caption_source, original_caption=result.original_caption,
+                          asset_name=result.asset, downloaded_at=stamp, download_error="")
+        else:
+            status = "Pending" if result.error == "cancelled" else "Failed"
+            updated = replace(video, download_status=status)
+            self._batch["failed"] += status == "Failed"
+            fields = dict(download_status=status, download_error=result.error)
+        self._set_videos_state({identifier: updated})
+        if video.saved_id is not None:
+            try:
+                library_store().update_video(video.saved_id, **fields)
+            except Exception:  # noqa: BLE001
+                pass
+        card = self.grid.card_for(identifier)
+        if card is not None:
+            card.set_progress(None)
+        if not self.download_queue.jobs:
+            ok, failed = self._batch["ok"], self._batch["failed"]
+            if failed and ok + failed == 1:
+                self.show_toast(f"Download failed: {result.error}", "error")
+            elif ok + failed > 1:
+                self.show_toast(f"Downloads finished: {ok} downloaded, {failed} failed.", "error" if failed else "info")
+            elif ok:
+                self.show_toast("Downloaded · drag the card into an upload page (caption is copied on drag).")
+            self._batch = {"ok": 0, "failed": 0}
+        self._schedule_refresh()
+
+    def flush_downloads(self, ms: int = 30000) -> None:
+        """Wait for the queue (tests / scripts), then deliver its signals and refresh the page."""
+        from PySide6.QtWidgets import QApplication
+
+        deadline = time.monotonic() + ms / 1000
+        while self.download_queue.jobs and time.monotonic() < deadline:
+            self.download_queue.wait(50)
+            QApplication.processEvents()
+        QApplication.processEvents()
+        self.refresh_all()
+
+    # ------------------------------------------------------------------ captions / files
+    def caption_for(self, identifier: int) -> str:
+        if self.captions.get(identifier):
+            return self.captions[identifier]
+        video = self._video(identifier)
+        if video is None:
+            return ""
+        if video.saved_id is not None:
+            try:
+                record = library_store().get_video(video.saved_id)
+                if record is not None and record.caption_text:
+                    return record.caption_text
+            except Exception:  # noqa: BLE001
+                pass
+        return (download_paths.read_sidecar(video.local_path) if video.local_path else "") or video.caption
+
+    def copy_caption(self, identifier: int) -> None:
+        caption = self.caption_for(identifier)
+        if caption:
+            QGuiApplication.clipboard().setText(caption)
+            self.show_toast("Caption copied")
+
+    def open_folder(self, identifier: int) -> None:
+        video = self._video(identifier)
+        if video is None or not video.local_path or not download_paths.open_in_explorer(video.local_path):
+            self.show_toast("The video file is not on disk.", "error")
+
+    def toggle_card_selected(self, identifier: int) -> None:
+        """Ctrl+click on a grid card: tick / untick it (same set as the List View checkboxes)."""
+        video = self._video(identifier)
+        if video is None or video.import_state:
+            return
+        if identifier in self.table.checked_ids:
+            self.table.checked_ids.discard(identifier)
+        else:
+            self.table.checked_ids.add(identifier)
+        card = self.grid.card_for(identifier)
+        if card is not None:
+            card.set_selected(identifier in self.table.checked_ids)
+        self.update_bulk_bar()
+
+    def start_drag(self, identifier: int):
+        """Drag downloaded file(s) out of CMP (a ticked card carries every ticked card). The pressed video's caption
+        goes to the clipboard first; a drop someone accepted marks the videos Uploaded (file moves after a delay)."""
+        ticked = [video.identifier for video in self.videos if video.identifier in self.table.checked_ids]
+        ids = drag_targets(identifier, ticked)
+        items = []
+        for target in ids:
+            video = self._video(target)
+            if video is not None:
+                items.append({"id": target, "path": video.local_path, "done": video.download_status == "Downloaded"})
+        files, skipped = split_files(items)
+        if not files:
+            self.show_toast(skip_message(0, skipped)[1] or "Nothing to drag.", "error")
+            return None
+        caption = self.caption_for(identifier if any(f["id"] == identifier for f in files) else files[0]["id"])
+        if caption:
+            QGuiApplication.clipboard().setText(caption)
+        note = skip_message(len(files), skipped)[1]
+        self.show_toast("Caption copied" + (f" · {note}" if note else ""))
+        card = self.grid.card_for(identifier)
+        pixmap = None
+        if card is not None:
+            pixmap = card.grab().scaledToWidth(110, Qt.TransformationMode.SmoothTransformation)
+        action = self.drag_files(card or self, [f["path"] for f in files], pixmap)
+        if action in (Qt.DropAction.CopyAction, Qt.DropAction.MoveAction, Qt.DropAction.LinkAction):
+            self.mark_uploaded_many([f["id"] for f in files], move_now=False)
+        return action
+
+    # ------------------------------------------------------------------ upload tracking
+    def mark_uploaded(self, identifier: int) -> None:
+        self.mark_uploaded_many([identifier])
+
+    def bulk_upload(self) -> None:
+        self.mark_uploaded_many([video.identifier for video in self.videos if video.identifier in self.table.checked_ids])
+
+    def mark_uploaded_many(self, identifiers, move_now: bool = True) -> list:
+        """Upload status -> Uploaded (asset + time saved). The file (+ caption .txt) moves into its creator folder's
+        Uploaded\\ subfolder: at once for "Mark as Uploaded", ``DROP_MOVE_DELAY_S`` later after a drop (the browser
+        may still be reading it). Toast "Uploaded to <Asset> · Undo". Files are never deleted."""
+        stamp = datetime.now().isoformat(timespec="seconds")
+        changes: dict[int, Video] = {}
+        undo = []
+        assets: list[str] = []
+        errors = []
+        for identifier in identifiers:
+            video = self._video(identifier)
+            if video is None or video.import_state:
+                continue
+            asset = self._asset_for_video(video)
+            assets.append(asset or "Unassigned")
+            path, move = video.local_path, None
+            if video.local_path and Path(video.local_path).is_file() and self._in_master(video.local_path):
+                if move_now:
+                    move = download_paths.move_to_uploaded(video.local_path)
+                    if move.ok:
+                        path = move.video_path
+                    else:
+                        errors.append(move.error)
+                elif not download_paths.is_in_uploaded(video.local_path):
+                    self._pending_moves[identifier] = time.monotonic() + DROP_MOVE_DELAY_S
+            changes[identifier] = replace(video, download_status="Downloaded", upload_status="Uploaded",
+                                          local_path=path)
+            undo.append((video, move))
+            if video.saved_id is not None:
+                try:
+                    library_store().update_video(video.saved_id, download_status="Downloaded",
+                                                 upload_status="Uploaded", local_path=path, uploaded_at=stamp,
+                                                 asset_name=asset)
+                except Exception:  # noqa: BLE001
+                    pass
+        if not changes:
+            return []
+        self._set_videos_state(changes)
+        self.last_undo = undo
+        self.refresh_all()
+        names = list(dict.fromkeys(assets))
+        where = names[0] if len(names) == 1 else f"{len(names)} assets"
+        count = len(changes)
+        text = f"Uploaded to {where}" if count == 1 else f"{count} videos uploaded to {where}"
+        if errors:
+            text += f" (file not moved: {errors[0]})"
+        self.action_toast.show_message(text, "Undo", lambda u=undo: self.undo_upload(u))
+        self.last_toast_text = text
+        return undo
+
+    def undo_upload(self, undo=None) -> None:
+        """Undo the last "Uploaded": statuses back, the file (and caption) moved back where it was."""
+        undo = self.last_undo if undo is None else undo
+        if not undo:
+            return
+        changes: dict[int, Video] = {}
+        for previous, move in undo:
+            current = self._video(previous.identifier)
+            if current is None:
+                continue
+            path = current.local_path
+            if move is not None and move.ok and move.previous_path != move.video_path:
+                back = download_paths.undo_move(move)
+                if back.ok:
+                    path = back.video_path
+            self._pending_moves.pop(previous.identifier, None)
+            changes[previous.identifier] = replace(current, download_status=previous.download_status,
+                                                   upload_status=previous.upload_status, local_path=path)
+            if previous.saved_id is not None:
+                try:
+                    library_store().update_video(previous.saved_id, download_status=previous.download_status,
+                                                 upload_status=previous.upload_status, local_path=path,
+                                                 uploaded_at="")
+                except Exception:  # noqa: BLE001
+                    pass
+        if undo is self.last_undo:
+            self.last_undo = None
+        self._set_videos_state(changes)
+        self.refresh_all()
+        self.show_toast("Upload undone - the file is back in its folder.")
+
+    def move_due_uploads(self, force: bool = False) -> int:
+        """Move dropped (Uploaded) files into Uploaded\\ once their delay is over (``force`` = now)."""
+        now = time.monotonic()
+        moved = 0
+        changes: dict[int, Video] = {}
+        for identifier, due in list(self._pending_moves.items()):
+            if not force and due > now:
+                continue
+            video = self._video(identifier)
+            self._pending_moves.pop(identifier, None)
+            if video is None or video.upload_status != "Uploaded" or not video.local_path:
+                continue
+            result = download_paths.move_to_uploaded(video.local_path)
+            if not result.ok:
+                self._pending_moves[identifier] = now + 60    # e.g. still locked by the browser: try again later
+                continue
+            changes[identifier] = replace(video, local_path=result.video_path)
+            if video.saved_id is not None:
+                try:
+                    library_store().update_video(video.saved_id, local_path=result.video_path)
+                except Exception:  # noqa: BLE001
+                    pass
+            moved += 1
+        if changes:
+            self._set_videos_state(changes)
+            self._schedule_refresh()
+        return moved
+
+    def _move_leftover_uploads(self) -> None:
+        """At start: videos dropped in an earlier session (Uploaded, file not in Uploaded\\ yet) move now."""
+        for video in self.videos:
+            if video.saved_id is not None and video.upload_status == "Uploaded" and video.local_path and \
+                    Path(video.local_path).is_file() and not download_paths.is_in_uploaded(video.local_path) and \
+                    self._in_master(video.local_path):
+                self._pending_moves[video.identifier] = 0.0
+        if self._pending_moves:
+            self.move_due_uploads()
 
     def open_source(self, identifier: int) -> None:
         video = self._video(identifier)

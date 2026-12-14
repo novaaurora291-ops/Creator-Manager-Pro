@@ -1,0 +1,261 @@
+"""Real video downloads (v1.44.0): yt-dlp with Clipro's per-platform options. Qt-free, runs on a worker thread.
+
+Ported from clipro ec6107c ``modules/{youtube,tiktok,instagram,facebook}.get_ydl_opts`` and the error helpers of
+``workers/download_worker.py``; Clipro's config / cookie-pool / licence / telemetry parts are replaced by CMP's own:
+
+- cookies = Settings > Platform Accounts (``video_media.platform_cookies``), put into yt-dlp's cookie jar **in memory
+  only** (no cookie file is written, nothing is logged);
+- TikTok uses ``curl_cffi`` browser impersonation (``impersonate=chrome``) when curl_cffi is installed, plus Clipro's
+  rotated desktop headers; Facebook / Instagram send Clipro's desktop browser headers;
+- Facebook reels whose metadata has no caption get one cookie-less public read (Clipro ``fetch_public_caption``);
+- formats: best H.264 MP4 (merged with ffmpeg when ffmpeg is on PATH, else the best single progressive file);
+- the file is saved as ``<folder>/<platform>_<video id>.<ext>`` (never overwritten: ``nooverwrites``).
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import re
+import shutil
+import threading
+from dataclasses import dataclass, field
+
+from app.services import video_media
+
+PREFIX = {"instagram": "ig", "tiktok": "tt", "youtube": "yt", "facebook": "fb"}
+DESKTOP_HEADERS = {
+    "User-Agent": video_media.USER_AGENT,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+_TIKTOK_UAS = (   # Clipro modules/tiktok.py USER_AGENTS (Windows Chrome / Edge)
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36 "
+    "Edg/123.0.2420.65",
+)
+
+
+class Cancelled(Exception):
+    pass
+
+
+@dataclass
+class DownloadResult:
+    ok: bool
+    path: str = ""
+    video_id: str = ""
+    title: str = ""
+    original_caption: str = ""
+    error: str = ""
+    info: dict = field(default_factory=dict)   # small metadata subset (id, title, description, uploader, duration)
+
+
+# ---------------------------------------------------------------- environment
+def ffmpeg_path() -> str:
+    return shutil.which("ffmpeg") or ""
+
+
+def curl_cffi_available() -> bool:
+    try:
+        import curl_cffi  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _impersonate_target():
+    try:
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+
+        return ImpersonateTarget.from_str("chrome")
+    except Exception:  # noqa: BLE001 - old yt-dlp: no impersonation
+        return None
+
+
+# ---------------------------------------------------------------- options (Clipro get_ydl_opts, ported)
+def _formats(platform: str, can_merge: bool) -> str:
+    if not can_merge:   # no ffmpeg: a single file that already has video + audio
+        return "best[ext=mp4][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/best"
+    if platform == "youtube":
+        return "bv*+ba/b"
+    if platform == "facebook":
+        return ("bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/"
+                "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best")
+    if platform == "instagram":
+        return "best[ext=mp4]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+    return "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+
+
+def build_ydl_opts(platform: str, out_dir: str, progress_hook=None, logger=None) -> dict:
+    ffmpeg = ffmpeg_path()
+    prefix = PREFIX.get(platform, "video")
+    opts: dict = {
+        "format": _formats(platform, bool(ffmpeg)),
+        "outtmpl": os.path.join(out_dir, f"{prefix}_%(id)s.%(ext)s"),
+        "retries": 10 if platform == "youtube" else 5,
+        "fragment_retries": 10 if platform == "youtube" else 5,
+        "ignoreerrors": False,
+        "noplaylist": True,
+        "nooverwrites": True,
+        "windowsfilenames": True,
+        "outtmpl_na_placeholder": "Unknown",
+        "concurrent_fragment_downloads": 4,
+        "socket_timeout": 30,
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "cookiefile": None,           # cookies go into the in-memory jar only
+    }
+    if logger is not None:
+        opts["logger"] = logger
+    if ffmpeg:
+        opts["merge_output_format"] = "mp4"
+        opts["ffmpeg_location"] = os.path.dirname(ffmpeg)
+    if platform == "youtube":
+        opts["format_sort"] = ["res", "fps", "+codec:avc:m4a"]
+        opts["format_sort_force"] = True
+        opts["remote_components"] = {"ejs:github"}     # Clipro: lets yt-dlp solve YouTube JS challenges
+        runtimes = {name: {} for name in ("deno", "node") if shutil.which(name)}
+        if runtimes:
+            opts["js_runtimes"] = runtimes
+        if ffmpeg:
+            opts["postprocessors"] = [{"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}]
+    elif platform == "tiktok":
+        opts["http_headers"] = {**DESKTOP_HEADERS, "User-Agent": random.choice(_TIKTOK_UAS)}
+        opts["extractor_args"] = {"tiktok": {"webpage_download": ["1"]}}
+        if curl_cffi_available():
+            target = _impersonate_target()
+            if target is not None:
+                opts["impersonate"] = target
+    elif platform in ("facebook", "instagram"):
+        opts["http_headers"] = dict(DESKTOP_HEADERS)
+    if progress_hook is not None:
+        opts["progress_hooks"] = [progress_hook]
+    return opts
+
+
+# ---------------------------------------------------------------- errors (Clipro _classify_error / _friendly_error)
+def friendly_error(text: str) -> str:
+    text = re.sub(r"^(ERROR:\s*)?\[[\w:]+\]\s*[\w-]+:\s*", "", (text or "").strip())   # "[TikTok] 674…: " prefix
+    lowered = text.lower()
+    if "cancelled" in lowered:
+        return "cancelled"
+    if "403" in lowered or "forbidden" in lowered:
+        return "the platform refused the download (403) - check Settings > Platform Accounts"
+    if "geo" in lowered and "block" in lowered:
+        return "the video is blocked in this country"
+    if "ffmpeg" in lowered and ("not found" in lowered or "not installed" in lowered):
+        return "ffmpeg is needed to merge this video (install ffmpeg)"
+    if "no video formats" in lowered:
+        return "no downloadable video format was found"
+    return video_media._short_error(text)
+
+
+class _QuietLogger(video_media._SilentLogger):
+    pass
+
+
+# ---------------------------------------------------------------- download
+def _final_path(info: dict, ydl) -> str:
+    for entry in info.get("requested_downloads") or []:
+        path = entry.get("filepath") or entry.get("_filename")
+        if path and os.path.isfile(path):
+            return path
+    for key in ("filepath", "_filename"):
+        path = info.get(key)
+        if path and os.path.isfile(path):
+            return path
+    try:
+        path = ydl.prepare_filename(info)
+    except Exception:  # noqa: BLE001
+        return ""
+    if os.path.isfile(path):
+        return path
+    base = os.path.splitext(path)[0]
+    for extension in video_media.VIDEO_EXTENSIONS:
+        if os.path.isfile(base + extension):
+            return base + extension
+    return ""
+
+
+def public_facebook_caption(url: str, ydl_class=None) -> str:
+    """Clipro ``fetch_public_caption``: with cookies Facebook often returns title "Facebook" and no description;
+    the public (cookie-less) page still has the caption. Metadata only, never raises."""
+    try:
+        if ydl_class is None:
+            import yt_dlp
+
+            ydl_class = yt_dlp.YoutubeDL
+        opts = {"quiet": True, "no_warnings": True, "skip_download": True, "http_headers": DESKTOP_HEADERS,
+                "socket_timeout": 20, "retries": 1, "extractor_retries": 1, "noplaylist": True,
+                "logger": _QuietLogger()}
+        with ydl_class(opts) as ydl:
+            info = ydl.extract_info(url, download=False) or {}
+    except Exception:  # noqa: BLE001
+        return ""
+    from app.services.captions import original_caption
+
+    return original_caption(info, "facebook")
+
+
+def download_video(url: str, out_dir: str, progress=None, cancel: threading.Event | None = None,
+                   ydl_class=None, cookies=None) -> DownloadResult:
+    """Download one video into ``out_dir``. ``progress(percent:int)`` is called from this thread. Never raises."""
+    from app.services.captions import original_caption
+
+    url = (url or "").strip()
+    if not url.lower().startswith(("http://", "https://")):
+        return DownloadResult(False, error="no valid Source URL")
+    if video_media.is_demo_url(url):
+        return DownloadResult(False, error="this is a demo row without a real video")
+    platform = video_media.platform_for_url(url)
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except OSError as error:
+        return DownloadResult(False, error=f"cannot create the folder {out_dir} ({error.strerror or error})")
+    if ydl_class is None:
+        try:
+            import yt_dlp
+        except ImportError:
+            return DownloadResult(False, error="yt-dlp is not installed (run RUN_APP.bat)")
+        ydl_class = yt_dlp.YoutubeDL
+    last = {"pct": -1}
+
+    def hook(data: dict) -> None:
+        if cancel is not None and cancel.is_set():
+            raise Cancelled("Cancelled by user")
+        if data.get("status") == "downloading" and progress is not None:
+            total = data.get("total_bytes") or data.get("total_bytes_estimate") or 0
+            done = data.get("downloaded_bytes") or 0
+            pct = int(done * 100 / total) if total else 0
+            pct = max(0, min(99, pct))
+            if pct != last["pct"]:
+                last["pct"] = pct
+                progress(pct)
+
+    opts = build_ydl_opts(platform, out_dir, hook, _QuietLogger())
+    jar = video_media.platform_cookies(platform) if cookies is None else cookies
+    try:
+        with ydl_class(opts) as ydl:
+            for cookie in jar:
+                ydl.cookiejar.set_cookie(cookie)     # memory only
+            info = ydl.extract_info(url, download=True) or {}
+            if info.get("entries"):
+                entries = [entry for entry in info["entries"] if isinstance(entry, dict)]
+                info = entries[0] if entries else {}
+            path = _final_path(info, ydl)
+    except Cancelled:
+        return DownloadResult(False, error="cancelled")
+    except Exception as error:  # noqa: BLE001 - yt-dlp raises many types
+        return DownloadResult(False, error=friendly_error(str(error)))
+    if not path:
+        return DownloadResult(False, error="the download finished but no video file was found")
+    caption = original_caption(info, platform)
+    if not caption and platform == "facebook":
+        caption = public_facebook_caption(url)
+    if progress is not None:
+        progress(100)
+    keep = {key: info.get(key) for key in ("id", "title", "description", "uploader", "duration", "webpage_url")}
+    return DownloadResult(True, path, str(info.get("id") or ""), str(info.get("title") or ""), caption, "", keep)

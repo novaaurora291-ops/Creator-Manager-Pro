@@ -97,7 +97,12 @@ _MIGRATIONS = {
                # v1.24.0: downloaded video file used by the Video Details player + table thumbnails
                ("local_path", "TEXT NOT NULL DEFAULT ''"),
                # v1.32.0: Favorite star (Reels Grid card / table row menu)
-               ("favorite", "INTEGER NOT NULL DEFAULT 0")),
+               ("favorite", "INTEGER NOT NULL DEFAULT 0"),
+               # v1.44.0: real downloads + caption pipeline + upload tracking (app/services/download_queue.py)
+               ("caption_text", "TEXT NOT NULL DEFAULT ''"), ("caption_source", "TEXT NOT NULL DEFAULT ''"),
+               ("original_caption", "TEXT NOT NULL DEFAULT ''"), ("download_error", "TEXT NOT NULL DEFAULT ''"),
+               ("asset_name", "TEXT NOT NULL DEFAULT ''"), ("downloaded_at", "TEXT NOT NULL DEFAULT ''"),
+               ("uploaded_at", "TEXT NOT NULL DEFAULT ''")),
     "assets": (("asset_type", "TEXT NOT NULL DEFAULT ''"), ("linked_creators", "TEXT NOT NULL DEFAULT ''"),
                ("notes", "TEXT NOT NULL DEFAULT ''"),
                # v1.8.0: My Assets page fields (Add Asset dialog: Auto Import + Manual Add)
@@ -136,6 +141,14 @@ class VideoRecord:
     notes: str = ""
     local_path: str = ""       # v1.24.0: downloaded video file ('' = not on disk)
     favorite: int = 0          # v1.32.0: Video Manager Favorite star (1 = favorite)
+    # v1.44.0: real downloads (caption = final caption also saved as <video>.txt; asset_name = folder asset)
+    caption_text: str = ""
+    caption_source: str = ""   # rules | ai | original | none
+    original_caption: str = ""
+    download_error: str = ""
+    asset_name: str = ""       # asset the file was saved / uploaded under ('' = _Unassigned)
+    downloaded_at: str = ""
+    uploaded_at: str = ""
     id: int | None = None
 
     @property
@@ -277,6 +290,18 @@ class LibraryStore:
     def update_video(self, video_id: int, **changes) -> VideoRecord | None:
         self._update("videos", VideoRecord, video_id, changes)
         return self.get_video(video_id)
+
+    def set_download_status(self, video_ids, status: str) -> None:
+        """v1.44.0: one write for many rows (bulk "Download All" queues hundreds at once)."""
+        with self._connect() as db:
+            db.executemany("UPDATE videos SET download_status = ? WHERE id = ?",
+                           [(status, int(video_id)) for video_id in video_ids])
+
+    def reset_stale_downloads(self) -> int:
+        """v1.44.0: rows left "Downloading" by a closed app go back to "Pending" (the queue lives in memory)."""
+        with self._connect() as db:
+            return db.execute("UPDATE videos SET download_status = 'Pending' WHERE download_status = 'Downloading'"
+                              ).rowcount
 
     def delete_video(self, video_id: int) -> None:
         with self._connect() as db:

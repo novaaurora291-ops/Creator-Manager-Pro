@@ -39,7 +39,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QToolButton, QWidget
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea,
+                               QSizePolicy, QToolButton, QWidget)
 
 from app.data.video_data import SAVED_VIDEO_CREATORS, VIDEO_CREATORS, Video
 from app.resources.artwork import video_thumbnail
@@ -604,9 +605,13 @@ class ReelThumbnail(QWidget):
 
     clicked = Signal()
     playClicked = Signal()
+    dragStarted = Signal()         # v1.44.0: press + move on a downloaded card -> drag the file out
+    ctrlClicked = Signal()         # v1.44.0: Ctrl+click -> select / unselect the card (bulk actions, multi-drag)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self.drag_enabled = False
+        self._press_pos = None
         self.setMouseTracking(True)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.image: QImage | None = None
@@ -803,6 +808,13 @@ class ReelThumbnail(QWidget):
         self.overlay.relayout()
 
     def mouseMoveEvent(self, event):
+        if self._pressed and self.drag_enabled and self._press_pos is not None and \
+                event.buttons() & Qt.MouseButton.LeftButton and \
+                (event.position() - self._press_pos).manhattanLength() >= QApplication.startDragDistance():
+            self._pressed = False          # v1.44.0: a drag, not a click (no inline play on release)
+            self._press_pos = None
+            self.dragStarted.emit()
+            return
         hover = self._on_play(event.position()) and not self.inline and self.import_state not in PENDING_STATES
         if hover != self._hover:
             self._hover = hover
@@ -816,7 +828,13 @@ class ReelThumbnail(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self._pressed = False
+                self.ctrlClicked.emit()      # v1.44.0: select, never play
+                event.accept()
+                return
             self._pressed = True
+            self._press_pos = event.position()
             event.accept()
             return
         super().mousePressEvent(event)
@@ -952,6 +970,12 @@ class StatusPill(QLabel):
         self.updateGeometry()
         self.setToolTip(f"{self.kind} status: {status}")
 
+    def set_label(self, text: str) -> None:
+        """v1.44.0: show live text (e.g. "42%" / "Queued") in the current status colours."""
+        self.full_text = text
+        self._elide()
+        self.updateGeometry()
+
 
 class ReelCard(QFrame):
     """One video card: 9:16 thumbnail + white footer (status pills, Play, Download, Favorite, 3-dots)."""
@@ -963,6 +987,8 @@ class ReelCard(QFrame):
     menuRequested = Signal(int, QWidget)
     inlineRequested = Signal(object)     # v1.33.0: thumbnail / Play circle / footer Play -> play inside this card
     retryRequested = Signal(int)         # v1.36.0: failed clipboard import -> fetch again
+    dragRequested = Signal(int)          # v1.44.0: drag a downloaded video file out of CMP
+    selectToggled = Signal(int)          # v1.44.0: Ctrl+click selects the card (shared with the table's ticks)
 
     ACTIONS = ("play", "download", "favorite", "more")
 
@@ -1009,6 +1035,25 @@ class ReelCard(QFrame):
         self.buttons["more"].clicked.connect(self._more)
         self.thumb.retry_button.clicked.connect(lambda: self._emit(self.retryRequested))
         self._compact = False
+        # v1.44.0 real downloads: live progress bar, selection badge, file drag-out
+        self.progress_value: int | None = None
+        self.queued = False
+        self.selected = False
+        self.progress_bar = QProgressBar(self.thumb)
+        self.progress_bar.setObjectName("ReelDownloadProgress")
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.hide()
+        self.select_badge = QLabel("\u2713", self.thumb)
+        self.select_badge.setObjectName("ReelSelectBadge")
+        self.select_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.select_badge.setFixedSize(24, 24)
+        self.select_badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.select_badge.hide()
+        ui_scale.set_no_scale(self.progress_bar, "all")
+        ui_scale.set_no_scale(self.select_badge, "all")
+        self.thumb.dragStarted.connect(lambda: self._emit(self.dragRequested))
+        self.thumb.ctrlClicked.connect(lambda: self._emit(self.selectToggled))
 
     @property
     def import_state(self) -> str:
@@ -1055,6 +1100,10 @@ class ReelCard(QFrame):
         self.thumb.setToolTip(video.caption)
         for button in self.buttons.values():
             button.setEnabled(not self.pending)   # v1.36.0: no actions until the video is fetched and saved
+        self.thumb.drag_enabled = bool(video.download_status == "Downloaded" and video.local_path and not self.pending)
+        self.buttons["download"].setToolTip({"Failed": "Retry download", "Downloaded": "Downloaded - drag the card "
+                                             "into an upload page", "Downloading": "Downloading…"}.get(
+            video.download_status, "Download video"))
         if self.pending != getattr(self, "_muted_icons", False):
             self._set_action_icons(self.pending)
         self._update_footer()
@@ -1066,6 +1115,8 @@ class ReelCard(QFrame):
             self._compact = self.width() < COMPACT_FOOTER_WIDTH or not self._full_pills_fit(self.width())
         muted = self.pending     # v1.36.0: grey "Pending" pills while a clipboard import fetches (mockup)
         self.download_pill.set_status(self.video.download_status, self._compact or muted, muted)
+        if self.video.download_status == "Downloading" and (self.progress_value is not None or self.queued):
+            self.download_pill.set_label("Queued" if self.progress_value is None else f"{self.progress_value}%")
         self.upload_pill.set_status(self.video.upload_status, self._compact or muted, muted)
         favorite = self.video.favorite
         self.buttons["favorite"].setIcon(_qicon(
@@ -1073,6 +1124,30 @@ class ReelCard(QFrame):
             reel_icon("star", ACTION_MUTED if muted else "#1A1A17", 19, 1.9)))
         self.buttons["favorite"].setToolTip("Remove from Favorites" if favorite else "Add to Favorites")
         self.buttons["favorite"].setProperty("favorite", favorite)
+
+    def set_progress(self, percent: int | None, queued: bool = False) -> None:
+        """v1.44.0: live download progress (None = not running; ``queued`` = waiting for a free worker)."""
+        self.progress_value = None if percent is None else max(0, min(100, int(percent)))
+        self.queued = queued and percent is None
+        running = self.progress_value is not None
+        self.progress_bar.setVisible(running)
+        if running:
+            self.progress_bar.setValue(self.progress_value)
+            self._place_progress()
+        self._update_footer()
+
+    def set_selected(self, selected: bool) -> None:
+        self.selected = bool(selected)
+        self.setProperty("selected", self.selected)
+        self.select_badge.setVisible(self.selected)
+        self._place_progress()
+
+    def _place_progress(self) -> None:
+        width = self.thumb.width()
+        self.progress_bar.setGeometry(0, max(0, self.thumb.height() - 4), width, 4)
+        self.select_badge.move(max(0, width - 24 - 40), 8)
+        self.progress_bar.raise_()
+        self.select_badge.raise_()
 
     def set_card_width(self, width: int) -> None:
         thumb_height = round(width * RATIO)
@@ -1103,6 +1178,7 @@ class ReelCard(QFrame):
         height = self.thumbnail_height()
         self.thumb.setGeometry(0, 0, self.width(), height)
         self.footer.setGeometry(0, height, self.width(), self.height() - height)
+        self._place_progress()
 
     def ensure_media(self, provider: ReelThumbnailProvider) -> str:
         """Ask for the real thumbnail once (lazy: called when the card is near the viewport)."""
@@ -1132,6 +1208,8 @@ class ReelsGridView(QScrollArea):
     favoriteRequested = Signal(int)
     menuRequested = Signal(int, QWidget)
     retryRequested = Signal(int)         # v1.36.0: failed clipboard import card -> Retry
+    dragRequested = Signal(int)          # v1.44.0
+    selectToggled = Signal(int)          # v1.44.0
 
     def __init__(self, parent: QWidget | None = None, provider: ReelThumbnailProvider | None = None):
         super().__init__(parent)
@@ -1178,6 +1256,8 @@ class ReelsGridView(QScrollArea):
             card.menuRequested.connect(self.menuRequested)
             card.inlineRequested.connect(self.inline_player.toggle_card)
             card.retryRequested.connect(self.retryRequested)
+            card.dragRequested.connect(self.dragRequested)
+            card.selectToggled.connect(self.selectToggled)
             self.cards.append(card)
         for card, video in zip(self.cards, self.videos):
             card.set_video(video, CreatorInfo(video, index))

@@ -22,7 +22,7 @@ Requirements: Windows 10/11 with the Edge WebView2 Runtime (pre-installed on Win
 ## 3. Folder structure
 ```
 main.py                     Entry point: env setup, WebView2 check, theme, MainWindow
-requirements.txt            PySide6>=6.11,<6.12
+requirements.txt            PySide6>=6.11,<6.12, playwright, openpyxl, yt-dlp, curl_cffi, yt-dlp-ejs
 app/
   main_window.py            Frameless rounded MainWindow, HeaderBar, Sidebar, StorageCard, WindowShadow, page stack
   instagram_session.py      Singleton InstagramSession: cookie import/parse/clear, lazy QWebView, WebView2 plugin check
@@ -56,6 +56,8 @@ app/
     filter_controls.py      IconCheck (checkbox + Lucide icon + text) and SubNicheList (search + two-column list, counts)
     niche_fields.py         SubNicheSelector, AudioTypeSelector
     video_table.py, videos.py, video_details.py         Video table and details
+    download_ui.py          v1.44.0 AssetChooserDialog, ActionToast (Undo), start_file_drag (QDrag local file URLs, Copy)
+    download_settings_ui.py v1.44.0 Settings cards "Downloads" (master folder, parallel) + "AI & Captions"
     profile_browser.py      ProfileBrowserPanel (v1.38.0): Creators centre-area browser card for Open Creator Page
                             (native WebView2 QWebView, lazy + never-hidden surface; Loading / Login / Error states)
     video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2 (v1.24.0: fallback only);
@@ -484,3 +486,20 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   platform, else built from confirmed platform + username, else error). Back -> `close_creator_page` restores the
   `CreatorsViewState` snapshot (mode, search, chip, favorites, filters, page, page size, scroll, selection).
 - WebView2: same plugin / profile as the Video Manager preview; saved Platform Accounts cookies are set in memory.
+
+## Real downloads, captions, drag-out (v1.44.0)
+Services (Qt-free unless noted):
+- `app/services/downloader.py` - `download_video(url, out_dir, progress, cancel)` -> `DownloadResult`; yt-dlp options
+  per platform ported from Clipro (`build_ydl_opts`), cookies from Platform Accounts in memory only, `friendly_error`.
+- `app/services/download_queue.py` (Qt) - `DownloadQueue` (QThreadPool, signals jobStarted / jobProgress / jobFinished),
+  `run_job` = download -> caption -> sidecar. `download_fn` / `caption_fn` injectable (tests).
+- `app/services/download_paths.py` - folder layout, `sanitize_name`, `move_to_uploaded` / `undo_move`, sidecar helpers.
+- `app/services/asset_folders.py` - `linked_asset_names`, `resolve_asset(handle, chooser)`.
+- `app/services/download_settings.py` - QSettings: master folder, parallel, creator->asset choice, caption settings,
+  DPAPI API key.
+- `app/services/caption_rules.py` (ported Clipro Layer 1 + Layer 2 prompt/parser), `app/services/captions.py`
+  (`make_caption`, `original_caption`, `clean_original`, `call_ai` Gemini / OpenAI-compatible).
+- `app/services/drag_files.py` - ported Clipro drag rules (`drag_targets`, `split_files`, `skip_message`).
+Page wiring: `VideosPage.enqueue_downloads / download_filtered / _download_finished / start_drag / mark_uploaded_many /
+undo_upload / move_due_uploads`; `ReelCard.set_progress / set_selected`, thumbnail `dragStarted` / `ctrlClicked`.
+Tests: `tests/test_v152_downloads.py`.

@@ -5,6 +5,13 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [videos] v1.44.0 real downloads + caption pipeline + Master\\Asset\\Creator folders + drag-out + Mark
+      uploaded move / Undo (see CHANGELOG 1.44.0).
+- [ ] [P2] [videos] Download queue: per-job Cancel / pause, a small queue panel, aria2c for big files (Clipro has it).
+- [ ] [P2] [videos] Caption: Regenerate caption action, Clipro Layer 3 (Gemini web watching the video) not ported.
+- [ ] [P2] [settings] Downloads / AI & Captions live as cards on the Platform Accounts page; move to the Download tab
+      once Settings tabs switch pages.
+- [ ] [P3] [videos] Drop -> Uploaded file move waits 10 min (`DROP_MOVE_DELAY_S`); make it configurable if needed.
 - [x] [P1] [startup] No console / tiny-window blink before or over the splash; arrow cursor on the splash, no
       "Not Responding" ghost (v1.43.1). Launch via Desktop shortcut / `Creator Manager Pro.vbs`.
 - [ ] [P2] [startup] `MainWindow()` takes ~7-8 s on the owner's PC vs ~1.7 s without the app-wide `ui_scale` /
@@ -163,7 +170,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P3] [assets] No UI yet to bring back deleted demo assets (`library_store().restore_deleted_demo_assets()` exists);
       no Shift+click range select and no Ctrl+A shortcut on My Assets (drag / Ctrl+click / right-click Select All only).
 - [ ] [P3] [assets] Add Asset Auto Import: unknown followers are saved as 0 (column is INTEGER NOT NULL); the 'Import Assets' header button is still a demo placeholder.
-- [ ] [P2] [videos] Real video download pipeline (Download / Bulk Download only flip status to "Downloaded"). Since
+- [x] [P2] [videos] (v1.44.0 done: real queue, folders, captions, drag-out) Real video download pipeline (Download / Bulk Download only flip status to "Downloaded"). Since
       v1.24.0 the player / thumbnails already use `videos.local_path` or `<data dir>/video_downloads/<media_key>.<ext>`,
       so a downloader only has to write the file there (`video_media.resolve_stream` gives the direct URL).
 - [ ] [P2] [videos] Real upload / scheduling (Mark Uploaded / Bulk Upload are status-only).

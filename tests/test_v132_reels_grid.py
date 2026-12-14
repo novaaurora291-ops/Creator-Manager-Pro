@@ -418,7 +418,21 @@ class ReelsGridTests(unittest.TestCase):
         # Download -> same handler as the table (download_video)
         nophoto = self.card(page, "zqnophoto")
         nophoto_id = nophoto.video.identifier
+        # v1.44.0: Download is real (background queue) - a fake downloader writes a small file, no network
+        from app.services import download_settings
+        from app.services.downloader import DownloadResult
+
+        download_settings.set_master_folder(str(Path(os.environ["CMP_DATA_DIR"]) / "v132_master"))
+
+        def fake_download(url, out_dir, progress=None, cancel=None):
+            Path(out_dir).mkdir(parents=True, exist_ok=True)
+            target = Path(out_dir) / "yt_fake.mp4"
+            target.write_bytes(b"x" * 64)
+            return DownloadResult(True, str(target), "fake", "Fake", "Fake caption #test")
+
+        page.download_queue.download_fn = fake_download
         nophoto.buttons["download"].click()
+        page.flush_downloads()
         _app().processEvents()
         self.assertEqual(downloaded, [nophoto_id])
         self.assertEqual(page._video(nophoto_id).download_status, "Downloaded")

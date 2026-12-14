@@ -6,9 +6,44 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-14 02:45 PKT
-**Version:** 1.43.1
+**Last updated:** 2026-12-14 23:30 PKT
+**Version:** 1.44.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.44.0 Real downloads + caption pipeline + folder structure + drag-out / uploaded tracking (2026-12-14 ~23:30 PKT)
+- **Download is real now** (card Download button, row Download, Video Details, bulk bar "Download Selected", header
+  "Download All" = every Pending / Failed video of the current filters + tab, asks first above 20). Background
+  `app/services/download_queue.py` (`DownloadQueue`, own QThreadPool, Settings > Downloads > parallel 1-4, default 2) ->
+  `run_job` = `app/services/downloader.py` (yt-dlp with Clipro's per-platform options, ported; cookies = Platform
+  Accounts in the in-memory cookie jar; TikTok `impersonate=chrome` via curl_cffi; FB public caption fallback; ffmpeg
+  merge when on PATH else progressive) -> `app/services/captions.py` -> `<video>.txt` sidecar. DB writes on the UI
+  thread in `VideosPage._download_finished`. Statuses: Pending -> Downloading (pill "Queued" / "42%", lime bar at the
+  thumbnail bottom) -> Downloaded / Failed (download_error saved; Download button / menu "Retry download" retries).
+  Rows left "Downloading" by a closed app go back to Pending on start (`library_store.reset_stale_downloads`).
+- **Folders** (`app/services/download_paths.py`): `<Master>\<Asset>\<@creator>\<platform>_<id>.mp4` (+ `.txt`), uploaded
+  -> `...\Uploaded\`, no asset -> `<Master>\_Unassigned\<@creator>\`. Master folder default `D:\CMP Videos`
+  (Settings > Downloads). `sanitize_name` for Windows. Asset choice: `app/services/asset_folders.py` (one link -> it;
+  several -> `AssetChooserDialog` once, remembered in settings `downloads/creator_assets`; saved + non-deleted demo assets).
+- **Captions** (`app/services/caption_rules.py` = ported Clipro Layer 1 rules + Layer 2 prompt / parser): original caption
+  from metadata -> rules (clean caption finished without API) -> AI (Gemini / DeepSeek / OpenAI-compatible base URL;
+  Settings > AI & Captions: on/off, provider, model, base URL, key (DPAPI, masked, `captions/api_key`), max length,
+  prompt) -> fallback original caption cleaned. Gemini with no own key uses the Gemini AI key. Saved in DB
+  (`videos.caption_text`, `caption_source`, `original_caption`) + sidecar.
+- **Drag-out**: press + drag a Downloaded card thumbnail (Ctrl+click selects cards = same set as the table ticks; a
+  ticked card drags every ticked downloaded file; rules = ported Clipro `app/services/drag_files.py`). Drag start copies
+  the caption + toast "Caption copied". An accepted drop -> Uploaded at once, but the FILE moves to Uploaded\ only after
+  `DROP_MOVE_DELAY_S` (10 min; the browser may still be reading it) via `move_due_uploads` (60 s timer; leftovers from
+  an earlier session move at start). "Mark as Uploaded" (menu / bulk / details) moves at once. Toast
+  "Uploaded to <Asset> · Undo" (`ActionToast`); Undo moves file + .txt back and restores statuses. Only files inside the
+  master folder are ever moved; nothing is deleted. Card / row ⋮ menu: + Copy caption, Open folder, Retry download.
+- New columns (`_MIGRATIONS` videos): caption_text, caption_source, original_caption, download_error, asset_name,
+  downloaded_at, uploaded_at. New deps: curl_cffi, yt-dlp-ejs (installed in .venv). Styles: theme.qss block
+  "Downloads, captions, drag-out (v1.44.0)".
+- Real download check (temp master): YouTube jNQXAC9IVRw 629 KB in 7 s + `.txt`; Facebook /facebook/videos/10153231379946729
+  5.4 MB in 4 s + caption; TikTok test video -> "Your IP address is blocked from accessing this post" (TikTok side).
+- Tests: `tests/test_v152_downloads.py` (15); `test_v132_reels_grid` download step now uses a fake downloader.
+- Open: Settings tabs still one page (Downloads / AI & Captions cards sit under Gemini AI); no per-job Cancel button;
+  the drag image is the card snapshot; AI provider calls untested against live APIs (no key here, by design).
 
 ## LAST CHANGE - v1.43.1 No blink before splash, arrow cursor on splash (2026-12-14 ~05:30 PKT)
 - What blinked (measured: all visible top-level windows system-wide every ~5 ms, launch via ShellExecute exactly like a

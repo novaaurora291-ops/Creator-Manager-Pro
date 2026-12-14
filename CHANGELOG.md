@@ -5,6 +5,26 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.44.0] - 2026-12-14 - Real downloads, caption pipeline, folder structure, drag-out + uploaded tracking
+### Added
+- Real video downloads (yt-dlp, Clipro's per-platform options ported; Platform Accounts cookies in memory; TikTok
+  curl_cffi impersonation; Facebook public-caption fallback) in a background queue (1-4 parallel, Settings >
+  Downloads). Card / row / Video Details Download, bulk "Download Selected", header "Download All" (current filters +
+  tab). Live progress on the card ("Queued" / "42%" pill + lime bar); Pending -> Downloading -> Downloaded / Failed
+  (retry with the same button or the menu).
+- Folder structure: `<Master>\<Asset>\<@creator>\` (+ `Uploaded\`, `_Unassigned\`), Windows-safe names, Master folder
+  in Settings (default `D:\CMP Videos`); asset chooser once per creator linked to several assets (remembered).
+- Caption pipeline ported from Clipro (rules -> AI -> cleaned original): Settings > AI & Captions (on/off, Gemini /
+  DeepSeek / OpenAI-compatible base URL, model, masked DPAPI key, max length, prompt). Caption saved in the DB and as
+  `<video>.txt` next to the file.
+- Drag-out of downloaded cards (Ctrl+click multi-select) into a browser upload page / Explorer (copy only); caption copied
+  on drag start ("Caption copied"). Mark uploaded (menu + bulk) / accepted drop -> Uploaded with asset + time, file moved
+  into `Uploaded\` (after 10 min for a drop), toast "Uploaded to <Asset> · Undo". Menu: Copy caption, Open folder,
+  Retry download. Files are never deleted.
+### Changed
+- `requirements.txt`: + curl_cffi, yt-dlp-ejs. `videos` table: + caption_text, caption_source, original_caption,
+  download_error, asset_name, downloaded_at, uploaded_at.
+
 ## [1.43.1] - 2026-12-14 - No blink before the splash, arrow cursor on the splash
 ### Fixed
 - Launch blink before the splash: the app was started with `RUN_APP.bat` (no Desktop / Start Menu shortcut existed),

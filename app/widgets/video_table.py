@@ -86,6 +86,8 @@ class VideoTable(QTableWidget):
     deleteRequested = Signal(int)
     favoriteRequested = Signal(int)  # v1.32.0: row menu Add to / Remove from Favorites (shared with the Reels Grid)
     retryRequested = Signal(int)     # v1.36.0: failed clipboard import row -> fetch again
+    copyCaptionRequested = Signal(int)   # v1.44.0: row / card menu "Copy caption" (final caption of the download)
+    openFolderRequested = Signal(int)    # v1.44.0: row / card menu "Open folder" (the downloaded file in Explorer)
 
     ROW_HEIGHT = 56  # design px (v1.30.0: scaled with the shared UI factor)
     # v1.30.0: Niche 92 -> 100 and Download Status 102 -> 112 design px ("Barber Cuts" / "Downloading" pills fit)
@@ -345,6 +347,12 @@ class VideoTable(QTableWidget):
         video = video or next((item for item in self.videos if item.identifier == identifier), None)
         menu = QMenu(parent)
         menu.addAction("Mark as Uploaded", lambda: self._mark_uploaded(identifier))
+        # v1.44.0 real downloads: caption + file actions (the page decides what each one does)
+        menu.addAction("Copy caption", lambda: self.copyCaptionRequested.emit(identifier))
+        open_folder = menu.addAction("Open folder", lambda: self.openFolderRequested.emit(identifier))
+        open_folder.setEnabled(bool(video and video.local_path))
+        if video is not None and video.download_status == "Failed":
+            menu.addAction("Retry download", lambda: self.downloadRequested.emit(identifier))
         menu.addAction("Edit Video", lambda: self.editRequested.emit(identifier))
         favorite = bool(video and video.favorite)
         menu.addAction("Remove from Favorites" if favorite else "Add to Favorites",
