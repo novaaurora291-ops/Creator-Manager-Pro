@@ -85,6 +85,8 @@ app/
                             badge, name, "@handle • IG"), Up / Down / Enter / Esc, choice kept by creator ID
     creator_filter.py       Video Manager "All Creators" multi-select dropdown (v1.23.0): CreatorFilterButton + popup
                             (search, checkbox / serial / avatar + badge / @username rows, OR filter, QComboBox-like API)
+    asset_filter.py         Video Manager asset mix (v1.45.0): AssetFilterButton + popup, MixModeSwitch ("Mixed | By
+                            creator"), mixed_order / shuffled_order / by_creator_order; creator_filter asset scope
     niche_filter.py         Video Manager "All Niches" cascading menu (v1.27.0): NicheFilterButton (QComboBox-like API)
                             + NicheCascadePopup (menu + flyout in one masked Qt.Popup, window-clamped, flips left)
     pagination.py           Shared pagination (v1.23.0): PaginationBar (counter, Prev / pages / Next, "30 / page"),
@@ -127,6 +129,8 @@ tests/test_asset_import.py  Add Asset Auto Import: parsing, fetch/Gemini jobs, d
 tests/test_creator_picker.py  Import Excel "Assign unmatched" picker: name / @handle search, same-name by ID, keyboard, assign
 tests/test_v123_pagination_creator_filter.py  Creators pagination (34 creators: counter, Prev / Next, reset to page 1)
                             + Video Manager creator multi-select (search, OR filter, ticks across searches, All reset)
+tests/test_v153_asset_filter.py  v1.45.0 Video Manager asset mix: asset -> linked creators, Mixed / Shuffle / By creator
+                            order, multi-select subset, filters + tab counts, Clear Filters, niche filter, no sub combo
 tests/test_v127_niche_cascade.py  "All Niches" cascade: rows/icons order, placement, flyout side, height clamp, filter
                             sync both ways, reset semantics, keyboard, extra niche rows, central taxonomy
 tests/test_v124_video_media.py  Thumbnails (local frame, cache, remote mocked, Play icon), checkbox geometry, in-panel
@@ -456,9 +460,8 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   DB-backed taxonomy replaces `get_taxonomy()` only. Stored creator / video niches are unchanged (raw strings); the
   groups are a display / filter layer (`group_for_niche`: exact member match, then keywords; else an extra row).
 - `VideosPage`: `filters["niche"]` = "All" / group label / extra niche; `filters["sub_niche"]` = "All" / sub-niche.
-  `NicheFilterButton.selectionChanged(niche, sub)` -> `set_niche_selection` -> `_sync_sub_niche_combo` (list = the
-  niche's sub-niches, all for All Niches); the combo's change -> `set_filter("sub_niche")` -> niche follows the
-  sub-niche's group. `reload_saved_videos` -> `refresh_niche_filter` (extra rows follow the videos).
+  `NicheFilterButton.selectionChanged(niche, sub)` -> `set_niche_selection`. v1.45.0: the All Sub-Niches combo is gone;
+  `set_filter("sub_niche", name)` (code / tests) still makes the niche follow the sub-niche's group. `reload_saved_videos` -> `refresh_niche_filter` (extra rows follow the videos).
 - Popup geometry (global): menu at button bottom + 4, height = min(content, 12 rows, space to window bottom - 8);
   flyout top = hovered row top, height = min(content, 8 rows, window height), shifted up to fit; right of the menu,
   left when it would leave the window. One `Qt.Popup` holds both panels (union geometry + rounded mask).
@@ -494,7 +497,8 @@ Services (Qt-free unless noted):
 - `app/services/download_queue.py` (Qt) - `DownloadQueue` (QThreadPool, signals jobStarted / jobProgress / jobFinished),
   `run_job` = download -> caption -> sidecar. `download_fn` / `caption_fn` injectable (tests).
 - `app/services/download_paths.py` - folder layout, `sanitize_name`, `move_to_uploaded` / `undo_move`, sidecar helpers.
-- `app/services/asset_folders.py` - `linked_asset_names`, `resolve_asset(handle, chooser)`.
+- `app/services/asset_folders.py` - `linked_asset_names`, `resolve_asset(handle, chooser)`, `asset_links()` (v1.45.0:
+  every asset + linked handles for the Video Manager Asset filter).
 - `app/services/download_settings.py` - QSettings: master folder, parallel, creator->asset choice, caption settings,
   DPAPI API key.
 - `app/services/caption_rules.py` (ported Clipro Layer 1 + Layer 2 prompt/parser), `app/services/captions.py`

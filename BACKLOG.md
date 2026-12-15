@@ -5,6 +5,13 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [videos] v1.45.0 asset mix: Asset filter first in the row, asset-aware creator filter ("All linked (Mixed)",
+      checkboxes, counts, "3 creators · Mixed"), Mixed (round-robin) | By creator toggle, seeded Shuffle, All Sub-Niches
+      combo removed (All Niches kept) (see CHANGELOG 1.45.0).
+- [ ] [P3] [videos] By creator mode only groups the order; per-creator section headers ("@name · 684 videos") in the grid
+      / table would need ReelsGridView support (v1.45.0).
+- [ ] [P3] [videos] Asset / creators / Mixed / Shuffle seed are page state only (reset on restart); persist if the owner
+      wants the last mix back (v1.45.0).
 - [x] [P1] [videos] v1.44.0 real downloads + caption pipeline + Master\\Asset\\Creator folders + drag-out + Mark
       uploaded move / Undo (see CHANGELOG 1.44.0).
 - [ ] [P2] [videos] Download queue: per-job Cancel / pause, a small queue panel, aria2c for big files (Clipro has it).
@@ -188,6 +195,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       copy with one added asset — the picker says "No saved assets yet" until one is added in My Assets.
 
 ## Technical debt / possible bugs
+- [ ] [P3] [tests] `test_v130_responsive` hangs at `ScalerTests.test_saved_zoom_is_ignored` (also on the v1.44.0 HEAD
+      copy, checked 2026-12-16); run it alone with a timeout until fixed.
 - [ ] [P3] [assets] Linked Creators: a handle that is not a saved creator (demo assets' fictional creators) cannot be
       opened in Creators (short notice instead); no undo after Unlink (re-link via Manage).
 - Responsive (v1.30.0): moving the window between two real monitors with different DPI was not tested on hardware

@@ -5,7 +5,52 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-14 · **Version:** 1.44.0 · **Branch:** `main`
+**Last updated:** 2026-12-16 · **Version:** 1.45.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.45.0 Video Manager asset mix: Asset filter + asset-aware creators + Mixed / By creator + Shuffle (2026-12-16 ~03:15 PKT)
+- Owner-approved mockups `C:\Users\Public\cmp_v145_mix_mockups\mock_5.png` (dropdown open) / `mock_6.png` (closed).
+  Filter row now: **Asset** (first, layers icon, "All Assets") · creator · All Niches · Audio · Download · Upload ·
+  [Mixed | By creator] · Shuffle · Clear Filters. The **"All Sub-Niches" combo is removed**; "All Niches" stays and
+  still filters on its own (its cascade flyout can still pick a sub-niche; `filters["sub_niche"]` kept).
+- `app/widgets/asset_filter.py` (new): `AssetFilterButton` (popup = "All Assets" + every asset with platform logo and
+  "N creators", search when > 8 rows; provider re-read on each open), `MixModeSwitch` ("Mixed | By creator", lime
+  checked half), pure ordering `mixed_order` (round-robin by creator in the dropdown order, each creator's normal
+  order), `shuffled_order(videos, seed)` (md5(seed:id) rank = stable across pages / refreshes, a status change does not
+  move the others), `by_creator_order` (creators A-Z case/@-insensitive, normal order inside). `CHIP_SUFFIX`.
+- `app/services/asset_folders.py`: `AssetLink(name, platform, handles)` + `asset_links()` = saved assets then the
+  non-deleted demo assets (same source as `linked_asset_names`), merged by name, handles de-duplicated.
+- `app/widgets/creator_filter.py` `CreatorFilterButton`: asset scope `set_asset_scope(options, counts, keep)` /
+  `clear_asset_scope(options)` / `set_counts` / `set_mix_label` / `effective_selection()` / `stack_options()`. In scope:
+  top row "All linked (Mixed)" (lit when all), creator rows = checkbox + avatar + @name + video count (no serials, no
+  search when <= 7), empty selection = all linked, unticking the last one is a no-op, ticking every one = All linked.
+  Closed label "3 creators · Mixed" / "@name" / "2 creators · Mixed" ("3 creators" in By creator) with up to 3 stacked
+  avatars (QSS `[stack="1|2|3"]` padding). Without an asset it behaves exactly as before.
+- `app/pages/videos.py`: `asset_filter`, `mix_switch`, `shuffle_button`, `asset_name`, `mix_mode`, `mix_seed`;
+  `set_asset`, `set_mix_mode`, `shuffle_mix(seed=None)` (new seed, back to Mixed, page 1), `_allowed_creator_keys`
+  (handle_key match), `_mix_ordered`, `_asset_creator_options` (asset order, videos' spelling), `_asset_creator_counts`
+  (other filters + search, creator + tab ignored), `_filtered_videos(ignore_tab, ignore_creator)` (mix order only when
+  an asset is picked and the tab applies -> tab counts, pagination, Download All, show_saved_video all follow).
+  `clear_filters` resets asset, creators, mode, seed (toggle + Shuffle hidden). `link_events().changed` ->
+  `_asset_links_changed` (creator list follows My Assets link edits). Widths: asset 170, creator 185, niche 140,
+  audio 140, download 160, upload 145, switch 150, shuffle 92 -> min row 1355 px vs 1400 px viewport at 1440 px page
+  (factor 1.0); narrower windows scroll the row horizontally as before. `_sync_sub_niche_combo` removed.
+- Styles: theme.qss block "Asset mix filter (v1.45.0)" + transparent filter-row background (`VideoFilterRow`, viewport).
+  Icon `shuffle` (Lucide) in `icons._PATHS`.
+- Tests: new `tests/test_v153_asset_filter.py` (16). `test_v127_niche_cascade`: sub-niche combo asserts replaced
+  (`test_sub_niche_selection_without_the_combo`); flyout-right test now measures room inside the 1400 px host window
+  (the offscreen screen is narrower and All Niches moved right).
+- Verified (offscreen, temp CMP_DATA_DIR, one process per module): test_v153_asset_filter 16, test_v127_niche_cascade 12,
+  test_v123_pagination_creator_filter 11, test_smoke 31, test_v152_downloads 16, test_v151_splash 10,
+  test_v141_popups 18, test_v148_vm_status_tabs 7, test_v132_reels_grid 15, test_v141_icons 16, test_video_import 11,
+  test_v134_fit_window 7 = 170 OK; earlier pass also test_v129_filter_taxonomy 10, test_video_import_downloader 13,
+  test_reports 12, test_creator_picker 11, test_v133_grid_inline_playback 7, test_v136_clipboard_import 15 OK.
+  Pre-existing: `test_v130_responsive` hangs at `test_saved_zoom_is_ignored` on v1.44.0 HEAD too (git archive copy);
+  `test_v131_linked_creators` skipped (known hang).
+- Screenshots (widget grab, temp data dir, asset "Laugh Factory Page" + 3 linked creators):
+  `C:\Users\Public\cmp_v145_shots\vm_v145_closed_mixed.png`, `vm_v145_dropdown_open.png`, `vm_v145_by_creator.png`,
+  `vm_v145_asset_dropdown.png`, `vm_v145_no_asset.png`; script `E:\ToolProjects\cmp_verify\shot145.py <outdir>`.
+- Open: By creator = grouped ORDER only (no per-creator section headers in the grid); Shuffle state is not saved
+  across restarts (asset / mode / seed reset with the page).
 
 ## LAST CHANGE - v1.44.0 Real downloads + caption pipeline + folder structure + drag-out / uploaded tracking (2026-12-14 ~23:30 PKT)
 - **Download is real now** (card Download button, row Download, Video Details, bulk bar "Download Selected", header

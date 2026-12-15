@@ -10,8 +10,57 @@ Links = saved assets (``library_store.assets.linked_creators``) plus the built-i
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from app.services import download_settings
-from app.services.creator_links import handle_key, parse_links
+from app.services.creator_links import clean_handle, handle_key, parse_links
+
+
+@dataclass(frozen=True)
+class AssetLink:
+    """An asset of My Assets with its linked creators (v1.45.0 Video Manager asset filter)."""
+
+    name: str
+    platform: str = ""
+    handles: tuple[str, ...] = ()    # "@handle"s in the asset's own order, no duplicates (any case / "@")
+
+
+def asset_links() -> list[AssetLink]:
+    """Every asset (saved assets, then the demo assets that were not deleted) with its linked creators - the same
+    links ``linked_asset_names`` reads. Assets with the same name are merged (links appended once)."""
+    found: dict[str, tuple[str, list[str]]] = {}
+
+    def add(name, platform, handles) -> None:
+        name = str(name or "").strip()
+        if not name:
+            return
+        entry = found.setdefault(name, (str(platform or ""), []))
+        seen = {handle_key(h) for h in entry[1]}
+        for handle in handles:
+            key = handle_key(handle)
+            if key and key not in seen:
+                seen.add(key)
+                entry[1].append(clean_handle(handle))
+
+    hidden: set[int] = set()
+    try:
+        from app.storage.library_store import library_store
+
+        store = library_store()
+        for asset in store.list_assets():
+            add(asset.name, asset.platform, parse_links(asset.linked_creators))
+        hidden = store.deleted_demo_assets()
+    except Exception:  # noqa: BLE001 - a broken DB must not break the Video Manager
+        pass
+    try:
+        from app.data.asset_data import ASSET_RECORDS
+
+        for asset in ASSET_RECORDS:
+            if asset.identifier not in hidden:
+                add(asset.name, asset.platform, asset.creators)
+    except Exception:  # noqa: BLE001
+        pass
+    return [AssetLink(name, platform, tuple(handles)) for name, (platform, handles) in found.items()]
 
 
 def linked_asset_names(handle: str) -> list[str]:

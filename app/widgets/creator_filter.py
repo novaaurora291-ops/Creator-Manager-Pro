@@ -18,6 +18,12 @@ Clicking the filter button opens a dropdown directly below it (320 px wide)::
 (``currentText`` / ``setCurrentText`` / ``setCurrentIndex(0)``), so ``setCurrentText("@name")`` still means
 "only this creator" and "All Creators" resets. Avatar + badge drawing is shared with the v1.22.0 creator picker
 (``creator_picker.creator_avatar``). Styles: ``app/styles/theme.qss`` (``CreatorFilter`` block).
+
+v1.45.0 asset scope (``set_asset_scope``): while an asset is picked in the Asset filter the dropdown lists only that
+asset's linked creators, each with its video count on the right, under "All linked (Mixed)". Nothing ticked = every
+linked creator (all rows show ticked); a click unticks / ticks one (the last one stays ticked); "All linked" ticks
+all again. Closed label: "3 creators · Mixed" / "@name" / "2 creators · Mixed" with up to 3 stacked avatars.
+``clear_asset_scope`` goes back to the plain "All Creators" list.
 """
 
 from __future__ import annotations
@@ -45,6 +51,9 @@ from app.widgets import popup_position
 from app.widgets.creator_picker import BRAND_KEYS, creator_avatar
 
 ALL_LABEL = "All Creators"
+ALL_LINKED_LABEL = "All linked (Mixed)"    # v1.45.0 asset scope: top row
+STACK_AVATAR = 20                          # closed button: stacked avatars of the picked creators (asset scope)
+STACK_STEP = 12
 SEARCH_PLACEHOLDER = "Search creator..."
 POPUP_WIDTH = 320          # owner: 310-340 px
 ROW_HEIGHT = 40
@@ -111,26 +120,31 @@ class CreatorFilterDelegate(QStyledItemDelegate):
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
         username = index.data(USERNAME_ROLE)
         is_all = username is None
-        checked = (not self.button.selected) if is_all else username in self.button.selected
+        scoped = self.button.scoped
+        if scoped:
+            checked = (not self.button.selected) if is_all else username in self.button.effective_selection()
+        else:
+            checked = (not self.button.selected) if is_all else username in self.button.selected
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(option.rect).adjusted(2, 1, -2, -1)
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
         current = bool(option.state & QStyle.StateFlag.State_Selected)
-        if (checked and not is_all) or hovered or current:
+        lit = checked and (scoped or not is_all)    # asset scope: "All linked" lights up too (mockup)
+        if lit or hovered or current:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(ROW_SELECTED if checked and not is_all else "#F5F5F0"))
+            painter.setBrush(QColor(ROW_SELECTED if lit else "#F5F5F0"))
             painter.drawRoundedRect(rect, 7, 7)
         # checkbox
         box = QRectF(rect.x() + 8, rect.center().y() - 8, 16, 16)
-        if checked and not is_all:
+        if lit:
             painter.setPen(QPen(QColor(LIME_BORDER), 1))
             painter.setBrush(QColor(LIME))
         else:
             painter.setPen(QPen(QColor("#C9CAC0"), 1))
             painter.setBrush(QColor("#FFFFFF"))
         painter.drawRoundedRect(box, 4, 4)
-        if checked and not is_all:
+        if lit:
             painter.setPen(QPen(QColor("#1A1A17"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                                 Qt.PenJoinStyle.RoundJoin))
             tick = QPainterPath(QPointF(box.x() + 4, box.y() + 8.3))
@@ -142,7 +156,18 @@ class CreatorFilterDelegate(QStyledItemDelegate):
         text_font.setPixelSize(13)
         # serial number
         serial_left = box.right() + 10
-        if not is_all:
+        if scoped and is_all:
+            name_font = QFont(text_font)
+            name_font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(name_font)
+            painter.setPen(QColor("#1A1A17"))
+            painter.drawText(QRectF(serial_left, rect.y(), rect.right() - serial_left - 6, rect.height()),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), ALL_LINKED_LABEL)
+            painter.restore()
+            return
+        if scoped:
+            serial_left -= 26      # no serial numbers in the asset scope (mockup)
+        elif not is_all:
             painter.setFont(text_font)
             painter.setPen(QColor("#1A1A17"))
             painter.drawText(QRectF(serial_left, rect.y(), 24, rect.height()),
@@ -163,12 +188,23 @@ class CreatorFilterDelegate(QStyledItemDelegate):
                                    filter_avatar(option_, AVATAR_SIZE),
                                    QRectF(0, 0, AVATAR_SIZE * 3, AVATAR_SIZE * 3))
         name_left = avatar_left + AVATAR_SIZE + 10
+        right = rect.right() - 6
+        if scoped and not is_all:   # video count on the right
+            count_font = QFont(text_font)
+            count_font.setPixelSize(12)
+            painter.setFont(count_font)
+            painter.setPen(QColor("#77776F"))
+            count = str(self.button.counts.get(username, 0))
+            count_width = painter.fontMetrics().horizontalAdvance(count) + 6
+            painter.drawText(QRectF(right - count_width - 4, rect.y(), count_width, rect.height()),
+                             int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), count)
+            right -= count_width + 12
         name_font = QFont(text_font)
         name_font.setBold(is_all)
-        name_font.setWeight(QFont.Weight.DemiBold if is_all else QFont.Weight.Medium)
+        name_font.setWeight(QFont.Weight.DemiBold if is_all or (scoped and checked) else QFont.Weight.Medium)
         painter.setFont(name_font)
         painter.setPen(QColor("#1A1A17"))
-        width = rect.right() - name_left - 6
+        width = right - name_left
         text = ALL_LABEL if is_all else str(username)
         text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(width))
         painter.drawText(QRectF(name_left, rect.y(), width, rect.height()),
@@ -234,7 +270,8 @@ class CreatorFilterPopup(QFrame):
                 serial += 1
                 item.setData(SERIAL_ROLE, serial)
                 item.setToolTip(username)
-            item.setData(Qt.ItemDataRole.DisplayRole, ALL_LABEL if username is None else username)
+            all_label = ALL_LINKED_LABEL if self.button.scoped else ALL_LABEL
+            item.setData(Qt.ItemDataRole.DisplayRole, all_label if username is None else username)
             item.setSizeHint(QSize(0, ROW_HEIGHT))
             self.list.addItem(item)
         found = any(username is not None for username in rows)
@@ -253,10 +290,14 @@ class CreatorFilterPopup(QFrame):
     def row_texts(self) -> list[str]:
         """Rows as the user reads them: "All Creators", "1. @name", ..."""
         texts = []
+        scoped = self.button.scoped
         for row in range(self.list.count()):
             item = self.list.item(row)
             name = item.data(USERNAME_ROLE)
-            texts.append(ALL_LABEL if name is None else f"{item.data(SERIAL_ROLE)}. {name}")
+            if scoped:
+                texts.append(ALL_LINKED_LABEL if name is None else f"{name} ({self.button.counts.get(name, 0)})")
+            else:
+                texts.append(ALL_LABEL if name is None else f"{item.data(SERIAL_ROLE)}. {name}")
         return texts
 
     def item_for(self, username: str | None) -> QListWidgetItem | None:
@@ -325,6 +366,9 @@ class CreatorFilterButton(QPushButton):
         self.options: list[vi.CreatorOption] = []
         self._by_username: dict[str, vi.CreatorOption] = {}
         self.selected: set[str] = set()
+        self.scoped = False                    # v1.45.0: True while an asset is picked (its linked creators only)
+        self.counts: dict[str, int] = {}       # asset scope: "@name" -> video count shown on the right
+        self.mix_label = "Mixed"               # asset scope: closed label suffix ("Mixed"; "" = By creator)
         self.popup = CreatorFilterPopup(self)
         self.clicked.connect(self.showPopup)
         self._refresh_text()
@@ -343,6 +387,49 @@ class CreatorFilterButton(QPushButton):
         if changed:
             self._emit()
 
+    # ---------------------------------------------------------------- v1.45.0 asset scope
+    def set_asset_scope(self, options: list[vi.CreatorOption], counts: dict[str, int] | None = None,
+                        keep: bool = False) -> None:
+        """List only an asset's linked creators ("All linked (Mixed)" on top). ``keep`` keeps ticks that are still
+        listed (a reload of the same asset); otherwise every linked creator is picked."""
+        was = self.scoped
+        self.scoped = True
+        self.counts = dict(counts or {})
+        if not (keep and was):
+            self.selected = set()
+        self.set_creators(options)
+        self._normalize_scope()
+        self._refresh_text()
+        if self.popup.isVisible():
+            self.popup.refilter()
+
+    def clear_asset_scope(self, options: list[vi.CreatorOption]) -> None:
+        """Back to the plain "All Creators" list (no ticks)."""
+        self.scoped = False
+        self.counts = {}
+        self.selected = set()
+        self.set_creators(options)
+        self._refresh_text()
+
+    def set_counts(self, counts: dict[str, int]) -> None:
+        counts = dict(counts)
+        if counts != self.counts:
+            self.counts = counts
+            self.popup.list.viewport().update()
+
+    def set_mix_label(self, label: str) -> None:
+        if label != self.mix_label:
+            self.mix_label = label
+            self._refresh_text()
+
+    def effective_selection(self) -> list[str]:
+        """Creators whose videos are shown: the ticked ones, or every listed one when nothing is ticked."""
+        return self.selected_usernames() or self.usernames()
+
+    def _normalize_scope(self) -> None:
+        if self.scoped and self.selected and self.selected >= set(self.usernames()):
+            self.selected = set()          # every linked creator ticked = "All linked"
+
     def option(self, username: str) -> vi.CreatorOption | None:
         return self._by_username.get(username)
 
@@ -359,6 +446,8 @@ class CreatorFilterButton(QPushButton):
 
     def set_selected(self, usernames, emit: bool = True) -> None:
         wanted = {name for name in usernames if name in self._by_username}
+        if self.scoped and wanted >= set(self.usernames()):
+            wanted = set()
         if wanted == self.selected:
             return
         self.selected = wanted
@@ -368,6 +457,14 @@ class CreatorFilterButton(QPushButton):
             self._emit()
 
     def toggle(self, username: str) -> None:
+        if self.scoped:
+            wanted = set(self.effective_selection()) ^ {username}
+            if not wanted:
+                return                     # the last picked creator stays picked
+            if wanted >= set(self.usernames()):
+                wanted = set()
+            self.set_selected(wanted)
+            return
         self.set_selected(self.selected ^ {username})
 
     def clear_selection(self) -> None:
@@ -382,6 +479,13 @@ class CreatorFilterButton(QPushButton):
     # ---------------------------------------------------------------- QComboBox-like API
     def currentText(self) -> str:  # noqa: N802 - QComboBox name
         names = self.selected_usernames()
+        if self.scoped:
+            names = names or self.usernames()
+            if not names:
+                return "No linked creators"
+            if len(names) == 1:
+                return names[0]
+            return f"{len(names)} creators · {self.mix_label}" if self.mix_label else f"{len(names)} creators"
         if not names:
             return ALL_LABEL
         return names[0] if len(names) == 1 else f"{len(names)} creators"
@@ -418,6 +522,8 @@ class CreatorFilterButton(QPushButton):
         self.popup.search.blockSignals(True)
         self.popup.search.clear()
         self.popup.search.blockSignals(False)
+        # v1.45.0: an asset's few linked creators need no search box (mockup); long lists keep it
+        self.popup.search.setVisible(not self.scoped or len(self.options) > VISIBLE_ROWS)
         self.popup.refilter("")
         # v1.39.0: shared placement - under the button (left edges aligned), above it when there is too little room
         # below, shifted to stay inside the app window
@@ -439,11 +545,22 @@ class CreatorFilterButton(QPushButton):
         return self.popup.isVisible()
 
     # ---------------------------------------------------------------- look
+    def stack_options(self) -> list[vi.CreatorOption]:
+        """Asset scope: the picked creators whose avatars stack on the closed button (max 3)."""
+        if not self.scoped:
+            return []
+        return [option for name in self.effective_selection()[:3] if (option := self.option(name)) is not None]
+
     def _refresh_text(self) -> None:
         names = self.selected_usernames()
         self.setText(self.currentText())
-        self.setProperty("active", bool(names))
-        self.setToolTip(", ".join(names) if names else "Filter videos by one or more creators")
+        self.setProperty("active", bool(names) or self.scoped)
+        self.setProperty("stack", str(len(self.stack_options())))   # QSS: room for the stacked avatars
+        if self.scoped:
+            shown = self.effective_selection()
+            self.setToolTip(", ".join(shown) if shown else "This asset has no linked creators")
+        else:
+            self.setToolTip(", ".join(names) if names else "Filter videos by one or more creators")
         self.style().unpolish(self)
         self.style().polish(self)
         self.update()
@@ -453,6 +570,16 @@ class CreatorFilterButton(QPushButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         color = QColor("#668E39" if self.underMouse() else "#171717") if self.isEnabled() else QColor("#A3A39B")
+        stack = self.stack_options()
+        if stack:   # v1.45.0: stacked avatars (white ring) left of "3 creators · Mixed"
+            top = (self.height() - STACK_AVATAR) / 2
+            for position, option in reversed(list(enumerate(stack))):
+                left = 9 + position * STACK_STEP
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#FFFFFF"))
+                painter.drawEllipse(QRectF(left - 1.5, top - 1.5, STACK_AVATAR + 3, STACK_AVATAR + 3))
+                painter.drawPixmap(QRectF(left, top, STACK_AVATAR, STACK_AVATAR), filter_avatar(option, AVATAR_SIZE),
+                                   QRectF(0, 0, AVATAR_SIZE * 3, AVATAR_SIZE * 3))
         painter.setPen(QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         center = QPointF(self.width() - 17, self.height() / 2)
         if self.isPopupVisible():

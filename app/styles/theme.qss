@@ -510,6 +510,8 @@ QScrollArea#CreatorFormScroll, QScrollArea#CreatorFormScroll > QWidget > QWidget
 QWidget#VideosPage, QFrame#VideosContainer { background: #F7F6F0; }
 QDialog#VideoDialog { background: #F7F6F0; }
 QScrollArea#VideoFilterScroll { background: transparent; }
+/* v1.45.0: no grey band behind the filter row */
+QScrollArea#VideoFilterScroll > QWidget#qt_scrollarea_viewport, QWidget#VideoFilterRow { background: transparent; }
 QFrame#VideoBulkBar {
     background: #F0FFCC;
     border: 1px solid #D3E7AE;
@@ -585,6 +587,57 @@ QListWidget#CreatorFilterList QScrollBar:vertical { width: 5px; margin: 2px 0 2p
 QListWidget#CreatorFilterList QScrollBar::handle:vertical { background: #CFCFC5; border-radius: 2px; min-height: 30px; }
 QListWidget#CreatorFilterList QScrollBar::handle:vertical:hover { background: #B4B4AA; }
 QLabel#CreatorFilterEmpty { background: transparent; font-size: 12px; color: #8A8A80; }
+
+/* Asset mix filter (v1.45.0): Asset dropdown, asset-aware creator chip, Mixed | By creator, Shuffle (asset_filter.py) */
+QPushButton#AssetFilterButton {
+    background: #F7F8F1;
+    border: 1px solid #DDDDD4;
+    border-radius: 8px;
+    padding: 0 30px 0 10px;
+    font-size: 11px;
+    text-align: left;
+    color: #171717;
+}
+QPushButton#AssetFilterButton:hover { border-color: #B6D878; }
+QPushButton#AssetFilterButton:pressed, QPushButton#AssetFilterButton:focus { border-color: #A7D33C; }
+QPushButton#AssetFilterButton[active="true"] { background: #F0FAD9; border-color: #B6D878; font-weight: 600; }
+QFrame#AssetFilterPopup { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 12px; }
+QLineEdit#AssetFilterSearch {
+    background: #FFFFFF; border: 1px solid #E0E0D8; border-radius: 8px; padding: 0 8px 0 2px;
+    font-size: 13px; color: #1A1A17;
+}
+QLineEdit#AssetFilterSearch:focus { border-color: #A7D33C; }
+QListWidget#AssetFilterList { background: transparent; border: none; outline: none; }
+QListWidget#AssetFilterList::item { border: none; }
+QListWidget#AssetFilterList QScrollBar:vertical { width: 5px; margin: 2px 0 2px 0; background: transparent; }
+QListWidget#AssetFilterList QScrollBar::handle:vertical { background: #CFCFC5; border-radius: 2px; min-height: 30px; }
+QLabel#AssetFilterEmpty { background: transparent; font-size: 12px; color: #8A8A80; }
+/* creator chip with stacked avatars of the asset's picked creators (property "stack" = avatar count) */
+QPushButton#CreatorFilterButton[stack="1"] { padding-left: 36px; }
+QPushButton#CreatorFilterButton[stack="2"] { padding-left: 48px; }
+QPushButton#CreatorFilterButton[stack="3"] { padding-left: 60px; }
+QFrame#MixModeSwitch { background: #FFFFFF; border: 1px solid #DDDDD4; border-radius: 9px; }
+QPushButton#MixModeButton {
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    padding: 0 10px;
+    font-size: 11px;
+    color: #55554F;
+}
+QPushButton#MixModeButton:hover { background: #F4F7EA; color: #171717; }
+QPushButton#MixModeButton:checked { background: #D7FF59; color: #171717; font-weight: 600; }
+QPushButton#ShuffleButton {
+    background: #FFFFFF;
+    border: 1px solid #DDDDD4;
+    border-radius: 8px;
+    padding: 0 10px;
+    font-size: 11px;
+    color: #171717;
+}
+QPushButton#ShuffleButton:hover { background: #F4F7EA; border-color: #B6D878; }
+QPushButton#ShuffleButton:pressed { background: #D4F94E; }
+QPushButton#ShuffleButton[active="true"] { background: #F0FAD9; border-color: #B6D878; font-weight: 600; }
 
 /* v1.27.0: Video Manager "All Niches" cascading menu (app/widgets/niche_filter.py) */
 QPushButton#NicheFilterButton {

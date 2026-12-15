@@ -5,6 +5,22 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.45.0] - 2026-12-16 - Video Manager asset mix (Asset filter, asset-aware creators, Mixed / By creator, Shuffle)
+### Added
+- Asset filter as the first item of the Video Manager filter row (layers icon, "All Assets" + every My Assets asset
+  with its platform logo and linked-creator count).
+- Asset-aware creator filter: with an asset picked it lists only that asset's linked creators (checkbox, avatar, video
+  count) under "All linked (Mixed)"; pick all, several or one; closed label "3 creators · Mixed" / "@name" with stacked
+  avatars. Without an asset it is the old "All Creators" filter.
+- "Mixed | By creator" toggle and "Shuffle" (shown only with an asset): Mixed = the selected creators' videos
+  interleaved round-robin in one grid, Shuffle = a new random order that stays the same across pages until shuffled
+  again, By creator = grouped by creator. Tab counts, pagination, audio / download / upload / niche filters and search
+  combine with it; Clear Filters resets asset, creators, mode and shuffle.
+### Removed
+- "All Sub-Niches" combo from the Video Manager filter row ("All Niches" stays and keeps working).
+### Changed
+- Filter row widths tightened so the row fits at the normal window width; no grey band behind the filter row.
+
 ## [1.44.0] - 2026-12-14 - Real downloads, caption pipeline, folder structure, drag-out + uploaded tracking
 ### Added
 - Real video downloads (yt-dlp, Clipro's per-platform options ported; Platform Accounts cookies in memory; TikTok

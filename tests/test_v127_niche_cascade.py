@@ -200,6 +200,12 @@ class NicheCascadeTests(unittest.TestCase):
 
         page = self._page()
         button = page.filter_combos["niche"]
+        # v1.45.0: All Niches sits further right (Asset + creator filters first); the offscreen test screen is
+        # narrower than the 1400 px host, so measure "room on the right" inside the host window itself
+        wide = self._window_rect(button).adjusted(8, 8, -8, -8)
+        patcher = mock.patch.object(type(button.popup), "_window_bounds", lambda self: wide)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         popup = self._open_group(button)
         self.assertEqual(popup.flyout_texts(), BRAIDS_FLYOUT)
         self.assertEqual(popup.flyout_side, "right")
@@ -266,7 +272,7 @@ class NicheCascadeTests(unittest.TestCase):
         self.assertFalse(popup.isVisible())
         self.assertEqual((page.filters["niche"], page.filters["sub_niche"]), ("Hair Styling", "Edge Control"))
         self.assertEqual(button.currentText(), "Hair Styling")
-        self.assertEqual(page.filter_combos["sub_niche"].currentText(), "Edge Control")
+        self.assertNotIn("sub_niche", page.filter_combos)          # v1.45.0: the All Sub-Niches combo is gone
         popup = self._open_group(button)
         self._click_flyout(popup, "Box Braids")
         self.assertEqual(button.text(), "Braids && Locs")             # shown as "Braids & Locs" (no mnemonic)
@@ -294,7 +300,6 @@ class NicheCascadeTests(unittest.TestCase):
         popup = self._open_group(button)
         self._click_flyout(popup, "All Braids & Locs Sub-Niches")
         self.assertEqual((page.filters["niche"], page.filters["sub_niche"]), ("Braids & Locs", "All"))
-        self.assertEqual(page.filter_combos["sub_niche"].currentText(), "All Sub-Niches")
         rows = page._filtered_videos(ignore_tab=True)
         expected = [v for v in page.videos if matches_main_niche(v, "braids-locs")]
         self.assertEqual(len(rows), len(expected))
@@ -309,25 +314,21 @@ class NicheCascadeTests(unittest.TestCase):
         self.assertEqual(button.currentText(), "All Niches")
         self.assertFalse(popup.isVisible())
 
-    def test_sub_niche_control_changes_reflect_in_cascade(self):
+    def test_sub_niche_selection_without_the_combo(self):
+        """v1.45.0: no All Sub-Niches combo; a sub-niche set in code still brings its niche into the cascade."""
         page = self._page()
         button = page.filter_combos["niche"]
-        combo = page.filter_combos["sub_niche"]
-        combo.setCurrentText("Box Braids")                          # from All Niches
+        self.assertNotIn("sub_niche", page.filter_combos)
+        page.set_filter("sub_niche", "Box Braids")                  # from All Niches
         self.assertEqual((button.niche, button.sub_niche), ("Braids & Locs", "Box Braids"))
         self.assertEqual(page.filters["niche"], "Braids & Locs")
         self.assertTrue(all("Box Braids" in v.sub_niches for v in page._filtered_videos()))
-        combo.setCurrentText("All Sub-Niches")
+        page.set_filter("sub_niche", "All Sub-Niches")
         self.assertEqual((button.niche, button.sub_niche), ("Braids & Locs", "All"))
-        # another niche lists only its own sub-niches in the control
         button.pick("Comedy & Skits", "All")
-        from app.data.niche_taxonomy import sub_niches_for
-        self.assertEqual([combo.itemText(i) for i in range(combo.count())],
-                         ["All Sub-Niches", *sub_niches_for("Comedy & Skits")])
         self.assertEqual(page._filtered_videos(ignore_tab=True), [])
         page.clear_filters()
         self.assertEqual((button.niche, button.sub_niche), ("All", "All"))
-        self.assertGreater(combo.count(), 8)
 
     def test_keyboard_navigation_picks_dreadlocks(self):
         page = self._page()

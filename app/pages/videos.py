@@ -1,4 +1,5 @@
 import os
+import random
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -28,14 +29,10 @@ from PySide6.QtWidgets import (
 
 from app import ui_scale
 from app.data.niche_taxonomy import (
-    ALL_SUB_NICHES,
-    all_sub_niches,
     extra_records_niches,
     group_for_sub_niche,
-    is_group,
     matches_main_niche,
     sub_niche_matches,
-    sub_niches_for,
 )
 from app.data.sample_data import AUDIO_TYPES
 from app.data.sample_data import CREATOR_RECORDS
@@ -52,7 +49,8 @@ from app.pages.creator_dialog import CreatorComboBox
 from app.pages.video_dialog import VideoDialog
 from app.resources.icons import icon
 from app.services import download_paths, download_settings, video_import as vi
-from app.services.asset_folders import linked_asset_names, resolve_asset
+from app.services.asset_folders import asset_links, linked_asset_names, resolve_asset
+from app.services.creator_links import handle_key, link_events
 from app.services.download_queue import DownloadJob, DownloadQueue, JobResult
 from app.services.drag_files import drag_targets, skip_message, split_files
 from app.services.clipboard_import import READY, ClipboardImportController, ImportItem, ImportResult
@@ -60,6 +58,16 @@ from app.services.import_links import parse_count
 from app.services.platforms import canonical_platform
 from app.storage.creator_store import creator_store, display_username, normalize_username
 from app.storage.library_store import library_store
+from app.widgets.asset_filter import (
+    BY_CREATOR,
+    CHIP_SUFFIX,
+    MIXED,
+    AssetFilterButton,
+    MixModeSwitch,
+    by_creator_order,
+    mixed_order,
+    shuffled_order,
+)
 from app.widgets.common import IconLabel
 from app.widgets.creator_filter import CreatorFilterButton
 from app.widgets.download_ui import ActionToast, AssetChooserDialog, start_file_drag
@@ -119,6 +127,10 @@ class VideosPage(QWidget):
         self.videos.extend(self._load_saved_videos())
         self.filters = {key: "All" for key in ("creator", "niche", "sub_niche", "audio", "download", "upload")}
         self.selected_creators: set[str] = set()   # v1.23.0 multi-select creator filter ("@name"s, OR); empty = all
+        # v1.45.0 asset mix: picked asset ("" = All Assets), Mixed / By creator, Shuffle seed (None = round-robin)
+        self.asset_name = ""
+        self.mix_mode = MIXED
+        self.mix_seed: int | None = None
         self.search_text = ""
         self.active_tab = "All Videos"
         self.current_page = 1
@@ -258,9 +270,10 @@ class VideosPage(QWidget):
         return combo
 
     def _creator_filter(self, usernames: list[str]) -> CreatorFilterButton:
-        """v1.23.0: "All Creators" multi-select dropdown (search, checkboxes, avatars) instead of a plain combo."""
+        """v1.23.0: "All Creators" multi-select dropdown (search, checkboxes, avatars) instead of a plain combo.
+        v1.45.0: asset-aware (only the picked asset's linked creators, see ``set_asset``)."""
         button = CreatorFilterButton()
-        button.setFixedSize(165, 36)
+        button.setFixedSize(185, 36)
         button.set_creators(self._creator_filter_options(usernames))
         button.selectionChanged.connect(self.set_creator_filter)
         return button
@@ -268,7 +281,7 @@ class VideosPage(QWidget):
     def _niche_filter(self) -> NicheFilterButton:
         """v1.27.0: "All Niches" cascading menu; v1.29: the 10 DB niches, each with its sub-niche flyout."""
         button = NicheFilterButton()
-        button.setFixedSize(180, 36)
+        button.setFixedSize(140, 36)
         button.set_extra_niches(extra_records_niches(self.videos))
         button.selectionChanged.connect(self.set_niche_selection)
         return button
@@ -297,31 +310,52 @@ class VideosPage(QWidget):
         self.filter_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.filter_scroll.setFixedHeight(48)
         content = QWidget()
+        content.setObjectName("VideoFilterRow")
         self.filter_layout = QHBoxLayout(content)
         self.filter_layout.setContentsMargins(0, 0, 0, 0)
         self.filter_layout.setSpacing(8)
         usernames = self._creator_usernames()
-        sub_niches = all_sub_niches()
+        # v1.45.0 (owner mockups mock_5 / mock_6): Asset first, the asset-aware creator filter next to it; the
+        # "All Sub-Niches" combo is gone (the All Niches cascade still picks a sub-niche through its flyout)
+        self.asset_filter = AssetFilterButton(asset_links)
+        self.asset_filter.setFixedSize(170, 36)
+        self.asset_filter.assetChanged.connect(self.set_asset)
         self.filter_combos = {
+            "asset": self.asset_filter,
             "creator": self._creator_filter(usernames),
             "niche": self._niche_filter(),
-            "sub_niche": self._filter_combo("sub_niche", ALL_SUB_NICHES, sub_niches, 175),
-            "audio": self._filter_combo("audio", "All Audio Types", list(AUDIO_TYPES), 205),
-            "download": self._filter_combo("download", "All Download Status", DOWNLOAD_STATUSES, 180),
-            "upload": self._filter_combo("upload", "All Upload Status", UPLOAD_STATUSES, 170),
+            "audio": self._filter_combo("audio", "All Audio Types", list(AUDIO_TYPES), 140),
+            "download": self._filter_combo("download", "All Download Status", DOWNLOAD_STATUSES, 160),
+            "upload": self._filter_combo("upload", "All Upload Status", UPLOAD_STATUSES, 145),
         }
         for combo in self.filter_combos.values():
             self.filter_layout.addWidget(combo)
+        self.mix_switch = MixModeSwitch(self.mix_mode)
+        self.mix_switch.setFixedSize(150, 36)
+        self.mix_switch.modeChanged.connect(self.set_mix_mode)
+        self.filter_layout.addWidget(self.mix_switch)
+        self.shuffle_button = QPushButton("  Shuffle")
+        self.shuffle_button.setObjectName("ShuffleButton")
+        self.shuffle_button.setIcon(icon("shuffle", size=15))
+        self.shuffle_button.setFixedSize(92, 36)
+        self.shuffle_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.shuffle_button.setToolTip("Mix the selected creators' videos in a new random order")
+        self.shuffle_button.clicked.connect(lambda: self.shuffle_mix())
+        self.filter_layout.addWidget(self.shuffle_button)
+        self.mix_switch.setVisible(False)       # only while an asset is selected
+        self.shuffle_button.setVisible(False)
         clear = QPushButton("  Clear Filters")
         clear.setObjectName("SecondaryButton")
         clear.setIcon(icon("refresh", size=15))
         clear.setFixedHeight(36)
         clear.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         clear.clicked.connect(self.clear_filters)
+        self.clear_button = clear
         self.filter_layout.addWidget(clear)
         self.filter_layout.addStretch()
         self.filter_scroll.setWidget(content)
         self.outer_layout.addWidget(self.filter_scroll)
+        link_events().changed.connect(self._asset_links_changed)
 
     def _build_status_tabs(self) -> None:
         """v1.42.1 (owner mockup A): underline status tabs (icon + label + count pill, lime underline on the active one)
@@ -519,10 +553,14 @@ class VideosPage(QWidget):
         return list(dict.fromkeys(video.username for video in self.videos))
 
     def refresh_creator_filter(self) -> None:
-        """Re-list the creators; ticks of creators that still have videos are kept."""
+        """Re-list the creators; ticks of creators that still have videos are kept. v1.45.0: while an asset is picked
+        the list stays that asset's linked creators."""
         button = self.filter_combos["creator"]
         button.blockSignals(True)
-        button.set_creators(self._creator_filter_options(self._creator_usernames()))
+        if self.asset_name:
+            button.set_asset_scope(self._asset_creator_options(), self._asset_creator_counts(), keep=True)
+        else:
+            button.set_creators(self._creator_filter_options(self._creator_usernames()))
         button.blockSignals(False)
         self.selected_creators = set(button.selected_usernames())
         self.filters["creator"] = self._creator_filter_text()
@@ -535,7 +573,6 @@ class VideosPage(QWidget):
         button.blockSignals(False)
         if (button.niche, button.sub_niche) != (self.filters["niche"], self.filters["sub_niche"]):
             self.filters["niche"], self.filters["sub_niche"] = button.niche, button.sub_niche
-            self._sync_sub_niche_combo()
 
     def reload_saved_videos(self) -> None:
         self.videos = [video for video in self.videos if video.saved_id is None] + self._load_saved_videos()
@@ -617,11 +654,18 @@ class VideosPage(QWidget):
     def _video(self, identifier: int) -> Video | None:
         return next((video for video in self.videos if video.identifier == identifier), None)
 
-    def _filtered_videos(self, ignore_tab: bool = False) -> list[Video]:
+    def _filtered_videos(self, ignore_tab: bool = False, ignore_creator: bool = False) -> list[Video]:
+        """Videos passing every filter, search and (unless ``ignore_tab``) the status tab. v1.45.0: with an asset
+        picked only its (ticked) linked creators count, and the list comes in the mix order (Mixed / Shuffle /
+        By creator, ``_mix_ordered``); ``ignore_creator`` skips the creator / asset filter (dropdown counts)."""
         query = self.search_text.lower()
+        allowed = None if ignore_creator else self._allowed_creator_keys()
         records = []
         for video in self.videos:
-            if self.selected_creators and video.username not in self.selected_creators:
+            if allowed is not None:
+                if handle_key(video.username) not in allowed:
+                    continue  # v1.45.0: the picked asset's linked creators (all, several or one)
+            elif not ignore_creator and self.selected_creators and video.username not in self.selected_creators:
                 continue  # v1.23.0: several ticked creators = their videos together (OR)
             if not matches_main_niche(video, self.filters["niche"]):
                 continue  # v1.29: niche filter = DB taxonomy niche (same mapping as the Creators filter)
@@ -650,7 +694,124 @@ class VideosPage(QWidget):
                 if self.active_tab in ("Scheduled", "Uploaded") and video.upload_status != self.active_tab:
                     continue
             records.append(video)
+        if self.asset_name and not ignore_tab and not ignore_creator:
+            records = self._mix_ordered(records)
         return records
+
+    # ------------------------------------------------------------------ v1.45.0 asset mix
+    def _allowed_creator_keys(self) -> set[str] | None:
+        """Handle keys whose videos may show while an asset is picked (None = no asset: the plain creator filter)."""
+        if not self.asset_name:
+            return None
+        button = self.filter_combos["creator"]
+        return {handle_key(name) for name in button.effective_selection()}
+
+    def _mix_ordered(self, records: list[Video]) -> list[Video]:
+        if self.mix_mode == BY_CREATOR:
+            return by_creator_order(records)
+        if self.mix_seed is not None:
+            return shuffled_order(records, self.mix_seed)
+        return mixed_order(records, self.filter_combos["creator"].usernames())
+
+    def _asset_creator_options(self) -> list[vi.CreatorOption]:
+        """The picked asset's linked creators as filter rows, in the asset's order; a linked creator with videos uses
+        the videos' spelling of the handle (so its videos match), one without videos is listed with 0."""
+        by_key = {handle_key(name): name for name in self._creator_usernames()}
+        names = []
+        for handle in self.asset_filter.handles():
+            name = by_key.get(handle_key(handle), handle)
+            if name not in names:
+                names.append(name)
+        return self._creator_filter_options(names)
+
+    def _asset_creator_counts(self) -> dict[str, int]:
+        """Video count per linked creator under the other filters + search (creator selection and tab ignored)."""
+        button = self.filter_combos["creator"]
+        names = {handle_key(name): name for name in button.usernames()}
+        counts = dict.fromkeys(names.values(), 0)
+        for video in self._filtered_videos(ignore_tab=True, ignore_creator=True):
+            name = names.get(handle_key(video.username))
+            if name is not None:
+                counts[name] += 1
+        return counts
+
+    def set_asset(self, name: str) -> None:
+        """Asset filter: "" = All Assets (creator filter lists every creator again); an asset = only its linked
+        creators, all picked, in the Mixed / By creator order; the Mixed | By creator toggle + Shuffle show up."""
+        if self.asset_filter.asset != name:
+            self.asset_filter.blockSignals(True)
+            self.asset_filter.set_asset(name)
+            self.asset_filter.blockSignals(False)
+            name = self.asset_filter.asset
+        self.asset_name = name
+        self.mix_seed = None
+        button = self.filter_combos["creator"]
+        button.blockSignals(True)
+        if name:
+            button.set_asset_scope(self._asset_creator_options())
+            button.set_mix_label(CHIP_SUFFIX[self.mix_mode])
+            button.set_counts(self._asset_creator_counts())
+        else:
+            button.clear_asset_scope(self._creator_filter_options(self._creator_usernames()))
+        button.blockSignals(False)
+        self.selected_creators = set(button.selected_usernames())
+        self.filters["creator"] = self._creator_filter_text()
+        self._sync_mix_controls()
+        self.current_page = 1
+        self.refresh_all()
+
+    def _sync_mix_controls(self) -> None:
+        shown = bool(self.asset_name)
+        self.mix_switch.setVisible(shown)
+        self.shuffle_button.setVisible(shown)
+        self.mix_switch.set_mode(self.mix_mode)
+        self.shuffle_button.setProperty("active", self.mix_seed is not None and self.mix_mode == MIXED)
+        self.shuffle_button.style().unpolish(self.shuffle_button)
+        self.shuffle_button.style().polish(self.shuffle_button)
+
+    def set_mix_mode(self, mode: str) -> None:
+        """Mixed (one grid, creators interleaved / shuffled) or By creator (grouped)."""
+        mode = BY_CREATOR if mode == BY_CREATOR else MIXED
+        if mode == self.mix_mode:
+            self.mix_switch.set_mode(mode)
+            return
+        self.mix_mode = mode
+        self.filter_combos["creator"].set_mix_label(CHIP_SUFFIX[mode])
+        self._sync_mix_controls()
+        self.current_page = 1
+        self.refresh_all()
+        self._scroll_to_top()
+
+    def shuffle_mix(self, seed: int | None = None) -> int:
+        """Shuffle: Mixed with a new random order (a new seed; the order then stays the same across pages and
+        refreshes until Shuffle is pressed again). Returns the seed."""
+        if seed is None:
+            seed = self.mix_seed
+            while seed == self.mix_seed:
+                seed = random.randrange(1, 2 ** 31)
+        self.mix_seed = int(seed)
+        self.mix_mode = MIXED
+        self.filter_combos["creator"].set_mix_label(CHIP_SUFFIX[MIXED])
+        self._sync_mix_controls()
+        self.current_page = 1
+        self.refresh_all()
+        self._scroll_to_top()
+        return self.mix_seed
+
+    def _scroll_to_top(self) -> None:
+        self.table.verticalScrollBar().setValue(0)
+        self.grid.set_scroll_value(0)
+
+    def _asset_links_changed(self, *_args) -> None:
+        """Links changed on My Assets / Creators: the picked asset's creator list follows (ticks kept)."""
+        self.asset_filter.reload()
+        if not self.asset_name:
+            return
+        if self.asset_filter.link(self.asset_name) is None:
+            self.set_asset("")
+            return
+        self.refresh_creator_filter()
+        self.refresh_all()
 
     def refresh_status_counts(self) -> None:
         records = self._filtered_videos(ignore_tab=True)
@@ -669,6 +830,8 @@ class VideosPage(QWidget):
             button.setText(f"{label} ({counts[label]})")
 
     def refresh_all(self) -> None:
+        if self.asset_name:   # v1.45.0: the asset's creator rows show their video counts under the other filters
+            self.filter_combos["creator"].set_counts(self._asset_creator_counts())
         self.refresh_status_counts()
         filtered = self._filtered_videos()
         total_pages = max(1, ceil(len(filtered) / self.rows_per_page))
@@ -948,7 +1111,7 @@ class VideosPage(QWidget):
     def set_filter(self, key: str, text: str) -> None:
         value = "All" if text.startswith("All ") else text
         if key == "sub_niche":
-            # v1.27.0: the All Sub-Niches control and the cascade menu share one selection
+            # v1.27.0: a sub-niche always brings its niche (the cascade menu shows both; no separate combo since v1.45)
             niche = group_for_sub_niche(value) or self.filters["niche"] if value != "All" else self.filters["niche"]
             self.set_niche_selection(niche, value)
             return
@@ -957,31 +1120,18 @@ class VideosPage(QWidget):
         self.refresh_all()
 
     def set_niche_selection(self, niche: str, sub_niche: str = "All") -> None:
-        """v1.27.0: niche + sub-niche from the cascade menu or the All Sub-Niches control (kept in sync)."""
+        """v1.27.0: niche + sub-niche from the cascade menu (v1.45.0: the All Sub-Niches combo is gone)."""
         button = self.filter_combos["niche"]
         button.blockSignals(True)
         button.set_selection(niche, sub_niche)
         button.blockSignals(False)
         self.filters["niche"], self.filters["sub_niche"] = button.niche, button.sub_niche
-        self._sync_sub_niche_combo()
         self.current_page = 1
         self.refresh_all()
 
-    def _sync_sub_niche_combo(self) -> None:
-        """The All Sub-Niches list follows the niche (its sub-niches; every sub-niche for All Niches) and shows the
-        selected sub-niche."""
-        combo = self.filter_combos["sub_niche"]
-        niche, sub = self.filters["niche"], self.filters["sub_niche"]
-        values = all_sub_niches() if niche == "All" else list(sub_niches_for(niche)) if is_group(niche) else []
-        combo.blockSignals(True)
-        if [combo.itemText(i) for i in range(combo.count())] != [ALL_SUB_NICHES, *values]:
-            combo.clear()
-            combo.addItems([ALL_SUB_NICHES, *values])
-        combo.setCurrentText(sub if sub != "All" and sub in values else ALL_SUB_NICHES)
-        combo.blockSignals(False)
-
     def set_creator_filter(self, usernames) -> None:
-        """v1.23.0: ticked creators from the "All Creators" dropdown ([] = All Creators)."""
+        """v1.23.0: ticked creators from the "All Creators" dropdown ([] = All Creators; with an asset picked
+        [] = every linked creator)."""
         self.selected_creators = set(usernames)
         self.filters["creator"] = self._creator_filter_text()
         self.current_page = 1
@@ -1008,7 +1158,17 @@ class VideosPage(QWidget):
             combo.blockSignals(False)
         for key in self.filters:
             self.filters[key] = "All"
-        self._sync_sub_niche_combo()
+        # v1.45.0: asset, its creators, Mixed / By creator and the Shuffle order reset too
+        self.asset_name = ""
+        self.mix_mode = MIXED
+        self.mix_seed = None
+        creator = self.filter_combos["creator"]
+        creator.blockSignals(True)
+        creator.set_mix_label(CHIP_SUFFIX[MIXED])
+        if creator.scoped:
+            creator.clear_asset_scope(self._creator_filter_options(self._creator_usernames()))
+        creator.blockSignals(False)
+        self._sync_mix_controls()
         self.selected_creators = set()
         self.active_tab = "All Videos"
         self.status_buttons["All Videos"].setChecked(True)
