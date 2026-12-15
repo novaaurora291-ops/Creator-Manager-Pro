@@ -601,6 +601,8 @@ QPushButton#AssetFilterButton {
 QPushButton#AssetFilterButton:hover { border-color: #B6D878; }
 QPushButton#AssetFilterButton:pressed, QPushButton#AssetFilterButton:focus { border-color: #A7D33C; }
 QPushButton#AssetFilterButton[active="true"] { background: #F0FAD9; border-color: #B6D878; font-weight: 600; }
+/* v1.45.1: picked asset -> its 20 px round logo as the button icon (a bit less left padding than the layers icon) */
+QPushButton#AssetFilterButton[logo="true"] { padding-left: 7px; }
 QFrame#AssetFilterPopup { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 12px; }
 QLineEdit#AssetFilterSearch {
     background: #FFFFFF; border: 1px solid #E0E0D8; border-radius: 8px; padding: 0 8px 0 2px;

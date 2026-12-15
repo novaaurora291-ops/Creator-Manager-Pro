@@ -380,5 +380,152 @@ class AssetFilterPageTests(unittest.TestCase):
         self.assertEqual(page.status_buttons["All Videos"].text(), "All Videos (12)")
 
 
+class AssetLogoTests(unittest.TestCase):
+    """v1.45.1: real asset logo (the My Assets picture) + platform badge in the rows, initials fallback, closed button
+    shows the picked asset's logo."""
+
+    RED = (220, 20, 30)
+
+    def setUp(self):
+        import app.storage.creator_store as creator_module
+        import app.storage.library_store as library_module
+
+        self.app = _app()
+        self.data = tempfile.mkdtemp(prefix="cmp_v1451_")
+        self.env = mock.patch.dict(os.environ, {"CMP_DATA_DIR": self.data})
+        self.env.start()
+        creator_module._store = None
+        library_module._store = None
+        self.addCleanup(self._reset)
+        self.widgets = []
+        from PySide6.QtGui import QColor, QImage
+
+        photo_dir = Path(self.data) / "asset_photos"
+        photo_dir.mkdir(parents=True, exist_ok=True)
+        self.photo = str(photo_dir / "logo_v1451.png")
+        image = QImage(120, 120, QImage.Format.Format_RGB32)
+        image.fill(QColor(*self.RED))
+        self.assertTrue(image.save(self.photo))
+        from app.storage.library_store import AssetRecord, library_store
+
+        store = library_store()
+        store.add_asset(AssetRecord(name="Logo Asset v1451", platform="Instagram", linked_creators="@kingzay",
+                                    avatar_path=self.photo))
+        store.add_asset(AssetRecord(name="Plain Asset v1451", platform="YouTube", linked_creators="@funnyguy"))
+        store.add_asset(AssetRecord(name="Gone Logo v1451", platform="Facebook", linked_creators="@desicomedy",
+                                    avatar_path=str(photo_dir / "missing.png")))
+
+    def _reset(self):
+        import app.storage.creator_store as creator_module
+        import app.storage.library_store as library_module
+
+        for widget in self.widgets:
+            widget.close()
+            widget.deleteLater()
+        self.app.processEvents()
+        self.env.stop()
+        creator_module._store = None
+        library_module._store = None
+
+    @staticmethod
+    def _rgb(pix, x, y):
+        image = pix.toImage()
+        ratio = pix.devicePixelRatio()
+        color = image.pixelColor(int(x * ratio), int(y * ratio))
+        return color.red(), color.green(), color.blue()
+
+    def _is_red(self, rgb):
+        return all(abs(a - b) <= 12 for a, b in zip(rgb, self.RED))
+
+    def _link(self, name):
+        from app.services.asset_folders import asset_links
+
+        return next(link for link in asset_links() if link.name == name)
+
+    def test_asset_links_carry_the_my_assets_picture(self):
+        from app.services.asset_import import STORE_ID_OFFSET
+        from app.storage.library_store import library_store
+
+        link = self._link("Logo Asset v1451")
+        self.assertEqual(link.avatar_path, self.photo)
+        record = next(a for a in library_store().list_assets() if a.name == "Plain Asset v1451")
+        plain = self._link("Plain Asset v1451")
+        self.assertEqual(plain.avatar_path, "")
+        self.assertEqual(plain.palette, (STORE_ID_OFFSET + record.id) % 6)   # same palette as My Assets
+        self.assertEqual(self._link("Braid Queen Official").avatar_path, "")      # demo assets: initials
+
+    def test_logo_used_when_available_with_platform_badge(self):
+        from app.widgets.asset_filter import LOGO_SIZE, asset_has_logo, asset_logo_pixmap
+
+        link = self._link("Logo Asset v1451")
+        self.assertTrue(asset_has_logo(link))
+        pix = asset_logo_pixmap(link, LOGO_SIZE)
+        self.assertEqual(round(pix.width() / pix.devicePixelRatio()), LOGO_SIZE)
+        self.assertTrue(self._is_red(self._rgb(pix, LOGO_SIZE * .35, LOGO_SIZE * .35)))        # the real picture
+        self.assertFalse(self._is_red(self._rgb(pix, LOGO_SIZE - 6, LOGO_SIZE - 6)))           # badge corner
+        self.assertEqual(pix.toImage().pixelColor(0, 0).alpha(), 0)                           # round crop
+
+    def test_fallback_initials_when_no_logo_or_missing_file(self):
+        from app.widgets.asset_filter import LOGO_SIZE, asset_has_logo, asset_logo_pixmap
+        from app.widgets.assets import asset_avatar
+
+        for name in ("Plain Asset v1451", "Gone Logo v1451"):
+            link = self._link(name)
+            self.assertFalse(asset_has_logo(link))
+            pix = asset_logo_pixmap(link, LOGO_SIZE)
+            initials = asset_avatar(link.name, link.palette, LOGO_SIZE)
+            point = (LOGO_SIZE * .2, LOGO_SIZE * .5)
+            got, want = self._rgb(pix, *point), self._rgb(initials, *point)                    # My Assets initials
+            self.assertTrue(all(abs(g - w) <= 10 for g, w in zip(got, want)), (got, want))
+            self.assertNotEqual(self._rgb(pix, LOGO_SIZE - 6, LOGO_SIZE - 6),
+                                self._rgb(initials, LOGO_SIZE - 6, LOGO_SIZE - 6))            # + platform badge
+
+    def test_rows_draw_the_logo(self):
+        from app.widgets.asset_filter import AssetFilterButton
+        from app.services.asset_folders import asset_links
+
+        button = AssetFilterButton(asset_links)
+        self.widgets.append(button)
+        button.resize(170, 34)
+        button.show()
+        button.showPopup()
+        self.app.processEvents()
+        popup = button.popup
+        row = popup.row_texts().index("Logo Asset v1451")
+        popup.list.scrollToItem(popup.list.item(row))
+        self.app.processEvents()
+        rect = popup.list.visualItemRect(popup.list.item(row))
+        grab = popup.list.viewport().grab(rect).toImage()
+        ratio = grab.devicePixelRatio() or 1
+        reds = sum(1 for x in range(0, int(50 * ratio)) for y in range(grab.height())
+                   if self._is_red((grab.pixelColor(x, y).red(), grab.pixelColor(x, y).green(),
+                                    grab.pixelColor(x, y).blue())))
+        self.assertGreater(reds, 100)
+        popup.hide()
+
+    def test_closed_button_icon_follows_the_pick(self):
+        from app.widgets.asset_filter import BUTTON_LOGO, AssetFilterButton
+        from app.services.asset_folders import asset_links
+
+        button = AssetFilterButton(asset_links)
+        self.widgets.append(button)
+        self.assertEqual(button.icon_kind, "layers")
+        layers = button.icon().pixmap(16, 16).toImage()
+        button.set_asset("Logo Asset v1451")
+        self.assertEqual(button.icon_kind, "logo")
+        self.assertEqual(button.iconSize().width(), BUTTON_LOGO)
+        self.assertTrue(button.property("logo"))
+        pix = button.icon().pixmap(BUTTON_LOGO, BUTTON_LOGO)
+        self.assertTrue(self._is_red(self._rgb(pix, BUTTON_LOGO / 2, BUTTON_LOGO / 2)))
+        button.set_asset("Plain Asset v1451")                              # no picture -> initials, still a logo
+        self.assertEqual(button.icon_kind, "logo")
+        self.assertFalse(self._is_red(self._rgb(button.icon().pixmap(BUTTON_LOGO, BUTTON_LOGO), 10, 10)))
+        button.set_asset("")
+        self.assertEqual(button.icon_kind, "layers")
+        self.assertFalse(button.property("logo"))
+        self.assertEqual(button.icon().pixmap(16, 16).toImage(), layers)
+        self.assertEqual(button.currentText(), "All Assets")
+
+
 if __name__ == "__main__":
     unittest.main()

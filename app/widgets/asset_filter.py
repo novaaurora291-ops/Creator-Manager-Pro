@@ -15,6 +15,12 @@ Filter row (owner mockups ``cmp_v145_mix_mockups/mock_5.png`` open / ``mock_6.pn
                     and refreshes) until Shuffle picks a new seed;
   ``by_creator_order`` grouped by creator (creators A-Z, case- and @-insensitive), the normal order inside a group.
 
+v1.45.1: every asset row shows the asset's REAL logo - the same local picture My Assets shows (``AssetLink.avatar_path``
+= ``AssetRecord.avatar_path``, saved under ``<data dir>/asset_photos`` when the asset was imported; drawn with My Assets'
+``widgets.assets.avatar_pixmap``, no network) as a round avatar with a small platform badge (IG / YT / FB / TikTok) on
+its lower-right corner, like the creator dropdown. No saved picture -> My Assets' initials circle + the badge. The
+closed button shows the picked asset's small round logo instead of the layers icon ("All Assets" keeps layers).
+
 Styles: ``app/styles/theme.qss`` block "Asset mix filter (v1.45.0)".
 """
 
@@ -23,7 +29,7 @@ from __future__ import annotations
 import hashlib
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QCursor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -39,7 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.resources.icons import icon, pixmap, platform_pixmap
+from app.resources.icons import icon, pixmap
 from app.services.asset_folders import AssetLink
 from app.services.creator_links import handle_key
 from app.widgets import popup_position
@@ -50,7 +56,9 @@ BY_CREATOR = "creator"
 MODE_LABELS = {MIXED: "Mixed", BY_CREATOR: "By creator"}
 CHIP_SUFFIX = {MIXED: "Mixed", BY_CREATOR: ""}   # creator chip: "3 creators · Mixed" / "3 creators" (grouped)
 POPUP_WIDTH = 300
-ROW_HEIGHT = 38
+ROW_HEIGHT = 42
+LOGO_SIZE = 28            # v1.45.1: row avatar (real asset logo + platform badge)
+BUTTON_LOGO = 20          # v1.45.1: closed button avatar of the picked asset
 VISIBLE_ROWS = 8
 NAME_ROLE = Qt.ItemDataRole.UserRole          # asset name ("" = the "All Assets" row)
 ROW_SELECTED = "#F0FAD9"
@@ -96,9 +104,64 @@ def by_creator_order(videos) -> list:
     return sorted(videos, key=_key)
 
 
+# ---------------------------------------------------------------------- asset logo (v1.45.1)
+_LOGO_CACHE: dict[tuple, QPixmap] = {}
+
+
+def asset_has_logo(link: AssetLink | None) -> bool:
+    """True when the asset has a saved picture file (the one My Assets shows)."""
+    from pathlib import Path
+
+    path = getattr(link, "avatar_path", "") or ""
+    return bool(path) and Path(path).is_file()
+
+
+def asset_logo_pixmap(link: AssetLink, size: int = LOGO_SIZE, badge: bool = True) -> QPixmap:
+    """Round avatar of the asset's real logo (My Assets' ``avatar_pixmap``: the saved local picture, else its initials
+    circle) with the platform badge on the lower-right corner. Local files only - nothing is downloaded here."""
+    from pathlib import Path
+
+    from app.widgets.creator_picker import BRAND_KEYS
+
+    path = link.avatar_path or ""
+    mtime = Path(path).stat().st_mtime if path and Path(path).is_file() else 0.0
+    key = (link.name, path, mtime, link.palette, link.platform, size, badge)
+    cached = _LOGO_CACHE.get(key)
+    if cached is not None:
+        return cached
+    from app.resources.brand_logos import brand_pixmap, has_brand
+    from app.widgets.assets import avatar_pixmap
+
+    base, _is_photo = avatar_pixmap(link.name, path if mtime else "", size, link.palette)
+    scale = 3
+    image = QPixmap(size * scale, size * scale)
+    image.setDevicePixelRatio(scale)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    painter.drawPixmap(QRectF(0, 0, size, size), base, QRectF(base.rect()))
+    brand = BRAND_KEYS.get(link.platform, "") if badge else ""
+    if brand and has_brand(brand):
+        side = max(10.0, round(size * 0.44))
+        ring = QRectF(size - side + 1, size - side + 1, side, side)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#FFFFFF"))
+        painter.drawEllipse(ring)
+        inner = side - 3
+        logo = brand_pixmap(brand, int(inner))
+        painter.drawPixmap(QRectF(ring.x() + 1.5, ring.y() + 1.5, inner, inner), logo, QRectF(logo.rect()))
+    painter.end()
+    if len(_LOGO_CACHE) > 256:
+        _LOGO_CACHE.clear()
+    _LOGO_CACHE[key] = image
+    return image
+
+
 # ---------------------------------------------------------------------- asset dropdown
 class AssetFilterDelegate(QStyledItemDelegate):
-    """One row: layers icon ("All Assets") / platform logo, asset name, "N creators" on the right, tick when picked."""
+    """One row: layers icon ("All Assets") / the asset's round logo + platform badge, asset name, "N creators" on the
+    right, tick when picked."""
 
     def __init__(self, button: AssetFilterButton, parent: QObject | None = None):
         super().__init__(parent)
@@ -120,9 +183,14 @@ class AssetFilterDelegate(QStyledItemDelegate):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(ROW_SELECTED if picked else "#F5F5F0"))
             painter.drawRoundedRect(rect, 7, 7)
-        logo_rect = QRectF(rect.x() + 10, rect.center().y() - 9, 18, 18)
-        logo = pixmap("layers", "#3A3A35", 18) if not name else platform_pixmap(link.platform if link else "", 18)
+        if link is not None:
+            logo_rect = QRectF(rect.x() + 8, rect.center().y() - LOGO_SIZE / 2, LOGO_SIZE, LOGO_SIZE)
+            logo = asset_logo_pixmap(link, LOGO_SIZE)
+        else:   # "All Assets": layers icon, centred in the avatar column
+            logo_rect = QRectF(rect.x() + 8 + (LOGO_SIZE - 18) / 2, rect.center().y() - 9, 18, 18)
+            logo = pixmap("layers", "#3A3A35", 18)
         painter.drawPixmap(logo_rect, logo, QRectF(logo.rect()))
+        logo_rect = QRectF(rect.x() + 8, logo_rect.y(), LOGO_SIZE, logo_rect.height())
         font = QFont(option.font)
         font.setPixelSize(13)
         font.setWeight(QFont.Weight.DemiBold if picked else QFont.Weight.Medium)
@@ -260,6 +328,7 @@ class AssetFilterButton(QPushButton):
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.setIcon(icon("layers", "#171717", 16))
         self.setIconSize(QSize(16, 16))
+        self.icon_kind = "layers"          # v1.45.1: "layers" (All Assets) / "logo" (the picked asset's round logo)
         self.provider = provider or (lambda: [])
         self.links: list[AssetLink] = []
         self.asset = ""
@@ -323,6 +392,8 @@ class AssetFilterButton(QPushButton):
         self.reload()
         if self.asset and self.link(self.asset) is None:   # the asset was deleted meanwhile
             self.set_asset("")
+        else:
+            self._refresh_icon(self.link(self.asset))      # its picture may have changed on My Assets
         many = len(self.links) > VISIBLE_ROWS
         self.popup.search.setVisible(many)
         self.popup.search.blockSignals(True)
@@ -353,11 +424,25 @@ class AssetFilterButton(QPushButton):
         self.setText(text.replace("&", "&&"))
         self.setProperty("active", bool(self.asset))
         link = self.link(self.asset)
+        self._refresh_icon(link)
         self.setToolTip(f"{link.name} · {len(link.handles)} linked creators" if link else
                         "Filter videos by asset (its linked creators)")
         self.style().unpolish(self)
         self.style().polish(self)
         self.update()
+
+    def _refresh_icon(self, link: AssetLink | None) -> None:
+        """v1.45.1: picked asset -> its small round logo + platform badge (like the creator chip's stacked avatars);
+        "All Assets" -> the layers icon."""
+        if link is not None:
+            self.setIcon(QIcon(asset_logo_pixmap(link, BUTTON_LOGO)))
+            self.setIconSize(QSize(BUTTON_LOGO, BUTTON_LOGO))
+            self.icon_kind = "logo"
+        else:
+            self.setIcon(icon("layers", "#171717", 16))
+            self.setIconSize(QSize(16, 16))
+            self.icon_kind = "layers"
+        self.setProperty("logo", self.icon_kind == "logo")
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt name
         super().paintEvent(event)

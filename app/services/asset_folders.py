@@ -23,18 +23,26 @@ class AssetLink:
     name: str
     platform: str = ""
     handles: tuple[str, ...] = ()    # "@handle"s in the asset's own order, no duplicates (any case / "@")
+    avatar_path: str = ""            # v1.45.1: the asset's saved profile picture (same file My Assets shows), "" = none
+    palette: int = 0                 # v1.45.1: My Assets initials-circle palette (``Asset.color``)
 
 
 def asset_links() -> list[AssetLink]:
     """Every asset (saved assets, then the demo assets that were not deleted) with its linked creators - the same
     links ``linked_asset_names`` reads. Assets with the same name are merged (links appended once)."""
     found: dict[str, tuple[str, list[str]]] = {}
+    pictures: dict[str, tuple[str, int]] = {}   # v1.45.1: name -> (avatar_path, palette), first asset wins
 
-    def add(name, platform, handles) -> None:
+    def add(name, platform, handles, avatar_path="", palette=0) -> None:
         name = str(name or "").strip()
         if not name:
             return
         entry = found.setdefault(name, (str(platform or ""), []))
+        avatar_path = str(avatar_path or "")
+        if name not in pictures:
+            pictures[name] = (avatar_path, int(palette or 0))
+        elif avatar_path and not pictures[name][0]:     # a merged asset without a picture takes the next one's
+            pictures[name] = (avatar_path, pictures[name][1])
         seen = {handle_key(h) for h in entry[1]}
         for handle in handles:
             key = handle_key(handle)
@@ -47,8 +55,14 @@ def asset_links() -> list[AssetLink]:
         from app.storage.library_store import library_store
 
         store = library_store()
+        try:
+            from app.services.asset_import import STORE_ID_OFFSET as offset
+        except Exception:  # noqa: BLE001
+            offset = 0
         for asset in store.list_assets():
-            add(asset.name, asset.platform, parse_links(asset.linked_creators))
+            # same picture + palette My Assets shows (``asset_import.asset_from_record``): a local file only
+            add(asset.name, asset.platform, parse_links(asset.linked_creators), asset.avatar_path,
+                (offset + int(asset.id or 0)) % 6)
         hidden = store.deleted_demo_assets()
     except Exception:  # noqa: BLE001 - a broken DB must not break the Video Manager
         pass
@@ -57,10 +71,12 @@ def asset_links() -> list[AssetLink]:
 
         for asset in ASSET_RECORDS:
             if asset.identifier not in hidden:
-                add(asset.name, asset.platform, asset.creators)
+                add(asset.name, asset.platform, asset.creators, getattr(asset, "avatar_path", ""),
+                    getattr(asset, "color", 0))
     except Exception:  # noqa: BLE001
         pass
-    return [AssetLink(name, platform, tuple(handles)) for name, (platform, handles) in found.items()]
+    return [AssetLink(name, platform, tuple(handles), *pictures.get(name, ("", 0)))
+            for name, (platform, handles) in found.items()]
 
 
 def linked_asset_names(handle: str) -> list[str]:

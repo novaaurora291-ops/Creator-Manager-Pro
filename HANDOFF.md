@@ -6,9 +6,34 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-16 03:15 PKT
-**Version:** 1.45.0
+**Last updated:** 2026-12-16 04:00 PKT
+**Version:** 1.45.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.45.1 Asset filter shows each asset's real logo (2026-12-16 ~04:00 PKT)
+- Owner: the Video Manager Asset dropdown showed only a generic platform icon per asset and a layers icon on the
+  closed button. Now every asset row = **round avatar of the asset's real logo + small platform badge** (IG / YT / FB /
+  TikTok, white ring, lower-right corner, like the creator dropdown) + name + "N creators" (+ tick); no saved logo ->
+  My Assets' initials circle (same palette) + badge. Closed button: picked asset -> its 20 px round logo + badge
+  (QSS `[logo="true"]` padding 7 px); "All Assets" keeps the layers icon. Search box + counts unchanged.
+- Logo source = the SAME one My Assets uses: `AssetRecord.avatar_path` (local file under `<data dir>/asset_photos/`,
+  saved at import by `asset_import._save_avatar`), drawn with `widgets.assets.avatar_pixmap` (round crop cached by
+  path + mtime, `round_photo` lru_cache). No network fetch anywhere in the filter. Demo assets have no picture ->
+  initials (palette `Asset.color`); saved assets palette = `(STORE_ID_OFFSET + id) % 6` like `asset_from_record`.
+- Code: `app/services/asset_folders.py` `AssetLink` + `avatar_path`, `palette` (defaults keep the old 3-arg form);
+  `asset_links()` fills them (merged names: first picture wins, a later one fills an empty one).
+  `app/widgets/asset_filter.py`: `asset_has_logo(link)`, `asset_logo_pixmap(link, size, badge=True)` (cached per
+  name/path/mtime/palette/platform/size), `LOGO_SIZE` 28, `BUTTON_LOGO` 20, `ROW_HEIGHT` 38 -> 42,
+  `AssetFilterButton._refresh_icon` / `icon_kind` ("layers" | "logo"), icon re-read on every popup open.
+- Tests: `tests/test_v153_asset_filter.py` + `AssetLogoTests` (5): links carry the picture + palette, logo pixels used
+  with badge corner, initials fallback (no picture / missing file), rows paint the logo, closed-button icon follows the
+  pick. Verified offscreen (temp CMP_DATA_DIR, one process per module): test_v153_asset_filter 21, test_smoke 31,
+  test_v141_popups 18, test_v152_downloads 16, test_v123_pagination_creator_filter 11 = 97 OK.
+  `test_v131_linked_creators` skipped (known hang).
+- Screenshots: `C:\Users\Public\cmp_v145_shots\v1451_*.png` (all_assets_closed, dropdown_open, closed_selected,
+  dropdown_open_selected, closed_no_logo + `_zoom` crops); script `E:\ToolProjects\cmp_verify\shot1451.py <outdir>`.
+- Open: assets without a saved picture (demo assets, assets created by hand or imported when the profile photo could
+  not be saved) show initials; there is no "fetch logo" action for them yet (BACKLOG).
 
 ## LAST CHANGE - v1.45.0 Video Manager asset mix: Asset filter + asset-aware creators + Mixed / By creator + Shuffle (2026-12-16 ~03:15 PKT)
 - Owner-approved mockups `C:\Users\Public\cmp_v145_mix_mockups\mock_5.png` (dropdown open) / `mock_6.png` (closed).

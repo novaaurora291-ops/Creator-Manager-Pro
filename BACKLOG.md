@@ -5,6 +5,11 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [videos] v1.45.1 Asset filter rows / closed button show the asset's real logo (My Assets picture) + platform
+      badge, initials fallback (see CHANGELOG 1.45.1).
+- [ ] [P3] [assets] Assets without a saved picture (demo assets, hand-made assets, imports whose photo could not be
+      saved) show initials in My Assets and the Video Manager Asset filter; a "Fetch logo" / re-sync picture action
+      would fill them (v1.45.1).
 - [x] [P1] [videos] v1.45.0 asset mix: Asset filter first in the row, asset-aware creator filter ("All linked (Mixed)",
       checkboxes, counts, "3 creators · Mixed"), Mixed (round-robin) | By creator toggle, seeded Shuffle, All Sub-Niches
       combo removed (All Niches kept) (see CHANGELOG 1.45.0).

@@ -5,6 +5,13 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.45.1] - 2026-12-16 - Asset filter shows each asset's real logo
+### Changed
+- Video Manager Asset dropdown: each asset row shows the asset's real logo (the same picture My Assets shows) as a
+  round avatar with a small platform badge (IG / YT / FB / TikTok) on its corner; assets without a saved picture show
+  My Assets' initials circle with the badge. The closed button shows the picked asset's small round logo ("All Assets"
+  keeps the layers icon). Local files only, nothing downloaded.
+
 ## [1.45.0] - 2026-12-16 - Video Manager asset mix (Asset filter, asset-aware creators, Mixed / By creator, Shuffle)
 ### Added
 - Asset filter as the first item of the Video Manager filter row (layers icon, "All Assets" + every My Assets asset
