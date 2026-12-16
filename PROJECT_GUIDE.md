@@ -507,3 +507,17 @@ Services (Qt-free unless noted):
 Page wiring: `VideosPage.enqueue_downloads / download_filtered / _download_finished / start_drag / mark_uploaded_many /
 undo_upload / move_due_uploads`; `ReelCard.set_progress / set_selected`, thumbnail `dragStarted` / `ctrlClicked`.
 Tests: `tests/test_v152_downloads.py`.
+
+## Video Manager Online mix (v1.46.0)
+- `app/services/online_videos.py` (Qt-free): `OnlineVideo`, `OnlineTarget` (`target_for(handle, creator)` via
+  `profile_urls.resolve_creator`), `OnlineResult`, `fetch_creator(target)` -> YouTube / TikTok yt-dlp flat playlist
+  (`list_with_ytdlp`, `ytdlp_list_options`, cookies in memory), Facebook page `/videos/` HTML (`list_facebook`,
+  `parse_facebook_videos`), Instagram `instagram_profile.fetch_instagram_profile` (`list_instagram`); disk cache
+  `<data dir>/online_videos/` (`load_cached` / `save_cached`, `CACHE_TTL_S` 6 h); `ONLINE_LIMIT` 30, `FETCH_PARALLEL` 2.
+- `app/services/online_queue.py` (Qt): `OnlineVideosController` (QThreadPool, `request(targets, force)`, `state`,
+  `videos`, `error`, `changed` signal, `wait`; `enabled` False offscreen unless a fetcher is injected).
+- Page: `VideosPage.source_mode` / `set_source_mode`, `_source_pool`, `_rebuild_online` (dedupe by
+  `clipboard_import.video_key`), `_skeleton_videos`, `_asset_source_counts`, `_refresh_online_strip`,
+  `refresh_online`, `flush_online`, `_materialize_online` / `add_to_library`; widgets `asset_filter.SourceSwitch`,
+  `CreatorFilterButton.set_source_counts`, `ReelThumbnail.set_source`, `StatusPill.set_custom`,
+  `VideoTable.addToLibraryRequested`. `Video.source` = "" | "excel" | "online". Tests: `tests/test_v154_online_mix.py`.

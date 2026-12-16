@@ -88,6 +88,7 @@ class VideoTable(QTableWidget):
     retryRequested = Signal(int)     # v1.36.0: failed clipboard import row -> fetch again
     copyCaptionRequested = Signal(int)   # v1.44.0: row / card menu "Copy caption" (final caption of the download)
     openFolderRequested = Signal(int)    # v1.44.0: row / card menu "Open folder" (the downloaded file in Explorer)
+    addToLibraryRequested = Signal(int)  # v1.46.0 Online mix: card / row menu "Add to library" (no download)
 
     ROW_HEIGHT = 56  # design px (v1.30.0: scaled with the shared UI factor)
     # v1.30.0: Niche 92 -> 100 and Download Status 102 -> 112 design px ("Barber Cuts" / "Downloading" pills fit)
@@ -217,8 +218,12 @@ class VideoTable(QTableWidget):
             url = ElidedLabel(video.url.replace("https://www.", "").replace("http://www.", ""))
             url.setStyleSheet("font-size:11px;color:#668E39;")
             self.setCellWidget(row, 8, url)
-            self.setCellWidget(row, 9, self._wrapped(Pill(video.download_status, *STATUS_COLORS.get(video.download_status, ("#F1F1EC", "#55554E")))))
-            self.setCellWidget(row, 10, self._wrapped(Pill(video.upload_status, *STATUS_COLORS.get(video.upload_status, ("#F1F1EC", "#55554E")))))
+            if getattr(video, "source", "") == "online":   # v1.46.0 Online mix: not in the library yet
+                self.setCellWidget(row, 9, self._wrapped(Pill("Not in library", "#EFEFEA", "#3C3C36")))
+                self.setCellWidget(row, 10, self._wrapped(Pill("—", "#F7F7F3", "#8A8A80")))
+            else:
+                self.setCellWidget(row, 9, self._wrapped(Pill(video.download_status, *STATUS_COLORS.get(video.download_status, ("#F1F1EC", "#55554E")))))
+                self.setCellWidget(row, 10, self._wrapped(Pill(video.upload_status, *STATUS_COLORS.get(video.upload_status, ("#F1F1EC", "#55554E")))))
             self.setCellWidget(row, 11, self._row_actions(video.identifier))
         self._updating = False
         self.update_select_all()
@@ -346,6 +351,14 @@ class VideoTable(QTableWidget):
         """The row's 3-dots menu. v1.32.0: also opened by the Reels Grid card 3-dots (same actions, same signals)."""
         video = video or next((item for item in self.videos if item.identifier == identifier), None)
         menu = QMenu(parent)
+        if video is not None and getattr(video, "source", "") == "online":
+            # v1.46.0 Online mix: the video is not in the library yet - no edit / delete / upload actions
+            menu.addAction("Download to library", lambda: self.downloadRequested.emit(identifier))
+            menu.addAction("Add to library", lambda: self.addToLibraryRequested.emit(identifier))
+            menu.addAction("Add to Favorites", lambda: self.favoriteRequested.emit(identifier))
+            menu.addAction("Open on platform", lambda: self.openRequested.emit(identifier))
+            menu.addAction("Copy link", lambda: QApplication.clipboard().setText(video.url))
+            return menu
         menu.addAction("Mark as Uploaded", lambda: self._mark_uploaded(identifier))
         # v1.44.0 real downloads: caption + file actions (the page decides what each one does)
         menu.addAction("Copy caption", lambda: self.copyCaptionRequested.emit(identifier))

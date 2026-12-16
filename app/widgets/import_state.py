@@ -12,7 +12,7 @@ LIME = "#C6F03A"
 SPIN_STEP = 30          # degrees per tick
 SPIN_INTERVAL = 60      # ms
 STATE_LABELS = {"fetching": "Fetching...", "ready": "Ready", "failed": "Failed"}
-PENDING_STATES = ("fetching", "failed")
+PENDING_STATES = ("fetching", "failed", "loading")   # v1.46.0 "loading" = Online mix skeleton card
 
 
 def state_label(state: str) -> str:

@@ -5,6 +5,15 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [videos] v1.46.0 Online mix: linked creators' profile videos mixed with Excel videos (Excel | Online | Both,
+      badges, strip, dropdown counts, dedupe, Download -> library) (see CHANGELOG 1.46.0).
+- [ ] [P2] [videos] Online mix: YouTube Shorts flat-playlist entries have no view / like counts (cards show "—"); a
+      cheap per-video metadata pass (or the /videos tab) could fill them (v1.46.0).
+- [ ] [P2] [videos] Online mix: Instagram needs the saved Instagram session (anonymous API is rate-limited) and its
+      online cards carry no thumbnail URL; Facebook lists only the ~20 videos the page's first /videos/ screen embeds
+      (no scrolling / pagination) (v1.46.0).
+- [ ] [P3] [videos] Online mix: per-creator "Retry" for a failed profile (today "Refresh online" re-reads all) and a
+      setting for the per-creator cap (`ONLINE_LIMIT` 30) / cache TTL (6 h) (v1.46.0).
 - [x] [P1] [videos] v1.45.1 Asset filter rows / closed button show the asset's real logo (My Assets picture) + platform
       badge, initials fallback (see CHANGELOG 1.45.1).
 - [ ] [P3] [assets] Assets without a saved picture (demo assets, hand-made assets, imports whose photo could not be

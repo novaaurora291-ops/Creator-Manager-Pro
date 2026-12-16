@@ -26,6 +26,7 @@ from pathlib import Path
 from PySide6.QtCore import QByteArray, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QColor,
+    QIcon,
     QCursor,
     QFont,
     QGuiApplication,
@@ -79,7 +80,11 @@ BADGE_HEIGHT = 26                     # v1.36.0 clipboard import "Fetching..." /
 BADGE_MIN_WIDTH = 58
 PENDING_FILL = "#EDEDE8"              # v1.36.0 placeholder picture while a clipboard import fetches
 MUTED_PILL = ("#F1F1EC", "#8A8A80")   # v1.36.0 status pills of a fetching / failed card
+ONLINE_PILL = ("#EFEFEA", "#3C3C36")  # v1.46.0 "Not in library" pill of an Online mix card
 ACTION_MUTED = "#B9B9B1"              # v1.36.0 footer action icons of a fetching / failed card
+SOURCE_BADGE_HEIGHT = 22              # v1.46.0 Online mix "Excel" / "Online" badge (QSS ReelSourceBadge)
+SOURCE_LABELS = {"excel": "Excel", "online": "Online"}
+NOT_IN_LIBRARY = "Not in library"     # v1.46.0 footer pill of an online card
 
 # ---------------------------------------------------------------- Lucide icons (ISC)
 _STAR = ("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904"
@@ -518,9 +523,14 @@ class ReelOverlay(QWidget):
         self.creator_visible = True
         self.meta_visible = True
         self.skeleton = False        # v1.36.0: placeholder bars under Views / Likes while a clipboard import fetches
+        self.loading = False         # v1.46.0: Online mix skeleton card (bars for Views / Likes as well)
 
     def set_video(self, video: Video, info: CreatorInfo) -> None:
         self.skeleton = getattr(video, "import_state", "") in PENDING_STATES
+        # v1.46.0 Online mix skeleton card ("loading"): grey bars instead of the Views / Likes numbers too
+        self.loading = getattr(video, "import_state", "") == "loading"
+        for widget in (self.views_icon, self.views_label, self.likes_icon, self.likes_label):
+            widget.setVisible(not self.loading)
         self.views_label.setText(video.views or "0")
         self.likes_label.setText(video.likes or "0")
         self.views_label.setToolTip(f"{video.views} views")
@@ -558,6 +568,9 @@ class ReelOverlay(QWidget):
         painter.setBrush(QColor(255, 255, 255, 150))
         painter.drawEllipse(QRectF(0, 27, DP_SIZE, DP_SIZE))
         width = self.width()
+        if self.loading:
+            painter.drawRoundedRect(QRectF(0, 7, min(46, width * 0.2), 8), 4, 4)
+            painter.drawRoundedRect(QRectF(min(60, width * 0.26), 7, min(46, width * 0.2), 8), 4, 4)
         painter.drawRoundedRect(QRectF(DP_SIZE + DP_GAP, 33, min(140, width * 0.5), 8), 4, 4)
         painter.drawRoundedRect(QRectF(0, 56, min(120, width * 0.4), 8), 4, 4)
         painter.end()
@@ -657,6 +670,37 @@ class ReelThumbnail(QWidget):
         self.retry_button.setToolTip("Fetch this video again")
         ui_scale.set_no_scale(self.retry_button, "all")
         self.retry_button.hide()
+        # v1.46.0 Online mix: "Excel" (grey) / "Online" (lime + globe) badge right of the platform tab
+        self.source = ""
+        self.source_badge = QToolButton(self)
+        self.source_badge.setObjectName("ReelSourceBadge")
+        self.source_badge.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.source_badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.source_badge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.source_badge.setFixedHeight(SOURCE_BADGE_HEIGHT)
+        self.source_badge.setIconSize(QSize(12, 12))
+        ui_scale.set_no_scale(self.source_badge, "all")
+        self.source_badge.hide()
+
+    def set_source(self, source: str) -> None:
+        """v1.46.0: '' (no badge), 'excel' or 'online'."""
+        source = source if source in SOURCE_LABELS else ""
+        if source == self.source and self.source_badge.isVisibleTo(self) == bool(source):
+            return
+        self.source = source
+        badge = self.source_badge
+        badge.setText(SOURCE_LABELS.get(source, ""))
+        badge.setIcon(_qicon(reel_icon("globe", "#171717", 12, 2.2)) if source == "online" else QIcon())
+        badge.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon if source == "online"
+                                 else Qt.ToolButtonStyle.ToolButtonTextOnly)
+        badge.setToolTip({"excel": "In your library (Excel / saved video)",
+                          "online": "From the creator's profile - not in your library yet"}.get(source, ""))
+        badge.setProperty("source", source)
+        badge.style().unpolish(badge)
+        badge.style().polish(badge)
+        badge.adjustSize()
+        badge.setVisible(bool(source))
+        badge.move(TAB_SIZE + 6, (TAB_SIZE - SOURCE_BADGE_HEIGHT) // 2 + 1)
 
     def set_import_state(self, state: str, error: str = "") -> None:
         """v1.36.0: '' (normal), 'fetching' (spinner, no media), 'ready' (badge only) or 'failed' (reason + Retry)."""
@@ -970,6 +1014,18 @@ class StatusPill(QLabel):
         self.updateGeometry()
         self.setToolTip(f"{self.kind} status: {status}")
 
+    def set_custom(self, text: str, colors: tuple[str, str], tooltip: str = "") -> None:
+        """v1.46.0: a pill that is not a DB status (Online mix "Not in library" / skeleton "Loading…")."""
+        if colors != self.colors:
+            self.colors = colors
+            self.setStyleSheet(f"background: {colors[0]}; color: {colors[1]}; border-radius: 7px; "
+                               "padding: 0 8px; font-size: 11px; font-weight: 500;")
+        self.status = text
+        self.full_text = text
+        self._elide()
+        self.updateGeometry()
+        self.setToolTip(tooltip)
+
     def set_label(self, text: str) -> None:
         """v1.44.0: show live text (e.g. "42%" / "Queued") in the current status colours."""
         self.full_text = text
@@ -1064,6 +1120,11 @@ class ReelCard(QFrame):
     def pending(self) -> bool:
         return self.thumb.import_state in PENDING_STATES
 
+    @property
+    def online(self) -> bool:
+        """v1.46.0: an Online mix card (read from the creator's profile, not in the library yet)."""
+        return self.video is not None and getattr(self.video, "source", "") == "online" and not self.pending
+
     def _set_action_icons(self, muted: bool) -> None:
         color = ACTION_MUTED if muted else "#1A1A17"   # v1.36.0: greyed actions on a fetching / failed card
         self.buttons["play"].setIcon(_qicon(reel_icon("play", color, 19, 1.9)))
@@ -1094,6 +1155,7 @@ class ReelCard(QFrame):
         self.video = video
         self.thumb.platform_tab.set_platform(platform_key(video))
         self.thumb.set_import_state(getattr(video, "import_state", ""), getattr(video, "import_error", ""))
+        self.thumb.set_source(getattr(video, "source", ""))
         self.setProperty("importState", self.thumb.import_state)
         self.thumb.overlay.set_video(video, info)
         self.thumb.relayout_overlay()
@@ -1104,6 +1166,8 @@ class ReelCard(QFrame):
         self.buttons["download"].setToolTip({"Failed": "Retry download", "Downloaded": "Downloaded - drag the card "
                                              "into an upload page", "Downloading": "Downloading…"}.get(
             video.download_status, "Download video"))
+        if self.online:
+            self.buttons["download"].setToolTip("Download into the library (asset / creator folder)")
         if self.pending != getattr(self, "_muted_icons", False):
             self._set_action_icons(self.pending)
         self._update_footer()
@@ -1114,10 +1178,19 @@ class ReelCard(QFrame):
         if self.width() > 1:   # statuses change with the record: re-measure at the current card width
             self._compact = self.width() < COMPACT_FOOTER_WIDTH or not self._full_pills_fit(self.width())
         muted = self.pending     # v1.36.0: grey "Pending" pills while a clipboard import fetches (mockup)
-        self.download_pill.set_status(self.video.download_status, self._compact or muted, muted)
-        if self.video.download_status == "Downloading" and (self.progress_value is not None or self.queued):
-            self.download_pill.set_label("Queued" if self.progress_value is None else f"{self.progress_value}%")
-        self.upload_pill.set_status(self.video.upload_status, self._compact or muted, muted)
+        source = getattr(self.video, "source", "")
+        if source == "online":   # v1.46.0 Online mix: one grey pill ("Not in library" / skeleton "Loading…")
+            loading = self.video.import_state == "loading"
+            self.download_pill.set_custom("Loading…" if loading else NOT_IN_LIBRARY,
+                                          MUTED_PILL if loading else ONLINE_PILL,
+                                          "" if loading else "Online video - Download adds it to your library")
+            self.upload_pill.hide()
+        else:
+            self.download_pill.set_status(self.video.download_status, self._compact or muted, muted)
+            if self.video.download_status == "Downloading" and (self.progress_value is not None or self.queued):
+                self.download_pill.set_label("Queued" if self.progress_value is None else f"{self.progress_value}%")
+            self.upload_pill.set_status(self.video.upload_status, self._compact or muted, muted)
+            self.upload_pill.show()
         favorite = self.video.favorite
         self.buttons["favorite"].setIcon(_qicon(
             reel_icon("star-filled", "#F5B301", 19, 1.9) if favorite else
@@ -1165,6 +1238,8 @@ class ReelCard(QFrame):
         margins = layout.contentsMargins()
         buttons = sum(button.width() for button in self.buttons.values())
         room = width - margins.left() - margins.right() - buttons - layout.spacing() * (len(self.buttons) + 1)
+        if getattr(self.video, "source", "") == "online":
+            return self.download_pill.full_width(NOT_IN_LIBRARY) <= room
         need = sum(pill.full_width(status_text(pill.kind, status))
                    for pill, status in ((self.download_pill, self.video.download_status),
                                         (self.upload_pill, self.video.upload_status)))
@@ -1266,6 +1341,7 @@ class ReelsGridView(QScrollArea):
             card.hide()
             card.video = None
             card.thumb.set_import_state("")
+            card.thumb.set_source("")
         if playing is not None and (playing_card is None or playing_card.video is None
                                     or playing_card.video.identifier != playing):
             self.inline_player.stop()     # the playing video left this card (page / search / filter change)

@@ -494,3 +494,49 @@ class MixModeSwitch(QFrame):
             button.setChecked(key == mode)
         if emit and changed:
             self.modeChanged.emit(mode)
+
+
+# ---------------------------------------------------------------- v1.46.0 Online mix: Excel | Online | Both
+SOURCE_EXCEL = "excel"
+SOURCE_ONLINE = "online"
+SOURCE_BOTH = "both"
+SOURCE_SWITCH_LABELS = {SOURCE_EXCEL: "Excel", SOURCE_ONLINE: "Online", SOURCE_BOTH: "Both"}
+SOURCE_TIPS = {SOURCE_EXCEL: "Only videos in your library (Excel import / saved)",
+               SOURCE_ONLINE: "Only the linked creators' latest videos from their profile pages",
+               SOURCE_BOTH: "Library videos and online profile videos together"}
+
+
+class SourceSwitch(QFrame):
+    """Segmented "Excel | Online | Both" toggle (shown only while an asset is picked); the active part is lime
+    (QSS ``SourceSwitchButton:checked``)."""
+
+    sourceChanged = Signal(str)   # SOURCE_EXCEL / SOURCE_ONLINE / SOURCE_BOTH
+
+    def __init__(self, source: str = SOURCE_BOTH, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("SourceSwitch")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(3, 3, 3, 3)
+        layout.setSpacing(2)
+        self.buttons: dict[str, QPushButton] = {}
+        for key, label in SOURCE_SWITCH_LABELS.items():
+            button = QPushButton(label)
+            button.setObjectName("SourceSwitchButton")
+            button.setCheckable(True)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            button.setFixedHeight(28)
+            button.setToolTip(SOURCE_TIPS[key])
+            button.clicked.connect(lambda _checked=False, value=key: self.set_source(value, emit=True))
+            layout.addWidget(button)
+            self.buttons[key] = button
+        self.source = ""
+        self.set_source(source)
+
+    def set_source(self, source: str, emit: bool = False) -> None:
+        source = source if source in SOURCE_SWITCH_LABELS else SOURCE_BOTH
+        changed = source != self.source
+        self.source = source
+        for key, button in self.buttons.items():
+            button.setChecked(key == source)
+        if emit and changed:
+            self.sourceChanged.emit(source)

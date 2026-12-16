@@ -641,6 +641,44 @@ QPushButton#ShuffleButton:hover { background: #F4F7EA; border-color: #B6D878; }
 QPushButton#ShuffleButton:pressed { background: #D4F94E; }
 QPushButton#ShuffleButton[active="true"] { background: #F0FAD9; border-color: #B6D878; font-weight: 600; }
 
+/* Online mix (v1.46.0): Excel | Online | Both, card source badge, info strip (asset_filter.py, reels_grid.py, videos.py) */
+QFrame#SourceSwitch { background: #FFFFFF; border: 1px solid #DDDDD4; border-radius: 9px; }
+QPushButton#SourceSwitchButton {
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    padding: 0 4px;
+    font-size: 11px;
+    color: #55554F;
+}
+QPushButton#SourceSwitchButton:hover { background: #F4F7EA; color: #171717; }
+QPushButton#SourceSwitchButton:checked { background: #D7FF59; color: #171717; font-weight: 600; }
+QToolButton#ReelSourceBadge {
+    border: none;
+    border-radius: 7px;
+    padding: 0 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QToolButton#ReelSourceBadge[source="excel"] { background: rgba(255, 255, 255, 235); color: #2A2A26; }
+QToolButton#ReelSourceBadge[source="online"] { background: #D7FF59; color: #171717; padding-left: 6px; }
+QFrame#OnlineInfoStrip { background: #F6F8F2; border: 1px solid #E3E7D8; border-radius: 10px; }
+QLabel#OnlineInfoText { background: transparent; font-size: 12px; font-weight: 600; color: #1A1A17; }
+QLabel#OnlineInfoMuted { background: transparent; font-size: 12px; color: #55554E; }
+QLabel#OnlineInfoError { background: transparent; font-size: 12px; color: #B42318; }
+QPushButton#OnlineRefreshButton {
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    padding: 0 8px;
+    min-height: 28px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #2F6FDB;
+}
+QPushButton#OnlineRefreshButton:hover { background: #EEF3FC; }
+QPushButton#OnlineRefreshButton:pressed { background: #D4F94E; color: #171717; }
+
 /* v1.27.0: Video Manager "All Niches" cascading menu (app/widgets/niche_filter.py) */
 QPushButton#NicheFilterButton {
     background: #F7F8F1;

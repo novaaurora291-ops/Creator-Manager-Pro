@@ -5,7 +5,58 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-16 · **Version:** 1.45.1 · **Branch:** `main`
+**Last updated:** 2026-12-16 · **Version:** 1.46.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.46.0 Video Manager "Online mix": linked creators' profile videos mixed with Excel videos (2026-12-16 ~10:05 PKT)
+- Owner-approved mockups `C:\Users\Public\cmp_v145_mix_mockups\mock_7.png` (grid) / `mock_8.png` (creator dropdown).
+  With an Asset picked, linked creators without Excel videos left the grid empty; now each linked creator's ONLINE
+  videos (latest `ONLINE_LIMIT` = 30 from their profile page) are mixed with the Excel / library (DB) videos.
+- Fetching = `app/services/online_videos.py` (Qt-free, never raises; no new scraper where one existed):
+  YouTube + TikTok = yt-dlp `extract_flat="in_playlist"` (= --flat-playlist) with the v1.24 / v1.44 options: Platform
+  Accounts cookies in yt-dlp's in-memory jar (`video_media.platform_cookies`), `_SilentLogger`, TikTok curl_cffi
+  impersonation + desktop UA (`downloader`); YouTube reads `/shorts` then `/videos`. Instagram =
+  `instagram_profile.fetch_instagram_profile` (Bulk Import's fetch: saved session in headless Edge/Chrome, else public
+  API; yt-dlp instagram:user is broken). Facebook = yt-dlp has no page list ("Unsupported URL"), so the page's
+  `/videos/` tab is read like `platform_profiles.fetch_facebook` (`platform_sessions._request`, NAVIGATE_HEADERS, saved
+  FB cookies) and `parse_facebook_videos` reads the embedded video nodes (id, permalink, thumb, play_count, reactions,
+  duration, publish_time). Profile URL = `profile_urls.resolve_creator` of the saved / demo creator (`target_for`).
+  Disk cache `<data dir>/online_videos/*.json` (CMP_DATA_DIR-aware), TTL `CACHE_TTL_S` 6 h, only successes cached.
+- Background = `app/services/online_queue.py` `OnlineVideosController` (own QThreadPool, 2 parallel; memory -> disk
+  cache -> fetch; generation guard; failed creators retried after `ERROR_RETRY_S` 10 min or "Refresh online";
+  `enabled` False offscreen / CMP_OFFLINE_MEDIA=1 unless a fetcher is injected -> no network in unit tests).
+- Page (`app/pages/videos.py`): `source_mode` + `SourceSwitch` "Excel | Online | Both" (asset only, default Both, before
+  Mixed | By creator; `asset_filter.SourceSwitch`), `online_videos` rows (`Video.source="online"`, ids from
+  `ONLINE_ID_BASE`, upload_status "" so upload filters / Pending Upload tab skip them, download_status "Pending" =
+  counted as Pending Download), `_source_pool` feeds `_filtered_videos` (Mixed / By creator / Shuffle, pagination,
+  tab counts, search, niche / audio / download filters, Download All all work on the mix), dedupe `_rebuild_online`
+  (clipboard_import.video_key id / URL match -> only the Excel card), skeleton cards (`import_state="loading"`, page 1,
+  grid only, not counted), info strip `OnlineInfoStrip` (spinner, "Online: N creators loading from profile… · M
+  creators from Excel", per-creator error / "N creators failed" + tooltip, "Refresh online" -> `refresh_online()`),
+  creator dropdown tags "Excel N · Online N" (`CreatorFilterButton.set_source_counts`, popup 380 px, "…" loading, "!"
+  error). Download / Download All / bulk on an online card -> `_materialize_online` (VideoRecord like "+ Add Video",
+  asset_name = picked asset, existing URL reused) -> v1.44 queue into `<Master>\<picked asset>\<@creator>\`; card
+  turns into an Excel card. ⋮ menu of an online card: Download to library, Add to library, Add to Favorites, Open on
+  platform (browser), Copy link; Favorite star adds to the library first; Edit / Delete / Mark uploaded refused with a
+  toast. Clear Filters -> Both. No asset = old behaviour, nothing fetched. Filter-row widths compact while an asset is
+  picked (`FILTER_WIDTHS`, spacing 6) so the row still fits 1400 px.
+- Cards (`reels_grid.py`): `ReelThumbnail.set_source` badge `ReelSourceBadge` ("Excel" white / "Online" lime + globe)
+  right of the platform tab; online footer = one grey "Not in library" pill (`StatusPill.set_custom`), skeleton
+  "Loading…" + grey bars. List View: "Not in library" / "—" pills, limited row menu (`addToLibraryRequested`).
+  Styles: theme.qss block "Online mix (v1.46.0)".
+- Tests: new `tests/test_v154_online_mix.py` (18, fetcher always mocked). PC offscreen, temp CMP_DATA_DIR, one detached
+  process per module (`E:\ToolProjects\cmp_verify\runtests146.ps1`): test_v154_online_mix 18, test_v153_asset_filter 21,
+  test_smoke 31, test_v141_popups 18, test_v152_downloads 16, test_v123_pagination_creator_filter 11,
+  test_v132_reels_grid 15, test_v148_vm_status_tabs 7 = 137 OK (+ test_v151_splash 10 for the version). test_v131_linked_creators skipped (known hang).
+- Real fetch (PC, temp data dir = no cookies, `E:\ToolProjects\cmp_verify\realfetch146.py`): YouTube @NASA 30 videos
+  in 3.1 s (Shorts: no view counts in flat mode -> "—"); Facebook /NASA 21 videos in 6.1 s (views + reactions +
+  duration; the /videos/ tab order, oldest-first highlights for this page); TikTok @nasa 30 videos in 5.3 s (views +
+  likes, not IP-blocked this time); Instagram @nasa -> "rate-limiting anonymous requests" (needs Instagram cookies).
+- Screenshots `C:\Users\Public\cmp_v146_shots\vm_v146_*.png` (both_grid, dropdown_open, online_only,
+  online_only_footer, both_scrolled_skeleton, excel_only, both_loaded, list_both); script
+  `E:\ToolProjects\cmp_verify\shot146.py <outdir>` (mocked fetcher, 1 creator loading, 1 failing).
+- Open: YouTube Shorts flat entries carry no views / likes; Instagram online cards have no thumbnail URL (the card
+  resolves it through yt-dlp when the session allows) and need the Instagram session; Facebook lists only what the
+  page's first /videos/ screen embeds (~20); no per-creator "retry" button (Refresh online retries all).
 
 ## LAST CHANGE - v1.45.1 Asset filter shows each asset's real logo (2026-12-16 ~04:00 PKT)
 - Owner: the Video Manager Asset dropdown showed only a generic platform icon per asset and a layers icon on the

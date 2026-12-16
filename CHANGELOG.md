@@ -5,6 +5,24 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.46.0] - 2026-12-16 - Video Manager "Online mix" (linked creators' profile videos next to Excel videos)
+### Added
+- With an Asset picked, the Video Manager also shows each linked creator's latest online videos (up to 30, read from
+  their YouTube / TikTok / Facebook / Instagram profile in the background, cached for 6 hours) mixed with the Excel /
+  library videos. A video that is already in the library shows only once (its Excel card).
+- "Excel | Online | Both" toggle before "Mixed | By creator" (asset only, default Both; Clear Filters resets it).
+- Card badge "Excel" / "Online" (lime, globe) next to the platform logo; online cards show views / likes, @creator and a
+  "Not in library" pill; Play works in the card; Download adds the video to the library and downloads it into the
+  asset's creator folder (it becomes an Excel card); ⋮ menu: Download to library, Add to library, Add to Favorites,
+  Open on platform, Copy link.
+- Info strip above the grid: "Online: N creators loading from profile… · M creators from Excel", failures (e.g. TikTok
+  IP block) per creator, "Refresh online". Skeleton cards while a creator loads.
+- Creator dropdown rows show "Excel N · Online N" (lime globe tag; "…" while loading, "!" on failure).
+### Changed
+- Mixed / By creator / Shuffle, pagination, tab counts, search, niche / audio / download filters and Download All
+  include online videos (they count as Pending Download; upload filters leave them out).
+- Filter row widths tighten a little while an asset is picked so the longer row still fits.
+
 ## [1.45.1] - 2026-12-16 - Asset filter shows each asset's real logo
 ### Changed
 - Video Manager Asset dropdown: each asset row shows the asset's real logo (the same picture My Assets shows) as a

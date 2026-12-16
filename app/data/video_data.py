@@ -36,6 +36,10 @@ class Video:
     # app.services.clipboard_import; "ready" = just imported (Ready badge). import_error = the failure reason.
     import_state: str = field(default="", compare=False)
     import_error: str = field(default="", compare=False)
+    # v1.46.0 Online mix (asset picked): "excel" = library / Excel row, "online" = read from the creator's profile
+    # (not in the library yet), "" = no source badge (no asset picked). A skeleton card = "online" + import_state
+    # "loading".
+    source: str = field(default="", compare=False)
 
 
 SAVED_VIDEO_OFFSET = 100_000  # identifiers of saved videos = offset + library id (never clash with demo ids)

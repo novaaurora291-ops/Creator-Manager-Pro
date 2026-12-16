@@ -64,6 +64,9 @@ SERIAL_ROLE = Qt.ItemDataRole.UserRole + 1     # 1., 2., ... (display order)
 LIME = "#C5EE4F"
 LIME_BORDER = "#A7D33C"
 ROW_SELECTED = "#F0FAD9"
+POPUP_WIDTH_SOURCES = 380  # v1.46.0: wider while the rows carry "Excel N · Online N" tags
+SOURCE_TAG_COLORS = {"excel": ("#EFEFEA", "#55554E"), "ok": ("#D7FF59", "#171717"),
+                     "loading": ("#F0FAD9", "#405B1D"), "error": ("#FDECEC", "#B42318")}
 
 
 _ART_CACHE: dict[tuple, QPixmap] = {}
@@ -189,7 +192,10 @@ class CreatorFilterDelegate(QStyledItemDelegate):
                                    QRectF(0, 0, AVATAR_SIZE * 3, AVATAR_SIZE * 3))
         name_left = avatar_left + AVATAR_SIZE + 10
         right = rect.right() - 6
-        if scoped and not is_all:   # video count on the right
+        sources = self.button.source_counts.get(username) if scoped and not is_all else None
+        if sources is not None:     # v1.46.0 Online mix: "Excel N" + lime "Online N" tags on the right
+            right = self._paint_source_tags(painter, rect, right, text_font, sources)
+        elif scoped and not is_all:   # video count on the right
             count_font = QFont(text_font)
             count_font.setPixelSize(12)
             painter.setFont(count_font)
@@ -210,6 +216,39 @@ class CreatorFilterDelegate(QStyledItemDelegate):
         painter.drawText(QRectF(name_left, rect.y(), width, rect.height()),
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
         painter.restore()
+
+
+    @staticmethod
+    def _paint_source_tags(painter: QPainter, rect: QRectF, right: float, base_font: QFont,
+                           sources: tuple[int, int | None, str]) -> float:
+        """Draw [Excel N] [(globe) Online N] right-aligned; returns the new right edge for the name."""
+        excel, online, state = sources
+        font = QFont(base_font)
+        font.setPixelSize(10)
+        painter.setFont(font)
+        metrics = painter.fontMetrics()
+        height = 18.0
+        top = rect.center().y() - height / 2
+        online_text = "Online …" if state == "loading" else "Online !" if state == "error" else f"Online {online or 0}"
+        tags = [(online_text, state), (f"Excel {excel}", "excel")]
+        for text, kind in tags:
+            globe = kind != "excel"
+            width = metrics.horizontalAdvance(text) + 12 + (13 if globe else 0)
+            box = QRectF(right - width, top, width, height)
+            fill, ink = SOURCE_TAG_COLORS.get(kind, SOURCE_TAG_COLORS["ok"])
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(fill))
+            painter.drawRoundedRect(box, 5, 5)
+            x = box.x() + 6
+            if globe:
+                mark = pixmap("globe", ink, 11)
+                painter.drawPixmap(QRectF(x, box.center().y() - 5.5, 11, 11), mark, QRectF(mark.rect()))
+                x += 13
+            painter.setPen(QColor(ink))
+            painter.drawText(QRectF(x, box.y(), box.right() - x - 4, height),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+            right = box.x() - 5
+        return right - 5
 
 
 class CreatorFilterPopup(QFrame):
@@ -369,6 +408,8 @@ class CreatorFilterButton(QPushButton):
         self.scoped = False                    # v1.45.0: True while an asset is picked (its linked creators only)
         self.counts: dict[str, int] = {}       # asset scope: "@name" -> video count shown on the right
         self.mix_label = "Mixed"               # asset scope: closed label suffix ("Mixed"; "" = By creator)
+        # v1.46.0 Online mix: "@name" -> (Excel count, Online count | None, online state "ok"/"loading"/"error"/"")
+        self.source_counts: dict[str, tuple[int, int | None, str]] = {}
         self.popup = CreatorFilterPopup(self)
         self.clicked.connect(self.showPopup)
         self._refresh_text()
@@ -407,6 +448,7 @@ class CreatorFilterButton(QPushButton):
         """Back to the plain "All Creators" list (no ticks)."""
         self.scoped = False
         self.counts = {}
+        self.set_source_counts({})
         self.selected = set()
         self.set_creators(options)
         self._refresh_text()
@@ -416,6 +458,23 @@ class CreatorFilterButton(QPushButton):
         if counts != self.counts:
             self.counts = counts
             self.popup.list.viewport().update()
+
+    def set_source_counts(self, counts: dict[str, tuple[int, int | None, str]]) -> None:
+        """v1.46.0: per-creator Excel / Online counts ({} = plain counts, e.g. no asset or source "Excel")."""
+        counts = dict(counts or {})
+        if counts != self.source_counts:
+            self.source_counts = counts
+            self.popup.setFixedWidth(POPUP_WIDTH_SOURCES if counts else POPUP_WIDTH)
+            self.popup.list.viewport().update()
+
+    def source_text(self, username: str) -> str:
+        """Tests: the row's tags as text ("Excel 3 · Online 12", "Online …" while loading)."""
+        sources = self.source_counts.get(username)
+        if sources is None:
+            return ""
+        excel, online, state = sources
+        online_text = "…" if state == "loading" else "!" if state == "error" else str(online or 0)
+        return f"Excel {excel} · Online {online_text}"
 
     def set_mix_label(self, label: str) -> None:
         if label != self.mix_label:

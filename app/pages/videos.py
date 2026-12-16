@@ -6,8 +6,8 @@ from pathlib import Path
 from datetime import datetime
 from math import ceil
 
-from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QCursor, QGuiApplication
+from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -41,6 +41,7 @@ from app.data.video_data import (
     SAVED_VIDEO_CREATORS,
     SAVED_VIDEO_OFFSET,
     UPLOAD_STATUSES,
+    VIDEO_CREATORS,
     VIDEO_RECORDS,
     Video,
     creator_for,
@@ -53,7 +54,9 @@ from app.services.asset_folders import asset_links, linked_asset_names, resolve_
 from app.services.creator_links import handle_key, link_events
 from app.services.download_queue import DownloadJob, DownloadQueue, JobResult
 from app.services.drag_files import drag_targets, skip_message, split_files
-from app.services.clipboard_import import READY, ClipboardImportController, ImportItem, ImportResult
+from app.services.clipboard_import import READY, ClipboardImportController, ImportItem, ImportResult, video_key
+from app.services import online_videos as ov
+from app.services.online_queue import OnlineVideosController
 from app.services.import_links import parse_count
 from app.services.platforms import canonical_platform
 from app.storage.creator_store import creator_store, display_username, normalize_username
@@ -64,6 +67,10 @@ from app.widgets.asset_filter import (
     MIXED,
     AssetFilterButton,
     MixModeSwitch,
+    SOURCE_BOTH,
+    SOURCE_EXCEL,
+    SOURCE_ONLINE,
+    SourceSwitch,
     by_creator_order,
     mixed_order,
     shuffled_order,
@@ -88,6 +95,9 @@ TOAST_MS = 3200
 
 VIDEO_PAGE_SIZES = (10, 20, 50)
 DROP_MOVE_DELAY_S = 600       # v1.44.0: a file dropped into a browser moves to Uploaded\\ after 10 min (upload done)
+ONLINE_ID_BASE = 50_000_000   # v1.46.0 Online mix: identifiers of online cards (never clash with demo / saved / imports)
+SKELETON_ID_BASE = -900_000   # v1.46.0: skeleton cards of creators still loading (grid only, not counted)
+MAX_SKELETONS = 3
 CONFIRM_BULK_OVER = 20        # "Download All" asks first when it would queue more videos than this   # Video Manager page sizes (unchanged options, v1.35.0 "N / page" selector)
 
 
@@ -131,6 +141,15 @@ class VideosPage(QWidget):
         self.asset_name = ""
         self.mix_mode = MIXED
         self.mix_seed: int | None = None
+        # v1.46.0 Online mix: Excel | Online | Both (asset picked) + linked creators' profile videos (background)
+        self.source_mode = SOURCE_BOTH
+        self.online = OnlineVideosController(self)
+        self.online.changed.connect(self._online_changed)
+        self.online_videos: list[Video] = []
+        self._online_by_id: dict[int, Video] = {}
+        self._online_meta: dict[int, ov.OnlineVideo] = {}
+        self._online_ids: dict[str, int] = {}
+        self._library_keys_cache: tuple[int, int, set[str]] | None = None
         self.search_text = ""
         self.active_tab = "All Videos"
         self.current_page = 1
@@ -176,6 +195,7 @@ class VideosPage(QWidget):
         self._build_header()
         self._build_filters()
         self._build_status_tabs()
+        self._build_online_strip()
         self._build_bulk_bar()
         self._build_body()
         self._build_toast()
@@ -186,6 +206,7 @@ class VideosPage(QWidget):
         app = QGuiApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(lambda: self.download_queue.shutdown(1500))
+            app.aboutToQuit.connect(lambda: self.online.shutdown(500))
 
     def _build_header(self) -> None:
         self.top_layout = QGridLayout()
@@ -330,6 +351,12 @@ class VideosPage(QWidget):
         }
         for combo in self.filter_combos.values():
             self.filter_layout.addWidget(combo)
+        # v1.46.0 (owner mockups mock_7 / mock_8): Excel | Online | Both before Mixed | By creator (asset only)
+        self.source_switch = SourceSwitch(self.source_mode)
+        self.source_switch.setFixedSize(150, 36)
+        self.source_switch.sourceChanged.connect(self.set_source_mode)
+        self.filter_layout.addWidget(self.source_switch)
+        self.source_switch.setVisible(False)
         self.mix_switch = MixModeSwitch(self.mix_mode)
         self.mix_switch.setFixedSize(150, 36)
         self.mix_switch.modeChanged.connect(self.set_mix_mode)
@@ -390,6 +417,41 @@ class VideosPage(QWidget):
         self.tabs_scroll.setWidget(content)
         self.outer_layout.addWidget(self.tabs_scroll)
 
+    def _build_online_strip(self) -> None:
+        """v1.46.0 Online mix info strip above the grid: spinner + "Online: 2 creators loading from profile… · 3
+        creators from Excel", failures, "Refresh online". Hidden when nothing online is shown / loading."""
+        from app.widgets.import_state import ImportSpinner
+
+        self.online_strip = QFrame()
+        self.online_strip.setObjectName("OnlineInfoStrip")
+        layout = QHBoxLayout(self.online_strip)
+        layout.setContentsMargins(12, 0, 8, 0)
+        layout.setSpacing(8)
+        self.online_spinner = ImportSpinner(16)
+        layout.addWidget(self.online_spinner)
+        self.online_globe = IconLabel("globe", 16, "#55554E")
+        layout.addWidget(self.online_globe)
+        self.online_label = QLabel("")
+        self.online_label.setObjectName("OnlineInfoText")
+        layout.addWidget(self.online_label)
+        self.online_excel_label = QLabel("")
+        self.online_excel_label.setObjectName("OnlineInfoMuted")
+        layout.addWidget(self.online_excel_label)
+        self.online_error_label = QLabel("")
+        self.online_error_label.setObjectName("OnlineInfoError")
+        layout.addWidget(self.online_error_label)
+        layout.addStretch()
+        self.online_refresh_button = QPushButton("  Refresh online")
+        self.online_refresh_button.setObjectName("OnlineRefreshButton")
+        self.online_refresh_button.setIcon(icon("refresh", "#2F6FDB", 15))
+        self.online_refresh_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.online_refresh_button.setToolTip("Read the linked creators' profile pages again (skips the 6 h cache)")
+        self.online_refresh_button.clicked.connect(lambda: self.refresh_online())
+        layout.addWidget(self.online_refresh_button)
+        self.online_strip.setFixedHeight(40)
+        self.online_strip.setVisible(False)
+        self.outer_layout.addWidget(self.online_strip)
+
     def _build_bulk_bar(self) -> None:
         self.bulk_bar = QFrame()
         self.bulk_bar.setObjectName("VideoBulkBar")
@@ -447,6 +509,7 @@ class VideosPage(QWidget):
         self.grid.selectToggled.connect(self.toggle_card_selected)  # v1.44.0
         self.table.copyCaptionRequested.connect(self.copy_caption)
         self.table.openFolderRequested.connect(self.open_folder)
+        self.table.addToLibraryRequested.connect(self.add_to_library)   # v1.46.0 Online mix card / row menu
         self.table.retryRequested.connect(self.retry_import)
         self.view_stack = QStackedWidget()
         self.view_stack.setObjectName("VideoViewStack")
@@ -576,6 +639,7 @@ class VideosPage(QWidget):
 
     def reload_saved_videos(self) -> None:
         self.videos = [video for video in self.videos if video.saved_id is None] + self._load_saved_videos()
+        self._rebuild_online()   # v1.46.0: a video that is in the library now shows only as its Excel card
         self.refresh_creator_filter()
         self.refresh_niche_filter()
         self.refresh_all()
@@ -652,16 +716,20 @@ class VideosPage(QWidget):
         )
 
     def _video(self, identifier: int) -> Video | None:
-        return next((video for video in self.videos if video.identifier == identifier), None)
+        found = next((video for video in self.videos if video.identifier == identifier), None)
+        return found if found is not None else self._online_by_id.get(identifier)   # v1.46.0 online card
 
-    def _filtered_videos(self, ignore_tab: bool = False, ignore_creator: bool = False) -> list[Video]:
+    def _filtered_videos(self, ignore_tab: bool = False, ignore_creator: bool = False,
+                         pool: list[Video] | None = None) -> list[Video]:
         """Videos passing every filter, search and (unless ``ignore_tab``) the status tab. v1.45.0: with an asset
         picked only its (ticked) linked creators count, and the list comes in the mix order (Mixed / Shuffle /
-        By creator, ``_mix_ordered``); ``ignore_creator`` skips the creator / asset filter (dropdown counts)."""
+        By creator, ``_mix_ordered``); ``ignore_creator`` skips the creator / asset filter (dropdown counts).
+        v1.46.0: with an asset the rows come from ``_source_pool`` (Excel | Online | Both); online rows have upload
+        status "" so upload filters / tabs leave them out, and download status "Pending" (= not downloaded)."""
         query = self.search_text.lower()
         allowed = None if ignore_creator else self._allowed_creator_keys()
         records = []
-        for video in self.videos:
+        for video in (self._source_pool() if pool is None else pool):
             if allowed is not None:
                 if handle_key(video.username) not in allowed:
                     continue  # v1.45.0: the picked asset's linked creators (all, several or one)
@@ -756,6 +824,8 @@ class VideosPage(QWidget):
         button.blockSignals(False)
         self.selected_creators = set(button.selected_usernames())
         self.filters["creator"] = self._creator_filter_text()
+        self._rebuild_online()
+        self._request_online()     # v1.46.0: linked creators' profile videos (cache first, background fetch)
         self._sync_mix_controls()
         self.current_page = 1
         self.refresh_all()
@@ -764,6 +834,9 @@ class VideosPage(QWidget):
         shown = bool(self.asset_name)
         self.mix_switch.setVisible(shown)
         self.shuffle_button.setVisible(shown)
+        self.source_switch.setVisible(shown)              # v1.46.0
+        self.source_switch.set_source(self.source_mode)
+        self._apply_filter_widths(shown)
         self.mix_switch.set_mode(self.mix_mode)
         self.shuffle_button.setProperty("active", self.mix_seed is not None and self.mix_mode == MIXED)
         self.shuffle_button.style().unpolish(self.shuffle_button)
@@ -798,6 +871,282 @@ class VideosPage(QWidget):
         self._scroll_to_top()
         return self.mix_seed
 
+    # ------------------------------------------------------------------ v1.46.0 Online mix
+    # filter-row widths: normal / with an asset picked (Excel|Online|Both + Mixed|By creator + Shuffle also show).
+    # Compact keeps the whole row inside the 1400 px viewport of a 1440 px page (test_row_fits_...).
+    FILTER_WIDTHS = {False: {"asset": 170, "creator": 185, "niche": 140, "audio": 140, "download": 160, "upload": 145,
+                             "source": 150, "mix": 150, "shuffle": 92, "spacing": 8},
+                     True: {"asset": 150, "creator": 185, "niche": 112, "audio": 122, "download": 144, "upload": 130,
+                            "source": 150, "mix": 140, "shuffle": 86, "spacing": 6}}
+
+    def _apply_filter_widths(self, compact: bool) -> None:
+        widths = self.FILTER_WIDTHS[bool(compact)]
+        for key, combo in self.filter_combos.items():
+            combo.setFixedWidth(widths[key])
+        self.source_switch.setFixedWidth(widths["source"])
+        self.mix_switch.setFixedWidth(widths["mix"])
+        self.shuffle_button.setFixedWidth(widths["shuffle"])
+        self.filter_layout.setSpacing(widths["spacing"])
+
+    def _source_pool(self) -> list[Video]:
+        """Rows the filters run over: no asset = the library as before; with an asset Excel | Online | Both."""
+        if not self.asset_name:
+            return self.videos
+        pool: list[Video] = []
+        if self.source_mode != SOURCE_ONLINE:
+            pool.extend(self.videos)
+        if self.source_mode != SOURCE_EXCEL:
+            pool.extend(self.online_videos)
+        return pool
+
+    def set_source_mode(self, mode: str) -> None:
+        """Excel (library only) | Online (profile videos only) | Both (default)."""
+        mode = mode if mode in (SOURCE_EXCEL, SOURCE_ONLINE, SOURCE_BOTH) else SOURCE_BOTH
+        self.source_switch.set_source(mode)
+        if mode == self.source_mode:
+            return
+        self.source_mode = mode
+        self._request_online()
+        self.current_page = 1
+        self.refresh_all()
+        self._scroll_to_top()
+
+    def _creator_record(self, handle: str):
+        """Saved creator (creators.db) of a linked handle, else the built-in demo creator, else None."""
+        key = handle_key(handle)
+        for creator in self._saved_creators():
+            if handle_key(creator.username) == key:
+                return creator
+        for name, creator in VIDEO_CREATORS.items():
+            if handle_key(name) == key:
+                return creator
+        return None
+
+    def _online_targets(self) -> list[ov.OnlineTarget]:
+        return [ov.target_for(name, self._creator_record(name))
+                for name in self.filter_combos["creator"].usernames()]
+
+    def _request_online(self, force: bool = False) -> int:
+        """Ask for the linked creators' profile videos (only with an asset picked and Online / Both)."""
+        if not self.asset_name or self.source_mode == SOURCE_EXCEL or not self.online.enabled:
+            return 0
+        return self.online.request(self._online_targets(), force=force)
+
+    def refresh_online(self) -> int:
+        """"Refresh online": read every linked creator's profile again (cache skipped)."""
+        started = self._request_online(force=True)
+        self.refresh_all()
+        return started
+
+    def _online_changed(self, _key: str = "") -> None:
+        self._rebuild_online()
+        self._schedule_refresh()
+
+    def flush_online(self, ms: int = 10000) -> None:
+        """Tests / scripts: wait for the running profile fetches, then rebuild and refresh at once."""
+        self.online.wait(ms)
+        self._rebuild_online()
+        self.refresh_all()
+
+    def _library_keys(self) -> set[str]:
+        """Duplicate keys (video id / URL) of every library + demo row (dedupe of online videos)."""
+        stamp = (id(self.videos), len(self.videos))
+        if self._library_keys_cache is None or self._library_keys_cache[:2] != stamp:
+            keys = {video_key(video.url) for video in self.videos if video.url}
+            self._library_keys_cache = (*stamp, keys)
+        return self._library_keys_cache[2]
+
+    def _online_id(self, key: str) -> int:
+        identifier = self._online_ids.get(key)
+        if identifier is None:
+            identifier = ONLINE_ID_BASE + len(self._online_ids) + 1
+            self._online_ids[key] = identifier
+        return identifier
+
+    def _rebuild_online(self) -> None:
+        """Online rows of the picked asset's linked creators; a video already in the library (same id / URL) is
+        left out so it shows only once, as its Excel card."""
+        self.online_videos = []
+        self._online_by_id = {}
+        self._online_meta = {}
+        if not self.asset_name:
+            return
+        library = self._library_keys()
+        for name in self.filter_combos["creator"].usernames():
+            items = self.online.videos(name)
+            if not items:
+                continue
+            creator = self._creator_record(name) or creator_for(name)
+            for item in items:
+                if item.key in library or video_key(item.url) in library:
+                    continue
+                identifier = self._online_id(item.key)
+                if identifier in self._online_by_id:
+                    continue
+                video = Video(
+                    identifier=identifier, caption=item.title or item.url, username=name,
+                    niche=getattr(creator, "niche", "") or "", sub_niches=tuple(getattr(creator, "sub_niches", ()) or ()),
+                    audio_types=tuple(getattr(creator, "audio_types", ()) or ()),
+                    platform=ov.PLATFORM_LABELS.get(item.platform, item.platform.title()),
+                    country=getattr(creator, "country", "") or "", views=ov.format_count(item.views),
+                    likes=ov.format_count(item.likes), url=item.url, download_status="Pending", upload_status="",
+                    date_added=item.published, thumbnail=int(getattr(creator, "avatar", 0) or 0),
+                    duration="", photo_path=getattr(creator, "photo_path", "") or "",
+                    thumbnail_url=item.thumbnail_url, source="online")
+                self.online_videos.append(video)
+                self._online_by_id[identifier] = video
+                self._online_meta[identifier] = item
+
+    def _skeleton_videos(self) -> list[Video]:
+        """Grid placeholders for linked creators whose profile is still loading (page 1, not counted)."""
+        if not self.asset_name or self.source_mode == SOURCE_EXCEL or self.view_mode != "grid":
+            return []
+        allowed = self._allowed_creator_keys() or set()
+        names = [name for name in self.filter_combos["creator"].usernames()
+                 if handle_key(name) in allowed and self.online.state(name) == "loading"]
+        rows = []
+        for index, name in enumerate(names[:MAX_SKELETONS]):
+            creator = self._creator_record(name) or creator_for(name)
+            rows.append(Video(identifier=SKELETON_ID_BASE - index, caption="Loading from profile…", username=name,
+                              niche="", sub_niches=(), audio_types=(),
+                              platform=canonical_platform(getattr(creator, "platform", ""),
+                                                          getattr(creator, "profile_url", "")),
+                              country="", views="", likes="", url="", download_status="Pending", upload_status="",
+                              date_added="", thumbnail=int(getattr(creator, "avatar", 0) or 0), duration="",
+                              import_state="loading", source="online"))
+        return rows
+
+    def _table_records(self) -> list[Video]:
+        return [video for video in self.page_records if video.import_state != "loading"]
+
+    def _asset_source_counts(self) -> dict[str, tuple[int, int | None, str]]:
+        """Creator dropdown tags "Excel N · Online N" (other filters + search applied; tab / creator ticks not)."""
+        if not self.asset_name or not self.online.enabled:
+            return {}
+        button = self.filter_combos["creator"]
+        names = {handle_key(name): name for name in button.usernames()}
+        excel = dict.fromkeys(names.values(), 0)
+        online = dict.fromkeys(names.values(), 0)
+        for target, pool in ((excel, self.videos), (online, self.online_videos)):
+            for video in self._filtered_videos(ignore_tab=True, ignore_creator=True, pool=pool):
+                name = names.get(handle_key(video.username))
+                if name is not None:
+                    target[name] += 1
+        result = {}
+        for name in names.values():
+            state = self.online.state(name)
+            tag = state if state in ("loading", "error") else "ok"
+            result[name] = (excel[name], online[name] if tag == "ok" else None, tag)
+        return result
+
+    def _refresh_online_strip(self) -> None:
+        names = self.filter_combos["creator"].usernames() if self.asset_name else []
+        if not names or self.source_mode == SOURCE_EXCEL or not self.online.enabled:
+            self.online_strip.setVisible(False)
+            self.online_spinner.clock.set_running(False)
+            return
+        loading = [name for name in names if self.online.state(name) == "loading"]
+        errors = [(name, self.online.error(name)) for name in names if self.online.state(name) == "error"]
+        keys = {handle_key(name) for name in names}
+        shown = [video for video in self.online_videos if handle_key(video.username) in keys]
+        with_online = len({handle_key(video.username) for video in shown})
+        excel_keys = {handle_key(video.username) for video in self.videos} & keys
+        if not loading and not shown and not errors:
+            self.online_strip.setVisible(False)
+            self.online_spinner.clock.set_running(False)
+            return
+
+        def plural(count: int, word: str) -> str:
+            return f"{count} {word}{'' if count == 1 else 's'}"
+
+        if loading:
+            text = f"Online: {plural(len(loading), 'creator')} loading from profile…"
+        else:
+            text = f"Online: {plural(len(shown), 'video')} from {plural(with_online, 'creator')}"
+        self.online_label.setText(text)
+        self.online_excel_label.setText(f"·  {plural(len(excel_keys), 'creator')} from Excel")
+        if errors:
+            first, reason = errors[0]
+            short = reason if len(reason) <= 90 else reason[:88].rstrip() + "…"
+            self.online_error_label.setText(f"·  {first}: {short}" if len(errors) == 1
+                                            else f"·  {len(errors)} creators failed")
+            self.online_error_label.setToolTip("\n".join(f"{name}: {reason}" for name, reason in errors))
+        else:
+            self.online_error_label.setText("")
+            self.online_error_label.setToolTip("")
+        self.online_error_label.setVisible(bool(errors))
+        self.online_spinner.setVisible(bool(loading))
+        self.online_spinner.clock.set_running(bool(loading))
+        self.online_globe.setVisible(not loading)
+        self.online_strip.setVisible(True)
+
+    def online_strip_text(self) -> str:
+        """Tests: the strip's visible text."""
+        parts = [self.online_label.text(), self.online_excel_label.text()]
+        if self.online_error_label.isVisibleTo(self.online_strip):
+            parts.append(self.online_error_label.text())
+        return " ".join(part for part in parts if part)
+
+    def _materialize_online(self, identifiers) -> list[int]:
+        """Add online cards to the library (library_store, like "+ Add Video" does) -> their new identifiers.
+        A URL already saved meanwhile reuses that row. Other identifiers are returned unchanged."""
+        identifiers = list(identifiers)
+        online = [identifier for identifier in identifiers if identifier in self._online_by_id]
+        if not online:
+            return identifiers
+        from app.storage.library_store import VideoRecord
+
+        store = library_store()
+        try:
+            existing = {video_key(record.url): record.id for record in store.list_videos() if record.url}
+        except Exception:  # noqa: BLE001
+            existing = {}
+        saved: dict[int, int] = {}
+        added = 0
+        for identifier in online:
+            video = self._online_by_id[identifier]
+            meta = self._online_meta.get(identifier)
+            key = video_key(video.url)
+            record_id = existing.get(key)
+            if record_id is None:
+                try:
+                    record = store.add_video(VideoRecord(
+                        creator_username=display_username(video.username), platform=video.platform,
+                        title=video.caption or video.url, url=video.url,
+                        thumbnail_url=video.thumbnail_url, views=(meta.views or 0) if meta else 0,
+                        likes=(meta.likes or 0) if meta else 0, niche=video.niche,
+                        published_date=meta.published if meta else "", asset_name=self.asset_name,
+                        notes="Added from the creator's profile (Video Manager Online mix)"))
+                except Exception:  # noqa: BLE001
+                    continue
+                record_id = record.id
+                existing[key] = record_id
+                added += 1
+            saved[identifier] = SAVED_VIDEO_OFFSET + int(record_id)
+        if added:
+            try:
+                store.log_sync("Videos", f"{added} online video{'s' if added != 1 else ''} added to the library"
+                                         f"{' (' + self.asset_name + ')' if self.asset_name else ''}")
+            except Exception:  # noqa: BLE001
+                pass
+        for old, new in saved.items():
+            if old in self.table.checked_ids:
+                self.table.checked_ids.discard(old)
+                self.table.checked_ids.add(new)
+        self.reload_saved_videos()
+        return [saved.get(identifier, identifier) for identifier in identifiers]
+
+    def add_to_library(self, identifier: int) -> int | None:
+        """⋮ > "Add to library": the online card becomes a library (Excel) card (Pending download)."""
+        if identifier not in self._online_by_id:
+            return None
+        new = self._materialize_online([identifier])[0]
+        if new in self._online_by_id:
+            self.show_toast("Could not add this video to the library.", "error")
+            return None
+        self.show_toast("Added to the library - it now shows as an Excel card.")
+        return new
+
     def _scroll_to_top(self) -> None:
         self.table.verticalScrollBar().setValue(0)
         self.grid.set_scroll_value(0)
@@ -811,6 +1160,8 @@ class VideosPage(QWidget):
             self.set_asset("")
             return
         self.refresh_creator_filter()
+        self._rebuild_online()
+        self._request_online()
         self.refresh_all()
 
     def refresh_status_counts(self) -> None:
@@ -832,6 +1183,8 @@ class VideosPage(QWidget):
     def refresh_all(self) -> None:
         if self.asset_name:   # v1.45.0: the asset's creator rows show their video counts under the other filters
             self.filter_combos["creator"].set_counts(self._asset_creator_counts())
+        self.filter_combos["creator"].set_source_counts(self._asset_source_counts())   # v1.46.0
+        self._refresh_online_strip()
         self.refresh_status_counts()
         filtered = self._filtered_videos()
         total_pages = max(1, ceil(len(filtered) / self.rows_per_page))
@@ -843,6 +1196,11 @@ class VideosPage(QWidget):
         first = start if self.current_page == 1 else start + extra
         last = start + self.rows_per_page + extra
         self.page_records = ordered[first:last]
+        if self.asset_name:   # v1.46.0 Online mix: "Excel" / "Online" badges + skeletons of loading creators
+            self.page_records = [video if video.source else replace(video, source="excel")
+                                 for video in self.page_records]
+            if self.current_page == 1:
+                self.page_records.extend(self._skeleton_videos())
         self._page_start = start
         self._show_page_records()
         self.refresh_details(filtered)
@@ -1014,11 +1372,11 @@ class VideosPage(QWidget):
         if self.view_mode == "grid":
             self.grid.set_videos(self.page_records)
             self._decorate_cards()
-            self.table.videos = list(self.page_records)   # same rows (data) for the table's signals / tests
+            self.table.videos = self._table_records()     # same rows (data) for the table's signals / tests
             self.table._start_index = start
             self._grid_stale, self._table_stale = False, True
         else:
-            self.table.set_videos(self.page_records, start)
+            self.table.set_videos(self._table_records(), start)
             self._grid_stale, self._table_stale = True, False
 
     def set_view_mode(self, mode: str) -> None:
@@ -1039,7 +1397,7 @@ class VideosPage(QWidget):
                     self.refresh_details()
                     self._apply_layout(self.width())
             if self._table_stale:
-                self.table.set_videos(self.page_records, start)
+                self.table.set_videos(self._table_records(), start)
                 self._table_stale = False
             self.view_stack.setCurrentWidget(self.table)
             row = next((i for i, video in enumerate(self.table.videos) if video.identifier == self.selected_video_id), -1)
@@ -1073,7 +1431,12 @@ class VideosPage(QWidget):
         menu.popup(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
     def toggle_favorite(self, identifier: int) -> None:
-        """v1.32.0: Favorite star (card) / row menu Add to - Remove from Favorites; saved videos keep it."""
+        """v1.32.0: Favorite star (card) / row menu Add to - Remove from Favorites; saved videos keep it.
+        v1.46.0: an online card is added to the library first (a favorite needs a library row)."""
+        if identifier in self._online_by_id:
+            identifier = self._materialize_online([identifier])[0]
+            if identifier in self._online_by_id:
+                return
         video = self._video(identifier)
         if video is None:
             return
@@ -1162,6 +1525,8 @@ class VideosPage(QWidget):
         self.asset_name = ""
         self.mix_mode = MIXED
         self.mix_seed = None
+        self.source_mode = SOURCE_BOTH          # v1.46.0: Excel | Online | Both back to Both
+        self._rebuild_online()
         creator = self.filter_combos["creator"]
         creator.blockSignals(True)
         creator.set_mix_label(CHIP_SUFFIX[MIXED])
@@ -1358,7 +1723,17 @@ class VideosPage(QWidget):
 
     def enqueue_downloads(self, identifiers, announce: bool = True) -> int:
         """Queue real downloads (background, Settings > Downloads > parallel). Already downloaded / queued videos are
-        skipped. A creator linked to several assets is asked about once (the choice is remembered)."""
+        skipped. A creator linked to several assets is asked about once (the choice is remembered).
+        v1.46.0: online cards are added to the library first (they become Excel / library cards) and download into
+        the picked asset's folder."""
+        identifiers = list(identifiers)
+        from_online = {identifier for identifier in identifiers if identifier in self._online_by_id}
+        asset_for: dict[int, str] = {}
+        if from_online:
+            converted = self._materialize_online(identifiers)
+            asset_for = {new: self.asset_name for old, new in zip(identifiers, converted)
+                         if old in from_online and new not in self._online_by_id and self.asset_name}
+            identifiers = [identifier for identifier in converted if identifier not in self._online_by_id]
         master = download_settings.master_folder()
         self.download_queue.set_parallel(download_settings.parallel_downloads())
         assets: dict[str, str | None] = {}
@@ -1376,9 +1751,12 @@ class VideosPage(QWidget):
                 skipped += 1
                 continue
             key = normalize_username(video.username)
-            if key not in assets:
-                assets[key] = resolve_asset(video.username, self.choose_asset)
-            asset = assets[key]
+            if identifier in asset_for:
+                asset = asset_for[identifier]   # v1.46.0: picked from the asset's online mix -> that asset's folder
+            else:
+                if key not in assets:
+                    assets[key] = resolve_asset(video.username, self.choose_asset)
+                asset = assets[key]
             if asset is None:            # chooser cancelled: leave this creator's videos as they are
                 continue
             folder = download_paths.creator_folder(master, asset, video.username)
@@ -1404,7 +1782,8 @@ class VideosPage(QWidget):
         return len(changes)
 
     def bulk_download(self) -> None:
-        order = [video.identifier for video in self.videos if video.identifier in self.table.checked_ids]
+        order = [video.identifier for video in self.videos + self.online_videos
+                 if video.identifier in self.table.checked_ids]
         self.enqueue_downloads(order)
 
     def download_filtered(self, confirm: bool = True) -> int:
@@ -1572,6 +1951,10 @@ class VideosPage(QWidget):
         """Upload status -> Uploaded (asset + time saved). The file (+ caption .txt) moves into its creator folder's
         Uploaded\\ subfolder: at once for "Mark as Uploaded", ``DROP_MOVE_DELAY_S`` later after a drop (the browser
         may still be reading it). Toast "Uploaded to <Asset> · Undo". Files are never deleted."""
+        identifiers = list(identifiers)
+        if identifiers and all(identifier in self._online_by_id for identifier in identifiers):
+            self.show_toast("Online video - download it (or Add to library) before marking it uploaded.")
+            return []
         stamp = datetime.now().isoformat(timespec="seconds")
         changes: dict[int, Video] = {}
         undo = []
@@ -1579,8 +1962,8 @@ class VideosPage(QWidget):
         errors = []
         for identifier in identifiers:
             video = self._video(identifier)
-            if video is None or video.import_state:
-                continue
+            if video is None or video.import_state or video.source == "online":
+                continue      # v1.46.0: an online card is not in the library (download / add it first)
             asset = self._asset_for_video(video)
             assets.append(asset or "Unassigned")
             path, move = video.local_path, None
@@ -1689,6 +2072,9 @@ class VideosPage(QWidget):
 
     def open_source(self, identifier: int) -> None:
         video = self._video(identifier)
+        if video is not None and video.source == "online":   # v1.46.0 "Open on platform"
+            QDesktopServices.openUrl(QUrl(video.url))
+            return
         if video:
             QMessageBox.information(self, "Demo Source URL", f"{video.url}\n\nNo external page was opened in this GUI-only demo.")
 
@@ -1700,6 +2086,9 @@ class VideosPage(QWidget):
     def open_edit_dialog(self, identifier: int) -> None:
         video = self._video(identifier)
         if not video:
+            return
+        if video.source == "online":
+            self.show_toast("Online video - add it to the library first (⋮ > Add to library).")
             return
         dialog = VideoDialog(video, self, creators=self._dialog_creators())
         if dialog.exec() != QDialog.DialogCode.Accepted:
@@ -1723,6 +2112,9 @@ class VideosPage(QWidget):
     def delete_video(self, identifier: int) -> None:
         video = self._video(identifier)
         if not video:
+            return
+        if video.source == "online":
+            self.show_toast("Online videos are not in the library - nothing to delete.")
             return
         answer = QMessageBox.question(
             self,
