@@ -494,6 +494,9 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 Services (Qt-free unless noted):
 - `app/services/downloader.py` - `download_video(url, out_dir, progress, cancel)` -> `DownloadResult`; yt-dlp options
   per platform ported from Clipro (`build_ydl_opts`), cookies from Platform Accounts in memory only, `friendly_error`.
+- `app/services/download_robust.py` (Qt-free, v1.48.0) - Clipro download robustness used by `run_job`: network
+  retries x3, offline wait (not counted), TikTok / Instagram start pacing (`Pacer`), skip a file already downloaded.
+  The queue also has per-job `cancel(id)` + `jobStatus` (v1.48.0); grid cards show the state as a ring (reels_grid).
 - `app/services/download_queue.py` (Qt) - `DownloadQueue` (QThreadPool, signals jobStarted / jobProgress / jobFinished),
   `run_job` = download -> caption -> sidecar. `download_fn` / `caption_fn` injectable (tests).
 - `app/services/download_paths.py` - folder layout, `sanitize_name`, `move_to_uploaded` / `undo_move`, sidecar helpers.

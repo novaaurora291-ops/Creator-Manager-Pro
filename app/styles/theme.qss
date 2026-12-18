@@ -2029,6 +2029,32 @@ QFrame#QuickLinkToast[kind="error"] { border-left: 4px solid #D9534F; }
 QLabel#QuickLinkToastText { background: transparent; font-size: 13px; font-weight: 600; color: #171717; }
 QToolButton#QuickLinkToastClose { background: transparent; border: none; padding: 4px; }
 
+/* ---- v1.48.0 card download state (mock_6): Queued chip, Downloaded badge + chip, failed outline, ring menu ---- */
+QToolButton#ReelQueuedChip {
+    background: rgba(28, 28, 25, 190);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 14px;
+    padding: 0 12px 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+QLabel#ReelDoneBadge { background: #D4F94E; border: 2px solid #FFFFFF; border-radius: 15px; }
+QLabel#ReelDownloadedChip {
+    background: #D4F94E;
+    color: #171717;
+    border-radius: 8px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 700;
+}
+QFrame#ReelFailedOutline { background: transparent; border: 2px solid #E5484D; border-radius: 12px; }
+QMenu#ReelCancelMenu { background: #FFFFFF; border: 1px solid #E2E2DA; border-radius: 8px; padding: 4px; }
+QMenu#ReelCancelMenu::item { padding: 6px 14px 6px 10px; font-size: 12px; color: #171717; border-radius: 6px; }
+QMenu#ReelCancelMenu::item:disabled { color: #77776F; font-weight: 600; }
+QMenu#ReelCancelMenu::item:selected { background: #FFE6E4; color: #B5544E; }
+QMenu#ReelCancelMenu::separator { height: 1px; background: #EFEFE8; margin: 3px 6px; }
+
 /* splash:start - v1.43.0 startup splash (app/splash.py applies this block itself; the card is painted in code) */
 QWidget#StartupSplash { background: transparent; }
 QWidget#StartupSplash QLabel { font-family: "Segoe UI"; }

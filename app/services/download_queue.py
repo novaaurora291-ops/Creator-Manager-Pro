@@ -6,6 +6,12 @@ Signals arrive on the UI thread (queued connections):
     jobStarted(identifier)            the worker picked the job up
     jobProgress(identifier, percent)  0-100, from yt-dlp's progress hook
     jobFinished(identifier, result)   ``JobResult`` (ok + file + caption, or the error)
+    jobStatus(identifier, text)       v1.48.0: "Network error · retry 1/2", "Waiting for internet", "" (cleared)
+
+v1.48.0: ``cancel(identifier)`` cancels ONE job (a queued job is taken out of the pool at once and finishes as
+"cancelled"; a running one stops at its next progress tick / retry pause). Every download goes through
+``app.services.download_robust`` (Clipro: skip a file already in the folder, TikTok / Instagram start pacing shared by
+all workers, 3 attempts on a network error, offline wait not counted).
 
 ``run_job`` itself is Qt-free: download (``app.services.downloader``) -> caption pipeline
 (``app.services.captions``) -> ``<video>.txt`` sidecar. Database writes stay on the UI thread (the page).
@@ -19,7 +25,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
-from app.services import download_paths
+from app.services import download_paths, download_robust
 
 
 @dataclass(frozen=True)
@@ -45,16 +51,27 @@ class JobResult:
 
 
 def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = None, download_fn=None,
-            caption_fn=None, settings=None) -> JobResult:
+            caption_fn=None, settings=None, pacer: download_robust.Pacer | None = None, status=None,
+            robust: bool = True) -> JobResult:
     """Download + caption + sidecar for one job. Never raises."""
     from app.services import captions, downloader
 
+    fn = download_fn or downloader.download_video
     try:
-        result = (download_fn or downloader.download_video)(job.url, job.out_dir, progress=progress, cancel=cancel)
+        if robust:
+            result = download_robust.download_with_retries(job.url, job.out_dir, fn, progress=progress, cancel=cancel,
+                                                           status=status, pacer=pacer)
+        else:
+            result = fn(job.url, job.out_dir, progress=progress, cancel=cancel)
     except Exception as error:  # noqa: BLE001 - a broken downloader must not kill the worker
         return JobResult(False, error=f"download failed ({type(error).__name__})", asset=job.asset)
     if not result.ok:
         return JobResult(False, error=result.error or "download failed", asset=job.asset)
+    if getattr(result, "already", False):     # v1.48.0: file already in the folder - keep its caption sidecar
+        kept = download_paths.read_sidecar(result.path)
+        if kept:
+            return JobResult(True, result.path, kept, "original", "already downloaded", "",
+                             str(download_paths.sidecar_path(result.path)), asset=job.asset)
     if settings is None:
         try:
             from app.services.download_settings import caption_settings
@@ -80,16 +97,17 @@ class _Signals(QObject):
     started = Signal(int)
     progress = Signal(int, int)
     finished = Signal(int, object)
+    status = Signal(int, str)
 
 
 class _Runner(QRunnable):
-    def __init__(self, queue: "DownloadQueue", job: DownloadJob):
+    def __init__(self, queue: "DownloadQueue", job: DownloadJob, cancel: threading.Event):
         super().__init__()
         self.setAutoDelete(True)
         self.queue = queue
         self.job = job
         self.signals = queue._signals
-        self.cancel = queue._cancel
+        self.cancel = cancel
 
     def run(self) -> None:
         job = self.job
@@ -98,7 +116,8 @@ class _Runner(QRunnable):
             return
         self.signals.started.emit(job.identifier)
         result = run_job(job, lambda pct: self.signals.progress.emit(job.identifier, int(pct)), self.cancel,
-                         self.queue.download_fn, self.queue.caption_fn)
+                         self.queue.download_fn, self.queue.caption_fn, pacer=self.queue.pacer,
+                         status=lambda text: self.signals.status.emit(job.identifier, str(text or "")))
         self.signals.finished.emit(job.identifier, result)
 
 
@@ -106,6 +125,7 @@ class DownloadQueue(QObject):
     jobStarted = Signal(int)
     jobProgress = Signal(int, int)
     jobFinished = Signal(int, object)
+    jobStatus = Signal(int, str)         # v1.48.0: retry / offline note of a running job ('' = none)
 
     def __init__(self, parallel: int = 2, parent: QObject | None = None):
         super().__init__(parent)
@@ -113,14 +133,18 @@ class DownloadQueue(QObject):
         self.pool.setMaxThreadCount(max(1, int(parallel)))
         self.download_fn = None
         self.caption_fn = None
+        self.pacer = download_robust.Pacer()
         self.jobs: dict[int, DownloadJob] = {}       # queued or running
         self.running: set[int] = set()
         self.progress: dict[int, int] = {}
-        self._cancel = threading.Event()
+        self.notes: dict[int, str] = {}              # v1.48.0: jobStatus text per running job
+        self._cancels: dict[int, threading.Event] = {}
+        self._runners: dict[int, _Runner] = {}
         self._signals = _Signals()
         self._signals.started.connect(self._started)
         self._signals.progress.connect(self._progress)
         self._signals.finished.connect(self._finished)
+        self._signals.status.connect(self._status)
 
     def set_parallel(self, parallel: int) -> None:
         self.pool.setMaxThreadCount(max(1, int(parallel)))
@@ -128,18 +152,45 @@ class DownloadQueue(QObject):
     def is_active(self, identifier: int) -> bool:
         return identifier in self.jobs
 
+    def is_queued(self, identifier: int) -> bool:
+        """Waiting for a free worker (in the queue, not running yet)."""
+        return identifier in self.jobs and identifier not in self.running
+
     def enqueue(self, job: DownloadJob) -> bool:
         """Queue a job; False when that video is already queued / downloading."""
         if job.identifier in self.jobs:
             return False
-        self._cancel.clear()
+        cancel = threading.Event()
+        runner = _Runner(self, job, cancel)
         self.jobs[job.identifier] = job
-        self.pool.start(_Runner(self, job))
+        self._cancels[job.identifier] = cancel
+        self._runners[job.identifier] = runner
+        self.pool.start(runner)
+        return True
+
+    def cancel(self, identifier: int) -> bool:
+        """v1.48.0: cancel one queued / running job. False when it is not in the queue."""
+        if identifier not in self.jobs:
+            return False
+        event = self._cancels.get(identifier)
+        if event is not None:
+            event.set()
+        if identifier not in self.running:
+            runner = self._runners.get(identifier)
+            taken = False
+            try:
+                taken = runner is not None and self.pool.tryTake(runner)
+            except RuntimeError:     # already picked up and deleted by the pool
+                taken = False
+            if taken:                # never started: finish it now (the worker will not)
+                job = self.jobs[identifier]
+                self._finished(identifier, JobResult(False, error="cancelled", asset=job.asset))
         return True
 
     def shutdown(self, wait_ms: int = 3000) -> None:
         """Stop: queued jobs are dropped, running ones are cancelled at their next progress tick."""
-        self._cancel.set()
+        for event in list(self._cancels.values()):
+            event.set()
         self.pool.clear()
         self.pool.waitForDone(wait_ms)
 
@@ -147,6 +198,8 @@ class DownloadQueue(QObject):
         return self.pool.waitForDone(ms)
 
     def _started(self, identifier: int) -> None:
+        if identifier not in self.jobs:
+            return
         self.running.add(identifier)
         self.progress[identifier] = 0
         self.jobStarted.emit(identifier)
@@ -154,10 +207,27 @@ class DownloadQueue(QObject):
     def _progress(self, identifier: int, percent: int) -> None:
         if identifier in self.jobs:
             self.progress[identifier] = percent
+            if percent > 0 and self.notes.get(identifier):
+                self.notes.pop(identifier, None)     # bytes are flowing again: drop the retry / offline note
+                self.jobStatus.emit(identifier, "")
             self.jobProgress.emit(identifier, percent)
 
+    def _status(self, identifier: int, text: str) -> None:
+        if identifier not in self.jobs:
+            return
+        if text:
+            self.notes[identifier] = text
+        else:
+            self.notes.pop(identifier, None)
+        self.jobStatus.emit(identifier, text)
+
     def _finished(self, identifier: int, result: JobResult) -> None:
+        if identifier not in self.jobs:
+            return                   # a cancelled-and-taken job whose late signal arrives (cannot happen; safe)
         self.jobs.pop(identifier, None)
         self.running.discard(identifier)
         self.progress.pop(identifier, None)
+        self.notes.pop(identifier, None)
+        self._cancels.pop(identifier, None)
+        self._runners.pop(identifier, None)
         self.jobFinished.emit(identifier, result)

@@ -101,6 +101,8 @@ class VideoTable(QTableWidget):
         ui_scale.set_no_scale(self)  # v1.30.0: rows / columns sized by apply_ui_scale() + column_widths()
         self.videos: list[Video] = []
         self.checked_ids: set[int] = set()
+        self.download_text_for = None     # v1.48.0: callable(identifier) -> "42%" / "Queued" / "" (set by the page)
+        self.download_pills: dict = {}
         self._updating = False
         self.setObjectName("VideoTable")
         self.setColumnCount(12)
@@ -162,6 +164,7 @@ class VideoTable(QTableWidget):
         scroll_value = self.verticalScrollBar().value()
         self.setRowCount(0)
         self.thumb_cells = {}
+        self.download_pills: dict[int, Pill] = {}    # v1.48.0: Download Status pill per row (live % / Queued)
         self.videos = list(videos)
         self.setRowCount(len(self.videos))
         for row, video in enumerate(self.videos):
@@ -222,13 +225,29 @@ class VideoTable(QTableWidget):
                 self.setCellWidget(row, 9, self._wrapped(Pill("Not in library", "#EFEFEA", "#3C3C36")))
                 self.setCellWidget(row, 10, self._wrapped(Pill("—", "#F7F7F3", "#8A8A80")))
             else:
-                self.setCellWidget(row, 9, self._wrapped(Pill(video.download_status, *STATUS_COLORS.get(video.download_status, ("#F1F1EC", "#55554E")))))
+                live = self.download_text_for(video.identifier) if self.download_text_for else ""
+                status = "Downloading" if live else video.download_status
+                pill = Pill(live or video.download_status, *STATUS_COLORS.get(status, ("#F1F1EC", "#55554E")))
+                self.download_pills[video.identifier] = pill
+                self.setCellWidget(row, 9, self._wrapped(pill))
                 self.setCellWidget(row, 10, self._wrapped(Pill(video.upload_status, *STATUS_COLORS.get(video.upload_status, ("#F1F1EC", "#55554E")))))
             self.setCellWidget(row, 11, self._row_actions(video.identifier))
         self._updating = False
         self.update_select_all()
         self.resize_columns()
         self.verticalScrollBar().setValue(min(scroll_value, self.verticalScrollBar().maximum()))
+
+    def set_download_text(self, identifier: int, text: str) -> None:
+        """v1.48.0 List View: live download text in the Download Status column ("42%", "Queued"; '' = the status)."""
+        pill = self.download_pills.get(identifier)
+        if pill is None:
+            return
+        try:
+            video = next((video for video in self.videos if video.identifier == identifier), None)
+            pill.setText(text or (video.download_status if video is not None else pill.text()))
+            pill.setToolTip(f"Downloading {text}" if text and text.endswith("%") else "")
+        except RuntimeError:          # the row was rebuilt (widget deleted)
+            self.download_pills.pop(identifier, None)
 
     @staticmethod
     def _thumb_wrapped(widget: QWidget) -> QWidget:

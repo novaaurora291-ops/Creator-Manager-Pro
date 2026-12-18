@@ -82,7 +82,7 @@ from app.widgets.creator_filter import CreatorFilterButton
 from app.widgets.download_ui import ActionToast, AssetChooserDialog, start_file_drag
 from app.widgets.niche_filter import NicheFilterButton
 from app.widgets.pagination import PaginationBar, page_numbers as shared_page_numbers
-from app.widgets.reels_grid import MAX_COLUMNS, MAX_COLUMNS_WITH_DETAILS, ReelsGridView, ViewModeSwitch
+from app.widgets.reels_grid import CreatorInfo, MAX_COLUMNS, MAX_COLUMNS_WITH_DETAILS, ReelsGridView, ViewModeSwitch
 from app.widgets.video_details import VideoDetailsPanel
 from app.widgets.video_preview import FocusVideoPreview
 from app.widgets.video_table import VideoTable
@@ -180,6 +180,7 @@ class VideosPage(QWidget):
         self.download_queue.jobStarted.connect(self._download_started)
         self.download_queue.jobProgress.connect(self._download_progress)
         self.download_queue.jobFinished.connect(self._download_finished)
+        self.download_queue.jobStatus.connect(self._download_note)       # v1.48.0 retry / offline note
         self.captions: dict[int, str] = {}
         self._pending_moves: dict[int, float] = {}     # identifier -> monotonic time its dropped file may move
         self._batch = {"ok": 0, "failed": 0}
@@ -527,6 +528,8 @@ class VideosPage(QWidget):
         self.grid.retryRequested.connect(self.retry_import)
         self.grid.dragRequested.connect(self.start_drag)            # v1.44.0
         self.grid.selectToggled.connect(self.toggle_card_selected)  # v1.44.0
+        self.grid.cancelRequested.connect(self.cancel_download)     # v1.48.0 ring -> Cancel download
+        self.table.download_text_for = self.download_live_text       # v1.48.0 List View: % / Queued in the column
         self.table.copyCaptionRequested.connect(self.copy_caption)
         self.table.openFolderRequested.connect(self.open_folder)
         self.table.addToLibraryRequested.connect(self.add_to_library)   # v1.46.0 Online mix card / row menu
@@ -1821,9 +1824,30 @@ class VideosPage(QWidget):
                 continue
             identifier = card.video.identifier
             running = identifier in queue.running
+            card.download_note = queue.notes.get(identifier, "")
             card.set_progress(queue.progress.get(identifier, 0) if running else None,
                               queued=queue.is_active(identifier) and not running)
             card.set_selected(identifier in self.table.checked_ids)
+
+    def download_live_text(self, identifier: int) -> str:
+        """v1.48.0 List View Download Status text while a video is in the queue: "42%" / "Queued" ('' = none)."""
+        queue = self.download_queue
+        if identifier in queue.running:
+            return queue.notes.get(identifier) and "Retrying" or f"{queue.progress.get(identifier, 0)}%"
+        return "Queued" if queue.is_active(identifier) else ""
+
+    def cancel_download(self, identifier: int) -> bool:
+        """v1.48.0: card ring > Cancel download (one queued / running job). The video goes back to Pending."""
+        if not self.download_queue.cancel(identifier):
+            return False
+        self.show_toast("Download cancelled.")
+        return True
+
+    def _download_note(self, identifier: int, text: str) -> None:
+        card = self.grid.card_for(identifier)
+        if card is not None:
+            card.set_download_note(text)
+        self.table.set_download_text(identifier, self.download_live_text(identifier))
 
     def enqueue_downloads(self, identifiers, announce: bool = True) -> int:
         """Queue real downloads (background, Settings > Downloads > parallel). Already downloaded / queued videos are
@@ -1921,11 +1945,13 @@ class VideosPage(QWidget):
         card = self.grid.card_for(identifier)
         if card is not None:
             card.set_progress(0)
+        self.table.set_download_text(identifier, self.download_live_text(identifier))
 
     def _download_progress(self, identifier: int, percent: int) -> None:
         card = self.grid.card_for(identifier)
         if card is not None:
             card.set_progress(percent)
+        self.table.set_download_text(identifier, self.download_live_text(identifier))
 
     def _download_finished(self, identifier: int, result: JobResult) -> None:
         video = self._video(identifier)
@@ -1953,6 +1979,8 @@ class VideosPage(QWidget):
         card = self.grid.card_for(identifier)
         if card is not None:
             card.set_progress(None)
+            card.set_video(updated, CreatorInfo(updated))     # v1.48.0: Downloaded / Failed / back to normal at once
+        self.table.set_download_text(identifier, "")
         if not self.download_queue.jobs:
             ok, failed = self._batch["ok"], self._batch["failed"]
             if failed and ok + failed == 1:

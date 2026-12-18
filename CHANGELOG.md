@@ -5,6 +5,22 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.48.0] - 2026-12-18 - Card download progress on the Video Manager grid + Clipro download robustness
+### Added
+- Video Manager grid cards show the download state on the picture (owner mockup mock_6): a lime progress ring around
+  the Play circle with the percentage while downloading, a dim ring + "Queued" chip while waiting, a lime check badge
+  + "Downloaded" chip when done, a red ring + "Retry" (and a red card outline) when it failed - click Retry to try
+  again.
+- Click the ring of a queued / downloading video -> "Cancel download" (cancels just that video; it goes back to
+  Pending).
+- List View: the Download Status column shows the live percentage / "Queued" while a video is in the queue.
+### Changed
+- Downloads are more robust (ported from Clipro): up to 3 tries on a network error, waiting for the internet when it
+  drops (that wait does not use up a try), TikTok / Instagram downloads start a little apart to avoid rate limits, and
+  a video whose file is already in its folder is not downloaded again (its caption file is kept).
+- The thin progress bar at the bottom of a card was replaced by the ring; the footer pill says "Downloading" /
+  "Queued".
+
 ## [1.47.0] - 2026-12-18 - Online mix scrape filter, Clipro YouTube / TikTok scraping, Settings > Scraping, Quick Link
 ### Added
 - My Assets > Asset Details > Linked Creators: lime **Quick Link** next to Manage. Copy a creator's profile link

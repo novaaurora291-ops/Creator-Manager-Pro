@@ -5,7 +5,67 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-18 · **Version:** 1.47.0 · **Branch:** `main`
+**Last updated:** 2026-12-18 · **Version:** 1.48.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.48.0 Card download progress (ring / Queued / Downloaded / Failed + Retry, per-download Cancel) + Clipro download robustness (2026-12-18 PKT)
+- Owner approved mockup `C:\Users\Public\cmp_v147_mockups\mock_6.png` (sandbox copy `/workspace/work/mock_v147/mock_6.png`).
+  No side panel (mock_4 stays rejected). List View got only a simple live text (a List View mockup is being made
+  separately - do not design beyond that).
+- **Grid card states** (`app/widgets/reels_grid.py`), driven by the existing v1.44 queue (Download / Download Selected /
+  Download All / online cards' Download to library): `ReelCard.download_state` = `downloading` (lime `#D4F94E` arc
+  ring around the Play circle on a dim track + big "42%" under it; a retry / offline note replaces the % text),
+  `queued` (dim full ring + dark "Queued" chip with clock top-left under the platform tab), `downloaded` (lime check
+  badge top-right under the Reels icon + lime "Downloaded" chip above the stats), `failed` (red ring, retry arrow in
+  the circle, "Retry" under it, red card outline). Painted in `ReelThumbnail._paint_download` (ring geometry
+  `ring_rect()` = Play circle + `RING_GAP` 7 px, width 5); chips / badge / outline are widgets styled ONLY in
+  theme.qss block "v1.48.0" (`ReelQueuedChip`, `ReelDoneBadge`, `ReelDownloadedChip`, `ReelFailedOutline`,
+  `ReelCancelMenu`). The thin v1.44 bottom progress bar is kept as an object but stays hidden (the ring replaced it).
+  Footer pill: "Downloading" / "Queued" while in the queue (was "42%"). Online (not-in-library) cards never show
+  Downloaded / Failed.
+- **Clicks**: ring (+ the text under it) of a queued / downloading card -> `ReelCard.show_cancel_menu()` (QMenu
+  "Downloading 42%" / "Queued" header + "Cancel download", opens right of the ring, `cancel_menu_anchor()`) ->
+  `cancelRequested` -> `ReelsGridView.cancelRequested` -> `VideosPage.cancel_download(id)` (toast "Download
+  cancelled."; the video goes back to Pending, as before for cancels). Failed ring / "Retry" -> `downloadRequested`
+  (= `download_video`, Failed = retry). Clicks elsewhere still play inline.
+- **Per-download cancel** (`app/services/download_queue.py`): each job has its own `threading.Event`;
+  `DownloadQueue.cancel(id)` - a queued job is taken out of the pool (`QThreadPool.tryTake`) and finishes as
+  "cancelled" at once; a running one stops at its next progress tick / retry pause (yt-dlp's extraction phase before
+  the first progress tick cannot be interrupted). New: `is_queued`, `notes`, signal `jobStatus(id, text)`,
+  `pacer`. `shutdown` sets every job's event. `run_job(..., pacer=, status=, robust=True)`.
+- **Clipro download robustness** (`app/services/download_robust.py`, ported from the read-only clone
+  `E:\ToolProjects\Downloading Tester - Creator Manager Pro\clipro` core/net_recovery.py, workers/download_worker.py,
+  workers/bulk_download_worker.py): network-error word list; up to **3 attempts** on a network error with a 3 s
+  cancel-aware pause (note "Network error · retry 1/2"); an **offline** failure (network error + TCP probe to
+  google / 1.1.1.1 / msftconnecttest fails) waits for the internet (poll 3 s, try anyway after 60 s, note "Waiting
+  for internet") and does NOT count as an attempt; **pacing** of video starts across all workers: TikTok 1.5-2.5 s,
+  Instagram 0.8-1.4 s (+ TikTok cool-down after each finish); **skip already downloaded**: `<prefix>_<video id>.<ext>`
+  already in the target folder -> reused without a request (`DownloadResult.already`), its `.txt` caption sidecar is
+  kept (no caption pipeline overwrite). `DownloadResult` gained `raw_error` (yt-dlp text, never shown) and
+  `already`. Not ported (BACKLOG): aria2c, FB "no formats" retry, FB H.264, cookie-pool rotation.
+- Parallel downloads = Settings value (1-8, default 3, v1.47) - `enqueue_downloads` re-reads it each time.
+- **List View**: Download Status column shows "42%" / "Queued" / "Retrying" while in the queue
+  (`VideoTable.download_text_for` = `VideosPage.download_live_text`, `VideoTable.set_download_text`).
+- demo_mode respected (no sample data added); styling only in theme.qss.
+- Real download check 2026-12-18 (PC, `C:\Users\Public\cmp_v148_realdl.py`, temp CMP_DATA_DIR + temp folder, owner
+  data dir untouched): YouTube `jNQXAC9IVRw` (19 s) through `DownloadQueue` -> ok in 6.7 s, `yt_jNQXAC9IVRw.mp4`
+  629,172 bytes, 10 progress ticks 0 -> 100, caption sidecar written; same job again -> skipped as already downloaded
+  in 0.10 s (same file, sidecar kept); a long video (`aqz-KE-bpKQ`) cancelled right after start -> "cancelled" in 5.8 s.
+- Tests: new `tests/test_v158_card_download_state.py` (14: network words, 3 attempts + pauses + notes, recover on 2nd,
+  no retry on other errors, offline wait not counted, cancel in a retry pause, pacing slots TikTok / Instagram only,
+  pacing wait + cool-down, video ids + skip existing + sidecar kept, queue cancel queued (immediate) + running,
+  jobStatus + parallel setting, the 4 card states + Retry + online card, ring hit + Cancel menu, page cancel / fail ->
+  Retry -> Downloaded / List View text). `test_v152_downloads.test_card_progress_and_selection` now checks the ring.
+  Results 2026-12-18 (PC, offscreen, temp CMP_DATA_DIR per module, `C:\Users\Public\cmp_runtests.py`, log
+  `C:\Users\Public\cmp_v148_tests.log`, every module except test_v131_linked_creators / test_v130_responsive):
+  58 modules, 739 tests; 56 modules OK incl. test_v158_card_download_state 14/14, test_v152_downloads 16,
+  test_v154_online_mix 18, test_v132_reels_grid 15, test_v157_scrape_quicklink 24, test_smoke 31. 2 failures, both
+  PRE-EXISTING (same as v1.46.2 / v1.47.0): test_v124_video_media.test_failed_resolution_shows_message_and_reel_fallback
+  and test_youtube_sync.test_sync_now_fills_recent_performance.
+- Screenshots (offscreen, CMP_DEMO_DATA=1, temp data dir): `C:\Users\Public\cmp_v148_shots\` v148_0_grid_four_states,
+  v148_1_downloading, v148_2_queued, v148_3_downloaded, v148_4_failed, v148_5_cancel_menu, v148_6_list_status (.png;
+  script `C:\Users\Public\cmp_v148_shots.py`).
+- Next (BACKLOG): List View design (mockup in progress), aria2c for big files, FB no-formats retry, IG / FB full
+  scrape (v1.49 / v1.50), resume (v1.51).
 
 ## LAST CHANGE - v1.47.0 Online mix scrape filter + Clipro YouTube / TikTok scraping + dropdown scrape status + Settings > Scraping + Quick Link (2026-12-18 PKT)
 - Owner approved this scope from mockups `C:\Users\Public\cmp_v147_mockups\mock_1/2/3/5.png` (mock_4 downloads queue

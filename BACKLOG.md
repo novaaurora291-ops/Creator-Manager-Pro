@@ -8,12 +8,21 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P1] [videos] v1.47.0 Online mix scrape filter (mock_1), Clipro YouTube / TikTok listing, stored results
       (online_scrape.db), dropdown scrape status + Full scrape / Retry / Stop (mock_2), Settings > Scraping (mock_3),
       parallel downloads 1-8 default 3, My Assets Quick Link (mock_5) (see CHANGELOG 1.47.0).
-- [ ] [P1] [videos] Card progress rings - owner mockup in progress (separate task). Downloads queue side panel
-      (mock_4) was REJECTED by the owner - do not build it.
-- [ ] [P2] [videos] Clipro port next rows (plan C:\Users\Public\cmp_clipro_port_plan.md): v1.48 download parity
-      (aria2c > 20 MB, network retries x3 + offline wait, FB no-formats retry, H.264 for FB, per-platform pacing, URL
-      grouping, history dedupe), v1.49 Instagram full scrape (Playwright port), v1.50 Facebook full scrape, v1.51 resume
-      (scrape checkpoint) + per-creator filter override.
+- [x] [P1] [videos] v1.48.0 Card download progress (mock_6): ring + % / Queued chip / Downloaded badge + chip / Failed
+      red ring + Retry, ring click -> Cancel download (per-job cancel), List View live text; Clipro network retries x3 +
+      offline wait, TikTok / Instagram pacing, skip already downloaded (see CHANGELOG 1.48.0). Downloads queue side
+      panel (mock_4) was REJECTED by the owner - do not build it.
+- [ ] [P1] [videos] List View download status design - owner mockup in progress (v1.48.0 shows only "42%" / "Queued"
+      text in the Download Status column; the pill keeps the record's status colour).
+- [ ] [P2] [videos] Clipro port next rows (plan C:\Users\Public\cmp_clipro_port_plan.md): download parity rest
+      (aria2c > 20 MB, FB no-formats retry, H.264 for FB, URL grouping, URL-history dedupe), v1.49 Instagram full
+      scrape (Playwright port), v1.50 Facebook full scrape, v1.51 resume (scrape checkpoint) + per-creator filter
+      override.
+- [ ] [P3] [videos] Cancel of a running download takes effect at its next progress tick; during yt-dlp's extraction
+      (before the first byte) it waits until extraction ends (v1.48.0). A "Cancel download" entry in the ⋮ / row menu
+      and a "Cancel all" are not built.
+- [ ] [P3] [videos] Card ring tooltip shows the generic "Download failed - click Retry"; the saved download_error
+      reason is not on the Video model yet (List View / Video Details show it).
 - [ ] [P2] [videos] Online mix: a Full scrape of a very large YouTube channel lists every video page by page (all
       tabs); there is no ETA (cap unknown -> "scraping N"). Consider showing the channel's video count when yt-dlp gives
       `playlist_count`.
@@ -50,7 +59,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       wants the last mix back (v1.45.0).
 - [x] [P1] [videos] v1.44.0 real downloads + caption pipeline + Master\\Asset\\Creator folders + drag-out + Mark
       uploaded move / Undo (see CHANGELOG 1.44.0).
-- [ ] [P2] [videos] Download queue: per-job Cancel / pause, a small queue panel, aria2c for big files (Clipro has it).
+- [ ] [P2] [videos] Download queue: pause, aria2c for big files (Clipro has it). (Per-job Cancel done in v1.48.0; a
+      queue side panel was rejected by the owner.)
 - [ ] [P2] [videos] Caption: Regenerate caption action, Clipro Layer 3 (Gemini web watching the video) not ported.
 - [ ] [P3] [videos] Drop -> Uploaded file move waits 10 min (`DROP_MOVE_DELAY_S`); make it configurable if needed.
 - [x] [P1] [startup] No console / tiny-window blink before or over the splash; arrow cursor on the splash, no

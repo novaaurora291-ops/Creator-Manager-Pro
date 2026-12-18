@@ -40,7 +40,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QProgressBar, QPushButton, QScrollArea,
                                QSizePolicy, QToolButton, QWidget)
 
 from app.data.video_data import SAVED_VIDEO_CREATORS, Video, demo_video_creators
@@ -85,6 +85,16 @@ ACTION_MUTED = "#B9B9B1"              # v1.36.0 footer action icons of a fetchin
 SOURCE_BADGE_HEIGHT = 22              # v1.46.0 Online mix "Excel" / "Online" badge (QSS ReelSourceBadge)
 SOURCE_LABELS = {"excel": "Excel", "online": "Online"}
 NOT_IN_LIBRARY = "Not in library"     # v1.46.0 footer pill of an online card
+# v1.48.0 card download state (owner mockup mock_6): ring around the Play circle, Queued chip, Downloaded badge, Retry
+DL_STATES = ("downloading", "queued", "downloaded", "failed")
+DL_ACTIVE = ("downloading", "queued")
+RING_GAP = 7                          # px between the Play circle and the progress ring
+RING_WIDTH = 5.0
+RING_LIME = "#D4F94E"                 # light-theme lime (owner)
+RING_TRACK = QColor(255, 255, 255, 70)
+RING_QUEUED = QColor(255, 255, 255, 105)
+RING_FAILED = "#E5484D"
+DONE_BADGE = 30                       # lime check badge (downloaded)
 
 # ---------------------------------------------------------------- Lucide icons (ISC)
 _STAR = ("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904"
@@ -113,6 +123,7 @@ _ICONS = {
                     '<rect width="7" height="7" x="3" y="14" rx="1.4" fill="{c}"/>'),
     "list": ('<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/>'
              '<path d="M8 18h13"/><path d="M8 6h13"/>'),
+    "rotate-cw": '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
     "globe": ('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>'
               '<path d="M2 12h20"/>'),
 }
@@ -620,10 +631,16 @@ class ReelThumbnail(QWidget):
     playClicked = Signal()
     dragStarted = Signal()         # v1.44.0: press + move on a downloaded card -> drag the file out
     ctrlClicked = Signal()         # v1.44.0: Ctrl+click -> select / unselect the card (bulk actions, multi-drag)
+    ringClicked = Signal()         # v1.48.0: click on the ring of a queued / downloading card (-> Cancel menu)
+    retryClicked = Signal()        # v1.48.0: click on the red ring / "Retry" of a failed download
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.drag_enabled = False
+        # v1.48.0 download state painted on the picture (ring + percent / Retry) + chips (QSS in theme.qss)
+        self.dl_state = ""
+        self.dl_percent = 0
+        self.dl_note = ""
         self._press_pos = None
         self.setMouseTracking(True)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
@@ -681,6 +698,110 @@ class ReelThumbnail(QWidget):
         self.source_badge.setIconSize(QSize(12, 12))
         ui_scale.set_no_scale(self.source_badge, "all")
         self.source_badge.hide()
+        self.queued_chip = QToolButton(self)
+        self.queued_chip.setObjectName("ReelQueuedChip")
+        self.queued_chip.setText("Queued")
+        self.queued_chip.setIcon(app_icon("clock", "#FFFFFF", 16))
+        self.queued_chip.setIconSize(QSize(16, 16))
+        self.queued_chip.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.queued_chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.queued_chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.queued_chip.setFixedHeight(28)
+        ui_scale.set_no_scale(self.queued_chip, "all")
+        self.queued_chip.hide()
+        self.done_badge = QLabel(self)
+        self.done_badge.setObjectName("ReelDoneBadge")
+        self.done_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.done_badge.setFixedSize(DONE_BADGE, DONE_BADGE)
+        self.done_badge.setPixmap(app_icon("check", "#171717", 18).pixmap(18, 18))
+        self.done_badge.setToolTip("Downloaded")
+        self.done_badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        ui_scale.set_no_scale(self.done_badge, "all")
+        self.done_badge.hide()
+        self.downloaded_chip = QLabel("Downloaded", self)
+        self.downloaded_chip.setObjectName("ReelDownloadedChip")
+        self.downloaded_chip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.downloaded_chip.setFixedHeight(24)
+        self.downloaded_chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        ui_scale.set_no_scale(self.downloaded_chip, "all")
+        self.downloaded_chip.hide()
+
+    # ------------------------------------------------------------------ v1.48.0 download state on the card
+    def set_download_state(self, state: str, percent: int = 0, note: str = "") -> None:
+        """'' | 'downloading' (lime ring + %) | 'queued' (dim ring + chip) | 'downloaded' (check + chip) | 'failed'."""
+        state = state if state in DL_STATES else ""
+        percent = max(0, min(100, int(percent or 0)))
+        note = str(note or "")
+        if (state, percent, note) == (self.dl_state, self.dl_percent, self.dl_note):
+            return
+        changed = state != self.dl_state
+        self.dl_state, self.dl_percent, self.dl_note = state, percent, note
+        if changed:
+            self.queued_chip.setVisible(state == "queued")
+            self.done_badge.setVisible(state == "downloaded")
+            self.downloaded_chip.setVisible(state == "downloaded")
+            self._place_download_widgets()
+        self.update()
+
+    def _place_download_widgets(self) -> None:
+        self.queued_chip.adjustSize()
+        self.queued_chip.move(12, TAB_SIZE + 10)
+        top = 10 + REELS_ICON + 8
+        self.done_badge.move(self.width() - DONE_BADGE - 10, top)
+        self.downloaded_chip.adjustSize()
+        self.downloaded_chip.setFixedWidth(self.downloaded_chip.sizeHint().width())
+        overlay_top = self.overlay.y() if self.overlay.height() else self.height() - 80
+        self.downloaded_chip.move(16, max(0, overlay_top - self.downloaded_chip.height() - 6))
+        for widget in (self.queued_chip, self.done_badge, self.downloaded_chip):
+            widget.raise_()
+
+    def ring_rect(self) -> QRectF:
+        return self.play_rect().adjusted(-RING_GAP, -RING_GAP, RING_GAP, RING_GAP)
+
+    def _on_ring(self, position) -> bool:
+        """The ring (+ the "Retry" / percent text under it) of a card with a download state."""
+        if self.dl_state not in ("downloading", "queued", "failed"):
+            return False
+        area = self.ring_rect().adjusted(-6, -6, 6, 6)
+        area.setBottom(area.bottom() + 34)
+        return area.contains(QPointF(position))
+
+    def _paint_download(self, painter: QPainter, play: QRectF) -> None:
+        state = self.dl_state
+        ring = self.ring_rect()
+        pen = QPen(RING_TRACK if state == "downloading" else RING_QUEUED, RING_WIDTH)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if state == "failed":
+            pen.setColor(QColor(RING_FAILED))
+            painter.setPen(pen)
+            painter.drawEllipse(ring)
+        else:
+            painter.setPen(pen)
+            painter.drawEllipse(ring)
+            if state == "downloading" and self.dl_percent > 0:
+                pen.setColor(QColor(RING_LIME))
+                painter.setPen(pen)
+                painter.drawArc(ring, 90 * 16, -round(self.dl_percent * 360 * 16 / 100))
+        painter.setPen(Qt.PenStyle.NoPen)
+        if state == "downloading":
+            text = self.dl_note or f"{self.dl_percent}%"
+            size = 13 if self.dl_note else max(16, min(26, round(play.width() * 0.42)))
+        elif state == "failed":
+            text, size = "Retry", max(15, min(22, round(play.width() * 0.36)))
+        elif self.dl_note:
+            text, size = self.dl_note, 13
+        else:
+            return
+        font = QFont(self.font())
+        font.setPixelSize(size)
+        font.setWeight(QFont.Weight.Bold)
+        painter.setFont(font)
+        box = QRectF(8, ring.bottom() + 6, self.width() - 16, size + 12)
+        painter.setPen(QColor(0, 0, 0, 120))
+        painter.drawText(box.translated(0, 1), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, text)
+        painter.setPen(QColor("#FFFFFF"))
+        painter.drawText(box, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, text)
 
     def set_source(self, source: str) -> None:
         """v1.46.0: '' (no badge), 'excel' or 'online'."""
@@ -773,6 +894,7 @@ class ReelThumbnail(QWidget):
         self.overlay.setGeometry(side, self.height() - height - 12, max(0, self.width() - 2 * side), height)
         self._place_mini_bar()
         self._place_state_widgets()
+        self._place_download_widgets()
 
     def _place_mini_bar(self) -> None:
         self.mini_bar.setGeometry(MINI_BAR_MARGIN, self.height() - MINI_BAR_HEIGHT - MINI_BAR_MARGIN,
@@ -850,6 +972,7 @@ class ReelThumbnail(QWidget):
         height = self.overlay.preferred_height()
         self.overlay.setGeometry(side, self.height() - height - 12, max(0, self.width() - 2 * side), height)
         self.overlay.relayout()
+        self._place_download_widgets()
 
     def mouseMoveEvent(self, event):
         if self._pressed and self.drag_enabled and self._press_pos is not None and \
@@ -859,7 +982,8 @@ class ReelThumbnail(QWidget):
             self._press_pos = None
             self.dragStarted.emit()
             return
-        hover = self._on_play(event.position()) and not self.inline and self.import_state not in PENDING_STATES
+        hover = (self._on_play(event.position()) or self._on_ring(event.position())) and not self.inline and \
+            self.import_state not in PENDING_STATES
         if hover != self._hover:
             self._hover = hover
             self.update()
@@ -888,6 +1012,8 @@ class ReelThumbnail(QWidget):
             self._pressed = False
             if self.import_state in PENDING_STATES:
                 pass                             # v1.36.0: no media yet - a fetching / failed card does not play
+            elif not self.inline and self._on_ring(event.position()):
+                (self.retryClicked if self.dl_state == "failed" else self.ringClicked).emit()   # v1.48.0
             elif self.rect().contains(event.position().toPoint()):
                 if self.inline:
                     self.clicked.emit()          # inline: a click on the picture plays / pauses
@@ -956,14 +1082,22 @@ class ReelThumbnail(QWidget):
         painter.setBrush(QColor(20, 20, 20, 175 if self._hover else 130))
         painter.drawEllipse(play)
         center = play.center()
-        size = play.width() * 0.2
-        triangle = QPolygonF([
-            QPointF(center.x() - size * 0.62, center.y() - size),
-            QPointF(center.x() - size * 0.62, center.y() + size),
-            QPointF(center.x() + size * 1.05, center.y()),
-        ])
-        painter.setBrush(QColor(LIME) if self._hover else QColor(255, 255, 255))
-        painter.drawPolygon(triangle)
+        if self.dl_state == "failed":        # v1.48.0: retry arrow instead of the Play triangle
+            side = round(play.width() * 0.5)
+            arrow = reel_icon("rotate-cw", "#FFFFFF", side, 2.4)
+            painter.drawPixmap(QRectF(center.x() - side / 2, center.y() - side / 2, side, side), arrow,
+                               QRectF(arrow.rect()))
+        else:
+            size = play.width() * 0.2
+            triangle = QPolygonF([
+                QPointF(center.x() - size * 0.62, center.y() - size),
+                QPointF(center.x() - size * 0.62, center.y() + size),
+                QPointF(center.x() + size * 1.05, center.y()),
+            ])
+            painter.setBrush(QColor(LIME) if self._hover else QColor(255, 255, 255))
+            painter.drawPolygon(triangle)
+        if self.dl_state in ("downloading", "queued", "failed"):
+            self._paint_download(painter, play)
         painter.end()
 
 
@@ -1045,6 +1179,7 @@ class ReelCard(QFrame):
     retryRequested = Signal(int)         # v1.36.0: failed clipboard import -> fetch again
     dragRequested = Signal(int)          # v1.44.0: drag a downloaded video file out of CMP
     selectToggled = Signal(int)          # v1.44.0: Ctrl+click selects the card (shared with the table's ticks)
+    cancelRequested = Signal(int)        # v1.48.0: ring of a queued / downloading card -> "Cancel download"
 
     ACTIONS = ("play", "download", "favorite", "more")
 
@@ -1110,6 +1245,15 @@ class ReelCard(QFrame):
         ui_scale.set_no_scale(self.select_badge, "all")
         self.thumb.dragStarted.connect(lambda: self._emit(self.dragRequested))
         self.thumb.ctrlClicked.connect(lambda: self._emit(self.selectToggled))
+        # v1.48.0 download state on the card (mock_6): ring click -> Cancel menu, failed ring / Retry -> download again
+        self.download_note = ""
+        self.cancel_menu: QMenu | None = None
+        self.thumb.ringClicked.connect(self.show_cancel_menu)
+        self.thumb.retryClicked.connect(lambda: self._emit(self.downloadRequested))
+        self.failed_outline = QFrame(self)
+        self.failed_outline.setObjectName("ReelFailedOutline")
+        self.failed_outline.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.failed_outline.hide()
 
     @property
     def import_state(self) -> str:
@@ -1171,6 +1315,7 @@ class ReelCard(QFrame):
         if self.pending != getattr(self, "_muted_icons", False):
             self._set_action_icons(self.pending)
         self._update_footer()
+        self._sync_download_state()
 
     def _update_footer(self) -> None:
         if self.video is None:
@@ -1187,8 +1332,11 @@ class ReelCard(QFrame):
             self.upload_pill.hide()
         else:
             self.download_pill.set_status(self.video.download_status, self._compact or muted, muted)
-            if self.video.download_status == "Downloading" and (self.progress_value is not None or self.queued):
-                self.download_pill.set_label("Queued" if self.progress_value is None else f"{self.progress_value}%")
+            if self.progress_value is not None or self.queued:
+                if self.video.download_status != "Downloading":
+                    self.download_pill.set_status("Downloading", self._compact or muted, muted)
+                # v1.48.0 (mock_6): the percent is on the ring, the pill says what is happening
+                self.download_pill.set_label("Queued" if self.progress_value is None else "Downloading")
             self.upload_pill.set_status(self.video.upload_status, self._compact or muted, muted)
             self.upload_pill.show()
         favorite = self.video.favorite
@@ -1198,15 +1346,78 @@ class ReelCard(QFrame):
         self.buttons["favorite"].setToolTip("Remove from Favorites" if favorite else "Add to Favorites")
         self.buttons["favorite"].setProperty("favorite", favorite)
 
+    @property
+    def download_state(self) -> str:
+        """v1.48.0: '' | 'downloading' | 'queued' | 'downloaded' | 'failed' (what the card shows)."""
+        if self.video is None or self.pending:
+            return ""
+        if self.progress_value is not None:
+            return "downloading"
+        if self.queued:
+            return "queued"
+        if self.online:
+            return ""
+        return {"Downloaded": "downloaded", "Failed": "failed"}.get(self.video.download_status, "")
+
+    def _sync_download_state(self) -> None:
+        state = self.download_state
+        self.thumb.set_download_state(state, self.progress_value or 0, self.download_note if state in DL_ACTIVE else "")
+        failed = state == "failed"
+        if self.property("dlState") != state:
+            self.setProperty("dlState", state)
+        self.failed_outline.setVisible(failed)
+        if failed:
+            self.failed_outline.setGeometry(self.rect())
+            self.failed_outline.raise_()
+        if self.video is not None:
+            error = getattr(self.video, "download_error", "") or ""
+            tips = {"downloading": "Downloading - click the ring to cancel", "queued": "Queued - click the ring to cancel",
+                    "failed": f"Download failed{': ' + error if error else ''} - click Retry"}
+            self.thumb.setToolTip(tips.get(state, self.video.caption))
+
+    def set_download_note(self, text: str) -> None:
+        """v1.48.0: retry / offline note of a running download ("Network error · retry 1/2", "Waiting for internet")."""
+        self.download_note = str(text or "")
+        self._sync_download_state()
+
+    def show_cancel_menu(self, position: QPoint | None = None) -> QMenu | None:
+        """v1.48.0: small menu on the ring of a queued / downloading card: "Cancel download"."""
+        if self.video is None or self.download_state not in DL_ACTIVE:
+            return None
+        if self.cancel_menu is not None:
+            self.cancel_menu.close()
+            self.cancel_menu.deleteLater()
+        menu = QMenu(self)
+        menu.setObjectName("ReelCancelMenu")
+        title = "Queued" if self.download_state == "queued" else f"Downloading {self.progress_value or 0}%"
+        header = menu.addAction(title)
+        header.setEnabled(False)
+        menu.addSeparator()
+        cancel = menu.addAction(app_icon("close", "#B5544E", 15), "Cancel download")
+        identifier = self.video.identifier
+        cancel.triggered.connect(lambda: self.cancelRequested.emit(identifier))
+        self.cancel_menu = menu
+        if position is None:
+            position = self.thumb.mapToGlobal(self.cancel_menu_anchor())
+        menu.popup(position)
+        return menu
+
+    def cancel_menu_anchor(self) -> QPoint:
+        """Where the Cancel menu opens (thumbnail coordinates): right of the ring, so the percent stays visible."""
+        ring = self.thumb.ring_rect()
+        return QPoint(round(ring.right()) + 6, round(ring.top()))
+
     def set_progress(self, percent: int | None, queued: bool = False) -> None:
-        """v1.44.0: live download progress (None = not running; ``queued`` = waiting for a free worker)."""
+        """v1.44.0: live download progress (None = not running; ``queued`` = waiting for a free worker).
+        v1.48.0: shown as the ring around the Play circle (the thin v1.44 bar stays hidden)."""
         self.progress_value = None if percent is None else max(0, min(100, int(percent)))
         self.queued = queued and percent is None
-        running = self.progress_value is not None
-        self.progress_bar.setVisible(running)
-        if running:
+        if self.progress_value is None and not self.queued:
+            self.download_note = ""
+        if self.progress_value is not None:
             self.progress_bar.setValue(self.progress_value)
-            self._place_progress()
+        self.progress_bar.hide()
+        self._sync_download_state()
         self._update_footer()
 
     def set_selected(self, selected: bool) -> None:
@@ -1254,6 +1465,7 @@ class ReelCard(QFrame):
         self.thumb.setGeometry(0, 0, self.width(), height)
         self.footer.setGeometry(0, height, self.width(), self.height() - height)
         self._place_progress()
+        self.failed_outline.setGeometry(self.rect())
 
     def ensure_media(self, provider: ReelThumbnailProvider) -> str:
         """Ask for the real thumbnail once (lazy: called when the card is near the viewport)."""
@@ -1285,6 +1497,7 @@ class ReelsGridView(QScrollArea):
     retryRequested = Signal(int)         # v1.36.0: failed clipboard import card -> Retry
     dragRequested = Signal(int)          # v1.44.0
     selectToggled = Signal(int)          # v1.44.0
+    cancelRequested = Signal(int)        # v1.48.0: ring -> Cancel download
 
     def __init__(self, parent: QWidget | None = None, provider: ReelThumbnailProvider | None = None):
         super().__init__(parent)
@@ -1333,6 +1546,7 @@ class ReelsGridView(QScrollArea):
             card.retryRequested.connect(self.retryRequested)
             card.dragRequested.connect(self.dragRequested)
             card.selectToggled.connect(self.selectToggled)
+            card.cancelRequested.connect(self.cancelRequested)
             self.cards.append(card)
         for card, video in zip(self.cards, self.videos):
             card.set_video(video, CreatorInfo(video, index))

@@ -319,11 +319,12 @@ class PageDownloadTests(unittest.TestCase):
         page.set_view_mode("grid")
         page.refresh_all()
         card = page.grid.visible_cards()[0]
-        card.set_progress(42)
-        self.assertFalse(card.progress_bar.isHidden())
-        self.assertEqual(card.progress_bar.value(), 42)
-        card.set_progress(None)
+        card.set_progress(42)          # v1.48.0: the ring around the Play circle replaced the thin bar
+        self.assertEqual(card.thumb.dl_state, "downloading")
+        self.assertEqual(card.thumb.dl_percent, 42)
         self.assertTrue(card.progress_bar.isHidden())
+        card.set_progress(None)
+        self.assertIn(card.thumb.dl_state, ("", "downloaded", "failed"))
         page.toggle_card_selected(card.video.identifier)
         self.assertIn(card.video.identifier, page.table.checked_ids)
         self.assertTrue(card.selected)

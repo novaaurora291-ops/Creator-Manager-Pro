@@ -50,6 +50,8 @@ class DownloadResult:
     original_caption: str = ""
     error: str = ""
     info: dict = field(default_factory=dict)   # small metadata subset (id, title, description, uploader, duration)
+    raw_error: str = ""           # v1.48.0: yt-dlp's own text (network-error detection for retries; never shown)
+    already: bool = False         # v1.48.0: the file was already in the folder (no download, sidecar kept)
 
 
 # ---------------------------------------------------------------- environment
@@ -249,7 +251,7 @@ def download_video(url: str, out_dir: str, progress=None, cancel: threading.Even
     except Cancelled:
         return DownloadResult(False, error="cancelled")
     except Exception as error:  # noqa: BLE001 - yt-dlp raises many types
-        return DownloadResult(False, error=friendly_error(str(error)))
+        return DownloadResult(False, error=friendly_error(str(error)), raw_error=str(error)[:500])
     if not path:
         return DownloadResult(False, error="the download finished but no video file was found")
     caption = original_caption(info, platform)
