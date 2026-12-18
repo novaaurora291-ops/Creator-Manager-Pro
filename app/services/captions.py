@@ -5,6 +5,9 @@ on / off in Settings > Download > Caption > PIPELINE FLOW and run IN ORDER with 
 
     1 Original   rules on the creator's caption (``caption_rules.layer1_rule_based``)          free, no API
     2 DeepSeek   DeepSeek API rewrites a messy caption (strict format, one retry with the error)  DeepSeek key
+      backup     v1.49.1: DeepSeek failed (no key, HTTP error, 402 no balance, timeout) -> the same rewrite through
+                 the External API key (``call_external``: OpenRouter for "sk-or-" keys, else DeepSeek's endpoint then
+                 OpenRouter; or an OpenAI-compatible ``captions/external_base_url``) before Gemini
     3 Gemini     Gemini web watches the downloaded video (``app.services.gemini_caption``)     Gemini login
     4 Local AI   offline vision model on the GPU (``app.services.local_ai``)                   installed model
     fallback     the original caption, cleaned (CMP keeps v1.44's fallback; Clipro used the Video ID)
@@ -21,6 +24,7 @@ Keys are sent only in request headers and never appear in errors, notes or logs.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import urllib.error
@@ -29,6 +33,7 @@ from dataclasses import dataclass
 
 from app.services import caption_rules as rules
 
+_LOG = logging.getLogger("cmp.captions")
 AI_TIMEOUT = 45
 MAX_FALLBACK = 2200          # Facebook / Instagram caption limits are far above this; keeps sidecars sane
 _GENERIC_TITLES = {"facebook", "instagram", "tiktok", "youtube", "video", "reel", "reels", "watch"}
@@ -41,8 +46,8 @@ class CaptionResult:
     source: str              # "rules" | "ai" | "original" | "none"
     original: str = ""
     note: str = ""           # why the AI was skipped / failed (short, no secrets)
-    layer: str = ""          # v1.49.0: "original" | "deepseek" | "gemini" | "local_ai" | "" (fallback)
-    route: str = ""          # v1.49.0: steps that ran, e.g. "1>2>3"
+    layer: str = ""          # v1.49.0: "original" | "deepseek" | "external" (v1.49.1) | "gemini" | "local_ai" | ""
+    route: str = ""          # v1.49.0: steps that ran, e.g. "1>2>3"; v1.49.1: "2b" = the External API backup
 
 
 # ---------------------------------------------------------------- original caption from metadata
@@ -175,6 +180,59 @@ def call_deepseek(settings, system: str, user: str) -> str:
         raise CaptionAIError("the model returned no text") from None
 
 
+# ---------------------------------------------------------------- v1.49.1 External API = backup for DeepSeek
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_MODEL = "deepseek/deepseek-chat"
+EXTERNAL_LABEL = "External API"
+
+
+def _chat(url: str, key: str, model: str, system: str, user: str, deepseek: bool = False) -> str:
+    body = {"model": model, "temperature": 0.6, "max_tokens": 200, "stream": False,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if deepseek:
+        body["thinking"] = {"type": "disabled"}
+    payload = _post(url, body, {"Authorization": f"Bearer {key}"})
+    try:
+        return str(payload["choices"][0]["message"].get("content") or "").strip()
+    except (KeyError, IndexError, TypeError):
+        raise CaptionAIError("the model returned no text") from None
+
+
+def external_ready(settings) -> bool:
+    return bool((getattr(settings, "external_key", "") or "").strip())
+
+
+def call_external(settings, system: str, user: str, used: list | None = None) -> str:
+    """One chat request with the Caption card's External API key (Clipro "Random API" row; CMP's Test reads it as a
+    DeepSeek or OpenRouter key). ``captions/external_base_url`` set -> that OpenAI-compatible endpoint (model
+    ``captions/external_model``); key "sk-or-..." -> OpenRouter; else DeepSeek's endpoint first, then OpenRouter on
+    401/403 (same order as ``api_balance.fetch_balance(..., "auto")``). The provider that answered is appended to
+    ``used``. Raises CaptionAIError (never with the key in it)."""
+    key = (getattr(settings, "external_key", "") or "").strip()
+    if not key:
+        raise CaptionAIError("no API key")
+    used = used if used is not None else []
+    base = (getattr(settings, "external_base_url", "") or "").strip().rstrip("/")
+    model = (getattr(settings, "external_model", "") or "").strip()
+    if base:
+        url = base if base.endswith("/chat/completions") else f"{base}/chat/completions"
+        text = _chat(url, key, model or OPENROUTER_MODEL.split("/")[-1], system, user)
+        used.append("OpenAI-compatible")
+        return text
+    if not key.startswith("sk-or-"):
+        try:
+            text = _chat(DEEPSEEK_URL, key, getattr(settings, "deepseek_model", "") or "deepseek-flash", system, user,
+                         deepseek=True)
+            used.append("DeepSeek")
+            return text
+        except CaptionAIError as error:
+            if not str(error).startswith(("HTTP 401", "HTTP 403")):
+                raise
+    text = _chat(OPENROUTER_URL, key, model or OPENROUTER_MODEL, system, user)
+    used.append("OpenRouter")
+    return text
+
+
 def lang_mismatch(title: str, caption: str) -> str:
     """Clipro: the title's language differs from the caption's (both clearly known) -> reason, else ''."""
     if rules.FORCE_LANG:
@@ -236,9 +294,11 @@ def gemini_prompt(limit: int, extra: str = "") -> str:
     return prompt
 
 
-def _repair_with_deepseek(raw_answer: str, raw: str, settings, limit: int, ai) -> str:
-    """Clipro repair_gemini_with_deepseek: Gemini understood the video but the format is wrong."""
-    if not (getattr(settings, "deepseek_on", False) and getattr(settings, "effective_deepseek_key", "")):
+def _repair_with_deepseek(raw_answer: str, raw: str, settings, limit: int, ai, external=None) -> str:
+    """Clipro repair_gemini_with_deepseek: Gemini understood the video but the format is wrong. v1.49.1: ``ai`` /
+    ``external`` are the callers to try in order (None = not available); the External API is the backup."""
+    callers = [c for c in (ai, external) if c is not None]
+    if not (getattr(settings, "deepseek_on", False) and callers):
         return ""
     if not raw_answer or rules.is_service_error(raw_answer) or not rules.has_letters(raw_answer):
         return ""
@@ -246,10 +306,15 @@ def _repair_with_deepseek(raw_answer: str, raw: str, settings, limit: int, ai) -
     tags = rules.pick_tags(rules.extract_hashtags(raw or ""))
     if tags:
         source += "\n" + " ".join(tags)
-    try:
-        system, user = rules.build_prompt(source, limit, getattr(settings, "prompt", ""))
-        answer = ai(settings, system, user + "\n\n" + REPAIR_NOTE)
-    except Exception:  # noqa: BLE001
+    system, user = rules.build_prompt(source, limit, getattr(settings, "prompt", ""))
+    answer = ""
+    for call in callers:
+        try:
+            answer = call(settings, system, user + "\n\n" + REPAIR_NOTE)
+            break
+        except Exception:  # noqa: BLE001 - try the backup, else give up the repair
+            answer = ""
+    if not answer:
         return ""
     if rules.is_unclear(answer):
         return ""
@@ -272,11 +337,12 @@ def _setting(settings, name: str, default):
 
 
 def make_caption(raw: str, settings, ai=None, video: str = "", cancel=None, gemini=None, local=None,
-                 log=None) -> CaptionResult:
+                 log=None, external=None) -> CaptionResult:
     """Original caption (+ the downloaded ``video``) -> final caption. Never raises.
 
     ``ai(settings, system, user) -> str`` replaces the DeepSeek call, ``gemini(video, prompt, settings, cancel) ->
-    str`` the Gemini web step and ``local(video, prompt, settings, cancel) -> str`` the Local AI step (tests)."""
+    str`` the Gemini web step, ``local(video, prompt, settings, cancel) -> str`` the Local AI step and
+    ``external(settings, system, user) -> str`` the External API backup of step 2 (tests)."""
     raw = (raw or "").strip()
     has_video = bool(video) and os.path.isfile(video)
     limit = int(_setting(settings, "limit", rules_limit()) or rules_limit())
@@ -285,8 +351,20 @@ def make_caption(raw: str, settings, ai=None, video: str = "", cancel=None, gemi
     notes: list[str] = []
     route: list[str] = []
 
-    def done(text, source, layer):
-        return CaptionResult(text, source, raw, "", layer, ">".join(route))
+    def done(text, source, layer, by=""):
+        # v1.49.1: the note records which provider made the caption (+ why an earlier one failed); never a key
+        note = " · ".join(([f"caption by {by}"] if by else []) + notes)
+        if by:
+            _LOG.info("caption by %s (route %s)", by, ">".join(route))
+        return CaptionResult(text, source, raw, note, layer, ">".join(route))
+
+    ds_caller = ai or (call_deepseek if getattr(settings, "effective_deepseek_key", "") else None)
+    ext_used: list[str] = []
+    ext_caller = external or ((lambda s, system, user: call_external(s, system, user, ext_used))
+                              if external_ready(settings) else None)
+
+    def ext_name() -> str:
+        return f"{EXTERNAL_LABEL} ({ext_used[-1]})" if ext_used else EXTERNAL_LABEL
 
     if not raw and not (enabled and has_video):
         return CaptionResult("", "none", "", "the platform gave no caption")
@@ -309,19 +387,37 @@ def make_caption(raw: str, settings, ai=None, video: str = "", cancel=None, gemi
     if status == "next":
         if not _setting(settings, "deepseek_on", True):
             notes.append("DeepSeek off")
-        elif not (getattr(settings, "effective_deepseek_key", "") or ai is not None):
-            notes.append("DeepSeek: no API key")
         else:
-            route.append("2")
-            try:
-                caption, why = _deepseek_step(raw, settings, limit, ai or call_deepseek)
-                if caption:
-                    return done(caption, "ai", "deepseek")
-                notes.append("DeepSeek: caption unclear" if why == "UNCLEAR" else f"DeepSeek answer not usable ({why})")
-            except CaptionAIError as error:
-                notes.append(f"DeepSeek failed: {error}")
-            except Exception as error:  # noqa: BLE001
-                notes.append(f"DeepSeek failed: {type(error).__name__}")
+            failed = False                      # v1.49.1: no key / error / 402 / timeout -> External API backup
+            if ds_caller is None:
+                notes.append("DeepSeek: no API key")
+                failed = True
+            else:
+                route.append("2")
+                try:
+                    caption, why = _deepseek_step(raw, settings, limit, ds_caller)
+                    if caption:
+                        return done(caption, "ai", "deepseek", "DeepSeek")
+                    notes.append("DeepSeek: caption unclear" if why == "UNCLEAR"
+                                 else f"DeepSeek answer not usable ({why})")
+                except CaptionAIError as error:
+                    notes.append(f"DeepSeek failed: {error}")
+                    failed = True
+                except Exception as error:  # noqa: BLE001
+                    notes.append(f"DeepSeek failed: {type(error).__name__}")
+                    failed = True
+            if failed and ext_caller is not None and not stopped():
+                route.append("2b")
+                try:
+                    caption, why = _deepseek_step(raw, settings, limit, ext_caller)
+                    if caption:
+                        return done(caption, "ai", "external", ext_name())
+                    notes.append(f"{EXTERNAL_LABEL}: caption unclear" if why == "UNCLEAR"
+                                 else f"{EXTERNAL_LABEL} answer not usable ({why})")
+                except CaptionAIError as error:
+                    notes.append(f"{EXTERNAL_LABEL} failed: {error}")
+                except Exception as error:  # noqa: BLE001
+                    notes.append(f"{EXTERNAL_LABEL} failed: {type(error).__name__}")
         go_gemini = True
     # ---- 3 Gemini (web, watches the video)
     if go_gemini and not stopped():
@@ -350,10 +446,10 @@ def make_caption(raw: str, settings, ai=None, video: str = "", cancel=None, gemi
                     continue
                 caption, why = rules.fit_model_answer(answer, raw, limit)
                 if caption:
-                    return done(caption, "ai", "gemini")
-                fixed = _repair_with_deepseek(answer, raw, settings, limit, ai or call_deepseek)
+                    return done(caption, "ai", "gemini", "Gemini")
+                fixed = _repair_with_deepseek(answer, raw, settings, limit, ds_caller, ext_caller)
                 if fixed:
-                    return done(fixed, "ai", "gemini")
+                    return done(fixed, "ai", "gemini", "Gemini (format fixed by DeepSeek / External API)")
                 if attempt == tries - 1:
                     notes.append(f"Gemini answer not usable ({why[:60]})")
     # ---- 4 Local AI (offline)
@@ -374,7 +470,7 @@ def make_caption(raw: str, settings, ai=None, video: str = "", cancel=None, gemi
                     break
                 caption, why = rules.fit_model_answer(answer, raw, limit)
                 if caption:
-                    return done(caption, "ai", "local_ai")
+                    return done(caption, "ai", "local_ai", "Local AI")
                 if attempt == 1:
                     notes.append(f"Local AI answer not usable ({why[:60]})")
     note = " · ".join(notes) or "no step made a valid caption"

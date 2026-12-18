@@ -165,7 +165,9 @@ class CaptionSettings:
     local_ai_on: bool = False              # step 4 (offline model)
     deepseek_key: str = ""
     deepseek_model: str = "deepseek-flash"
-    external_key: str = ""                 # External API (Clipro "Random API"): Test + balance only
+    external_key: str = ""                 # External API (Clipro "Random API"); v1.49.1: backup for step 2 DeepSeek
+    external_base_url: str = ""            # v1.49.1: optional OpenAI-compatible base URL for it (settings.ini only)
+    external_model: str = ""               # v1.49.1: model for that URL / OpenRouter ('' = default)
     gemini_wait: int = 3                   # minutes per try
     gemini_quality: int = 480              # upload copy height
     gemini_retries: int = 1
@@ -190,14 +192,15 @@ class CaptionSettings:
     @property
     def ai_ready(self) -> bool:
         """At least one AI step can run (DeepSeek with a key, Gemini web, Local AI)."""
-        return self.enabled and ((self.deepseek_on and bool(self.effective_deepseek_key)) or self.gemini_on
+        return self.enabled and ((self.deepseek_on and bool(self.effective_deepseek_key or self.external_key.strip()))
+                                 or self.gemini_on
                                  or self.local_ai_on)
 
     def ready_state(self) -> tuple[str, str]:
         """(pill text, kind) like Clipro's AI CAPTION pill: Ready / Off / Add DeepSeek key / Rules only."""
         if not self.enabled:
             return "Off", "muted"
-        if self.deepseek_on and not self.effective_deepseek_key:
+        if self.deepseek_on and not self.effective_deepseek_key and not self.external_key.strip():
             return "Add DeepSeek key", "warn"
         if not (self.deepseek_on or self.gemini_on or self.local_ai_on):
             return "Rules only", "warn"
@@ -305,13 +308,16 @@ def caption_value(name: str):
             return DEFAULT_CAPTION_LIMIT
     if name == "enabled":
         return _bool(_get("captions/ai_enabled", "true"))
+    if name in ("external_base_url", "external_model"):       # v1.49.1: no UI, settings.ini only
+        return str(_get(f"captions/{name}", "") or "").strip()
     raise KeyError(name)
 
 
 def set_caption_value(name: str, value) -> None:
     keys = {"wait": "captions/gemini_wait", "quality": "captions/gemini_quality", "retries": "captions/gemini_retries",
             "deepseek_model": "captions/deepseek_model", "local_ai_dir": "captions/local_ai_dir",
-            "prompt": "captions/prompt", "limit": "captions/limit", "enabled": "captions/ai_enabled"}
+            "prompt": "captions/prompt", "limit": "captions/limit", "enabled": "captions/ai_enabled",
+            "external_base_url": "captions/external_base_url", "external_model": "captions/external_model"}
     if name == "limit":
         value = max(40, min(2200, int(value)))
     elif name == "enabled":
@@ -332,6 +338,8 @@ def caption_settings() -> CaptionSettings:
         deepseek_key=secret("deepseek"),
         deepseek_model=caption_value("deepseek_model"),
         external_key=secret("external"),
+        external_base_url=caption_value("external_base_url"),
+        external_model=caption_value("external_model"),
         gemini_wait=caption_value("wait"),
         gemini_quality=caption_value("quality"),
         gemini_retries=caption_value("retries"),

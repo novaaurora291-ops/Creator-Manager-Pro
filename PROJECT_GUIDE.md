@@ -517,7 +517,8 @@ Services (Qt-free unless noted):
   External API, v1.44 key).
 - `app/services/caption_rules.py` (ported Clipro Layer 1 + Layer 2 prompt/parser), `app/services/captions.py`
   (v1.49.0 `make_caption(raw, settings, video=, cancel=)`: Clipro pipeline 1 Original rules -> 2 DeepSeek (retry,
-  CTA strip) -> 3 Gemini web (video; DeepSeek format repair) -> 4 Local AI -> cleaned original; `original_caption`,
+  CTA strip; v1.49.1 backup "2b" = same rewrite via the External API key `call_external` when DeepSeek fails) ->
+  3 Gemini web (video; DeepSeek / External format repair) -> 4 Local AI -> cleaned original; `original_caption`,
   `clean_original`, legacy `call_ai`).
 - v1.49.0 `app/services/gemini_caption.py` (Gemini web caption of a video file in CMP's own Chrome profile from
   `gemini_web`, Clipro selectors / markers / reply wait; account check + avatar; logout), `app/services/local_ai.py`

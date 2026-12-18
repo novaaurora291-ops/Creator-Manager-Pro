@@ -5,6 +5,20 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.49.1] - 2026-12-18 - External API key is a backup for DeepSeek captions
+### Changed
+- **Captions: the External API key is now a real backup for step 2 (DeepSeek).** When DeepSeek fails (no key, an
+  error, no balance, a timeout), the same caption rewrite runs with the External API key before Gemini. It works with
+  an OpenRouter key (sk-or-...) or a second DeepSeek key; an OpenAI-compatible address can be set in settings.ini
+  (`captions/external_base_url`, `captions/external_model`). If both fail, Gemini and Local AI run as before.
+- The caption result now records which provider wrote it ("caption by DeepSeek", "caption by External API
+  (OpenRouter)", "caption by Gemini" ...) together with why an earlier step failed. Keys are never shown or logged.
+- Settings > Download > Caption: step 2 shows "backup: External API" when that key is saved; the Ready pill no longer
+  asks for a DeepSeek key when the External API key is there.
+### Note
+- In Clipro this row's optional plugin is a 2Captcha (captcha solver) key; such a key cannot write captions, so with
+  it the backup just fails and Gemini runs.
+
 ## [1.49.0] - 2026-12-18 - Download tab redesign + Clipro caption pipeline
 ### Added
 - **Settings > Download redesign** (owner-approved mockup mock_1): Clipro-style cards with line icons in rounded

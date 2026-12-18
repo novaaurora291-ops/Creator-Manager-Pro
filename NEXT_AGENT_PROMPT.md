@@ -5,7 +5,39 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-18 · **Version:** 1.49.0 · **Branch:** `main`
+**Last updated:** 2026-12-18 · **Version:** 1.49.1 · **Branch:** `main`
+
+## LAST CHANGE - v1.49.1 External API key = real BACKUP for DeepSeek in the caption pipeline (2026-12-18 PKT)
+- Owner-approved. `app/services/captions.py`: step 2 now has a backup. When DeepSeek **fails** (no DeepSeek key,
+  `CaptionAIError` = HTTP error incl. 402 no balance / 401 / 5xx, network error / timeout, or any exception) and the
+  External API key is saved, the SAME rewrite (`_deepseek_step`: strict fit, one retry with the error, CTA strip,
+  language check) runs through `call_external(settings, system, user, used)` before Gemini. Route gets `2b`
+  ("1>2>2b>3"), `CaptionResult.layer = "external"`. DeepSeek "UNCLEAR" / unusable answer is NOT a failure (straight
+  to Gemini, as before). DeepSeek step switched off = no External either. The Gemini wrong-format repair
+  (`_repair_with_deepseek(..., ai, external)`) also falls back to the External API.
+- `call_external` routing (no plugin, no SDK, urllib): `captions/external_base_url` set (settings.ini only, no UI) ->
+  that OpenAI-compatible `/chat/completions` with `captions/external_model`; key `sk-or-...` -> OpenRouter
+  (`OPENROUTER_URL`, model `OPENROUTER_MODEL` = `deepseek/deepseek-chat` unless `external_model`); any other key ->
+  DeepSeek's endpoint with the DeepSeek model (a 2nd DeepSeek key), then OpenRouter on 401/403 only (same order as
+  `api_balance.fetch_balance(..., "auto")`).
+- Provider recorded: `CaptionResult.note` (-> `JobResult.caption_note`) now starts with "caption by DeepSeek" /
+  "caption by External API (OpenRouter|DeepSeek|OpenAI-compatible)" / "caption by Gemini" / "caption by Local AI",
+  followed by the earlier failures ("DeepSeek failed: HTTP 402 (insufficient balance)"); plus one INFO line on logger
+  `cmp.captions`. Keys never in notes, errors or logs.
+- What "External API" is in Clipro (read-only D:\clipro_v1.3_final): the "Random API" row (`ai/random_api_key`),
+  "UI only, pipeline does not use it". Its Test goes through the optional plugin `plugins/ext_helper.py` = **2Captcha**
+  (reCAPTCHA solver for the Gemini browser login, api.2captcha.com) when present, else the DeepSeek / OpenRouter
+  balance check. A 2Captcha key cannot write captions: with one saved, the backup simply fails ("External API failed:
+  HTTP 401 ...") and Gemini runs as before. CMP's External row was already DeepSeek / OpenRouter (balance "auto").
+- Settings: `CaptionSettings.external_base_url / external_model` (+ `caption_value` / `set_caption_value` keys);
+  `ready_state()` / `ai_ready` count the External key as a step-2 key (no "Add DeepSeek key" warning when it is saved).
+- Caption card: step 2 sub line shows the backup subtly when the External key is saved ("≈Rs 0.04 · backup: External
+  API"; narrow step -> "≈Rs 0.04 · + External" / "+ External", full text in the step tooltip); External key field
+  tooltip says it is the step-2 backup; saving it refreshes the pill + sub line (`StepBox.set_backup`, `_fit_sub`).
+- Tests: `tests/test_v161_v1491.py` (15: fake callers + fake urlopen; DeepSeek fail -> External ok, both fail ->
+  Gemini -> Local AI, UNCLEAR not a failure, no key, routing sk-or / auto 401 / custom base URL, timeout, repair,
+  settings + Ready, card sub line). Sandbox screenshots `/workspace/work/cmp1491/shots/`.
+- Not checked (needs the owner's keys): a real DeepSeek failure + real OpenRouter / 2nd DeepSeek key answer.
 
 ## LAST CHANGE - v1.49.0 Settings > Download redesign (mock_1) + Clipro caption pipeline / Caption card (2026-12-18 PKT)
 - Owner-approved mockup `C:\Users\Public\cmp_v149_mockups\mock_1.png` (sandbox `/workspace/work/mock_v149/mock_1.png`);
@@ -62,7 +94,7 @@
   eye toggle, Test = `api_balance.test_deepseek_key` / balance, balance button = `api_balance.fetch_balance`, all on
   threads; first show fetches the balance only when a key exists); Gemini row `account_box` (avatar, name, e-mail,
   Connected, Refresh = `gemini_caption.check_account`, Logout) or `signed_out` (Not logged in + Login + Refresh).
-  External API is Test + balance only, like Clipro (the pipeline does not use it - owner to decide).
+  External API is Test + balance only, like Clipro (the pipeline does not use it - owner to decide). [v1.49.1: now the DeepSeek backup]
 - `app/services/api_balance.py`: Clipro core/api_balance.py + test_deepseek_key on urllib (DeepSeek /user/balance,
   /models; OpenRouter /api/v1/credits; auto = DeepSeek then OpenRouter; keys never in errors).
 - Real checks 2026-12-18 (PC, temp CMP_DATA_DIR, `C:\Users\Public\cmp_v149_work\real149.py`, `login149.py`): defaults

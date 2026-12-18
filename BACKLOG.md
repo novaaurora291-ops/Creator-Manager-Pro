@@ -28,6 +28,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       override card removed from the UI (see CHANGELOG 1.49.0).
 - [x] [P1] [captions] v1.49.0 Clipro caption pipeline 1 Original -> 2 DeepSeek -> 3 Gemini (video) -> 4 Local AI with
       switches, DeepSeek / External API keys (Test + balance), Gemini login row, Advanced + Local AI dropdowns.
+- [x] [P1] [captions] v1.49.1 External API key = backup for DeepSeek (step 2): DeepSeek fails -> same rewrite via
+      the External key (OpenRouter / 2nd DeepSeek key / settings.ini OpenAI-compatible URL) -> then Gemini; provider
+      recorded in the caption note; "backup: External API" on step 2.
+- [ ] [P2] [captions] owner to verify with real keys: DeepSeek 402 / no balance -> External API caption; decide if
+      `captions/external_base_url` / model need UI (now settings.ini only) and whether Clipro's 2Captcha plugin
+      should be ported for the Gemini login (not done).
 - [ ] [P1] [captions] Owner: add the DeepSeek key, Test it, log in to Gemini (Caption > Login, then Refresh) and check
       real AI captions after a download (only the no-key path was verified by the agent).
 - [ ] [P2] [captions] Local AI model download (Hugging Face GGUF, SHA-256, pause / resume) + CUDA engine + Whisper

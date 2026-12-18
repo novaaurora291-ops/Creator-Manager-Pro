@@ -335,6 +335,30 @@ class StepBox(QFrame):
         self.setProperty("off", not self.switch.isChecked())
         self.switch.toggled.connect(self._toggled)
 
+    def set_backup(self, name: str, cost: str) -> None:
+        """v1.49.1: step 2 shows its backup subtly in the sub line ("≈Rs 0.04 · backup: External API"); a narrow
+        step gets the longest shorter form that fits (full text in the step tooltip)."""
+        self._backup, self._cost = name, cost
+        self.setProperty("backup", bool(name))
+        self._fit_sub()
+
+    def _fit_sub(self) -> None:
+        name, cost = getattr(self, "_backup", ""), getattr(self, "_cost", None)
+        if cost is None:
+            return
+        if not name:
+            self.sub.setText(cost)
+            return
+        short = name.split()[0]
+        options = (f"{cost} · backup: {name}", f"{cost} · + {short}", f"backup: {name}", f"+ {short}")
+        room = self.sub.width() if self.sub.width() > 10 else 10_000
+        metrics = self.sub.fontMetrics()
+        self.sub.setText(next((t for t in options if metrics.horizontalAdvance(t) <= room), options[-1]))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt name
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self, self._fit_sub)   # after the layout gave the sub label its new width
+
     def _toggled(self, on: bool) -> None:
         ds.set_step_enabled(self.step, bool(on))
         self.setProperty("off", not on)
@@ -645,8 +669,10 @@ class CaptionCard(QFrame):
         self.deepseek_field = KeyField("deepseek", "DeepSeek API key (sk-...)", "deepseek")
         self.deepseek_field.changed = self.refresh_ready
         self.external_field = KeyField("external", "External API key", "auto")
-        self.external_field.setToolTip("External API key: Test checks it by reading its balance (DeepSeek or "
-                                       "OpenRouter). The caption pipeline does not use it (as in Clipro).")
+        self.external_field.changed = self.refresh_ready
+        self.external_field.setToolTip("External API key (DeepSeek or OpenRouter key): backup for step 2. When "
+                                       "DeepSeek fails (no key, error, no balance, timeout) the same rewrite runs "
+                                       "through this key before Gemini. Test checks it by reading its balance.")
         accounts.addWidget(self._row_label("bot", "DeepSeek Key"), 0, 0)
         accounts.addWidget(self.deepseek_field, 0, 1)
         accounts.addWidget(self._row_label("lock", "External Api"), 1, 0)
@@ -810,6 +836,12 @@ class CaptionCard(QFrame):
         settings = ds.caption_settings()
         text, kind = settings.ready_state()
         set_pill(self.ready_pill, text, kind)
+        backup = bool(settings.external_key.strip())          # v1.49.1: External API = DeepSeek backup
+        step = self.steps["deepseek"]
+        step.set_backup("External API" if backup else "", self.STEP_SPECS[1][2])
+        step.setToolTip("Step 2: the DeepSeek API rewrites a messy / long caption in the same language."
+                        + ("\nBackup: when DeepSeek fails (no key, error, no balance, timeout) the External API key "
+                           "does the same rewrite before Gemini." if backup else ""))
 
     def _local_status(self, status) -> None:
         dot = {"ready": "#3E8E1C", "not_installed": "#9A9A92", "unsupported": "#C0392B",
