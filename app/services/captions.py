@@ -1,19 +1,27 @@
-"""Caption pipeline for downloaded videos (v1.44.0), ported from Clipro's caption workflow. Qt-free.
+"""Caption pipeline for downloaded videos. Qt-free.
 
-    original caption (video metadata)  ->  Layer 1 rules (``caption_rules.layer1_rule_based``)
-                                         ->  Layer 2 AI rewrite (Gemini / DeepSeek / any OpenAI-compatible API)
-                                         ->  fallback: the original caption, cleaned (no key, AI off or AI failed)
+v1.49.0: Clipro's 4-step pipeline (``modules/caption_layers.run_pipeline``, read-only clones E: / D:), steps switched
+on / off in Settings > Download > Caption > PIPELINE FLOW and run IN ORDER with fallback:
 
-Like Clipro, a clean caption is finished by the rules alone (no API call, no cost); the AI only rewrites captions
-the rules could not turn into ``Title emoji | #tag1 #tag2 #tag3``. The result is saved by the download job as
+    1 Original   rules on the creator's caption (``caption_rules.layer1_rule_based``)          free, no API
+    2 DeepSeek   DeepSeek API rewrites a messy caption (strict format, one retry with the error)  DeepSeek key
+    3 Gemini     Gemini web watches the downloaded video (``app.services.gemini_caption``)     Gemini login
+    4 Local AI   offline vision model on the GPU (``app.services.local_ai``)                   installed model
+    fallback     the original caption, cleaned (CMP keeps v1.44's fallback; Clipro used the Video ID)
+
+Like Clipro: a clean caption is finished by step 1 alone; an empty / emoji-only / call-to-action caption skips
+DeepSeek and goes straight to Gemini; DeepSeek "UNCLEAR" or an invalid answer goes on to Gemini; a Gemini answer in
+the wrong format is re-written by DeepSeek (text only) before giving up; every answer passes the strict
+``Title emoji | #a #b #c`` check (``caption_rules.fit_model_answer``). The result is saved by the download job as
 ``<video>.txt`` next to the file and in the database (``videos.caption_text``).
 
-The API key is sent only in the request header and never appears in errors or logs.
+Keys are sent only in request headers and never appear in errors, notes or logs.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -33,6 +41,8 @@ class CaptionResult:
     source: str              # "rules" | "ai" | "original" | "none"
     original: str = ""
     note: str = ""           # why the AI was skipped / failed (short, no secrets)
+    layer: str = ""          # v1.49.0: "original" | "deepseek" | "gemini" | "local_ai" | "" (fallback)
+    route: str = ""          # v1.49.0: steps that ran, e.g. "1>2>3"
 
 
 # ---------------------------------------------------------------- original caption from metadata
@@ -133,41 +143,258 @@ def call_ai(settings, system: str, user: str) -> str:
         raise CaptionAIError("the model returned no text") from None
 
 
-# ---------------------------------------------------------------- pipeline
-def make_caption(raw: str, settings, ai=None) -> CaptionResult:
-    """Original caption -> final caption. ``ai(settings, system, user) -> str`` overrides the HTTP call (tests).
-    Never raises."""
-    raw = (raw or "").strip()
-    if not raw:
-        return CaptionResult("", "none", "", "the platform gave no caption")
-    limit = int(getattr(settings, "limit", rules_limit()) or rules_limit())
+# ---------------------------------------------------------------- v1.49.0 steps
+DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+GEMINI_WEB_PROMPT = """Watch this video carefully (visuals, on-screen text and speech) and write ONE social media
+caption line for it, in exactly this format:
+Catchy Title EMOJI EMOJI | {tag_format}
+
+Rules:
+- Title: short and catchy (about 3-9 words), what actually happens in the video. Do not invent facts.
+- No questions, no follow/like/subscribe/comment, no "link in bio", no prices, no @mentions, no hashtags in the title.
+- 1 or 2 emojis (required) right after the title, then " | ", then EXACTLY {n_tags} relevant hashtag(s) (topic first; never generic tags like #fyp #foryou #viral #trending #reels #explore).
+- Language of title and hashtags: {lang}
+- Whole line max {limit} characters. If too long, shorten the title, never drop hashtags."""
+REPAIR_NOTE = ("The text above is a short description of the VIDEO written by another AI that watched it "
+               "(it may lack emojis or '#'). Use only what it says (do not invent). Write the caption line in the "
+               "same language as that description. Never answer UNCLEAR here.")
+
+
+def call_deepseek(settings, system: str, user: str) -> str:
+    """One DeepSeek chat request with the Caption card's DeepSeek key + model. Raises CaptionAIError."""
+    key = (getattr(settings, "effective_deepseek_key", "") or "").strip()
+    if not key:
+        raise CaptionAIError("no API key")
+    body = {"model": getattr(settings, "deepseek_model", "") or "deepseek-flash", "temperature": 0.6,
+            "max_tokens": 200, "stream": False, "thinking": {"type": "disabled"},
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    payload = _post(DEEPSEEK_URL, body, {"Authorization": f"Bearer {key}"})
     try:
-        layer1 = rules.layer1_rule_based(raw, limit)
-    except Exception:  # noqa: BLE001 - a rule bug must not lose the caption
-        layer1 = rules.Layer1Result("next", reason="rules failed")
-    if layer1.ok:
-        return CaptionResult(layer1.caption, "rules", raw)
-    note = ""
-    if getattr(settings, "ai_ready", False):
+        return str(payload["choices"][0]["message"].get("content") or "").strip()
+    except (KeyError, IndexError, TypeError):
+        raise CaptionAIError("the model returned no text") from None
+
+
+def lang_mismatch(title: str, caption: str) -> str:
+    """Clipro: the title's language differs from the caption's (both clearly known) -> reason, else ''."""
+    if rules.FORCE_LANG:
+        return ""
+    want, got = rules.detect_language(caption), rules.detect_language(title)
+    if rules.main_script(title) and rules.main_script(caption) and rules.main_script(title) != rules.main_script(caption):
+        return f"script changed ({rules.main_script(caption)} -> {rules.main_script(title)})"
+    concrete = set(rules._WORDS) - {"Roman Urdu/Hindi (Latin letters)"}
+    if want in concrete and got in concrete and want != got and len(title.split()) >= 3:
+        words = re.findall(r"(?<![0-9])[a-zà-ÿçğışöüß']+", rules.strip_emojis(title).lower())
+        if sum(1 for w in words if w in rules._WORDS[got]) >= 2 and sum(1 for w in words if w in rules._WORDS[want]) == 0:
+            return f"wrong language ({want} expected, got {got})"
+    return ""
+
+
+def strip_cta_question(title: str) -> str:
+    text = rules.INLINE_CTA_RE.sub(" ", title)
+    parts = [p for p in re.split(r"(?<=[.!?¿？])\s+", text) if p.strip()]
+    keep = [p for p in parts if not (rules._is_question(p) or rules.JUNK_RE.search(p))]
+    text = " ".join(keep) if keep else re.sub(r"[¿?？]", "", text)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
+def _deepseek_step(raw: str, settings, limit: int, ai) -> tuple[str, str]:
+    """Clipro layer 2: (caption, '') or ('', why) with why = 'UNCLEAR' / invalid reason. Raises CaptionAIError."""
+    system, user = rules.build_prompt(raw, limit, getattr(settings, "prompt", ""))
+    answer = ai(settings, system, user)
+    if rules.is_unclear(answer):
+        return "", "UNCLEAR"
+    caption, why = rules.fit_model_answer(answer, raw, limit, allow_cut=False)
+    if caption and lang_mismatch(rules.split_caption(caption)[0], raw):
+        caption, why = "", lang_mismatch(rules.split_caption(caption)[0], raw)
+    if caption:
+        return caption, ""
+    lang = rules.FORCE_LANG or rules.detect_language(raw)          # one retry, telling the model its mistake
+    fix = (f"\n\nYour previous answer was: {answer}\nIt is wrong: {why}. Rules: a meaningful statement title (no "
+           f"question, no call to action), 1-2 emojis, ' | ', EXACTLY {rules.N_TAGS} relevant hashtag(s), max {limit} "
+           "characters (shorten the title, never drop hashtags). No generic hashtags (#fyp #viral #trending #foryou "
+           f"#reels). Language: {lang}. Same format.")
+    answer = ai(settings, system, user + fix)
+    if rules.is_unclear(answer):
+        return "", "UNCLEAR"
+    caption, why2 = rules.fit_model_answer(answer, raw, limit)
+    if caption and lang_mismatch(rules.split_caption(caption)[0], raw):
+        caption, why2 = "", lang_mismatch(rules.split_caption(caption)[0], raw)
+    if not caption:          # last try: the tool removes the call to action / question itself
+        title, emojis, tags, _followed = rules.parse_model_line(answer)
+        caption, _why = rules.fit_model_answer(f"{strip_cta_question(title)} {''.join(emojis)} | {' '.join(tags)}",
+                                               raw, limit)
+    return (caption, "") if caption else ("", why2 or why)
+
+
+def gemini_prompt(limit: int, extra: str = "") -> str:
+    prompt = GEMINI_WEB_PROMPT.format(limit=limit, n_tags=rules.N_TAGS, tag_format=rules._tag_format(rules.N_TAGS),
+                                      lang="the main language spoken or written in the video (English if there is none)")
+    extra = (extra or "").strip()
+    if extra:
+        prompt += "\n- Extra user instructions (the rules above still win): " + extra
+    return prompt
+
+
+def _repair_with_deepseek(raw_answer: str, raw: str, settings, limit: int, ai) -> str:
+    """Clipro repair_gemini_with_deepseek: Gemini understood the video but the format is wrong."""
+    if not (getattr(settings, "deepseek_on", False) and getattr(settings, "effective_deepseek_key", "")):
+        return ""
+    if not raw_answer or rules.is_service_error(raw_answer) or not rules.has_letters(raw_answer):
+        return ""
+    source = rules.strip_markers(raw_answer)
+    tags = rules.pick_tags(rules.extract_hashtags(raw or ""))
+    if tags:
+        source += "\n" + " ".join(tags)
+    try:
+        system, user = rules.build_prompt(source, limit, getattr(settings, "prompt", ""))
+        answer = ai(settings, system, user + "\n\n" + REPAIR_NOTE)
+    except Exception:  # noqa: BLE001
+        return ""
+    if rules.is_unclear(answer):
+        return ""
+    caption, _why = rules.fit_model_answer(answer, source, limit)
+    return caption
+
+
+def _local_prompt(raw: str) -> str:
+    from app.services.local_ai import LOCAL_PROMPT
+
+    plain = rules.strip_tags(raw or "")
+    lang = ("Write it in the language of this text (language only, not its content): " + plain[:200]
+            if rules.has_letters(plain) else "Write it in English")
+    return LOCAL_PROMPT.format(n=rules.N_TAGS, lang=lang)
+
+
+# ---------------------------------------------------------------- pipeline
+def _setting(settings, name: str, default):
+    return getattr(settings, name, default) if settings is not None else default
+
+
+def make_caption(raw: str, settings, ai=None, video: str = "", cancel=None, gemini=None, local=None,
+                 log=None) -> CaptionResult:
+    """Original caption (+ the downloaded ``video``) -> final caption. Never raises.
+
+    ``ai(settings, system, user) -> str`` replaces the DeepSeek call, ``gemini(video, prompt, settings, cancel) ->
+    str`` the Gemini web step and ``local(video, prompt, settings, cancel) -> str`` the Local AI step (tests)."""
+    raw = (raw or "").strip()
+    has_video = bool(video) and os.path.isfile(video)
+    limit = int(_setting(settings, "limit", rules_limit()) or rules_limit())
+    enabled = bool(_setting(settings, "enabled", False))
+    stopped = (lambda: bool(cancel())) if callable(cancel) else (lambda: False)
+    notes: list[str] = []
+    route: list[str] = []
+
+    def done(text, source, layer):
+        return CaptionResult(text, source, raw, "", layer, ">".join(route))
+
+    if not raw and not (enabled and has_video):
+        return CaptionResult("", "none", "", "the platform gave no caption")
+    # ---- 1 Original (rules)
+    status = "next" if raw else "empty"
+    if raw and _setting(settings, "original_on", True):
+        route.append("1")
         try:
-            system, user = rules.build_prompt(raw, limit, getattr(settings, "prompt", ""))
-            answer = (ai or call_ai)(settings, system, user)
-            if rules.is_unclear(answer):
-                note = "AI: caption unclear"
-            else:
+            layer1 = rules.layer1_rule_based(raw, limit)
+        except Exception:  # noqa: BLE001 - a rule bug must not lose the caption
+            layer1 = rules.Layer1Result("next", reason="rules failed")
+        if layer1.ok:
+            return done(layer1.caption, "rules", "original")
+        status = layer1.status
+    if not enabled:
+        return CaptionResult(clean_original(raw), "original" if raw else "none", raw, "AI captions are off", "",
+                             ">".join(route))
+    # ---- 2 DeepSeek
+    go_gemini = status != "next"
+    if status == "next":
+        if not _setting(settings, "deepseek_on", True):
+            notes.append("DeepSeek off")
+        elif not (getattr(settings, "effective_deepseek_key", "") or ai is not None):
+            notes.append("DeepSeek: no API key")
+        else:
+            route.append("2")
+            try:
+                caption, why = _deepseek_step(raw, settings, limit, ai or call_deepseek)
+                if caption:
+                    return done(caption, "ai", "deepseek")
+                notes.append("DeepSeek: caption unclear" if why == "UNCLEAR" else f"DeepSeek answer not usable ({why})")
+            except CaptionAIError as error:
+                notes.append(f"DeepSeek failed: {error}")
+            except Exception as error:  # noqa: BLE001
+                notes.append(f"DeepSeek failed: {type(error).__name__}")
+        go_gemini = True
+    # ---- 3 Gemini (web, watches the video)
+    if go_gemini and not stopped():
+        if not _setting(settings, "gemini_on", True):
+            notes.append("Gemini off")
+        elif not has_video:
+            notes.append("Gemini: no video file")
+        else:
+            route.append("3")
+            tries = 1 + max(0, int(_setting(settings, "gemini_retries", 1)))
+            prompt = gemini_prompt(limit, _setting(settings, "prompt", ""))
+            for attempt in range(tries):
+                if stopped():
+                    break
+                try:
+                    answer = (gemini or _gemini_default)(video, prompt, settings, stopped, log)
+                except Exception as error:  # noqa: BLE001
+                    kind = type(error).__name__
+                    if kind == "LoginRequired":
+                        notes.append("Gemini: not logged in")
+                        break
+                    if kind == "Cancelled":
+                        break
+                    if attempt == tries - 1:
+                        notes.append(f"Gemini failed: {str(error)[:80] or kind}")
+                    continue
                 caption, why = rules.fit_model_answer(answer, raw, limit)
                 if caption:
-                    return CaptionResult(caption, "ai", raw)
-                note = f"AI answer not usable ({why or 'format'})"
-        except CaptionAIError as error:
-            note = f"AI failed: {error}"
-        except Exception as error:  # noqa: BLE001
-            note = f"AI failed: {type(error).__name__}"
-    elif getattr(settings, "enabled", False):
-        note = "no API key - original caption used"
-    else:
-        note = "AI captions are off"
-    return CaptionResult(clean_original(raw), "original", raw, note)
+                    return done(caption, "ai", "gemini")
+                fixed = _repair_with_deepseek(answer, raw, settings, limit, ai or call_deepseek)
+                if fixed:
+                    return done(fixed, "ai", "gemini")
+                if attempt == tries - 1:
+                    notes.append(f"Gemini answer not usable ({why[:60]})")
+    # ---- 4 Local AI (offline)
+    if not stopped() and _setting(settings, "local_ai_on", False):
+        if not has_video:
+            notes.append("Local AI: no video file")
+        else:
+            route.append("4")
+            prompt = _local_prompt(raw)
+            extra = (_setting(settings, "prompt", "") or "").strip()
+            if extra:
+                prompt += "\n" + extra
+            for attempt in range(2):
+                try:
+                    answer = (local or _local_default)(video, prompt, settings, stopped)
+                except Exception as error:  # noqa: BLE001
+                    notes.append(f"Local AI: {str(error)[:80] or type(error).__name__}")
+                    break
+                caption, why = rules.fit_model_answer(answer, raw, limit)
+                if caption:
+                    return done(caption, "ai", "local_ai")
+                if attempt == 1:
+                    notes.append(f"Local AI answer not usable ({why[:60]})")
+    note = " · ".join(notes) or "no step made a valid caption"
+    if not raw:
+        return CaptionResult("", "none", "", "the platform gave no caption · " + note, "", ">".join(route))
+    return CaptionResult(clean_original(raw), "original", raw, note, "", ">".join(route))
+
+
+def _gemini_default(video: str, prompt: str, settings, cancel, log=None) -> str:
+    from app.services import gemini_caption
+
+    result = gemini_caption.caption_video(video, prompt, int(_setting(settings, "gemini_quality", 480)),
+                                          int(_setting(settings, "gemini_wait", 3)), cancel=cancel, log=log)
+    return result["caption"]
+
+
+def _local_default(video: str, prompt: str, settings, cancel) -> str:
+    from app.services import local_ai
+
+    return local_ai.caption_raw(_setting(settings, "local_ai_dir", ""), video, prompt, cancel)["raw"]
 
 
 def rules_limit() -> int:

@@ -1,7 +1,7 @@
 """v1.47.0 Scrape filter UI (owner-approved mockups mock_1 = Online mix popover, mock_3 = Settings > Scraping).
 
-- ``ScrapeFilterForm``: Top videos [N] | All videos, Max videos, Min views, Min likes, Max views, Sort Newest |
-  Most views, Type Shorts | Videos | Both. ``compact`` = the popover layout (two label/field pairs per row), else the
+- ``ScrapeFilterForm``: Top videos [N] | All videos, Max videos, Min views, Min likes, Sort Newest | Most views
+  (v1.49.0: Max views and Type Shorts | Videos | Both removed). ``compact`` = the popover layout (two label/field pairs per row), else the
   Settings layout (labels above the fields). Counts accept "10K", "1.5M"; empty / "∞" = no limit / off.
 - ``ScrapeFilterChip``: the "Scrape: Top 30 ▾" chip in the Online mix strip.
 - ``ScrapeFilterPopover``: Qt.Popup under the chip with the compact form + Apply / Save as default.
@@ -145,7 +145,7 @@ class ScrapeFilterForm(QWidget):
 
         self.fields: dict[str, QLineEdit] = {}
         specs = (("max_videos", "Max videos", "∞"), ("min_views", "Min views", "0"),
-                 ("min_likes", "Min likes", "0"), ("max_views", "Max views", "∞"))
+                 ("min_likes", "Min likes", "0"))    # v1.49.0: Max views removed
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         if compact:
@@ -187,11 +187,8 @@ class ScrapeFilterForm(QWidget):
 
         self.sort = Segment([(sf.SORT_NEWEST, "Newest"), (sf.SORT_VIEWS, "Most views")], sf.SORT_NEWEST,
                             height=38 if compact else 46)
-        self.kind = Segment([(sf.KIND_SHORTS, "Shorts"), (sf.KIND_VIDEOS, "Videos"), (sf.KIND_BOTH, "Both")],
-                            sf.KIND_BOTH, height=38 if compact else 46)
-        self.kind.setToolTip("YouTube: which channel tabs are read. TikTok / Instagram / Facebook list short videos only.")
         self.sort.setToolTip("Newest = profile order. Most views sorts the kept videos (Top N sorts those N).")
-        for caption, segment in (("Sort", self.sort), ("Type", self.kind)):
+        for caption, segment in (("Sort", self.sort),):     # v1.49.0: the Type row is gone
             segment.changed.connect(lambda _v: self.changed.emit())
             label = QLabel(caption + (":" if compact else ""))
             label.setObjectName("ScrapeRowLabel")
@@ -220,7 +217,6 @@ class ScrapeFilterForm(QWidget):
             value = getattr(flt, key)
             self.fields[key].setText(sf.format_limit(value, "") if value else "")
         self.sort.set_value(flt.sort)
-        self.kind.set_value(flt.kind)
         self._mode_changed()
 
     def filter(self) -> sf.ScrapeFilter:
@@ -228,10 +224,8 @@ class ScrapeFilterForm(QWidget):
         return sf.ScrapeFilter(mode=self.mode.mode, top_n=top,
                                max_videos=sf.parse_count(self.fields["max_videos"].text()),
                                min_views=sf.parse_count(self.fields["min_views"].text()),
-                               max_views=sf.parse_count(self.fields["max_views"].text()),
                                min_likes=sf.parse_count(self.fields["min_likes"].text()),
-                               sort=self.sort.value() or sf.SORT_NEWEST,
-                               kind=self.kind.value() or sf.KIND_BOTH).normalized()
+                               sort=self.sort.value() or sf.SORT_NEWEST).normalized()
 
 
 class ScrapeFilterChip(QPushButton):

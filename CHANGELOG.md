@@ -5,6 +5,32 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.49.0] - 2026-12-18 - Download tab redesign + Clipro caption pipeline
+### Added
+- **Settings > Download redesign** (owner-approved mockup mock_1): Clipro-style cards with line icons in rounded
+  tiles - "Video Selection & Filters" (Top videos N | All videos, Max videos after filtering, Min views, Min likes,
+  Resolution, Sort Newest | Most views), "Downloads" (master folder, folder structure, parallel 1-8, default 3) and
+  "Caption". Two columns on a wide window, one when narrow.
+- **Resolution** (Best / 1080p recommended / 720p): downloads take the best quality up to that height.
+- **Folder structure**: Asset \ Creator (as before), Creator only, or Asset only.
+- **Caption card ported from Clipro**: Open Gemini, Advanced ▾ (AI caption on/off, max length, DeepSeek model,
+  Gemini wait / upload quality / retry, custom prompt), Local AI ▾ (GPU, model, models folder, status); AI CAPTION
+  status pill (Ready / Off / Add DeepSeek key / Rules only); PIPELINE FLOW 1 Original → 2 DeepSeek → 3 Gemini →
+  4 Local AI with on/off switches; ACCOUNTS: DeepSeek key and External API key (masked, eye, Test, balance) and the
+  Gemini login (account name, e-mail, picture, Connected, Refresh, Logout - or Login).
+- **New caption pipeline** after each download, in order with fallback: the original caption cleaned by rules,
+  DeepSeek rewrite (one retry with the mistake), Gemini watching the downloaded video in CMP's own Chrome profile
+  (no API key), the offline Local AI model (when installed), else the original caption (cleaned). Every caption
+  is checked against the strict "Title emoji | #a #b #c" format.
+### Changed
+- The "Max views" field and the "Type Shorts / Videos / Both" option are removed (Settings and the Video Manager
+  scrape popover). Old saved filters still load (those values are ignored).
+- The yt-dlp version / "Update now" card is gone; yt-dlp still updates itself in the background at startup.
+- The Per-asset override card is gone; each asset's own scrape filter is always allowed.
+- The v1.44 single "AI provider + API key" captions are replaced by the pipeline (a saved DeepSeek key keeps working).
+### Not included yet
+- Local AI model download (several GB) - CMP uses a models folder that already has the model (e.g. Clipro's).
+
 ## [1.48.1] - 2026-12-18 - yt-dlp.exe engine, one Download settings tab, card volume, List View download states, Dashboard photos
 ### Added
 - Downloads and profile scraping now run through the standalone **yt-dlp.exe** (kept in CMP's tools folder, like

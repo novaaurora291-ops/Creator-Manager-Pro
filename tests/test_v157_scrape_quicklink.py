@@ -87,10 +87,10 @@ class FilterTests(unittest.TestCase):
     def test_unknown_counts_are_kept_and_limits(self):
         from app.services.scrape_filter import ScrapeFilter
 
-        flt = ScrapeFilter(min_views=1000, max_views=5000, min_likes=10)
+        flt = ScrapeFilter(min_views=1000, min_likes=10)    # v1.49.0: Max views removed
         self.assertTrue(flt.passes(None, None))          # unknown = kept (Clipro)
         self.assertFalse(flt.passes(999, None))
-        self.assertFalse(flt.passes(5001, None))
+        self.assertTrue(flt.passes(5_000_000, None))     # no upper limit any more
         self.assertFalse(flt.passes(2000, 9))
         self.assertTrue(flt.passes(2000, None))          # YouTube: no likes -> Min likes never drops
         self.assertTrue(flt.needs_lookup(None, 5))
@@ -116,20 +116,21 @@ class FilterTests(unittest.TestCase):
         self.assertEqual([v.title for v in all_match], ["t10", "t11", "t12"])          # first 3 matching
         most = ScrapeFilter(top_n=4, sort="views").apply(rows + [_vid(99, None)])
         self.assertEqual([v.title for v in most], ["t4", "t3", "t2", "t1"])
-        shorts = ScrapeFilter(top_n=3, kind="shorts").apply(rows)
-        self.assertEqual([v.title for v in shorts], ["t1", "t3", "t5"])
-        tiktok = [_vid(i, platform="tiktok") for i in range(3)]
-        self.assertEqual(len(ScrapeFilter(kind="videos").apply(tiktok)), 3)            # Type is YouTube only
+        mixed = ScrapeFilter(top_n=3).apply(rows)                                     # v1.49.0: no Type filter
+        self.assertEqual([v.title for v in mixed], ["t1", "t2", "t3"])
+        self.assertEqual(ScrapeFilter().kind, "both")
 
     def test_dict_roundtrip_summary_and_served_by(self):
         from app.services.scrape_filter import ALL, ScrapeFilter
 
-        flt = ScrapeFilter(mode=ALL, max_videos=200, min_views=10_000, kind="shorts", sort="views")
+        flt = ScrapeFilter(mode=ALL, max_videos=200, min_views=10_000, sort="views")
         self.assertEqual(ScrapeFilter.from_dict(flt.to_dict()), flt)
+        old = dict(flt.to_dict(), kind="shorts", max_views=5000)                     # v1.48 saved filter
+        self.assertEqual(ScrapeFilter.from_dict(old), flt)                            # old keys ignored
         self.assertEqual(ScrapeFilter.from_dict({"min_views": "10K", "top_n": "x"}).min_views, 10_000)
         self.assertEqual(ScrapeFilter.from_dict({"top_n": "x"}).top_n, 30)
         self.assertEqual(ScrapeFilter().summary(), "Top 30")
-        self.assertEqual(flt.summary(), "All · ≥10K views · max 200 · Shorts · most views")
+        self.assertEqual(flt.summary(), "All · ≥10K views · max 200 · most views")
         self.assertTrue(ScrapeFilter(top_n=30).served_by(30, False))
         self.assertFalse(ScrapeFilter(top_n=30).served_by(29, False))
         self.assertTrue(ScrapeFilter(mode=ALL).served_by(5, True))
@@ -147,8 +148,8 @@ class FilterSettingsTests(TempData):
         sf.set_asset_filter("Hair Asset", sf.ScrapeFilter(mode=sf.ALL, min_views=500))
         self.assertEqual(sf.filter_for_asset("hair  asset").mode, sf.ALL)          # name compare is loose
         sf.set_per_asset_enabled(False)
-        self.assertEqual(sf.filter_for_asset("Hair Asset").top_n, 50)               # override off -> default
-        sf.set_per_asset_enabled(True)
+        self.assertTrue(sf.per_asset_enabled())                                      # v1.49.0: always on
+        self.assertEqual(sf.filter_for_asset("Hair Asset").mode, sf.ALL)
         sf.set_asset_filter("Hair Asset", None)
         self.assertEqual(sf.filter_for_asset("Hair Asset").mode, sf.TOP)
 
@@ -244,15 +245,17 @@ class ListingTests(TempData):
         rows = list(ov._youtube_walk(FakeYDL({}), home))
         self.assertEqual([tab for tab, _entry in rows], ["video", "video", "short", "short", "live"])
 
-    def test_youtube_type_shorts_reads_the_shorts_tab(self):
+    def test_old_saved_type_shorts_is_ignored(self):
         from app.services import online_videos as ov
         from app.services.scrape_filter import ScrapeFilter
 
+        FakeYDL.pages["https://www.youtube.com/@nasa/videos"] = {"entries": _yt_entries("V", 2)}
         FakeYDL.pages["https://www.youtube.com/@nasa/shorts"] = {"entries": _yt_entries("S", 4, shorts=True)}
-        videos, _ = ov.scrape_youtube("https://www.youtube.com/@nasa", "@nasa", ScrapeFilter(kind="shorts"),
-                                      ov._Stats(), ydl_class=FakeYDL)
-        self.assertEqual(FakeYDL.calls, ["https://www.youtube.com/@nasa/shorts"])
-        self.assertEqual({v.kind for v in videos}, {"short"})
+        flt = ScrapeFilter.from_dict({"kind": "shorts"})                  # v1.49.0: Type removed
+        videos, _ = ov.scrape_youtube("https://www.youtube.com/@nasa", "@nasa", flt, ov._Stats(), ydl_class=FakeYDL)
+        self.assertEqual(FakeYDL.calls[:2], ["https://www.youtube.com/@nasa/videos",
+                                             "https://www.youtube.com/@nasa/shorts"])
+        self.assertEqual({v.kind for v in videos}, {"video", "short"})
 
     def test_all_with_filter_stops_at_match_cap(self):
         from app.services import online_videos as ov
@@ -263,7 +266,7 @@ class ListingTests(TempData):
             entry["view_count"] = 5000 if index % 5 == 0 else 10
         FakeYDL.pages["https://www.youtube.com/@x/videos"] = {"entries": entries}
         stats = ov._Stats()
-        flt = ScrapeFilter(mode=ALL, max_videos=3, min_views=1000, kind="videos")
+        flt = ScrapeFilter(mode=ALL, max_videos=3, min_views=1000)
         listed, _ = ov.scrape_youtube("https://www.youtube.com/@x", "@x", flt, stats, ydl_class=FakeYDL)
         self.assertEqual(stats.matched, 3)
         self.assertEqual(len(listed), 11)                     # matches at 0, 5, 10 -> stop after the 11th listed
@@ -317,18 +320,18 @@ class ListingTests(TempData):
 
         FakeYDL.pages["https://www.youtube.com/@nasa/videos"] = {"entries": _yt_entries("V", 40, views=100)}
         target = ov.OnlineTarget("@nasa", "youtube", "https://www.youtube.com/@nasa")
-        videos_only = ScrapeFilter(kind="videos")
+        videos_only = ScrapeFilter()
         full = ov.scrape_creator(target, videos_only, full=True, ydl_class=FakeYDL)
         self.assertTrue(full.ok and full.complete and full.full)
         self.assertEqual(len(full.videos), 30)                              # shown = the Top 30 of the stored 40
         calls = len(FakeYDL.calls)
-        every = ov.scrape_creator(target, ScrapeFilter(mode=ALL, min_views=120, kind="videos"), ydl_class=FakeYDL)
+        every = ov.scrape_creator(target, ScrapeFilter(mode=ALL, min_views=120), ydl_class=FakeYDL)
         self.assertEqual(len(FakeYDL.calls), calls)                         # served from online_scrape.db
         self.assertEqual(every.source, "stored")
         self.assertEqual(len(every.videos), 20)
         from app.storage.online_store import online_store, target_key
 
-        runs = online_store().runs(target_key("youtube", target.url, "videos"))
+        runs = online_store().runs(target_key("youtube", target.url, "both"))
         self.assertEqual([(r["mode"], r["status"], r["complete"]) for r in runs], [("full", "done", 1)])
 
     def test_stop_keeps_what_was_found(self):
@@ -342,7 +345,7 @@ class ListingTests(TempData):
             seen.append(found)
 
         result = ov.scrape_creator(ov.OnlineTarget("@nasa", "youtube", "https://www.youtube.com/@nasa"),
-                                   ScrapeFilter(mode=ALL, kind="videos"), progress=progress,
+                                   ScrapeFilter(mode=ALL), progress=progress,
                                    cancel=lambda: len(seen) >= 5, ydl_class=FakeYDL)
         self.assertTrue(result.stopped)
         self.assertTrue(result.ok)
@@ -609,8 +612,7 @@ class SettingsScrapingTests(TempData):
         self.assertEqual((card.parallel_spin.text(), ds.parallel_downloads()), ("4", 4))
         filt = page.scrape_filter_card
         filt.form.fields["min_views"].setText("5K")
-        page.override_card.override_switch.click()
-        self.assertFalse(sf.per_asset_enabled())
+        self.assertFalse(hasattr(page, "override_card"))                     # v1.49.0: card removed, always on
         filt.save_button.click()
         self.assertEqual(sf.default_filter().min_views, 5000)
         self.assertEqual(filt.saved_label.text(), "Saved")

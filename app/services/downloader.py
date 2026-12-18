@@ -108,8 +108,21 @@ def _formats(platform: str, can_merge: bool) -> str:
     return "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
 
 
-def build_ydl_opts(platform: str, out_dir: str, progress_hook=None, logger=None) -> dict:
+def resolution_setting() -> str:
+    """v1.49.0 Settings > Download > Resolution: "best" | "1080" | "720" (default 1080). Never raises."""
+    try:
+        from app.services.download_settings import resolution
+
+        return resolution()
+    except Exception:  # noqa: BLE001 - no settings store (tests / scripts)
+        return "1080"
+
+
+def build_ydl_opts(platform: str, out_dir: str, progress_hook=None, logger=None, resolution: str | None = None) -> dict:
+    """``resolution`` "1080" / "720" -> yt-dlp format sort ``res:N`` first (the best format up to that height,
+    a smaller one only when nothing fits); "best" / None (= the saved setting) keeps the platform default."""
     ffmpeg = ffmpeg_path()
+    resolution = resolution_setting() if resolution is None else str(resolution)
     prefix = PREFIX.get(platform, "video")
     opts: dict = {
         "format": _formats(platform, bool(ffmpeg)),
@@ -150,6 +163,9 @@ def build_ydl_opts(platform: str, out_dir: str, progress_hook=None, logger=None)
             opts["impersonate"] = target
     elif platform in ("facebook", "instagram"):
         opts["http_headers"] = dict(DESKTOP_HEADERS)
+    if resolution in ("1080", "720"):              # v1.49.0
+        sort = [item for item in opts.get("format_sort", []) if not str(item).startswith("res")]
+        opts["format_sort"] = [f"res:{resolution}", *sort]
     if progress_hook is not None:
         opts["progress_hooks"] = [progress_hook]
     return opts

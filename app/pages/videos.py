@@ -1906,6 +1906,7 @@ class VideosPage(QWidget):
                          if old in from_online and new not in self._online_by_id and self.asset_name}
             identifiers = [identifier for identifier in converted if identifier not in self._online_by_id]
         master = download_settings.master_folder()
+        structure = download_settings.folder_structure()      # v1.49.0 Settings > Download > Folder structure
         self.download_queue.set_parallel(download_settings.parallel_downloads())
         assets: dict[str, str | None] = {}
         changes: dict[int, Video] = {}
@@ -1930,7 +1931,7 @@ class VideosPage(QWidget):
                 asset = assets[key]
             if asset is None:            # chooser cancelled: leave this creator's videos as they are
                 continue
-            folder = download_paths.creator_folder(master, asset, video.username)
+            folder = download_paths.creator_folder(master, asset, video.username, structure)
             self.download_queue.enqueue(DownloadJob(identifier, video.url, str(folder), video.username, asset))
             changes[identifier] = replace(video, download_status="Downloading")
             if video.saved_id is not None:

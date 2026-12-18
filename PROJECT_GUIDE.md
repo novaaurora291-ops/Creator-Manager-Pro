@@ -57,8 +57,11 @@ app/
     niche_fields.py         SubNicheSelector, AudioTypeSelector
     video_table.py, videos.py, video_details.py         Video table and details
     download_ui.py          v1.44.0 AssetChooserDialog, ActionToast (Undo), start_file_drag (QDrag local file URLs, Copy)
-    download_settings_ui.py v1.44.0 Settings cards "Downloads" (master folder, parallel) + "AI & Captions";
-                            v1.48.1 DownloadTabPanel (the whole Settings > Download tab) + YtDlpEngineCard
+    download_settings_ui.py v1.49.0 DownloadTabPanel (the whole Settings > Download tab, mock_1): VideoSelectionCard
+                            (Top N | All, Max videos, Min views / likes, Resolution, Sort), DownloadsSettingsCard
+                            (master folder, folder structure, parallel 1-8) + "Save changes"; two columns / one
+    caption_card_ui.py      v1.49.0 CaptionCard (Clipro Caption card port): pipeline steps with switches, KeyField
+                            (masked key, eye, Test, balance), Gemini login row, Advanced + Local AI dropdowns
     list_download.py        v1.48.1 ListDownloadCell: List View Download Status cell (bar / Queued / Downloaded /
                             Failed · Retry, Cancel menu) - mock_7
     profile_browser.py      ProfileBrowserPanel (v1.38.0): Creators centre-area browser card for Open Creator Page
@@ -509,14 +512,21 @@ Services (Qt-free unless noted):
 - `app/services/download_paths.py` - folder layout, `sanitize_name`, `move_to_uploaded` / `undo_move`, sidecar helpers.
 - `app/services/asset_folders.py` - `linked_asset_names`, `resolve_asset(handle, chooser)`, `asset_links()` (v1.45.0:
   every asset + linked handles for the Video Manager Asset filter).
-- `app/services/download_settings.py` - QSettings: master folder, parallel, creator->asset choice, caption settings,
-  DPAPI API key.
+- `app/services/download_settings.py` - QSettings: master folder, parallel, resolution (v1.49.0), folder structure
+  (v1.49.0), creator->asset choice, caption settings (pipeline steps, Advanced values), DPAPI keys (DeepSeek,
+  External API, v1.44 key).
 - `app/services/caption_rules.py` (ported Clipro Layer 1 + Layer 2 prompt/parser), `app/services/captions.py`
-  (`make_caption`, `original_caption`, `clean_original`, `call_ai` Gemini / OpenAI-compatible).
+  (v1.49.0 `make_caption(raw, settings, video=, cancel=)`: Clipro pipeline 1 Original rules -> 2 DeepSeek (retry,
+  CTA strip) -> 3 Gemini web (video; DeepSeek format repair) -> 4 Local AI -> cleaned original; `original_caption`,
+  `clean_original`, legacy `call_ai`).
+- v1.49.0 `app/services/gemini_caption.py` (Gemini web caption of a video file in CMP's own Chrome profile from
+  `gemini_web`, Clipro selectors / markers / reply wait; account check + avatar; logout), `app/services/local_ai.py`
+  (Clipro GPU check, model tiers, status, llama-server caption; no model download yet), `app/services/api_balance.py`
+  (DeepSeek / OpenRouter balance, DeepSeek key test; urllib).
 - `app/services/drag_files.py` - ported Clipro drag rules (`drag_targets`, `split_files`, `skip_message`).
 Page wiring: `VideosPage.enqueue_downloads / download_filtered / _download_finished / start_drag / mark_uploaded_many /
 undo_upload / move_due_uploads`; `ReelCard.set_progress / set_selected`, thumbnail `dragStarted` / `ctrlClicked`.
-Tests: `tests/test_v152_downloads.py`.
+Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeline / Caption card / Download tab).
 
 ## Video Manager Online mix (v1.46.0)
 - `app/services/online_videos.py` (Qt-free): `OnlineVideo`, `OnlineTarget` (`target_for(handle, creator)` via

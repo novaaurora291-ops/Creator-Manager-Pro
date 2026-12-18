@@ -2101,6 +2101,104 @@ QToolButton#VideoRowDownload {
 }
 QToolButton#VideoRowDownload:hover { background: #F0FFCC; border-color: #D3E7AE; }
 
+/* v1.49.0 Settings > Download redesign (mock_1): Clipro-style cards with line icons in rounded tiles, and the Caption
+   card ported from Clipro (app/widgets/download_settings_ui.py, app/widgets/caption_card_ui.py) */
+QFrame#DlCard { background: #FFFFFF; border: 1px solid #E5E5DE; border-radius: 16px; }
+QWidget#CapSectionRow { background: transparent; }
+QLabel#DlIconTile {
+    background: #F8F8F3; border: 1px solid #E4E4DC; border-radius: 12px;
+}
+QLabel#DlCardTitle { font-size: 20px; font-weight: 700; color: #171717; }
+QLabel#DlCardSub { font-size: 13px; color: #5F5F58; }
+QFrame#DlDivider { background: #EDEDE6; border: none; }
+QLabel#DlRowLabel { font-size: 13px; font-weight: 600; color: #1F1F1B; }
+QLabel#DlHint { font-size: 11px; color: #77776F; }
+QLineEdit#DlField {
+    background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 8px; padding: 0 12px; font-size: 13px;
+    selection-background-color: #D7FF59;
+}
+QLineEdit#DlField:focus { border-color: #B6D878; }
+QLineEdit#DlField:disabled { background: #F4F4EF; color: #9C9C94; border-color: #E6E6DF; }
+QComboBox#DlCombo {
+    background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 8px; padding: 0 12px; font-size: 13px;
+}
+QComboBox#DlCombo:hover, QComboBox#DlCombo:focus { border-color: #B6D878; }
+QPlainTextEdit#DlPrompt {
+    background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 8px; padding: 6px 8px; font-size: 12px;
+    selection-background-color: #D7FF59;
+}
+QPlainTextEdit#DlPrompt:focus { border-color: #B6D878; }
+QPushButton#DlButton {
+    background: #FFFFFF; color: #171717; border: 1px solid #DCDCD4; border-radius: 8px; padding: 0 14px;
+    font-size: 12px; font-weight: 600;
+}
+QPushButton#DlButton:hover { background: #F5F5F0; border-color: #C9C9C0; }
+QFrame#DlModeOption { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 12px; }
+QFrame#DlModeOption:hover { border-color: #C2E83E; }
+QFrame#DlModeOption[active="true"] { background: #D4F94E; border-color: #C2E83E; }
+QLabel#DlModeText { font-size: 15px; font-weight: 600; color: #171717; }
+QFrame#DlModeOption[active="true"] QLabel#DlModeText { font-weight: 700; }
+QLineEdit#DlModeField {
+    background: #FFFFFF; border: 1px solid #E1E1D9; border-radius: 8px; font-size: 14px; font-weight: 600;
+    selection-background-color: #D7FF59;
+}
+/* Caption card */
+QPushButton#CapHeaderButton {
+    background: #FFFFFF; color: #171717; border: 1px solid #DCDCD4; border-radius: 9px;
+    padding: 0 30px 0 10px; font-size: 12px; font-weight: 700; text-align: left;
+}
+QPushButton#CapHeaderButton:hover, QPushButton#CapHeaderButton[open="true"] { background: #F4FDD6; border-color: #C9EE45; }
+QLabel#CapSection { font-size: 13px; font-weight: 800; color: #171717; letter-spacing: 0.5px; }
+QLabel#CapSectionNote { font-size: 12px; color: #6A6A62; }
+QLabel#CapPill { border-radius: 9px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+QLabel#CapPill[kind="ok"] { background: #EAF7DA; color: #3E6E1C; border: 1px solid #CFE9B3; }
+QLabel#CapPill[kind="warn"] { background: #FFF4D6; color: #8A6100; border: 1px solid #F1DFA6; }
+QLabel#CapPill[kind="bad"] { background: #FDE8E5; color: #B0392B; border: 1px solid #F4C7C0; }
+QLabel#CapPill[kind="muted"], QLabel#CapPill[kind="busy"] { background: #F1F1EC; color: #55554E; border: 1px solid #E0E0D8; }
+QFrame#CapStep { background: #FAFAF6; border: 1px solid #E1E1D9; border-radius: 10px; }
+QFrame#CapStep[off="true"] { background: #F4F4F0; }
+QLabel#CapStepNum { background: #171717; color: #D4F94E; border-radius: 12px; font-size: 12px; font-weight: 800; }
+QFrame#CapStep[off="true"] QLabel#CapStepNum { background: #BDBDB5; color: #FFFFFF; }
+QLabel#CapStepTitle { font-size: 13px; font-weight: 700; color: #171717; }
+QLabel#CapStepSub { font-size: 11px; color: #6A6A62; }
+QFrame#CapStep[off="true"] QLabel#CapStepTitle { color: #8A8A82; }
+QLabel#CapArrow { font-size: 15px; color: #3A3A35; }
+QFrame#CapKeyField { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 9px; }
+QFrame#CapKeyField[focused="true"] { border-color: #B6D878; }
+QFrame#CapKeySep { background: #E4E4DC; border: none; }
+QLineEdit#CapKeyEdit {
+    background: transparent; border: none; padding: 0 2px; font-size: 13px; selection-background-color: #D7FF59;
+}
+QToolButton#CapEye { background: transparent; border: none; border-radius: 6px; }
+QToolButton#CapEye:hover { background: #F1F1EC; }
+QPushButton#CapTest {
+    background: #F4FDD6; color: #171717; border: 1px solid #C9EE45; border-radius: 7px; font-size: 12px; font-weight: 700;
+}
+QPushButton#CapTest:hover { background: #ECFBBE; }
+QPushButton#CapTest:disabled { color: #9A9A92; }
+QToolButton#CapBalance {
+    background: transparent; border: none; border-radius: 6px; font-size: 13px; font-weight: 700; color: #171717;
+}
+QToolButton#CapBalance:hover { background: #F1F1EC; }
+QToolButton#CapBalance[state="none"], QToolButton#CapBalance[state="busy"] { color: #8A8A82; }
+QToolButton#CapBalance[state="err"] { color: #C0392B; }
+QFrame#CapAccountBox { background: #F6FCE6; border: 1px solid #CFE9A8; border-radius: 10px; }
+QLabel#CapAcctName { font-size: 13px; font-weight: 700; color: #171717; }
+QLabel#CapAcctEmail { font-size: 12px; color: #5F5F58; }
+QLabel#CapConnected {
+    background: #D4F94E; color: #171717; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 700;
+}
+QFrame#CapSignedOut { background: #FAFAF6; border: 1px solid #E1E1D9; border-radius: 10px; }
+QPushButton#CapLoginButton {
+    background: #D4F94E; color: #171717; border: 1px solid #C2E83E; border-radius: 8px; padding: 0 16px;
+    font-size: 12px; font-weight: 700;
+}
+QPushButton#CapLoginButton:hover { background: #C7F23F; }
+QToolButton#CapIconButton { background: transparent; border: 1px solid transparent; border-radius: 7px; }
+QToolButton#CapIconButton:hover { background: #FFFFFF; border-color: #DCDCD4; }
+QFrame#CapPopup { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 14px; }
+QLabel#CapPopupTitle { font-size: 16px; font-weight: 700; color: #171717; }
+
 /* splash:start - v1.43.0 startup splash (app/splash.py applies this block itself; the card is painted in code) */
 QWidget#StartupSplash { background: transparent; }
 QWidget#StartupSplash QLabel { font-family: "Segoe UI"; }

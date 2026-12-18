@@ -177,15 +177,12 @@ class SettingsPage(QWidget):
         self.gemini_bar = GeminiBar()
         self.gemini_card = self.gemini_bar  # pre-1.9.0 name
         self.outer_layout.addWidget(self.gemini_bar)
-        # v1.44.0 real downloads + v1.48.1: ONE "Download" tab - Downloads (master folder, parallel downloads), yt-dlp
-        # engine (version + Update now), Per-asset override + Default scrape filter (from the removed v1.47 "Scraping"
-        # tab; its Cookies status card is gone - cookies stay in Platform Accounts) and AI & Captions
+        # v1.49.0 "Download" tab (mock_1): Video Selection & Filters, Downloads, Caption (Clipro card). The yt-dlp
+        # engine card and the Per-asset override card are gone from the UI (both behaviours stay in the backend).
         self.download_panel = DownloadTabPanel()
         self.downloads_card = self.download_panel.downloads_card
         self.captions_card = self.download_panel.captions_card
-        self.engine_card = self.download_panel.engine_card
         self.scrape_filter_card = self.download_panel.filter_card
-        self.override_card = self.download_panel.override_card
         self.outer_layout.addWidget(self.download_panel)
         self.outer_layout.addStretch(1)
         self.show_settings_tab("Platform Accounts")
@@ -215,8 +212,8 @@ class SettingsPage(QWidget):
             button.setChecked(label == "Platform Accounts")
             button.setEnabled(label in ACTIVE_TABS)
             button.setToolTip({"Platform Accounts": "Platform accounts, cookies and Gemini AI",
-                               "Download": "Master folder, parallel downloads, yt-dlp engine, default scrape filter, "
-                                           "per-asset override and AI captions"}.get(
+                               "Download": "Video selection & filters, downloads (folder, structure, parallel) and "
+                                           "the caption pipeline"}.get(
                 label, "Not included in this UI milestone"))
             if label in ACTIVE_TABS:
                 button.clicked.connect(lambda _checked=False, name=label: self.show_settings_tab(name))
@@ -228,8 +225,8 @@ class SettingsPage(QWidget):
         self.outer_layout.addWidget(self.tab_bar)
 
     def show_settings_tab(self, label: str) -> None:
-        """"Platform Accounts" (cookies + Gemini) or "Download" (v1.48.1: downloads, yt-dlp engine, scrape filter,
-        per-asset override, AI & Captions). The old "Scraping" name opens Download."""
+        """"Platform Accounts" (cookies + Gemini) or "Download" (v1.49.0: video selection & filters, downloads,
+        caption pipeline). The old "Scraping" name opens Download."""
         if label == "Scraping":
             label = "Download"
         label = label if label in ACTIVE_TABS else "Platform Accounts"

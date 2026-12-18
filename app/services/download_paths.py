@@ -51,9 +51,16 @@ def creator_folder_name(handle: str) -> str:
     return sanitize_name("@" + bare if bare else "", "Unknown creator")
 
 
-def creator_folder(master: str | Path, asset: str | None, handle: str) -> Path:
-    """<Master>\\<Asset>\\<@handle> (asset None / "" -> <Master>\\_Unassigned\\<@handle>)."""
+def creator_folder(master: str | Path, asset: str | None, handle: str, structure: str = "asset_creator") -> Path:
+    """<Master>\\<Asset>\\<@handle> (asset None / "" -> <Master>\\_Unassigned\\<@handle>).
+
+    v1.49.0 ``structure`` (Settings > Download > Folder structure): "asset_creator" (default, above), "creator"
+    (<Master>\\<@handle>) or "asset" (<Master>\\<Asset>, creators without an asset -> <Master>\\_Unassigned)."""
     asset_part = sanitize_name(asset, UNASSIGNED) if (asset or "").strip() else UNASSIGNED
+    if structure == "creator":
+        return Path(master) / creator_folder_name(handle)
+    if structure == "asset":
+        return Path(master) / asset_part
     return Path(master) / asset_part / creator_folder_name(handle)
 
 

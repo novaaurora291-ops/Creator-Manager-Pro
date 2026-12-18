@@ -7,8 +7,83 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-18 PKT
-**Version:** 1.48.1
+**Version:** 1.49.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.49.0 Settings > Download redesign (mock_1) + Clipro caption pipeline / Caption card (2026-12-18 PKT)
+- Owner-approved mockup `C:\Users\Public\cmp_v149_mockups\mock_1.png` (sandbox `/workspace/work/mock_v149/mock_1.png`);
+  the Captions card follows the owner's screenshot of Clipro's Caption card instead of the mockup's simpler one.
+- **Download tab** (`app/widgets/download_settings_ui.py`): `DownloadTabPanel` = `VideoSelectionCard` (`filter_card`,
+  also `page.scrape_filter_card`; Top N | All `ModeOption`s, Max videos (enabled with All only, "after filtering"),
+  Min views, Min likes, Resolution combo, Sort `Segment`), `DownloadsSettingsCard` (master folder + Browse, Folder
+  structure combo + path hint, `ParallelControl` 1-8 default 3) and `CaptionCard` (`captions_card`), "Save changes"
+  (`panel.save_button`, saves the filter; everything else saves at once). Two columns when design width >= 1100
+  (left: cards 1 + 2, right: Caption + Save), else one column. Cards: `QFrame#DlCard` + `icon_tile` (QLabel#DlIconTile,
+  black line icons; new icons thumbs-up / hd / sort / sitemap / wallet / flask / log-out / bot / cpu / ruler / message /
+  type). All styling in theme.qss block "v1.49.0" (`Dl*`, `Cap*`).
+- **Removed** (owner): Max views + Type (Shorts / Videos / Both) everywhere - `ScrapeFilter` has no `max_views` /
+  `kind` fields any more (`kind` is a read-only "both" property, `kind_ok` always True, `full_scan_of` = FULL_SCRAPE);
+  `from_dict` ignores the old saved keys; the Video Manager popover form (`scrape_filter_ui.ScrapeFilterForm`) has
+  no Max views / Type row. The yt-dlp engine card (background self-update in main.py unchanged, logged) and the
+  Per-asset override card (`scrape_filter.per_asset_enabled()` now always True) are gone from the UI;
+  `scrape_settings_ui.ScrapeDefaultsCard` / `PerAssetOverrideCard` remain as unused helpers.
+- **Resolution** (`download_settings.resolution()`, `downloads/resolution` best | 1080 | 720, default 1080):
+  `downloader.build_ydl_opts(..., resolution=None)` puts `res:N` first in `format_sort` (exe: `-S res:N,...`).
+  **Folder structure** (`downloads/structure` asset_creator | creator | asset): `download_paths.creator_folder(master,
+  asset, handle, structure)`; `VideosPage.enqueue_downloads` passes `download_settings.folder_structure()`.
+- **Caption pipeline** (`app/services/captions.py` `make_caption(raw, settings, ai=, video=, cancel=, gemini=, local=)`),
+  ported from Clipro `modules/caption_layers.run_pipeline` (read-only clones E: and D:\clipro_v1.3_final):
+  1 Original (`caption_rules.layer1_rule_based`) -> 2 DeepSeek (`call_deepseek`, `DEEPSEEK_URL`, thinking off, strict
+  fit, one retry with the error, CTA / question strip, language-mismatch check) -> 3 Gemini (`gemini_caption.caption_video`,
+  only when the downloaded file exists; empty / CTA-only captions skip DeepSeek; wrong format -> DeepSeek repair;
+  `gemini_retries` extra tries; LoginRequired stops Gemini) -> 4 Local AI (`local_ai.caption_raw`, 2 tries) ->
+  fallback = cleaned original (`source="original"`, notes like "DeepSeek: no API key · Gemini: not logged in").
+  `CaptionResult` gained `layer` (original / deepseek / gemini / local_ai) and `route` ("1>2>3"). `download_queue.run_job`
+  passes `video=result.path, cancel=` to caption functions that accept `video` (old 2-argument fakes still work).
+- **Settings** (`app/services/download_settings.py`): `CaptionSettings` (+ `original_on / deepseek_on / gemini_on /
+  local_ai_on`, `deepseek_key`, `deepseek_model`, `external_key`, `gemini_wait / quality / retries`, `local_ai_dir`,
+  `effective_deepseek_key`, `ready_state()`), `step_enabled / set_step_enabled` (`captions/step_<step>`; defaults
+  on, on, on, off), `caption_value / set_caption_value` (Advanced), `secret / save_secret` ("deepseek" / "external",
+  DPAPI on Windows, memory elsewhere; never logged). Migration: a v1.44 `captions/api_key` with provider DeepSeek is
+  read as the DeepSeek key. The v1.44 Gemini-API rewrite is no longer used (Gemini = web).
+- **Gemini** (`app/services/gemini_caption.py`): uses CMP's existing Gemini Web Chat profile (`gemini_web`:
+  Chrome, `<data dir>\gemini_chrome_profile`, headless Playwright, `_lock` = one at a time). Upload copy via ffmpeg
+  (360/480/720p, original when no ffmpeg), Clipro SEL / upload_file / CAPTION_START_<id> markers / wait_reply /
+  error texts. Skipped without a browser start while `gemini_config.web_signed_in()` is False. `check_account()`
+  reads name / e-mail from the account button + saves its picture to `<data dir>\gemini_account_avatar.png`;
+  `logout()` deletes the profile. Not ported: Clipro's CDP browser, focus guard, crash-recovery watchdogs.
+- **Local AI** (`app/services/local_ai.py`, from D:\clipro_v1.3_final core/local_ai.py + local_caption.py): GPU check
+  (nvidia-smi, display-driver registry), tiers 8/12/16/24 GB, `status(folder)` -> Installed / Not installed / Not
+  supported / Runtime missing, llama-server caption from 12 ffmpeg frames. NOT ported: model / CUDA downloads,
+  Whisper speech, YAMNet. Models folder = setting `captions/local_ai_dir` (Local AI ▾ > Browse), default
+  `<data dir>\local_ai_models`; llama-server.exe looked up in `<models>\runtime\cuda`, `<data dir>\tools\llama`,
+  `<models>\..\bin\llama`. Nothing is written into the models folder (log: `<data dir>\logs\llama_server.log`).
+- **Caption card** (`app/widgets/caption_card_ui.py` `CaptionCard`): header buttons Open Gemini (`gemini_web.open_login_window`),
+  Advanced ▾ (`AdvancedDropdown`, Qt.Popup, auto-saved), Local AI ▾ (`LocalAIDropdown`, status on a thread, dot on
+  the button); `ready_pill`; `steps` {original, deepseek, gemini, local_ai} -> `StepBox` with `SmallToggle` (2 x 2 when
+  the card is < 790 design px); `deepseek_field` / `external_field` = `KeyField` (saved on editingFinished / Test,
+  eye toggle, Test = `api_balance.test_deepseek_key` / balance, balance button = `api_balance.fetch_balance`, all on
+  threads; first show fetches the balance only when a key exists); Gemini row `account_box` (avatar, name, e-mail,
+  Connected, Refresh = `gemini_caption.check_account`, Logout) or `signed_out` (Not logged in + Login + Refresh).
+  External API is Test + balance only, like Clipro (the pipeline does not use it - owner to decide).
+- `app/services/api_balance.py`: Clipro core/api_balance.py + test_deepseek_key on urllib (DeepSeek /user/balance,
+  /models; OpenRouter /api/v1/credits; auto = DeepSeek then OpenRouter; keys never in errors).
+- Real checks 2026-12-18 (PC, temp CMP_DATA_DIR, `C:\Users\Public\cmp_v149_work\real149.py`, `login149.py`): defaults
+  steps on/on/on/off, Ready pill "Add DeepSeek key", resolution 1080, structure asset_creator; clean caption ->
+  rules (0.01 s); messy caption -> cleaned original "DeepSeek: no API key · Gemini: no video file"; real YouTube
+  download jNQXAC9IVRw 629,172 bytes in 5.9 s -> the pipeline got the file, caption "Me at the zoo" (original,
+  "DeepSeek: no API key · Gemini: not logged in", no browser started), sidecar written; Local AI on this PC:
+  "Not installed" (AMD Radeon RX 580 2048SP · 8 GB -> Qwen3-VL 8B (Q4)); Gemini account check on the temp profile
+  (headless) -> not signed in in 3.2 s. The visible login window: Chrome starts on CMP's profile but exits at once
+  from the agent's non-interactive session (only Crashpad written) - owner to click Login on the real screen.
+  Not checked (needs the owner's keys / login): DeepSeek rewrite + balance, External API balance, Gemini video
+  caption, Local AI caption.
+- Tests: new `tests/test_v160_v149.py` (21); updated `test_v157` (no Max views / Type, old keys ignored, per-asset
+  always on), `test_v159` (no engine / override cards). PC run 2026-12-18 (runner `C:\Users\Public\cmp_runtests.py`,
+  every module separately, temp CMP_DATA_DIR, offscreen; test_v130 / test_v131 skipped): 60 modules, 777 tests, all
+  OK except the 2 known fails (test_v124 reel fallback, test_youtube_sync "YouTube RSS" label).
+- Shots: `C:\Users\Public\cmp_v149_shots\` (sandbox `/workspace/work/shots_v149/`): settings_download_wide,
+  settings_download_narrow, captions_card, captions_card_advanced_open, advanced_dropdown, local_ai_dropdown.
 
 ## LAST CHANGE - v1.48.1 yt-dlp.exe engine + Download tab merge + card volume + 100 / page + footer Play + List View download states (mock_7) + Dashboard real photos (2026-12-18 PKT)
 - **Settings > Download** (`app/widgets/download_settings_ui.py` `DownloadTabPanel`, `app/pages/settings.py`): the v1.47

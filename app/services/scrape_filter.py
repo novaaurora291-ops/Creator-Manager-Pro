@@ -12,10 +12,11 @@ clone ``E:\\ToolProjects\\Downloading Tester - Creator Manager Pro\\clipro`` @ e
   and the first N MATCHING videos are kept (Clipro D-026, "match cap").
 - **Min views / Min likes**: a video is dropped only when its count is KNOWN and below the minimum (unknown = kept).
   YouTube's flat listing has no likes, so Min likes never drops a YouTube video (Clipro behaviour).
-- New in CMP (owner-approved mockup mock_1, not in Clipro): **Max views** (0 = no limit; dropped only when the views
-  are known and above it), **Sort** Newest (profile order) | Most views (sorted after filtering, unknown views last;
-  with Top N it sorts those N, it does not search the whole profile), **Type** Shorts | Videos | Both (YouTube: which
-  channel tabs are read; the other platforms list short-form videos only, so Type does not drop anything there).
+- New in CMP (owner-approved mockup mock_1, not in Clipro): **Sort** Newest (profile order) | Most views (sorted after
+  filtering, unknown views last; with Top N it sorts those N, it does not search the whole profile).
+- v1.49.0 (owner): **Max views** and **Type** (Shorts | Videos | Both) are REMOVED everywhere. Saved filters that still
+  carry ``max_views`` / ``kind`` load fine - the old keys are ignored (``from_dict`` reads only the current fields).
+  ``ScrapeFilter.kind`` stays as a read-only "both" (YouTube: Videos -> Shorts -> Live tabs, store keys unchanged).
 
 Settings (QSettings, same store as the rest of CMP): ``scrape/default_filter`` (JSON), ``scrape/per_asset`` (bool,
 per-asset override allowed), ``scrape/asset_filters`` (JSON {asset name: filter}).
@@ -25,7 +26,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 
 TOP = "top"
 ALL = "all"
@@ -74,10 +75,13 @@ class ScrapeFilter:
     top_n: int = DEFAULT_TOP_N    # Top videos N (1-9999)
     max_videos: int = 0           # All videos: keep at most N (0 = no limit)
     min_views: int = 0            # 0 = off
-    max_views: int = 0            # 0 = no limit
     min_likes: int = 0            # 0 = off
     sort: str = SORT_NEWEST       # newest | views
-    kind: str = KIND_BOTH         # shorts | videos | both
+
+    @property
+    def kind(self) -> str:
+        """v1.49.0: the Type option is gone - every listing reads all kinds (YouTube: Videos, Shorts, Live)."""
+        return KIND_BOTH
 
     # ---------------------------------------------------------------- normalising
     def normalized(self) -> "ScrapeFilter":
@@ -86,10 +90,8 @@ class ScrapeFilter:
             top_n=max(1, min(ALL_SCAN_CAP, int(self.top_n or DEFAULT_TOP_N))),
             max_videos=max(0, min(ALL_SCAN_CAP, int(self.max_videos or 0))),
             min_views=max(0, min(MAX_COUNT, int(self.min_views or 0))),
-            max_views=max(0, min(MAX_COUNT, int(self.max_views or 0))),
             min_likes=max(0, min(MAX_COUNT, int(self.min_likes or 0))),
             sort=self.sort if self.sort in (SORT_NEWEST, SORT_VIEWS) else SORT_NEWEST,
-            kind=self.kind if self.kind in (KIND_SHORTS, KIND_VIDEOS, KIND_BOTH) else KIND_BOTH,
         )
 
     def to_dict(self) -> dict:
@@ -97,6 +99,7 @@ class ScrapeFilter:
 
     @classmethod
     def from_dict(cls, data) -> "ScrapeFilter":
+        """Old saved filters (v1.47-v1.48: ``max_views``, ``kind``) load fine: unknown keys are ignored."""
         if not isinstance(data, dict):
             return cls()
         values = {}
@@ -115,7 +118,7 @@ class ScrapeFilter:
     @property
     def filtering(self) -> bool:
         """A count filter is on (Clipro: rows appear only when they match)."""
-        return self.min_views > 0 or self.min_likes > 0 or self.max_views > 0
+        return self.min_views > 0 or self.min_likes > 0
 
     def scan_cap(self) -> int:
         """How many profile videos are read at most (Clipro get_max_videos)."""
@@ -139,28 +142,23 @@ class ScrapeFilter:
         """Clipro _passes_engagement_filter: drop only when the count is known and outside the limits."""
         if self.min_views > 0 and views is not None and views < self.min_views:
             return False
-        if self.max_views > 0 and views is not None and views > self.max_views:
-            return False
         if self.min_likes > 0 and likes is not None and likes < self.min_likes:
             return False
         return True
 
     def needs_lookup(self, views, likes) -> bool:
         """TikTok: a count the filter needs is missing from the listing -> one per-video lookup (Clipro)."""
-        return ((self.min_views > 0 or self.max_views > 0) and views is None) or (self.min_likes > 0 and likes is None)
+        return (self.min_views > 0 and views is None) or (self.min_likes > 0 and likes is None)
 
-    def kind_ok(self, platform: str, kind: str) -> bool:
-        """Type filter: only YouTube rows carry a reliable kind (short / video / live)."""
-        if self.kind == KIND_BOTH or platform != "youtube" or not kind:
-            return True
-        return kind == "short" if self.kind == KIND_SHORTS else kind != "short"
+    def kind_ok(self, platform: str, kind: str) -> bool:  # noqa: ARG002 - kept for callers
+        """v1.49.0: the Type filter is gone - every kind is kept."""
+        return True
 
     # ---------------------------------------------------------------- whole lists
     def apply(self, videos: list, complete: bool = True) -> list:
         """Clipro semantics on an already-read list in PROFILE ORDER (stored / cached rows): Type, then the scan cap,
-        the count filter and the match cap, then the sort. ``videos`` items need .platform/.views/.likes/.kind."""
-        rows = [video for video in videos if self.kind_ok(getattr(video, "platform", ""), getattr(video, "kind", ""))]
-        rows = rows[: self.scan_cap()]
+        the count filter and the match cap, then the sort. ``videos`` items need .views/.likes."""
+        rows = list(videos)[: self.scan_cap()]
         kept = [video for video in rows if self.passes(getattr(video, "views", None), getattr(video, "likes", None))]
         cap = self.match_cap()
         if cap:
@@ -187,18 +185,14 @@ class ScrapeFilter:
 
     # ---------------------------------------------------------------- text
     def summary(self) -> str:
-        """Chip text: 'Top 30', 'All', 'All · ≥10K views · max 200', 'Top 30 · Shorts · most views'."""
+        """Chip text: 'Top 30', 'All', 'All · ≥10K views · max 200', 'Top 30 · most views'."""
         parts = [f"Top {self.top_n}" if self.mode == TOP else "All"]
         if self.min_views:
             parts.append(f"≥{format_limit(self.min_views)} views")
-        if self.max_views:
-            parts.append(f"≤{format_limit(self.max_views)} views")
         if self.min_likes:
             parts.append(f"≥{format_limit(self.min_likes)} likes")
         if self.mode == ALL and self.max_videos:
             parts.append(f"max {self.max_videos}")
-        if self.kind != KIND_BOTH:
-            parts.append("Shorts" if self.kind == KIND_SHORTS else "Videos")
         if self.sort == SORT_VIEWS:
             parts.append("most views")
         return " · ".join(parts)
@@ -208,9 +202,9 @@ DEFAULT_FILTER = ScrapeFilter()
 FULL_SCRAPE = ScrapeFilter(mode=ALL)       # "Full scrape": the whole profile, no count filter
 
 
-def full_scan_of(flt: ScrapeFilter) -> ScrapeFilter:
-    """The scan a Full scrape runs (whole profile, the same Type so the right YouTube tabs are read)."""
-    return replace(FULL_SCRAPE, kind=flt.kind)
+def full_scan_of(flt: ScrapeFilter) -> ScrapeFilter:  # noqa: ARG001 - kept for callers
+    """The scan a Full scrape runs (whole profile, every kind)."""
+    return FULL_SCRAPE
 
 
 # ---------------------------------------------------------------- settings (QSettings)
@@ -251,7 +245,9 @@ def save_default_filter(flt: ScrapeFilter) -> None:
 
 
 def per_asset_enabled() -> bool:
-    return str(_get("scrape/per_asset", "true")).strip().lower() in ("1", "true", "yes", "on")
+    """v1.49.0 (owner): the Per-asset override card is gone from Settings and the behaviour is always ON (an old
+    saved "off" is ignored)."""
+    return True
 
 
 def set_per_asset_enabled(enabled: bool) -> None:

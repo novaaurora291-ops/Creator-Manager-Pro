@@ -23,6 +23,22 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       with a muted 0.
 - [x] [P1] [dashboard] v1.48.1 real creator photos (initials fallback), real video thumbnails, Videos / Pending counts
       from the library.
+- [x] [P1] [settings] v1.49.0 Settings > Download redesign (mock_1): Video Selection & Filters, Downloads (folder
+      structure, resolution), Caption card; Max views + Type removed (Settings + popover); yt-dlp card and Per-asset
+      override card removed from the UI (see CHANGELOG 1.49.0).
+- [x] [P1] [captions] v1.49.0 Clipro caption pipeline 1 Original -> 2 DeepSeek -> 3 Gemini (video) -> 4 Local AI with
+      switches, DeepSeek / External API keys (Test + balance), Gemini login row, Advanced + Local AI dropdowns.
+- [ ] [P1] [captions] Owner: add the DeepSeek key, Test it, log in to Gemini (Caption > Login, then Refresh) and check
+      real AI captions after a download (only the no-key path was verified by the agent).
+- [ ] [P2] [captions] Local AI model download (Hugging Face GGUF, SHA-256, pause / resume) + CUDA engine + Whisper
+      speech are NOT ported (Clipro D:\clipro_v1.3_final core/local_ai.py download_tier / install_cuda,
+      core/local_caption.py speech_text). CMP only uses a folder that already has the model.
+- [ ] [P2] [captions] External API key is Test + balance only (as in Clipro); ask the owner whether the pipeline
+      should use it (e.g. as an OpenRouter / DeepSeek fallback for step 2).
+- [ ] [P3] [captions] Clipro's Gemini crash recovery (tab reload / browser restart / hang watchdog) and "Run at once"
+      (parallel Gemini captions) are not ported; CMP runs one headless Gemini caption at a time.
+- [ ] [P3] [captions] "Open Gemini" / "Login" window could not be seen from the agent session (Chrome exits at once
+      there); owner to confirm it opens on the real screen.
 - [ ] [P2] [videos] Footer ▷ "needs more than one click" could not be reproduced offscreen (v1.48.1 switched it to
       start on press); owner to confirm on the real screen after SYNC.
 - [ ] [P3] [download] Inline card / Video Details preview stream (`video_media.resolve_stream`) still uses the yt_dlp

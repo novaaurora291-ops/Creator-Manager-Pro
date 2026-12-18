@@ -249,24 +249,15 @@ class SettingsDownloadTabTests(unittest.TestCase):
         self.assertNotIn("Scraping", page.settings_tabs)
         page.show_settings_tab("Download")
         panel = page.download_panel
-        for card in (panel.downloads_card, panel.engine_card, panel.override_card, panel.filter_card,
-                     panel.captions_card):
+        for card in (panel.downloads_card, panel.filter_card, panel.captions_card):
             self.assertTrue(card.isVisibleTo(page))
         titles = [label.text() for label in panel.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QLabel)]
         self.assertNotIn("Cookies status", titles)
-        self.assertIn("yt-dlp engine", titles)
+        self.assertNotIn("yt-dlp engine", titles)               # v1.49.0: the engine card is gone from the UI
+        self.assertFalse(hasattr(panel, "engine_card"))
         self.assertFalse(hasattr(page.downloads_card, "parallel_combo"))          # one parallel control only
         self.assertEqual(len([w for w in panel.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QSlider)
                               if w.objectName() == "ParallelSlider"]), 1)
-        panel.engine_card._show({"version": "2026.12.10", "action": "current", "done": True})
-        self.assertEqual(panel.engine_card.version_label.text(), "2026.12.10")
-        self.assertEqual(panel.engine_card.state_label.text(), "Up to date")
-        panel.engine_card._show({"version": "", "action": "failed", "error": "x", "done": True})
-        self.assertIn("built-in library", panel.engine_card.version_label.text())
-        with mock.patch("app.services.ytdlp_exe.start_background_update", return_value=object()) as start:
-            panel.engine_card.update_button.click()
-        self.assertTrue(start.call_args.kwargs["force"])
-        self.assertFalse(panel.engine_card.update_button.isEnabled())
 
 
 # --------------------------------------------------------------------------- grid card player + page size

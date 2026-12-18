@@ -80,7 +80,12 @@ def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = No
         except Exception:  # noqa: BLE001
             settings = None
     try:
-        caption = (caption_fn or captions.make_caption)(result.original_caption, settings)
+        function = caption_fn or captions.make_caption
+        if _takes_video(function):     # v1.49.0: Gemini / Local AI watch the downloaded file
+            caption = function(result.original_caption, settings, video=result.path,
+                               cancel=(cancel.is_set if cancel is not None else None))
+        else:
+            caption = function(result.original_caption, settings)
     except Exception:  # noqa: BLE001
         caption = captions.CaptionResult(captions.clean_original(result.original_caption), "original",
                                          result.original_caption, "caption pipeline failed")
@@ -91,6 +96,16 @@ def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = No
         sidecar = ""
     return JobResult(True, result.path, caption.text, caption.source, caption.note, result.original_caption, sidecar,
                      asset=job.asset)
+
+
+def _takes_video(function) -> bool:
+    import inspect
+
+    try:
+        parameters = inspect.signature(function).parameters
+    except (TypeError, ValueError):
+        return False
+    return "video" in parameters or any(p.kind == p.VAR_KEYWORD for p in parameters.values())
 
 
 class _Signals(QObject):
