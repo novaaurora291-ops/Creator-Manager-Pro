@@ -5,7 +5,62 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-16 · **Version:** 1.46.0 · **Branch:** `main`
+**Last updated:** 2026-12-18 · **Version:** 1.46.1 · **Branch:** `main`
+
+## Dummy data removal - proposed plan (investigated 2026-12-18, READ-ONLY, nothing changed yet; needs owner OK)
+- Owner: "jab main sync karun to dummy data hat jaye sara" - after the next SYNC_FROM_GITHUB.bat no dummy data should
+  show, then the owner adds real data. "Sync" = `SYNC_FROM_GITHUB.bat` (git fetch + `reset --hard origin/main` in the
+  repo folder). The data dir is OUTSIDE the repo, so a sync never touches data; removing demo data = a code release.
+- Where demo data lives (all IN CODE / in memory, never seeded into the DB):
+  - `app/data/sample_data.py`: `CREATOR_RECORDS` (25 demo creators, `id=None`, `source="demo"`), `CREATORS`,
+    `RECENT_CREATORS` (Dashboard row), `CREATOR_VIDEO_LIBRARY` (3 fake videos per demo creator, Creator Details),
+    `STATISTICS`, `PLATFORMS`, `VIDEO_ACTIVITY`, `TASKS`, `VIDEOS`, `ACTIVITIES`, `DEMO` (header "Media Manager / Admin",
+    "Demo storage", Dashboard "Demo" pill / dates).
+  - `app/data/asset_data.py`: `ASSET_RECORDS` (12 demo assets, identifiers 1..12, `store_id=None`, emails
+    `@example.com`).
+  - `app/data/video_data.py`: `VIDEO_RECORDS` (32 demo videos, identifiers 1..32 < `SAVED_VIDEO_OFFSET` 100000, URLs
+    `https://www.instagram.com/reel/DEMO0001/`.. = `video_media.is_demo_url`).
+- Where it is shown: Creators (`_load_creators`: demo only while creators.db has 0 creators), Video Manager (ALWAYS
+  32 demo videos + saved, `videos.py` `self.videos = VIDEO_RECORDS + saved`; `_dialog_creators` adds demo creators),
+  My Assets (ALWAYS 12 demo assets minus `deleted_demo_assets`), `services/asset_folders.py` `asset_links` /
+  `linked_asset_names` (demo assets in the Video Manager Asset filter AND in download-folder resolution: a real creator
+  whose handle matches a demo asset's linked handle can be offered a demo asset folder), `video_dialog.py` creator list,
+  `widgets/creator_details.py` (demo video list), Dashboard (`pages/dashboard.py`, `widgets/charts.py`,
+  `widgets/creators.py` Recent Creators, `widgets/videos.py`) = entirely demo, header profile + storage
+  (`main_window.py`). Reports already shows real data only.
+- How to tell demo from real: creators `id is None` / `source == "demo"`; videos identifier < 100000 or DEMO URL;
+  assets `store_id is None` (page id < 10000). DB rows are real by construction; the only way demo text reaches the
+  DB is a demo creator edited + saved (`creator_store` stores `source` "demo" as "manual") -> report DB creators whose
+  username matches a demo handle, never auto-delete them.
+- Proposed change (v1.47.0, one-time, every launch after sync): one switch `app/data/demo_mode.py`
+  `demo_data_enabled()` = False by default, True only with env `CMP_DEMO_DATA=1` (unit tests / screenshot scripts set
+  it so existing tests keep their demo rows). When False: Creators / Video Manager / My Assets / Asset filter /
+  download folders / video dialog / Creator Details use DB rows only (empty states when empty); Dashboard cards,
+  charts, Recent Creators, tasks, activity computed from the DB or zeros + empty states (like Reports); header shows
+  neutral name, "Demo storage" hidden. No DB writes, no deletes; `deleted_demo_assets` left as is (ignored).
+- Safety: before the first run of v1.47.0 the app (or the owner) copies `<data dir>\creators.db` (+ creator_photos,
+  asset_photos) to `<data dir>\backups\pre_v147_<timestamp>\` once; verify on a COPY of the real DB in a temp
+  CMP_DATA_DIR that every real creator / video / asset still shows and no demo row appears. Agents must never open the
+  real data dir themselves (owner rule) - row counts come from the owner or an owner-approved read-only copy.
+
+## LAST CHANGE - v1.46.1 Linked creator click opens the Creator Page directly (2026-12-18 PKT)
+- Owner: in My Assets > Asset Details > Linked Creators, clicking a creator (avatar or @handle) should still go to the
+  Creators tab, but ALSO open that creator's page directly so it is obvious. Before (v1.31.0) the click only switched to
+  Creators and selected the creator (grid page, card scrolled into view, Creator Details open).
+- Now ONE click: Creators tab -> creator selected (filters that hide it cleared, its grid page, card scrolled into view,
+  Creator Details open) -> its **Creator Page** opens in the centre area, exactly like Creator Details > Open Creator
+  Page (v1.38.0 in-app profile browser, saved platform session, Back / Forward, URL bar). "Back to Creators" returns to
+  the gallery with that creator still selected and its card in view. Clicking another linked creator while a page is
+  open closes the first page and opens the new one (Back still lands on the gallery, not on the first page).
+  Unknown handle (demo asset creator never saved) -> unchanged "Creator not found" notice, stays on My Assets. A creator
+  without a valid profile URL shows the panel's normal "Can't open this creator's page" card (Back works).
+- Code: `CreatorsPage.show_creator_page(handle)` (+ `_open_page_of_selected`) in `app/pages/creators.py`: closes an
+  open Creator Page, calls `show_creator`, then opens `open_creator_page` on the next event-loop turn (after the card
+  scroll, so the Back state keeps it, and the lazy WebView2 is created while Creators is on screen).
+  `MainWindow.open_creator_profile` now calls `show_creator_page`. Tooltip of the tile avatar / handle:
+  "Open @x's Creator Page in Creators" (`app/widgets/assets.py`). No new styles (theme.qss unchanged).
+- Tests: new `tests/test_v155_linked_creator_page.py` (5; real CreatorsPage + test_v138 fake WebView2, no MainWindow
+  because test_v131_linked_creators hangs offscreen). Results 2026-12-18 (PC, offscreen, temp CMP_DATA_DIR, one module per process): test_v155_linked_creator_page 5, test_v138_profile_browser 20, test_v150_browser_nav 17, test_v143_asset_details 6, test_smoke 31 (19 skipped), test_v151_splash 10, test_v146_asset_browser 8, test_asset_linked_picker 6, test_creator_selection 11, test_v135_creator_details_pagination 11, test_v126_asset_context_menu 10 = 135 tests, all OK.
 
 ## LAST CHANGE - v1.46.0 Video Manager "Online mix": linked creators' profile videos mixed with Excel videos (2026-12-16 ~10:05 PKT)
 - Owner-approved mockups `C:\Users\Public\cmp_v145_mix_mockups\mock_7.png` (grid) / `mock_8.png` (creator dropdown).

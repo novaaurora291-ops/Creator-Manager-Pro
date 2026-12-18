@@ -636,6 +636,25 @@ class CreatorsPage(QWidget):
             QTimer.singleShot(0, lambda: self._scroll_to_card(card))
         return True
 
+    def show_creator_page(self, handle: str) -> bool:
+        """v1.46.1 My Assets > Linked Creators click: select the creator (filters cleared when they hide it, its grid
+        page, card scrolled into view, Creator Details open) AND open its Creator Page in the centre area, exactly like
+        Creator Details > Open Creator Page. Back to Creators returns to the gallery with this creator selected.
+        The page opens on the next event-loop turn, after the card scroll, so the Back state keeps that scroll and the
+        lazy WebView2 is created while Creators is on screen. Returns False when the handle is unknown."""
+        if self.profile_browser_open:
+            self.close_creator_page()     # another creator's page was open: back to the gallery first
+        if not self.show_creator(handle):
+            return False
+        username = self.selected_username
+        QTimer.singleShot(0, lambda: self._open_page_of_selected(username))
+        return True
+
+    def _open_page_of_selected(self, username: str | None) -> None:
+        """Deferred half of `show_creator_page`; skipped when the selection changed in between."""
+        if username and self.selected_username == username and self._creator(username) is not None:
+            self.open_creator_page(username)
+
     def _scroll_to_card(self, card) -> None:
         try:
             if card in self.cards:

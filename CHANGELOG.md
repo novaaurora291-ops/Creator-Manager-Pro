@@ -5,6 +5,14 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.46.1] - 2026-12-18 - Linked creator click opens the Creator Page directly
+### Changed
+- My Assets > Asset Details > Linked Creators: clicking a creator (avatar or @handle) switches to Creators, selects
+  the creator (its page of the grid, card in view, Creator Details open) AND opens its Creator Page in the centre area
+  (like Creator Details > Open Creator Page). Back to Creators returns to the gallery with the creator selected.
+### Tests
+- `tests/test_v155_linked_creator_page.py` (5).
+
 ## [1.46.0] - 2026-12-16 - Video Manager "Online mix" (linked creators' profile videos next to Excel videos)
 ### Added
 - With an Asset picked, the Video Manager also shows each linked creator's latest online videos (up to 30, read from

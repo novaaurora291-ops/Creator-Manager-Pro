@@ -555,7 +555,8 @@ class MainWindow(QMainWindow):
         self.sidebar.set_current(key)
 
     def open_creator_profile(self, handle: str) -> bool:
-        """Switch to Creators and open `handle`'s details (selected, on its page). Unknown handle (e.g. a demo
+        """Switch to Creators, select `handle` (its grid page, card scrolled into view, Creator Details open) and open
+        its Creator Page in the centre area (v1.46.1; v1.31.0 stopped at the details). Unknown handle (e.g. a demo
         asset's creator that was never saved) -> short notice, the user stays on My Assets."""
         page = getattr(self, "creators_page", None)
         if page is None:
@@ -565,7 +566,7 @@ class MainWindow(QMainWindow):
                                     f"{handle} is not saved in Creators yet, so there is no profile to open.")
             return False
         self.navigate("creators")
-        return page.show_creator(handle)
+        return page.show_creator_page(handle)
 
     def open_video(self, saved_id: int) -> bool:
         """Switch to Video Manager and show the saved video there (selected, details open, playing in-app)."""

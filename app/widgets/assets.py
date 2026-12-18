@@ -342,7 +342,7 @@ class LinkedCreatorTile(QWidget):
         layout.addWidget(self.name)
         for target in (self.avatar, self.name):
             target.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            target.setToolTip(f"Open {username} in Creators")
+            target.setToolTip(f"Open {username}'s Creator Page in Creators")  # v1.46.1
             target.installEventFilter(self)
         creator = VIDEO_CREATORS.get(username)
         self.setToolTip(f"{username} · {creator.niche}" if creator else username)

@@ -5,6 +5,12 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [assets] v1.46.1 Linked Creators click opens the creator's Creator Page directly (Creators tab + selected +
+      in-app page), Back returns to the gallery (see CHANGELOG 1.46.1).
+- [ ] [P1] [data] Owner: remove ALL dummy / demo data so only real data shows ("jab main sync karun to dummy data hat
+      jaye"). Investigated 2026-12-18 (read-only, no change yet): demo data is in code, not in the DB
+      (`app/data/sample_data.py`, `asset_data.py`, `video_data.py`, Dashboard / Recent Creators / charts widgets). Plan in
+      NEXT_AGENT_PROMPT "Dummy data removal - proposed plan"; waiting for the owner's go-ahead.
 - [x] [P1] [videos] v1.46.0 Online mix: linked creators' profile videos mixed with Excel videos (Excel | Online | Both,
       badges, strip, dropdown counts, dedupe, Download -> library) (see CHANGELOG 1.46.0).
 - [ ] [P2] [videos] Online mix: YouTube Shorts flat-playlist entries have no view / like counts (cards show "—"); a
