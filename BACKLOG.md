@@ -19,6 +19,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       self-update with checksum check, library fallback, Settings > Download version + Update now).
 - [x] [P1] [settings] v1.48.1 Scraping tab merged into Download (one parallel control, no Cookies status card).
 - [x] [P1] [videos] v1.48.1 grid card volume slider, 100 / page default (25-500), footer Play on one press.
+- [x] [P1] [videos] v1.48.1 "All Creators" dropdown lists every saved creator (not only those with videos), counts
+      with a muted 0.
 - [x] [P1] [dashboard] v1.48.1 real creator photos (initials fallback), real video thumbnails, Videos / Pending counts
       from the library.
 - [ ] [P2] [videos] Footer ▷ "needs more than one click" could not be reproduced offscreen (v1.48.1 switched it to

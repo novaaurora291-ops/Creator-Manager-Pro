@@ -59,6 +59,12 @@
   design px. Each row's download button (`VideoRowDownload`) queues that single video. Header master box ticks /
   unticks every row on the current page IN PLACE (`set_page_checked`, no table rebuild); Download Selected (bulk bar)
   and Download All work from the List View (tested).
+- **"All Creators" dropdown lists EVERY creator** (bug, owner screenshot: only the 2 creators with videos were listed):
+  `VideosPage._creator_usernames()` = the videos' handles first (their spelling matches the videos), then every
+  saved creator from the Creators tab (DB) without a video yet, A-Z (deduped by `handle_key`); real photos via
+  `creator_photo` (initials otherwise), searchable and numbered as before. With no asset picked each row shows its
+  video count on the right (`_all_creator_counts`, 0 = muted grey; `creator_filter` paints counts whenever
+  `button.counts` is set). The asset scope is unchanged.
 - **Dashboard real images** (`app/widgets/creators.py` `creator_photo_source` / `creator_initials`,
   `avatar.Avatar(initials=)`, `app/widgets/videos.py` `thumb_pixmap` + `thumbnail_provider`): Recent Creators cards
   and Top Performing Creators rows draw the creator's saved `photo_path` (the Creators tab source, usually
@@ -73,10 +79,12 @@
   0.000 s. YouTube `jNQXAC9IVRw` via the exe -> ok 8.6 s, 629,172 bytes, 10 progress ticks 0 -> 100, caption read.
   Cancel at 1.5 s / 6 s (extraction phase) -> "cancelled" 3.0 s / 7.6 s total, 0 leftover yt-dlp.exe processes.
   TikTok @nasa Top 10 via the exe -> 10 videos with views in 11.7 s; YouTube @NASA Top 30 -> 30 in 4.1 s.
-- Tests: new `tests/test_v159_v1481.py` (16 tests); updated `test_v135` (pager mechanics patched to 10 / page),
-  `test_v152`, `test_v154`, `test_v157` (Download tab instead of Scraping), `test_v158` (List View cell text).
+- Tests: new `tests/test_v159_v1481.py` (17 tests); updated `test_v135` (pager mechanics patched to 10 / page),
+  `test_v132` / `test_v152` / `test_v154` (page size), `test_v157` (Download tab instead of Scraping), `test_v158`
+  (List View cell text).
 - Shots: `C:\Users\Public\cmp_v1481_shots\` (sandbox `/workspace/work/shots_v1481/`): settings_download_tab(_narrow),
-  grid_card_volume_slider, grid_page_volume, page_size_100_menu, list_view_download_states, dashboard_real_photos.
+  grid_card_volume_slider, grid_page_volume, page_size_100_menu, list_view_download_states, dashboard_real_photos,
+  all_creators_dropdown.
 
 ## LAST CHANGE - v1.48.0 Card download progress (ring / Queued / Downloaded / Failed + Retry, per-download Cancel) + Clipro download robustness (2026-12-18 PKT)
 - Owner approved mockup `C:\Users\Public\cmp_v147_mockups\mock_6.png` (sandbox copy `/workspace/work/mock_v147/mock_6.png`).

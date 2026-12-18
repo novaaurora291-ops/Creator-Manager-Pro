@@ -639,7 +639,29 @@ class VideosPage(QWidget):
         return videos
 
     def _creator_usernames(self) -> list[str]:
-        return list(dict.fromkeys(video.username for video in self.videos))
+        """Every creator for the "All Creators" dropdown: the videos' handles first (their spelling matches the
+        videos), then v1.48.1 EVERY saved creator from the Creators tab (DB) that has no video yet, A-Z."""
+        names = list(dict.fromkeys(video.username for video in self.videos if video.username))
+        seen = {handle_key(name) for name in names}
+        extra = []
+        for creator in self._saved_creators():
+            name = display_username(creator.username or "")
+            key = handle_key(name)
+            if name and key not in seen:
+                seen.add(key)
+                extra.append(name)
+        return names + sorted(extra, key=lambda name: name.lstrip("@").lower())
+
+    def _all_creator_counts(self) -> dict[str, int]:
+        """v1.48.1 "All Creators" (no asset): video count per listed creator (0 = muted "0" in the dropdown)."""
+        button = self.filter_combos["creator"]
+        names = {handle_key(name): name for name in button.usernames()}
+        counts = dict.fromkeys(names.values(), 0)
+        for video in self.videos:
+            name = names.get(handle_key(video.username))
+            if name is not None:
+                counts[name] += 1
+        return counts
 
     def refresh_creator_filter(self) -> None:
         """Re-list the creators; ticks of creators that still have videos are kept. v1.45.0: while an asset is picked
@@ -650,6 +672,7 @@ class VideosPage(QWidget):
             button.set_asset_scope(self._asset_creator_options(), self._asset_creator_counts(), keep=True)
         else:
             button.set_creators(self._creator_filter_options(self._creator_usernames()))
+            button.set_counts(self._all_creator_counts())
         button.blockSignals(False)
         self.selected_creators = set(button.selected_usernames())
         self.filters["creator"] = self._creator_filter_text()
@@ -847,6 +870,7 @@ class VideosPage(QWidget):
             button.set_counts(self._asset_creator_counts())
         else:
             button.clear_asset_scope(self._creator_filter_options(self._creator_usernames()))
+            button.set_counts(self._all_creator_counts())
         button.blockSignals(False)
         self.selected_creators = set(button.selected_usernames())
         self.filters["creator"] = self._creator_filter_text()
@@ -1289,6 +1313,8 @@ class VideosPage(QWidget):
     def refresh_all(self) -> None:
         if self.asset_name:   # v1.45.0: the asset's creator rows show their video counts under the other filters
             self.filter_combos["creator"].set_counts(self._asset_creator_counts())
+        else:                 # v1.48.1: every creator with its video count (0 = muted)
+            self.filter_combos["creator"].set_counts(self._all_creator_counts())
         self.filter_combos["creator"].set_source_counts(self._asset_source_counts())   # v1.46.0
         self._push_scrape_status()   # v1.47.0 dropdown scrape status / Full scrape / footer
         self._refresh_online_strip()

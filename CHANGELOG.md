@@ -25,6 +25,8 @@ All notable changes. Newest first. Format: `## [version] - date - title`.
 - The ▷ button in a card's footer starts playback in the card on a single click.
 - The List View header checkbox selects / clears every row on the page at once (no table rebuild); Download
   Selected and Download All work from the List View.
+- Video Manager "All Creators" dropdown lists every creator from the Creators tab (with photos, search and numbers),
+  not only creators that already have videos; each row shows its video count (a muted 0 when it has none).
 - Dashboard: Recent Creators and Top Performing Creators show each creator's real profile photo (initials when there
   is none); Recent Videos show each video's real thumbnail; Recent Creators "Videos / Pending" counts come from the
   library (they always showed 0 before).

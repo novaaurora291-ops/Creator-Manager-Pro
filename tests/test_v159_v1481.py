@@ -490,6 +490,47 @@ class ListViewDownloadTests(_VideoPageCase):
             self.assertEqual(page.download_state_for(identifier)[:2], ("downloading", 57))
 
 
+# --------------------------------------------------------------------------- All Creators lists every saved creator
+class AllCreatorsDropdownTests(_VideoPageCase):
+    def test_every_saved_creator_listed_with_photo_count_and_search(self):
+        from app.data.sample_data import Creator
+        from app.storage.creator_store import creator_store
+
+        photo = Path(tempfile.mkdtemp(prefix="cmp_v159_cp_")) / "p.png"
+        image = QImage(40, 40, QImage.Format.Format_RGB32)
+        image.fill(QColor("#884422"))
+        image.save(str(photo))
+        for name, path in (("zqnovideo_one", str(photo)), ("zqnovideo_two", "")):
+            creator_store().add(Creator(username=name, niche="", followers="1K", views="0", videos=0, pending=0,
+                                        avatar=0, platform="TikTok", photo_path=path, source="manual"))
+        page = self.page()
+        button = page.filter_combos["creator"]
+        names = button.usernames()
+        self.assertIn("@zqnovideo_one", names)                              # creators without any video
+        self.assertIn("@zqnovideo_two", names)
+        self.assertIn("@alpha159", names)                                   # creators with videos stay listed
+        self.assertLess(names.index("@alpha159"), names.index("@zqnovideo_one"))   # videos first, then A-Z
+        self.assertEqual(len(names), len({n.lower() for n in names}))
+        self.assertEqual(button.counts.get("@zqnovideo_one"), 0)
+        self.assertGreaterEqual(button.counts.get("@alpha159"), 1)
+        self.assertEqual(button.option("@zqnovideo_one").photo_path, str(photo))   # real photo
+        button.showPopup()
+        _pump()
+        popup = button.popup
+        popup.search.setText("novideo")
+        _pump()
+        shown = [popup.list.item(i).data(Qt.ItemDataRole.DisplayRole) for i in range(popup.list.count())]
+        self.assertEqual(shown, ["@zqnovideo_one", "@zqnovideo_two"])
+        from app.widgets.creator_filter import SERIAL_ROLE
+
+        serials = [popup.list.item(i).data(SERIAL_ROLE) for i in range(popup.list.count())]
+        self.assertEqual(serials, [1, 2])                                    # rows numbered
+        popup.hide()
+        page.set_creator_filter(["@zqnovideo_one"])
+        _pump()
+        self.assertEqual(page._filtered_videos(), [])                        # a 0-video creator filters to nothing
+
+
 # --------------------------------------------------------------------------- Dashboard real images / counts
 class DashboardRealDataTests(unittest.TestCase):
     def test_counts_photos_initials_and_thumbnails(self):

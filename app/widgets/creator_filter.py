@@ -213,12 +213,12 @@ class CreatorFilterDelegate(QStyledItemDelegate):
             right = self._paint_scrape(painter, rect, text_font, scrape)
         elif sources is not None:   # v1.46.0 Online mix: "Excel N" + lime "Online N" tags on the right
             right = self._paint_source_tags(painter, rect, right, text_font, sources)
-        elif scoped and not is_all:   # video count on the right
+        elif not is_all and (scoped or self.button.counts):   # video count on the right (v1.48.1: also All Creators)
             count_font = QFont(text_font)
             count_font.setPixelSize(12)
             painter.setFont(count_font)
-            painter.setPen(QColor("#77776F"))
             count = str(self.button.counts.get(username, 0))
+            painter.setPen(QColor("#B9B9B1" if count == "0" else "#77776F"))   # 0 videos = muted
             count_width = painter.fontMetrics().horizontalAdvance(count) + 6
             painter.drawText(QRectF(right - count_width - 4, rect.y(), count_width, rect.height()),
                              int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), count)
