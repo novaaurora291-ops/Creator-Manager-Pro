@@ -5,6 +5,8 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+
+- **v1.50.0 (APPROVED 2026-12-19, next):** Performance "Details ›" opens as a full page inside My Assets with `← Back` + breadcrumb instead of the floating PerformanceDialog. Spec: HANDOFF.md "NEXT TASK"; mockup `docs/mockups/v1.50_performance_page_B.png`.
 - [x] [P1] [videos] v1.47.0 Online mix scrape filter (mock_1), Clipro YouTube / TikTok listing, stored results
       (online_scrape.db), dropdown scrape status + Full scrape / Retry / Stop (mock_2), Settings > Scraping (mock_3),
       parallel downloads 1-8 default 3, My Assets Quick Link (mock_5) (see CHANGELOG 1.47.0).

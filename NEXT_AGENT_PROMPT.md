@@ -7,6 +7,32 @@
 
 **Last updated:** 2026-12-18 · **Version:** 1.49.1 · **Branch:** `main`
 
+## NEXT TASK (APPROVED, NOT BUILT) - v1.50.0 Performance opens as a full page with Back (2026-12-19 PKT)
+
+Owner approved **mockup B** on 2026-12-19 ~02:39 PKT: `docs/mockups/v1.50_performance_page_B.png`
+(also `C:\Users\Public\cmp_v149_mockups\mock_p2.png`; rejected option A = `mock_p1.png`, a dimmed modal).
+
+**Problem (owner screenshot):** My Assets > asset > Recent Performance "Details ›" opens `PerformanceDialog`
+(`app/widgets/asset_performance.py`, `QDialog` + `FramelessWindowHint`, no border / shadow / scrim). It floats over the
+My Assets grid and the asset details panel and looks mixed / broken.
+
+**Build (scope is ONLY this):**
+- No popup. `AssetsPage.open_performance(identifier)` (`app/pages/assets.py` ~1300) shows the Performance view as a page
+  INSIDE My Assets (add it to `self.center_stack` or `self.pages`, whichever hides the grid AND the right details panel).
+- Top row: white rounded `← Back` button + grey breadcrumb `My Assets › <asset name> › Performance`.
+  Back (and Esc) returns to exactly where the user was (same asset selected, details panel open, scroll kept).
+- Same content as today: header (platform logo, "Performance — <asset>", "(<platform type>)", range combo "Last 30 days"),
+  4 KPI cards, Views over time + Upload frequency charts, Videos table (fills the width, more rows visible), footer
+  "Last sync … · Source …" + Sync Now + Export CSV. Remove the X close button (Back replaces it).
+- Easiest path: turn the body of `PerformanceDialog` into a `PerformancePage(QWidget)` with the same signals
+  (`openVideoRequested`, `syncRequested`) and add `backRequested`; keep `PerformanceDialog` only if tests need it, or update
+  tests (grep `performance_dialog`, `PerformanceDialog`, `open_performance` in tests/). Keep `self.performance_dialog`
+  attribute name or alias it so old callers do not break. Video "Open" must still open the in-app browser.
+- Styling only in `app/styles/theme.qss` (light theme, lime #D4F94E). Real data only (no sample rows).
+- Tests: new `tests/test_v162_performance_page.py` (opens as page, breadcrumb text, Back restores grid + panel, Esc,
+  no QDialog created). Run module subsets offscreen with temp CMP_DATA_DIR; skip test_v130/test_v131.
+- Release v1.50.0: APP_VERSION, CHANGELOG, HANDOFF, NEXT_AGENT_PROMPT, BACKLOG. Then delete throwaway shots/temp dirs.
+
 ## LAST CHANGE - v1.49.1 External API key = real BACKUP for DeepSeek in the caption pipeline (2026-12-18 PKT)
 - Owner-approved. `app/services/captions.py`: step 2 now has a backup. When DeepSeek **fails** (no DeepSeek key,
   `CaptionAIError` = HTTP error incl. 402 no balance / 401 / 5xx, network error / timeout, or any exception) and the
