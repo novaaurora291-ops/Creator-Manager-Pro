@@ -9,7 +9,7 @@ Today's Tasks, Recent Activity, Recent Creators, Top Performing Creators, Recent
 The structures match the old sample constants so the Dashboard widgets draw both the same way.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 from app.data.demo_mode import demo_data_enabled
@@ -172,8 +172,26 @@ def build_dashboard_data(creators, creator_rows, videos, assets, sync, today: da
     events.sort(key=lambda e: e[0], reverse=True)
     activities = [(icon_name, text, time_ago(moment, now)) for moment, icon_name, text in events[:ACTIVITY_LIMIT]]
 
-    recent_creators = sorted(creators, key=lambda c: c.id or 0, reverse=True)[:RECENT_LIMIT]
-    top_creators = sorted(creators, key=lambda c: (-parse_count(c.followers), (c.username or "").lower()))[:RECENT_LIMIT]
+    # v1.48.1: Videos / Pending per creator come from the library (the saved creator row's counters are never
+    # updated, they were always 0); Pending = not downloaded yet, like "Videos to Download"
+    per_creator: dict[str, list[int]] = {}
+    for video in videos:
+        key = (video.creator_username or "").strip().lstrip("@").lower()
+        if key:
+            counts = per_creator.setdefault(key, [0, 0])
+            counts[0] += 1
+            counts[1] += not video.is_downloaded
+
+    def with_counts(creator):
+        total, pending = per_creator.get((creator.username or "").strip().lstrip("@").lower(), (0, 0))
+        try:
+            return replace(creator, videos=total, pending=pending)
+        except TypeError:
+            return creator
+
+    recent_creators = [with_counts(c) for c in sorted(creators, key=lambda c: c.id or 0, reverse=True)[:RECENT_LIMIT]]
+    top_creators = [with_counts(c) for c in sorted(
+        creators, key=lambda c: (-parse_count(c.followers), (c.username or "").lower()))[:RECENT_LIMIT]]
     avatars = {(c.username or "").strip().lstrip("@").lower(): c.avatar for c in creators}
     recent_videos = []
     for video in sorted(videos, key=lambda v: v.id or 0, reverse=True)[:RECENT_LIMIT]:
@@ -184,6 +202,10 @@ def build_dashboard_data(creators, creator_rows, videos, assets, sync, today: da
             "views": format_count(video.views or 0), "likes": format_count(video.likes or 0),
             "download": video.download_status or "Pending", "upload": video.upload_status or "Pending",
             "status": status,
+            # v1.48.1: the video's real thumbnail (the same sources Video Manager uses)
+            "url": video.url or "", "local_path": getattr(video, "local_path", "") or "",
+            "thumbnail_url": getattr(video, "thumbnail_url", "") or "",
+            "thumbnail_path": getattr(video, "thumbnail_path", "") or "",
         })
 
     return DashboardData(

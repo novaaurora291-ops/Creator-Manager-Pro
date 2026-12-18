@@ -1,10 +1,8 @@
-"""v1.47.0 Settings > "Scraping" tab content (owner-approved mockup mock_3), inside the existing Settings tab bar.
-
-Left: "Default scrape filter" (the same form as the Online mix popover, Settings layout). Right: "Per-asset override"
-(switch: an asset's own filter beats the default), "Cookies status" (read from Settings > Platform Accounts, never a
-cookie value; Manage opens that tab) and "Downloads" (parallel downloads 1-8, default 3 - the same setting as the
-Download tab). "Save changes" saves the filter; the switch and the parallel count are saved at once (like the
-Download tab). Styles: theme.qss (v1.47.0 block).
+"""Scrape settings cards (v1.47.0 mock_3). v1.48.1 (owner): the separate "Scraping" tab is gone - these cards live in
+Settings > Download (``app.widgets.download_settings_ui.DownloadTabPanel``): "Default scrape filter" (the Online mix
+popover form, Settings layout, "Save changes"), "Per-asset override" (switch, saved at once) and ``ParallelControl``
+(the single parallel downloads slider 1-8 used by the Downloads card). The "Cookies status" card was removed
+(cookies stay in Settings > Platform Accounts); ``cookie_state`` is kept as a helper. Styles: theme.qss.
 """
 
 from __future__ import annotations
@@ -13,8 +11,6 @@ from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QIntValidator, QPainter
 from PySide6.QtWidgets import (
     QAbstractButton,
-    QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -129,52 +125,67 @@ class _SectionCard(Card):
         super().__init__(parent=parent)
         self.setObjectName("SectionCard")
         self.body = QVBoxLayout(self)
-        self.body.setContentsMargins(20, 16, 20, 18)
-        self.body.setSpacing(12)
+        self.body.setContentsMargins(16, 14, 16, 16)   # v1.48.1: same frame / title as the Download tab cards
+        self.body.setSpacing(10)
         label = QLabel(title)
-        label.setObjectName("ScrapeCardTitle")
+        label.setObjectName("SettingsSectionTitle")
         self.body.addWidget(label)
 
 
-class ScrapingSettingsPanel(QWidget):
-    """The Scraping tab: two columns on a wide window, one column when narrow."""
+class ScrapeDefaultsCard(_SectionCard):
+    """v1.48.1: "Default scrape filter" (was the left column of the v1.47 Scraping tab), now in Settings > Download.
+    "Save changes" saves the filter (and the per-asset switch of ``override``)."""
 
-    manageAccountsRequested = Signal()
     saved = Signal()
 
-    TWO_COLUMN_WIDTH = 900
-
-    def __init__(self, parent: QWidget | None = None):
-        super().__init__(parent)
-        self.setObjectName("ScrapingSettingsPanel")
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(14)
-        self.grid = QGridLayout()
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(18)
-        self.grid.setVerticalSpacing(14)
-        outer.addLayout(self.grid)
-
-        # Default scrape filter
-        self.filter_card = _SectionCard("Default scrape filter")
+    def __init__(self, override: "PerAssetOverrideCard | None" = None, parent: QWidget | None = None):
+        super().__init__("Default scrape filter", parent)
+        self.override = override
         self.form = ScrapeFilterForm(compact=False)
         self.form.set_filter(sf.default_filter())
-        self.filter_card.body.addWidget(self.form)
+        self.body.addWidget(self.form)
         hint = QLabel("Top videos = the newest N in profile order (not most viewed). Counts the platform does not show "
                       "never drop a video; YouTube listings have no likes.")
         hint.setObjectName("ScrapeHint")
         hint.setWordWrap(True)
-        self.filter_card.body.addWidget(hint)
-        self.filter_card.body.addStretch(1)
+        self.body.addWidget(hint)
+        self.body.addStretch(1)
+        footer = QHBoxLayout()
+        self.saved_label = QLabel("")
+        self.saved_label.setObjectName("ScrapeSavedText")
+        footer.addWidget(self.saved_label, stretch=1,
+                         alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.save_button = QPushButton("Save changes")
+        self.save_button.setObjectName("ScrapeSaveButton")
+        self.save_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.save_button.setFixedHeight(44)
+        self.save_button.clicked.connect(self.save)
+        footer.addWidget(self.save_button)
+        self.body.addLayout(footer)
+        self.form.changed.connect(lambda: self.saved_label.setText(""))
 
-        # Per-asset override
-        self.override_card = _SectionCard("Per-asset override")
+    def reload(self) -> None:
+        self.form.set_filter(sf.default_filter())
+
+    def save(self) -> None:
+        sf.save_default_filter(self.form.filter())
+        if self.override is not None:
+            sf.set_per_asset_enabled(self.override.override_switch.isChecked())
+        self.form.set_filter(sf.default_filter())
+        self.saved_label.setText("Saved")
+        self.saved.emit()
+
+
+class PerAssetOverrideCard(_SectionCard):
+    """v1.48.1: "Per-asset override" switch (saved at once), now in Settings > Download."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__("Per-asset override", parent)
         row = QHBoxLayout()
         row.setSpacing(12)
         self.override_switch = ToggleSwitch()
         self.override_switch.setChecked(sf.per_asset_enabled())
-        self.override_switch.toggled.connect(self._save_override)
+        self.override_switch.toggled.connect(lambda enabled: sf.set_per_asset_enabled(bool(enabled)))
         row.addWidget(self.override_switch, alignment=Qt.AlignmentFlag.AlignTop)
         texts = QVBoxLayout()
         texts.setSpacing(2)
@@ -186,156 +197,57 @@ class ScrapingSettingsPanel(QWidget):
         sub.setWordWrap(True)
         texts.addWidget(sub)
         row.addLayout(texts, stretch=1)
-        self.override_card.body.addLayout(row)
+        self.body.addLayout(row)
 
-        # Cookies status
-        self.cookies_card = _SectionCard("Cookies status")
-        self.cookie_rows: dict[str, tuple[QLabel, QPushButton]] = {}
-        table = QGridLayout()
-        table.setHorizontalSpacing(12)
-        table.setVerticalSpacing(0)
-        from app.resources.brand_logos import brand_pixmap, has_brand
+    def reload(self) -> None:
+        self.override_switch.blockSignals(True)
+        self.override_switch.setChecked(sf.per_asset_enabled())
+        self.override_switch.blockSignals(False)
 
-        for index, (key, name) in enumerate(PLATFORM_ROWS):
-            line = QFrame()
-            line.setObjectName("CookieRow")
-            line_layout = QHBoxLayout(line)
-            line_layout.setContentsMargins(4, 8, 4, 8)
-            line_layout.setSpacing(12)
-            logo = QLabel()
-            logo.setFixedSize(22, 22)
-            if has_brand(key):
-                logo.setPixmap(brand_pixmap(key, 22))
-            line_layout.addWidget(logo)
-            label = QLabel(name)
-            label.setObjectName("CookieName")
-            line_layout.addWidget(label, stretch=1)
-            pill = QLabel("")
-            pill.setObjectName("CookiePill")
-            pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            pill.setFixedWidth(150)
-            line_layout.addWidget(pill)
-            manage = QPushButton("Manage")
-            manage.setObjectName("CookieManageLink")
-            manage.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            manage.clicked.connect(self.manageAccountsRequested)
-            line_layout.addWidget(manage)
-            table.addWidget(line, index, 0)
-            self.cookie_rows[key] = (pill, manage)
-        self.cookies_card.body.addLayout(table)
 
-        # Downloads
-        self.downloads_card = _SectionCard("Downloads")
-        caption = QLabel("Parallel downloads")
-        caption.setObjectName("ScrapeSwitchText")
-        self.downloads_card.body.addWidget(caption)
-        slider_row = QHBoxLayout()
-        slider_row.setSpacing(12)
+class ParallelControl(QWidget):
+    """v1.48.1: the ONE parallel downloads control (slider 1-8 + number box, default 3), saved at once."""
+
+    valueChanged = Signal(int)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(12)
         low = QLabel("1")
         low.setObjectName("ScrapeHint")
-        slider_row.addWidget(low)
+        row.addWidget(low)
         self.parallel_slider = QSlider(Qt.Orientation.Horizontal)
         self.parallel_slider.setObjectName("ParallelSlider")
         self.parallel_slider.setRange(1, ds.MAX_PARALLEL)
         self.parallel_slider.setPageStep(1)
-        slider_row.addWidget(self.parallel_slider, stretch=1)
+        row.addWidget(self.parallel_slider, stretch=1)
         high = QLabel(str(ds.MAX_PARALLEL))
         high.setObjectName("ScrapeHint")
-        slider_row.addWidget(high)
+        row.addWidget(high)
         self.parallel_spin = NumberBox(1, ds.MAX_PARALLEL)
         self.parallel_spin.setFixedSize(84, 36)
-        slider_row.addWidget(self.parallel_spin)
-        self.downloads_card.body.addLayout(slider_row)
-        note = QLabel(f"Default {ds.DEFAULT_PARALLEL} · max {ds.MAX_PARALLEL}  (same setting as the Download tab)")
-        note.setObjectName("ScrapeHint")
-        self.downloads_card.body.addWidget(note)
-        self.parallel_slider.valueChanged.connect(self._parallel_changed)
-        self.parallel_spin.valueChanged.connect(self._parallel_changed)
-
-        # Save changes
-        footer = QHBoxLayout()
-        self.saved_label = QLabel("")
-        self.saved_label.setObjectName("ScrapeSavedText")
-        footer.addWidget(self.saved_label, stretch=1, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.save_button = QPushButton("Save changes")
-        self.save_button.setObjectName("ScrapeSaveButton")
-        self.save_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.save_button.setFixedHeight(44)
-        self.save_button.clicked.connect(self.save)
-        footer.addWidget(self.save_button)
-        outer.addLayout(footer)
-        self.form.changed.connect(lambda: self.saved_label.setText(""))
-
-        self._columns = 0
+        row.addWidget(self.parallel_spin)
+        self.parallel_slider.valueChanged.connect(self._changed)
+        self.parallel_spin.valueChanged.connect(self._changed)
         self.reload()
-        self._place(2)
 
-    # ---------------------------------------------------------------- layout
-    def _place(self, columns: int) -> None:
-        if columns == self._columns:
-            return
-        self._columns = columns
-        for card in (self.filter_card, self.override_card, self.cookies_card, self.downloads_card):
-            self.grid.removeWidget(card)
-        if columns == 2:
-            self.grid.addWidget(self.filter_card, 0, 0, 3, 1)
-            self.grid.addWidget(self.override_card, 0, 1)
-            self.grid.addWidget(self.cookies_card, 1, 1)
-            self.grid.addWidget(self.downloads_card, 2, 1)
-            self.grid.setColumnStretch(0, 1)
-            self.grid.setColumnStretch(1, 1)
-        else:
-            for row, card in enumerate((self.filter_card, self.override_card, self.cookies_card, self.downloads_card)):
-                self.grid.addWidget(card, row, 0)
-            self.grid.setColumnStretch(0, 1)
-            self.grid.setColumnStretch(1, 0)
+    def value(self) -> int:
+        return self.parallel_spin.value()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt name
-        super().resizeEvent(event)
-        from app import ui_scale
-
-        self._place(2 if ui_scale.design_width(self.width()) >= self.TWO_COLUMN_WIDTH else 1)
-
-    # ---------------------------------------------------------------- data
     def reload(self) -> None:
-        """Re-read every value (the tab is shown again, or another tab changed the parallel count / cookies)."""
-        self.form.set_filter(sf.default_filter())
-        self.override_switch.blockSignals(True)
-        self.override_switch.setChecked(sf.per_asset_enabled())
-        self.override_switch.blockSignals(False)
         value = ds.parallel_downloads()
         for widget in (self.parallel_slider, self.parallel_spin):
             widget.blockSignals(True)
             widget.setValue(value)
             widget.blockSignals(False)
-        self.refresh_cookies()
 
-    def refresh_cookies(self) -> None:
-        for key, (pill, _manage) in self.cookie_rows.items():
-            text, kind = cookie_state(key)
-            pill.setText(text)
-            pill.setProperty("kind", kind)
-            pill.style().unpolish(pill)
-            pill.style().polish(pill)
-
-    def cookie_text(self, platform: str) -> str:
-        return self.cookie_rows[platform][0].text()
-
-    def _save_override(self, enabled: bool) -> None:
-        sf.set_per_asset_enabled(bool(enabled))
-
-    def _parallel_changed(self, value: int) -> None:
+    def _changed(self, value: int) -> None:
         for widget in (self.parallel_slider, self.parallel_spin):
             if widget.value() != value:
                 widget.blockSignals(True)
                 widget.setValue(value)
                 widget.blockSignals(False)
         ds.set_parallel_downloads(int(value))
-
-    def save(self) -> None:
-        sf.save_default_filter(self.form.filter())
-        sf.set_per_asset_enabled(self.override_switch.isChecked())
-        ds.set_parallel_downloads(self.parallel_spin.value())
-        self.form.set_filter(sf.default_filter())
-        self.saved_label.setText("Saved")
-        self.saved.emit()
+        self.valueChanged.emit(int(value))

@@ -261,8 +261,12 @@ class VideoManagerPaginationTests(unittest.TestCase):
 
     def setUp(self):
         self.pages = []
+        # v1.48.1 the real defaults are 100 / page (25-500); these tests keep checking the pager mechanics at 10 / page
+        self._sizes = mock.patch.multiple("app.pages.videos", VIDEO_PAGE_SIZES=(10, 20, 50), VIDEO_DEFAULT_PAGE_SIZE=10)
+        self._sizes.start()
 
     def tearDown(self):
+        self._sizes.stop()
         for page in self.pages:
             page.close()
             page.deleteLater()

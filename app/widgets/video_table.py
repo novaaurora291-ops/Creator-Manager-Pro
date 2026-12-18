@@ -21,6 +21,7 @@ from app.resources.icons import icon
 from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, Pill
 from app.widgets.import_state import ImportSpinner, is_pending, state_label
+from app.widgets.list_download import ACTIVE as DL_ACTIVE, ListDownloadCell
 from app.widgets.niche_fields import AccentCheckBox
 from app.widgets.video_thumbs import ThumbnailCell, thumbnail_provider
 
@@ -49,6 +50,7 @@ STATUS_COLORS = {
 }
 
 
+FAILED_ROW_TINT = "#FFF3F2"  # v1.48.1 (mock_7): light red row of a failed download
 CHECK_COLUMN_WIDTH = 40     # v1.24.0: room for the whole 18 px box + padding (was 28 px and clipped)
 CHECK_BOX_SIZE = 18         # FilterCheckBox indicator 16 px + 1 px border on each side
 
@@ -89,10 +91,11 @@ class VideoTable(QTableWidget):
     copyCaptionRequested = Signal(int)   # v1.44.0: row / card menu "Copy caption" (final caption of the download)
     openFolderRequested = Signal(int)    # v1.44.0: row / card menu "Open folder" (the downloaded file in Explorer)
     addToLibraryRequested = Signal(int)  # v1.46.0 Online mix: card / row menu "Add to library" (no download)
+    cancelRequested = Signal(int)        # v1.48.1: status cell / thumbnail of a queued / downloading row -> Cancel
 
     ROW_HEIGHT = 56  # design px (v1.30.0: scaled with the shared UI factor)
     # v1.30.0: Niche 92 -> 100 and Download Status 102 -> 112 design px ("Barber Cuts" / "Downloading" pills fit)
-    FIXED_COLUMNS = {0: CHECK_COLUMN_WIDTH, 1: 28, 2: 72, 4: 136, 5: 100, 6: 54, 7: 54, 8: 88, 9: 112, 10: 96, 11: 112}
+    FIXED_COLUMNS = {0: CHECK_COLUMN_WIDTH, 1: 28, 2: 72, 4: 136, 5: 100, 6: 54, 7: 54, 8: 88, 9: 140, 10: 96, 11: 112}
     CAPTION_MIN = 120
 
     def __init__(self, parent: QWidget | None = None):
@@ -102,7 +105,13 @@ class VideoTable(QTableWidget):
         self.videos: list[Video] = []
         self.checked_ids: set[int] = set()
         self.download_text_for = None     # v1.48.0: callable(identifier) -> "42%" / "Queued" / "" (set by the page)
+        # v1.48.1 (mock_7): callable(identifier) -> (state, percent, note); state '' | downloading | queued |
+        # downloaded | failed (set by the page; without it the saved status decides)
+        self.download_state_for = None
         self.download_pills: dict = {}
+        self.download_cells: dict[int, ListDownloadCell] = {}
+        self.failed_ids: set[int] = set()            # v1.48.1: rows tinted light red (failed download)
+        self.row_checkboxes: dict[int, QCheckBox] = {}
         self._updating = False
         self.setObjectName("VideoTable")
         self.setColumnCount(12)
@@ -165,6 +174,9 @@ class VideoTable(QTableWidget):
         self.setRowCount(0)
         self.thumb_cells = {}
         self.download_pills: dict[int, Pill] = {}    # v1.48.0: Download Status pill per row (live % / Queued)
+        self.download_cells = {}                     # v1.48.1: Download Status cell per row (mock_7)
+        self.failed_ids = set()
+        self.row_checkboxes = {}
         self.videos = list(videos)
         self.setRowCount(len(self.videos))
         for row, video in enumerate(self.videos):
@@ -175,6 +187,8 @@ class VideoTable(QTableWidget):
             checkbox.setChecked(video.identifier in self.checked_ids and not pending)
             checkbox.toggled.connect(lambda checked, identifier=video.identifier: self._set_checked(identifier, checked))
             self.setCellWidget(row, 0, CheckCell(checkbox))
+            if not pending:
+                self.row_checkboxes[video.identifier] = checkbox
 
             number = QTableWidgetItem(str(start_index + row + 1))
             number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -186,7 +200,7 @@ class VideoTable(QTableWidget):
                 continue
             thumbnail = ThumbnailCell(video_thumbnail(video.thumbnail, 64, 44))
             thumbnail.setToolTip(video.caption)
-            thumbnail.playClicked.connect(lambda identifier=video.identifier: self.playRequested.emit(identifier))
+            thumbnail.playClicked.connect(lambda identifier=video.identifier: self._thumb_clicked(identifier))
             key = self.thumbnails.request(video.url, video.local_path, video.thumbnail_url, video.thumbnail_path)
             thumbnail.key = key
             if key and self.thumbnails.image(key) is not None:
@@ -225,12 +239,15 @@ class VideoTable(QTableWidget):
                 self.setCellWidget(row, 9, self._wrapped(Pill("Not in library", "#EFEFEA", "#3C3C36")))
                 self.setCellWidget(row, 10, self._wrapped(Pill("—", "#F7F7F3", "#8A8A80")))
             else:
-                live = self.download_text_for(video.identifier) if self.download_text_for else ""
-                status = "Downloading" if live else video.download_status
-                pill = Pill(live or video.download_status, *STATUS_COLORS.get(status, ("#F1F1EC", "#55554E")))
-                self.download_pills[video.identifier] = pill
-                self.setCellWidget(row, 9, self._wrapped(pill))
+                colors = STATUS_COLORS.get(video.download_status, ("#F1F1EC", "#55554E"))
+                cell = ListDownloadCell(video.download_status, colors)
+                cell.cancelRequested.connect(lambda identifier=video.identifier: self.cancelRequested.emit(identifier))
+                cell.retryRequested.connect(lambda identifier=video.identifier: self.downloadRequested.emit(identifier))
+                self.download_cells[video.identifier] = cell
+                self.download_pills[video.identifier] = cell.pill
+                self.setCellWidget(row, 9, cell)
                 self.setCellWidget(row, 10, self._wrapped(Pill(video.upload_status, *STATUS_COLORS.get(video.upload_status, ("#F1F1EC", "#55554E")))))
+                self.refresh_download_state(video.identifier)
             self.setCellWidget(row, 11, self._row_actions(video.identifier))
         self._updating = False
         self.update_select_all()
@@ -238,16 +255,83 @@ class VideoTable(QTableWidget):
         self.verticalScrollBar().setValue(min(scroll_value, self.verticalScrollBar().maximum()))
 
     def set_download_text(self, identifier: int, text: str) -> None:
-        """v1.48.0 List View: live download text in the Download Status column ("42%", "Queued"; '' = the status)."""
-        pill = self.download_pills.get(identifier)
-        if pill is None:
+        """v1.48.0 API (kept): live download text changed -> v1.48.1 the row's state is re-read (``download_state_for``)
+        and shown as mock_7 (bar / Queued chip / Downloaded / Failed · Retry + thumbnail ring)."""
+        self.refresh_download_state(identifier)
+
+    def _video_by_id(self, identifier: int) -> Video | None:
+        return next((video for video in self.videos if video.identifier == identifier), None)
+
+    def download_state(self, identifier: int) -> tuple[str, int, str, str]:
+        """(state, percent, note, saved status) of a row: the page's queue + current record first
+        (``download_state_for``), else this table's copy of the record."""
+        if self.download_state_for is not None:
+            try:
+                state = self.download_state_for(identifier)
+                if state is not None:
+                    return tuple(state) + ("",) * (4 - len(state))
+            except Exception:  # noqa: BLE001
+                pass
+        video = self._video_by_id(identifier)
+        status = video.download_status if video is not None else ""
+        return {"Downloaded": "downloaded", "Failed": "failed"}.get(status, ""), 0, "", status
+
+    def refresh_download_state(self, identifier: int) -> None:
+        """v1.48.1 (mock_7): status cell, thumbnail ring and the light red tint of a failed row."""
+        cell = self.download_cells.get(identifier)
+        if cell is None:
             return
+        video = self._video_by_id(identifier)
+        state, percent, note, status = self.download_state(identifier)
         try:
-            video = next((video for video in self.videos if video.identifier == identifier), None)
-            pill.setText(text or (video.download_status if video is not None else pill.text()))
-            pill.setToolTip(f"Downloading {text}" if text and text.endswith("%") else "")
+            if status:
+                cell.set_status(status, STATUS_COLORS.get(status, ("#F1F1EC", "#55554E")))
+            cell.set_state(state, percent, note, getattr(video, "download_error", "") if video is not None else "")
+            thumb = self.thumb_cells.get(identifier)
+            if thumb is not None:
+                thumb.set_download_state(state, percent)
         except RuntimeError:          # the row was rebuilt (widget deleted)
-            self.download_pills.pop(identifier, None)
+            self.download_cells.pop(identifier, None)
+            return
+        self._tint_row(identifier, state == "failed")
+
+    def row_tinted(self, identifier: int) -> bool:
+        return identifier in self.failed_ids
+
+    def _tint_row(self, identifier: int, failed: bool) -> None:
+        """Light red row of a failed download (mock_7), painted across the whole row in ``paintEvent``."""
+        if (identifier in self.failed_ids) == failed:
+            return
+        if failed:
+            self.failed_ids.add(identifier)
+        else:
+            self.failed_ids.discard(identifier)
+        self.viewport().update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt name
+        if self.failed_ids:
+            from PySide6.QtGui import QColor, QPainter
+
+            painter = QPainter(self.viewport())
+            width = self.viewport().width()
+            for row, video in enumerate(self.videos):
+                if video.identifier in self.failed_ids:
+                    painter.fillRect(0, self.rowViewportPosition(row), width, self.rowHeight(row) - 1,
+                                     QColor(FAILED_ROW_TINT))
+            painter.end()
+        super().paintEvent(event)
+
+    def _thumb_clicked(self, identifier: int) -> None:
+        """Thumbnail Play: plays in Video Details; on a queued / downloading row it opens Cancel, on a failed row it
+        retries (the card ring's behaviour)."""
+        state = self.download_state(identifier)[0]
+        cell = self.download_cells.get(identifier)
+        if state in DL_ACTIVE and cell is not None:
+            cell.show_cancel_menu()
+        elif state == "failed":
+            self.downloadRequested.emit(identifier)
+        else:
+            self.playRequested.emit(identifier)
 
     @staticmethod
     def _thumb_wrapped(widget: QWidget) -> QWidget:
@@ -354,7 +438,13 @@ class VideoTable(QTableWidget):
         play = self._action_button("play", "Play video in Video Details")
         play.clicked.connect(lambda: self.playRequested.emit(identifier))
         layout.addWidget(play)
-        download = self._action_button("download", "Download demo video")
+        video = self._video_by_id(identifier)
+        tip = {"Failed": "Retry download", "Downloaded": "Downloaded"}.get(getattr(video, "download_status", ""),
+                                                                         "Download this video")
+        if video is not None and getattr(video, "source", "") == "online":
+            tip = "Download into the library"
+        download = self._action_button("download", tip)
+        download.setObjectName("VideoRowDownload")     # v1.48.1: one-click single download (same queue as the grid)
         download.clicked.connect(lambda: self.downloadRequested.emit(identifier))
         layout.addWidget(download)
         copy = self._action_button("copy", "Copy caption")
@@ -413,16 +503,30 @@ class VideoTable(QTableWidget):
         self.selectionChanged.emit()
 
     def _toggle_page(self, state: int) -> None:
+        """Header master box: tick / untick every row on THIS page (v1.48.1: in place, no table rebuild)."""
         if self._updating:
             return
         checked = state == Qt.CheckState.Checked.value
+        self.set_page_checked(checked)
+
+    def set_page_checked(self, checked: bool) -> None:
         for video in self.videos:
             if checked and not is_pending(video):
                 self.checked_ids.add(video.identifier)
             else:
                 self.checked_ids.discard(video.identifier)
-        self.set_videos(self.videos, self._start_index)
+        self._sync_row_boxes()
+        self.update_select_all()
         self.selectionChanged.emit()
+
+    def _sync_row_boxes(self) -> None:
+        for identifier, box in list(self.row_checkboxes.items()):
+            try:
+                box.blockSignals(True)
+                box.setChecked(identifier in self.checked_ids)
+                box.blockSignals(False)
+            except RuntimeError:
+                self.row_checkboxes.pop(identifier, None)
 
     def update_select_all(self) -> None:
         self.select_all.blockSignals(True)
@@ -432,7 +536,8 @@ class VideoTable(QTableWidget):
 
     def clear_checked(self) -> None:
         self.checked_ids.clear()
-        self.set_videos(self.videos, self._start_index)
+        self._sync_row_boxes()
+        self.update_select_all()
         self.selectionChanged.emit()
 
     def column_widths(self, viewport_width: int) -> dict[int, int]:

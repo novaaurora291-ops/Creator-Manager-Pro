@@ -10,6 +10,9 @@ Ported from clipro ec6107c ``modules/{youtube,tiktok,instagram,facebook}.get_ydl
 - Facebook reels whose metadata has no caption get one cookie-less public read (Clipro ``fetch_public_caption``);
 - formats: best H.264 MP4 (merged with ffmpeg when ffmpeg is on PATH, else the best single progressive file);
 - the file is saved as ``<folder>/<platform>_<video id>.<ext>`` (never overwritten: ``nooverwrites``).
+
+v1.48.1: runs through the standalone ``<data dir>/tools/yt-dlp.exe`` (``app.services.ytdlp_exe``, the same options
+as command-line flags, progress parsed from its output) and falls back to the library when the exe is missing/broken.
 """
 
 from __future__ import annotations
@@ -76,6 +79,21 @@ def _impersonate_target():
         return None
 
 
+def impersonate_value():
+    """v1.48.1: TikTok browser impersonation - "chrome" for the exe (it bundles curl_cffi; the flag is only passed
+    when the exe lists the target), the library's ImpersonateTarget when curl_cffi is installed, else None."""
+    try:
+        from app.services import ytdlp_exe
+
+        if ytdlp_exe.backend() == "exe":
+            return "chrome"
+    except Exception:  # noqa: BLE001
+        pass
+    if curl_cffi_available():
+        return _impersonate_target()
+    return None
+
+
 # ---------------------------------------------------------------- options (Clipro get_ydl_opts, ported)
 def _formats(platform: str, can_merge: bool) -> str:
     if not can_merge:   # no ffmpeg: a single file that already has video + audio
@@ -127,10 +145,9 @@ def build_ydl_opts(platform: str, out_dir: str, progress_hook=None, logger=None)
     elif platform == "tiktok":
         opts["http_headers"] = {**DESKTOP_HEADERS, "User-Agent": random.choice(_TIKTOK_UAS)}
         opts["extractor_args"] = {"tiktok": {"webpage_download": ["1"]}}
-        if curl_cffi_available():
-            target = _impersonate_target()
-            if target is not None:
-                opts["impersonate"] = target
+        target = impersonate_value()
+        if target is not None:
+            opts["impersonate"] = target
     elif platform in ("facebook", "instagram"):
         opts["http_headers"] = dict(DESKTOP_HEADERS)
     if progress_hook is not None:
@@ -187,9 +204,9 @@ def public_facebook_caption(url: str, ydl_class=None) -> str:
     the public (cookie-less) page still has the caption. Metadata only, never raises."""
     try:
         if ydl_class is None:
-            import yt_dlp
+            from app.services import ytdlp_exe
 
-            ydl_class = yt_dlp.YoutubeDL
+            ydl_class = ytdlp_exe.youtube_dl_class()
         opts = {"quiet": True, "no_warnings": True, "skip_download": True, "http_headers": DESKTOP_HEADERS,
                 "socket_timeout": 20, "retries": 1, "extractor_retries": 1, "noplaylist": True,
                 "logger": _QuietLogger()}
@@ -218,11 +235,12 @@ def download_video(url: str, out_dir: str, progress=None, cancel: threading.Even
     except OSError as error:
         return DownloadResult(False, error=f"cannot create the folder {out_dir} ({error.strerror or error})")
     if ydl_class is None:
-        try:
-            import yt_dlp
+        try:   # v1.48.1: the standalone yt-dlp.exe (tools folder) when it works, else the library
+            from app.services import ytdlp_exe
+
+            ydl_class = ytdlp_exe.youtube_dl_class()
         except ImportError:
             return DownloadResult(False, error="yt-dlp is not installed (run RUN_APP.bat)")
-        ydl_class = yt_dlp.YoutubeDL
     last = {"pct": -1}
 
     def hook(data: dict) -> None:
@@ -241,8 +259,10 @@ def download_video(url: str, out_dir: str, progress=None, cancel: threading.Even
     jar = video_media.platform_cookies(platform) if cookies is None else cookies
     try:
         with ydl_class(opts) as ydl:
+            if hasattr(ydl, "cancel_event"):        # v1.48.1 exe: Cancel also stops the extraction phase
+                ydl.cancel_event = cancel
             for cookie in jar:
-                ydl.cookiejar.set_cookie(cookie)     # memory only
+                ydl.cookiejar.set_cookie(cookie)     # library: memory only; exe: a temp file deleted after the run
             info = ydl.extract_info(url, download=True) or {}
             if info.get("entries"):
                 entries = [entry for entry in info["entries"] if isinstance(entry, dict)]

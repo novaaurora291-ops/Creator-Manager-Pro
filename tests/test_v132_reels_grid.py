@@ -219,6 +219,7 @@ class ReelsGridTests(unittest.TestCase):
         page = self.page()
         page.filter_combos["download"].setCurrentText("Downloaded")
         page.search.setText("e")
+        page.set_rows_per_page(10)          # v1.48.1: the default is 100 / page - keep two pages for this test
         page.go_to_page(2)
         _app().processEvents()
         self.assertEqual(page.current_page, 2)

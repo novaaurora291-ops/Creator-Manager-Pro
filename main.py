@@ -67,6 +67,13 @@ def main() -> int:
     # v1.46.2: one-time copy of creators.db + photos to <data dir>/backups/pre_v1462_<timestamp>/ (copy only, once)
     from app.services.data_backup import run_pre_v1462_backup
     run_pre_v1462_backup()
+    # v1.48.1: install / update the standalone yt-dlp.exe (<data dir>\tools) on a daemon thread - never blocks
+    # startup; failures are silent and logged, downloads fall back to the yt_dlp library meanwhile
+    try:
+        from app.services.ytdlp_exe import start_background_update
+        start_background_update()
+    except Exception:  # noqa: BLE001
+        pass
 
     splash.step(50, "Loading creators…")
     from app.main_window import MainWindow   # heavy: every page module, stores, services

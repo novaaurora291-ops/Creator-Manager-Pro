@@ -1,5 +1,9 @@
 """Settings sections for real downloads (v1.44.0): "Downloads" (master folder, parallel) and "AI & Captions".
 
+v1.48.1: Settings > Download is ONE tab (``DownloadTabPanel``): Downloads (master folder + the single parallel
+downloads slider), "yt-dlp engine" (version of the standalone yt-dlp.exe + Update now), Per-asset override, Default
+scrape filter (both moved here from the removed "Scraping" tab) and AI & Captions.
+
 Values are saved at once (``app.services.download_settings``); the API key only with "Save key" (DPAPI encrypted,
 masked field, never shown again - the field just says a key is saved). Styling: theme.qss (v1.44.0 block).
 """
@@ -8,8 +12,10 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QIntValidator
+import threading
+
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtGui import QCursor, QIntValidator
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -73,14 +79,13 @@ class DownloadsSettingsCard(Card):
         self.browse_button.clicked.connect(self.browse)
         grid.addWidget(self.browse_button, 0, 2)
         grid.addWidget(_label("Parallel downloads"), 1, 0)
-        self.parallel_combo = QComboBox()
-        self.parallel_combo.setObjectName("SettingsCombo")
-        for value in range(1, ds.MAX_PARALLEL + 1):
-            self.parallel_combo.addItem(str(value), value)
-        self.parallel_combo.setCurrentIndex(ds.parallel_downloads() - 1)
-        self.parallel_combo.setFixedWidth(90)
-        self.parallel_combo.currentIndexChanged.connect(self._save_parallel)
-        grid.addWidget(self.parallel_combo, 1, 1, alignment=Qt.AlignmentFlag.AlignLeft)
+        from app.widgets.scrape_settings_ui import ParallelControl
+
+        self.parallel = ParallelControl()      # v1.48.1: the one parallel setting (was a combo + the Scraping tab)
+        self.parallel_slider = self.parallel.parallel_slider
+        self.parallel_spin = self.parallel.parallel_spin
+        grid.addWidget(self.parallel, 1, 1, 1, 2)
+        grid.addWidget(_hint(f"Default {ds.DEFAULT_PARALLEL} · max {ds.MAX_PARALLEL} videos at the same time"), 2, 1, 1, 2)
         grid.setColumnStretch(1, 1)
         layout.addLayout(grid)
         layout.addWidget(_hint("Videos go to  <Master>\\<Asset>\\<@creator>\\  and, once uploaded, to  …\\Uploaded\\.  "
@@ -100,13 +105,8 @@ class DownloadsSettingsCard(Card):
             self.folder_field.setText(ds.master_folder())
 
     def reload(self) -> None:
-        """v1.47.0: re-read the parallel count (Settings > Scraping changes the same setting)."""
-        self.parallel_combo.blockSignals(True)
-        self.parallel_combo.setCurrentIndex(ds.parallel_downloads() - 1)
-        self.parallel_combo.blockSignals(False)
-
-    def _save_parallel(self) -> None:
-        ds.set_parallel_downloads(int(self.parallel_combo.currentData() or ds.DEFAULT_PARALLEL))
+        """Re-read the saved values when the tab is shown again."""
+        self.parallel.reload()
 
 
 class CaptionSettingsCard(Card):
@@ -242,3 +242,158 @@ class CaptionSettingsCard(Card):
         ds.save_api_key("")
         self.key_field.clear()
         self._refresh_placeholders()
+
+
+class _EngineSignals(QObject):
+    info = Signal(dict)
+
+
+class YtDlpEngineCard(Card):
+    """v1.48.1: version of the standalone yt-dlp.exe (``<data dir>\\tools``) + "Update now". The version is read and
+    the update runs on a background thread (never the UI thread)."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent=parent)
+        self.setObjectName("SectionCard")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 16)
+        layout.setSpacing(8)
+        header = QHBoxLayout()
+        title = QLabel("yt-dlp engine")
+        title.setObjectName("SettingsSectionTitle")
+        header.addWidget(title, stretch=1)
+        self.update_button = QPushButton("Update now")
+        self.update_button.setObjectName("YtDlpUpdateButton")
+        self.update_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.update_button.setFixedHeight(34)
+        self.update_button.clicked.connect(self.update_now)
+        header.addWidget(self.update_button)
+        layout.addLayout(header)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        row.addWidget(_label("Version"))
+        self.version_label = QLabel("Checking…")
+        self.version_label.setObjectName("YtDlpVersion")
+        row.addWidget(self.version_label)
+        self.state_label = QLabel("")
+        self.state_label.setObjectName("YtDlpState")
+        row.addWidget(self.state_label)
+        row.addStretch(1)
+        layout.addLayout(row)
+        from app.services import ytdlp_exe
+
+        self.path_hint = _hint(f"Standalone yt-dlp.exe in  {ytdlp_exe.exe_path().parent}  - downloads and profile "
+                               "listings run through it and it updates itself at startup. Without it the built-in "
+                               "library is used.")
+        layout.addWidget(self.path_hint)
+        self.signals = _EngineSignals()
+        self.signals.info.connect(self._show)
+        self.info: dict = {}
+
+    def reload(self) -> None:
+        def work():
+            from app.services import ytdlp_exe
+
+            version = ytdlp_exe.installed_version()
+            state = ytdlp_exe.update_state()
+            self.signals.info.emit({"version": version, "running": state.get("running"),
+                                    "last": state.get("last"), "error": state.get("error")})
+
+        threading.Thread(target=work, name="cmp-ytdlp-version", daemon=True).start()
+
+    def update_now(self) -> None:
+        from app.services import ytdlp_exe
+
+        self.update_button.setEnabled(False)
+        self.state_label.setText("Updating…")
+        self.state_label.setProperty("kind", "busy")
+        self._repolish()
+        started = ytdlp_exe.start_background_update(done=lambda result: self.signals.info.emit(dict(result, done=True)),
+                                                     force=True)
+        if started is None:      # a check is already running (startup): show its result when it ends
+            self.reload()
+
+    def _show(self, info: dict) -> None:
+        self.info = dict(info)
+        version = info.get("version") or ""
+        self.version_label.setText(version or "Not installed (using the built-in library)")
+        action = info.get("action") or ""
+        if info.get("running") and not info.get("done"):
+            text, kind = "Checking for updates…", "busy"
+        elif action in ("updated", "installed"):
+            text, kind = f"{'Updated' if action == 'updated' else 'Installed'} · latest", "ok"
+        elif action == "current":
+            text, kind = "Up to date", "ok"
+        elif action == "failed" or info.get("error"):
+            text, kind = "Update failed (logs\\ytdlp.log)", "bad"
+        else:
+            text, kind = "", ""
+        self.state_label.setText(text)
+        self.state_label.setProperty("kind", kind)
+        self._repolish()
+        self.update_button.setEnabled(not (info.get("running") and not info.get("done")))
+
+    def _repolish(self) -> None:
+        self.state_label.style().unpolish(self.state_label)
+        self.state_label.style().polish(self.state_label)
+
+
+class DownloadTabPanel(QWidget):
+    """v1.48.1 Settings > Download: two columns on a wide window (left: Downloads, yt-dlp engine, Per-asset override;
+    right: Default scrape filter), AI & Captions full width below; one column when narrow."""
+
+    TWO_COLUMN_WIDTH = 1100
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("DownloadTabPanel")
+        from app.widgets.scrape_settings_ui import PerAssetOverrideCard, ScrapeDefaultsCard
+
+        self.downloads_card = DownloadsSettingsCard()
+        self.engine_card = YtDlpEngineCard()
+        self.override_card = PerAssetOverrideCard()
+        self.filter_card = ScrapeDefaultsCard(self.override_card)
+        self.captions_card = CaptionSettingsCard()
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(14)
+        self.grid.setVerticalSpacing(12)
+        self._columns = 0
+        self._place(2)
+
+    def cards(self) -> list[QWidget]:
+        return [self.downloads_card, self.engine_card, self.override_card, self.filter_card, self.captions_card]
+
+    def _place(self, columns: int) -> None:
+        if columns == self._columns:
+            return
+        self._columns = columns
+        for card in self.cards():
+            self.grid.removeWidget(card)
+        if columns == 2:
+            self.grid.addWidget(self.downloads_card, 0, 0)
+            self.grid.addWidget(self.engine_card, 1, 0)
+            self.grid.addWidget(self.override_card, 2, 0)
+            self.grid.addWidget(self.filter_card, 0, 1, 4, 1)
+            self.grid.setRowStretch(3, 1)
+            self.grid.addWidget(self.captions_card, 4, 0, 1, 2)
+            self.grid.setColumnStretch(0, 1)
+            self.grid.setColumnStretch(1, 1)
+        else:
+            self.grid.setRowStretch(3, 0)
+            for row, card in enumerate(self.cards()):
+                self.grid.addWidget(card, row, 0)
+            self.grid.setColumnStretch(0, 1)
+            self.grid.setColumnStretch(1, 0)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt name
+        super().resizeEvent(event)
+        from app import ui_scale
+
+        self._place(2 if ui_scale.design_width(self.width()) >= self.TWO_COLUMN_WIDTH else 1)
+
+    def reload(self) -> None:
+        self.downloads_card.reload()
+        self.override_card.reload()
+        self.filter_card.reload()
+        self.engine_card.reload()

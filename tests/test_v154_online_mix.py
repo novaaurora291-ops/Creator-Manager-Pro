@@ -322,7 +322,8 @@ class OnlineMixPageTests(_PageBase):
         order = [v.identifier for v in page._filtered_videos()]
         self.assertEqual(order, [v.identifier for v in page._filtered_videos()])   # stable for the seed
         self.assertEqual(seed, 77)
-        # pagination covers online rows too: 13 rows / 10 per page = 2 pages
+        # pagination covers online rows too: 13 rows / 10 per page = 2 pages (v1.48.1: default is 100 / page)
+        page.set_rows_per_page(10)
         page.go_to_page(2)
         self.assertEqual(page.current_page, 2)
         self.assertEqual(len([v for v in page.page_records if v.import_state != "loading"]), 3)

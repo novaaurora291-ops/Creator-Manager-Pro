@@ -95,7 +95,8 @@ ADD_VIDEO_TOOLTIP = "Auto-fetches valid URLs from clipboard"   # v1.36.0 one-cli
 TOAST_MS = 3200
 
 
-VIDEO_PAGE_SIZES = (10, 20, 50)
+VIDEO_PAGE_SIZES = (25, 50, 100, 200, 500)   # v1.48.1 (owner): up to 500 / page
+VIDEO_DEFAULT_PAGE_SIZE = 100                 # v1.48.1: default 100 for both Grid and List View
 DROP_MOVE_DELAY_S = 600       # v1.44.0: a file dropped into a browser moves to Uploaded\\ after 10 min (upload done)
 ONLINE_ID_BASE = 50_000_000   # v1.46.0 Online mix: identifiers of online cards (never clash with demo / saved / imports)
 SKELETON_ID_BASE = -900_000   # v1.46.0: skeleton cards of creators still loading (grid only, not counted)
@@ -159,7 +160,7 @@ class VideosPage(QWidget):
         self.search_text = ""
         self.active_tab = "All Videos"
         self.current_page = 1
-        self.rows_per_page = 10
+        self.rows_per_page = VIDEO_DEFAULT_PAGE_SIZE
         # v1.32.0: Video Details starts closed (the default Reels Grid uses the full width)
         self.selected_video_id: int | None = None
         self.view_mode = load_view_mode()
@@ -530,6 +531,8 @@ class VideosPage(QWidget):
         self.grid.selectToggled.connect(self.toggle_card_selected)  # v1.44.0
         self.grid.cancelRequested.connect(self.cancel_download)     # v1.48.0 ring -> Cancel download
         self.table.download_text_for = self.download_live_text       # v1.48.0 List View: % / Queued in the column
+        self.table.download_state_for = self.download_state_for     # v1.48.1 List View mock_7 (bar / chip / ring)
+        self.table.cancelRequested.connect(self.cancel_download)     # v1.48.1 List View Cancel download
         self.table.copyCaptionRequested.connect(self.copy_caption)
         self.table.openFolderRequested.connect(self.open_folder)
         self.table.addToLibraryRequested.connect(self.add_to_library)   # v1.46.0 Online mix card / row menu
@@ -1835,6 +1838,20 @@ class VideosPage(QWidget):
         if identifier in queue.running:
             return queue.notes.get(identifier) and "Retrying" or f"{queue.progress.get(identifier, 0)}%"
         return "Queued" if queue.is_active(identifier) else ""
+
+    def download_state_for(self, identifier: int) -> tuple[str, int, str, str]:
+        """v1.48.1 List View (mock_7): (state, percent, note, saved status) - same states as the grid cards."""
+        queue = self.download_queue
+        video = self._video(identifier)
+        status = video.download_status if video is not None else ""
+        note = queue.notes.get(identifier, "")
+        if identifier in queue.running:
+            return "downloading", int(queue.progress.get(identifier, 0)), note, status
+        if queue.is_active(identifier):
+            return "queued", 0, note, status
+        if video is None or getattr(video, "source", "") == "online":
+            return "", 0, "", status
+        return {"Downloaded": "downloaded", "Failed": "failed"}.get(status, ""), 0, "", status
 
     def cancel_download(self, identifier: int) -> bool:
         """v1.48.0: card ring > Cancel download (one queued / running job). The video goes back to Pending."""

@@ -15,12 +15,11 @@ from PySide6.QtWidgets import (
 from app import ui_scale
 from app.resources.icons import icon
 from app.widgets.common import Card
-from app.widgets.download_settings_ui import CaptionSettingsCard, DownloadsSettingsCard
+from app.widgets.download_settings_ui import DownloadTabPanel
 from app.widgets.gemini_bar import GeminiBar
 from app.widgets.platform_accounts import PLATFORMS, CookieHelpDialog, PlatformAccountCard
-from app.widgets.scrape_settings_ui import ScrapingSettingsPanel
 
-ACTIVE_TABS = ("Platform Accounts", "Download", "Scraping")
+ACTIVE_TABS = ("Platform Accounts", "Download")   # v1.48.1: the v1.47 "Scraping" tab is merged into "Download"
 
 
 class PlatformSection(Card):
@@ -178,17 +177,16 @@ class SettingsPage(QWidget):
         self.gemini_bar = GeminiBar()
         self.gemini_card = self.gemini_bar  # pre-1.9.0 name
         self.outer_layout.addWidget(self.gemini_bar)
-        # v1.44.0: real downloads - master folder / parallel downloads, and the caption pipeline (AI & Captions) live in
-        # the "Download" tab (the Platform Accounts tab keeps its own cards, so each tab fits a maximized window)
-        self.downloads_card = DownloadsSettingsCard()
-        self.outer_layout.addWidget(self.downloads_card)
-        self.captions_card = CaptionSettingsCard()
-        self.outer_layout.addWidget(self.captions_card)
-        # v1.47.0 (mock_3): "Scraping" tab in the same tab bar - default scrape filter, per-asset override, cookies
-        # status (from Platform Accounts), parallel downloads 1-8
-        self.scraping_panel = ScrapingSettingsPanel()
-        self.scraping_panel.manageAccountsRequested.connect(lambda: self.show_settings_tab("Platform Accounts"))
-        self.outer_layout.addWidget(self.scraping_panel)
+        # v1.44.0 real downloads + v1.48.1: ONE "Download" tab - Downloads (master folder, parallel downloads), yt-dlp
+        # engine (version + Update now), Per-asset override + Default scrape filter (from the removed v1.47 "Scraping"
+        # tab; its Cookies status card is gone - cookies stay in Platform Accounts) and AI & Captions
+        self.download_panel = DownloadTabPanel()
+        self.downloads_card = self.download_panel.downloads_card
+        self.captions_card = self.download_panel.captions_card
+        self.engine_card = self.download_panel.engine_card
+        self.scrape_filter_card = self.download_panel.filter_card
+        self.override_card = self.download_panel.override_card
+        self.outer_layout.addWidget(self.download_panel)
         self.outer_layout.addStretch(1)
         self.show_settings_tab("Platform Accounts")
 
@@ -201,7 +199,6 @@ class SettingsPage(QWidget):
             ("General", "settings"),
             ("Platform Accounts", "database"),
             ("Download", "download"),
-            ("Scraping", "zap"),
             ("Upload", "upload"),
             ("Storage", "database"),
             ("Appearance", "image"),
@@ -218,9 +215,8 @@ class SettingsPage(QWidget):
             button.setChecked(label == "Platform Accounts")
             button.setEnabled(label in ACTIVE_TABS)
             button.setToolTip({"Platform Accounts": "Platform accounts, cookies and Gemini AI",
-                               "Download": "Master folder, parallel downloads and AI captions (v1.44.0)",
-                               "Scraping": "Online mix scrape filter, per-asset override, cookies status, parallel "
-                                           "downloads (v1.47.0)"}.get(
+                               "Download": "Master folder, parallel downloads, yt-dlp engine, default scrape filter, "
+                                           "per-asset override and AI captions"}.get(
                 label, "Not included in this UI milestone"))
             if label in ACTIVE_TABS:
                 button.clicked.connect(lambda _checked=False, name=label: self.show_settings_tab(name))
@@ -232,26 +228,21 @@ class SettingsPage(QWidget):
         self.outer_layout.addWidget(self.tab_bar)
 
     def show_settings_tab(self, label: str) -> None:
-        """v1.44.0: "Platform Accounts" (cookies + Gemini) or "Download" (Downloads + AI & Captions); v1.47.0
-        "Scraping" (default scrape filter, per-asset override, cookies status, parallel downloads)."""
+        """"Platform Accounts" (cookies + Gemini) or "Download" (v1.48.1: downloads, yt-dlp engine, scrape filter,
+        per-asset override, AI & Captions). The old "Scraping" name opens Download."""
+        if label == "Scraping":
+            label = "Download"
         label = label if label in ACTIVE_TABS else "Platform Accounts"
         download = label == "Download"
-        scraping = label == "Scraping"
         self.settings_tabs[label].setChecked(True)
         for widget in (getattr(self, "platform_section", None), getattr(self, "gemini_bar", None)):
             if widget is not None:
                 widget.setVisible(label == "Platform Accounts")
-        for widget in (getattr(self, "downloads_card", None), getattr(self, "captions_card", None)):
-            if widget is not None:
-                widget.setVisible(download)
-        panel = getattr(self, "scraping_panel", None)
+        panel = getattr(self, "download_panel", None)
         if panel is not None:
-            panel.setVisible(scraping)
-            if scraping:
-                panel.reload()          # cookies / parallel may have changed on the other tabs
-        card = getattr(self, "downloads_card", None)
-        if download and card is not None and hasattr(card, "reload"):
-            card.reload()
+            panel.setVisible(download)
+            if download:
+                panel.reload()
         self.outer_layout.invalidate()
         self.updateGeometry()
 

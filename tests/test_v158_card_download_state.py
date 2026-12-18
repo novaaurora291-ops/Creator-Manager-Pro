@@ -429,11 +429,11 @@ class CardStateTests(unittest.TestCase):
             while page.download_queue.progress.get(charlie, 0) < 37 and time.monotonic() < deadline:
                 _pump(20)
             page.refresh_all()
-            pill = page.table.download_pills.get(charlie)
-            if pill is None:      # not on the current table page: show it there
+            cell = page.table.download_cells.get(charlie)
+            if cell is None:      # not on the current table page: show it there
                 page.table.set_videos([page._video(charlie)])
-                pill = page.table.download_pills.get(charlie)
-            self.assertEqual(pill.text(), "37%")
+                cell = page.table.download_cells.get(charlie)
+            self.assertEqual(cell.text(), "Downloading 37%")       # v1.48.1 mock_7 status cell
             self.assertTrue(page.cancel_download(charlie))
             page.flush_downloads(5000)
             self.assertEqual(page._video(charlie).download_status, "Pending")

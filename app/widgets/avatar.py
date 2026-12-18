@@ -1,5 +1,5 @@
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QLabel, QWidget
 
 from app.resources.artwork import avatar, platform_badge
@@ -14,11 +14,13 @@ class Avatar(QWidget):
         placeholder: int = 0,
         source: QPixmap | str | None = None,
         parent: QWidget | None = None,
+        initials: str = "",
     ):
         super().__init__(parent)
         self._size = size
         self._placeholder = placeholder
         self._source = QPixmap()
+        self.initials = (initials or "").strip()[:2].upper()   # v1.48.1: drawn instead of the generic face
         self.setFixedSize(size, size)
         if source is not None:
             self.set_image(source)
@@ -37,7 +39,14 @@ class Avatar(QWidget):
         self._placeholder = index
         self.update()
 
+    @property
+    def has_photo(self) -> bool:
+        return not self._source.isNull()
+
     def paintEvent(self, event) -> None:
+        if self._source.isNull() and self.initials:
+            self._paint_initials()
+            return
         source = self._source if not self._source.isNull() else avatar(self._placeholder, self._size)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -51,6 +60,31 @@ class Avatar(QWidget):
         painter.end()
 
 
+    def _paint_initials(self) -> None:
+        """v1.48.1: no real photo -> a light lime circle with the creator's initials (never a fake face)."""
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#EEF8CF"))
+        painter.drawEllipse(QRectF(self.rect()))
+        font = QFont(self.font())
+        font.setPixelSize(max(8, round(self.height() * 0.38)))
+        font.setWeight(QFont.Weight.Bold)
+        painter.setFont(font)
+        painter.setPen(QColor("#3F5A12"))
+        painter.drawText(QRectF(self.rect()), Qt.AlignmentFlag.AlignCenter, self.initials)
+        painter.end()
+
+
+def initials_for(name: str) -> str:
+    """'@kellyss_hair' -> 'KH', 'Fola Fash' -> 'FF', '' -> '?'."""
+    words = [word for word in (name or "").replace("@", " ").replace(".", " ").replace("_", " ").replace("-", " ").split()
+             if word]
+    if len(words) >= 2:
+        return (words[0][0] + words[1][0]).upper()
+    return (words[0][:2] if words else "?").upper()
+
+
 class CreatorAvatar(QWidget):
     def __init__(
         self,
@@ -59,9 +93,10 @@ class CreatorAvatar(QWidget):
         source: QPixmap | str | None = None,
         parent: QWidget | None = None,
         platform: str = "",
+        initials: str = "",
     ):
         super().__init__(parent)
-        self.picture = Avatar(size, index, source, self)
+        self.picture = Avatar(size, index, source, self, initials=initials)
         self.badge = QLabel(self)
         self.badge.setObjectName("CreatorPlatformBadge")
         self.badge.setFixedSize(22, 22)

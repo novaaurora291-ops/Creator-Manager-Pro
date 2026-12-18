@@ -5,6 +5,30 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.48.1] - 2026-12-18 - yt-dlp.exe engine, one Download settings tab, card volume, List View download states, Dashboard photos
+### Added
+- Downloads and profile scraping now run through the standalone **yt-dlp.exe** (kept in CMP's tools folder, like
+  Clipro). It installs itself when missing and updates itself in the background at startup (verified against the
+  official checksums; never slows the start). If it is missing or broken the built-in library is used, so nothing
+  breaks. Settings > Download shows the yt-dlp version and an **Update now** button.
+- Grid card player: hover or click the volume icon for a small vertical **volume slider**; click still mutes; the
+  last volume is remembered while the app is open.
+- **List View download states** (owner mockup mock_7): thin lime bar "Downloading 42%", "Queued" chip, lime
+  "✓ Downloaded", red "Failed · Retry" with a light red row; a small progress ring on the row thumbnail. Click a
+  running / queued row's status to cancel it, Retry downloads again.
+- Every List View row has its own Download button (downloads just that video).
+### Changed
+- Settings: the separate "Scraping" tab is gone - Default scrape filter, Per-asset override and parallel downloads are
+  in the **Download** tab (one parallel downloads control). The "Cookies status" card was removed (cookies stay in
+  Platform Accounts).
+- Video Manager shows **100 videos per page** by default (options 25 / 50 / 100 / 200 / 500), Grid and List.
+- The ▷ button in a card's footer starts playback in the card on a single click.
+- The List View header checkbox selects / clears every row on the page at once (no table rebuild); Download
+  Selected and Download All work from the List View.
+- Dashboard: Recent Creators and Top Performing Creators show each creator's real profile photo (initials when there
+  is none); Recent Videos show each video's real thumbnail; Recent Creators "Videos / Pending" counts come from the
+  library (they always showed 0 before).
+
 ## [1.48.0] - 2026-12-18 - Card download progress on the Video Manager grid + Clipro download robustness
 ### Added
 - Video Manager grid cards show the download state on the picture (owner mockup mock_6): a lime progress ring around

@@ -1,5 +1,5 @@
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -23,6 +23,39 @@ from app.widgets.common import Card, Pill, SectionHeader, ViewAllButton
 HEADERS = ["#", "Thumbnail", "Creator", "Caption", "Views", "Likes", "Download", "Upload", "Status", "Action"]
 COLUMN_WIDTHS = [34, 78, 136, 166, 60, 58, 104, 86, 86, 112]
 ROW_HEIGHT = 26  # v1.34.0 (was 36)
+THUMB_W, THUMB_H = 46, 22
+
+
+def thumb_pixmap(image: QImage | None, width: int = THUMB_W, height: int = THUMB_H) -> QPixmap:
+    """v1.48.1: rounded, centre-cropped video thumbnail; no image -> a neutral grey tile with a small play mark
+    (never a fake face)."""
+    from app.ui_scale import cover_source_rect
+
+    scale = 2
+    pixmap = QPixmap(width * scale, height * scale)
+    pixmap.setDevicePixelRatio(scale)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    rect = QRectF(0, 0, width, height)
+    path = QPainterPath()
+    path.addRoundedRect(rect, 4, 4)
+    painter.setClipPath(path)
+    if image is not None and not image.isNull():
+        x, y, w, h = cover_source_rect(image.width(), image.height(), width, height)
+        painter.drawImage(rect, image, QRectF(x, y, w, h))
+    else:
+        painter.fillRect(rect, QColor("#ECECE6"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#A9A9A0"))
+        cx, cy = width / 2, height / 2
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QPolygonF
+
+        painter.drawPolygon(QPolygonF([QPointF(cx - 3, cy - 4), QPointF(cx - 3, cy + 4), QPointF(cx + 4, cy)]))
+    painter.end()
+    return pixmap
 
 
 class RecentVideosCard(Card):
@@ -82,8 +115,27 @@ class RecentVideosCard(Card):
         layout.addWidget(self.empty_label)
         self.set_videos((VIDEOS if demo_data_enabled() else []) if videos is None else videos)
 
+    def _provider(self):
+        from app.widgets.video_thumbs import thumbnail_provider
+
+        provider = thumbnail_provider()
+        if not getattr(self, "_provider_connected", False):
+            provider.ready.connect(self._thumbnail_ready)
+            self._provider_connected = True
+        return provider
+
+    def _thumbnail_ready(self, key: str, image) -> None:
+        label = self.thumb_labels.get(key)
+        if label is None:
+            return
+        try:
+            label.setPixmap(thumb_pixmap(image))
+        except RuntimeError:
+            self.thumb_labels.pop(key, None)
+
     def set_videos(self, videos) -> None:
         table = self.table
+        self.thumb_labels: dict = {}
         self.videos = [dict(video) for video in videos or []]
         table.clearContents()
         table.setRowCount(len(self.videos))
@@ -96,8 +148,19 @@ class RecentVideosCard(Card):
             table.setItem(row, 0, number)
 
             thumbnail = QLabel()
-            thumbnail.setPixmap(video_thumbnail(video["creator"], 46, 22))
+            thumbnail.setObjectName("RecentVideoThumb")
             thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            if any(video.get(key) for key in ("url", "local_path", "thumbnail_url", "thumbnail_path")):
+                # v1.48.1: the real video thumbnail (Video Manager's provider: local frame / saved file / platform)
+                provider = self._provider()
+                key = provider.request(video.get("url", ""), video.get("local_path", ""),
+                                       video.get("thumbnail_url", ""), video.get("thumbnail_path", ""))
+                thumbnail.setProperty("thumbKey", key)
+                thumbnail.setPixmap(thumb_pixmap(provider.image(key) if key else None))
+                if key:
+                    self.thumb_labels[key] = thumbnail
+            else:            # demo rows (CMP_DEMO_DATA=1) keep their sample art
+                thumbnail.setPixmap(video_thumbnail(video["creator"], THUMB_W, THUMB_H))
             table.setCellWidget(row, 1, thumbnail)
 
             for column, key in ((2, "username"), (3, "caption"), (4, "views"), (5, "likes")):

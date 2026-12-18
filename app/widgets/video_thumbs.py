@@ -10,7 +10,7 @@ from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QCursor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
 from PySide6.QtWidgets import QWidget
 
@@ -274,6 +274,21 @@ class ThumbnailCell(QWidget):
         self.pixmap: QPixmap | None = None
         self.key = ""
         self._hover = False
+        self.dl_state = ""          # v1.48.1 List View (mock_7): '' | downloading | queued | downloaded | failed
+        self.dl_percent = 0
+
+    def set_download_state(self, state: str, percent: int = 0) -> None:
+        """v1.48.1 (mock_7): small lime ring with the % on the row thumbnail, dim ring while queued, lime check badge
+        when downloaded, red ring + retry arrow when failed."""
+        state = state if state in ("downloading", "queued", "downloaded", "failed") else ""
+        percent = max(0, min(100, int(percent or 0)))
+        if (state, percent) != (self.dl_state, self.dl_percent):
+            self.dl_state, self.dl_percent = state, percent
+            tips = {"downloading": f"Downloading {percent}% - click to cancel", "queued": "Queued - click to cancel",
+                    "failed": "Download failed - click to retry"}
+            if state in tips:
+                self.setToolTip(tips[state])
+            self.update()
 
     def apply_ui_scale(self) -> None:
         """v1.30.0: the thumbnail grows with the shared UI factor (64x44 design px)."""
@@ -346,6 +361,60 @@ class ThumbnailCell(QWidget):
             QPointF(center.x() + size * 1.05, center.y()),
         ])
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#D7FF59") if self._hover else QColor(255, 255, 255))
-        painter.drawPolygon(triangle)
+        if self.dl_state == "failed":       # v1.48.1: retry arrow instead of the Play triangle
+            painter.setPen(QPen(QColor("#FFFFFF"), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            arc = play.adjusted(5.5, 5.5, -5.5, -5.5)
+            painter.drawArc(arc, 60 * 16, 290 * 16)
+            tip = QPointF(arc.center().x() + arc.width() / 2 * 0.5, arc.top() + 0.6)
+            painter.drawLine(tip, tip + QPointF(-2.6, -1.6))
+            painter.drawLine(tip, tip + QPointF(-1.2, 2.6))
+        else:
+            painter.setBrush(QColor("#D7FF59") if self._hover else QColor(255, 255, 255))
+            painter.drawPolygon(triangle)
+        self._paint_download(painter, play)
         painter.end()
+
+    def _paint_download(self, painter: QPainter, play: QRectF) -> None:
+        state = self.dl_state
+        if not state:
+            return
+        ring = play.adjusted(-3.5, -3.5, 3.5, 3.5)
+        if state == "downloaded":
+            badge = QRectF(self.width() - 15, 2, 13, 13)
+            painter.setPen(QPen(QColor("#FFFFFF"), 1.2))
+            painter.setBrush(QColor("#D4F94E"))
+            painter.drawEllipse(badge)
+            painter.setPen(QPen(QColor("#263314"), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(badge.left() + 3.4, badge.center().y()),
+                             QPointF(badge.left() + 5.6, badge.bottom() - 3.6))
+            painter.drawLine(QPointF(badge.left() + 5.6, badge.bottom() - 3.6),
+                             QPointF(badge.right() - 3.0, badge.top() + 3.6))
+            return
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        pen = QPen(QColor(255, 255, 255, 95), 2.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        if state == "failed":
+            pen.setColor(QColor("#E5484D"))
+            painter.setPen(pen)
+            painter.drawEllipse(ring)
+            return
+        painter.setPen(pen)
+        painter.drawEllipse(ring)
+        if state == "downloading":
+            if self.dl_percent > 0:
+                pen.setColor(QColor("#D4F94E"))
+                painter.setPen(pen)
+                painter.drawArc(ring, 90 * 16, -round(self.dl_percent * 360 * 16 / 100))
+            font = QFont(self.font())
+            font.setPixelSize(max(8, round(self.height() * 0.2)))
+            font.setWeight(QFont.Weight.Bold)
+            painter.setFont(font)
+            text = f"{self.dl_percent}%"
+            width = painter.fontMetrics().horizontalAdvance(text) + 6
+            box = QRectF((self.width() - width) / 2, self.height() - font.pixelSize() - 3, width, font.pixelSize() + 2)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 150))
+            painter.drawRoundedRect(box, 3, 3)
+            painter.setPen(QColor("#FFFFFF"))
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, text)

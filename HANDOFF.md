@@ -7,8 +7,76 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-18 PKT
-**Version:** 1.48.0
+**Version:** 1.48.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.48.1 yt-dlp.exe engine + Download tab merge + card volume + 100 / page + footer Play + List View download states (mock_7) + Dashboard real photos (2026-12-18 PKT)
+- **Settings > Download** (`app/widgets/download_settings_ui.py` `DownloadTabPanel`, `app/pages/settings.py`): the v1.47
+  "Scraping" tab is REMOVED (`ACTIVE_TABS = ("Platform Accounts", "Download")`; `show_settings_tab("Scraping")` opens
+  Download). Download tab = two columns on a wide window (left: Downloads, yt-dlp engine, Per-asset override; right:
+  Default scrape filter + Save changes), AI & Captions full width below; one column < 1100 design px. ONE parallel
+  downloads control (`scrape_settings_ui.ParallelControl` slider 1-8 + number box, default 3) inside the Downloads
+  card (the old combo is gone). The "Cookies status" card is REMOVED (cookies stay in Platform Accounts;
+  `cookie_state()` helper kept). Cards: `ScrapeDefaultsCard`, `PerAssetOverrideCard` (`scrape_settings_ui.py`),
+  `YtDlpEngineCard` (version + state pill + "Update now", background thread). Page attrs: `download_panel`,
+  `downloads_card`, `captions_card`, `engine_card`, `scrape_filter_card`, `override_card`.
+- **yt-dlp.exe engine** (`app/services/ytdlp_exe.py`, studied from the read-only Clipro clone: `core/config.py`
+  bin\yt-dlp.exe, `tools/bin_fetch.py` pinned SHA-256 + `--version` check; Clipro's runtime self-update is disabled,
+  CMP's is new): exe at `<data dir>\tools\yt-dlp.exe`; `start_background_update()` is called from `main.py` right after
+  the "Checking data…" splash step on a daemon thread (never blocks; `CMP_NO_YTDLP_UPDATE=1` turns it off): missing ->
+  install latest GitHub release, older -> download next to it, verify against the release's `SHA2-256SUMS` + "MZ" +
+  `--version`, then `os.replace` (retries while a run holds the file; no swap while an exe process is active).
+  Failures silent, logged to `<data dir>\logs\ytdlp.log`. `youtube_dl_class()` = `ExeYoutubeDL` when the exe works,
+  else the `yt_dlp` library (fallback; `CMP_YTDLP_BACKEND=library` forces it). `ExeYoutubeDL` implements the
+  YoutubeDL subset CMP uses, so `downloader.download_video` / `online_videos` (YouTube + TikTok listings, TikTok count
+  lookups, FB public caption) kept their code: options -> flags (`opts_to_args`), downloads parse
+  `--newline --progress --progress-template "download:CMPP …"` into the same progress hooks (card rings unchanged) and
+  read the final info from `--print after_move:CMPJ %()j`; listings run `-j` (+ `--flat-playlist`, `--lazy-playlist`,
+  `-I :N`) and stream line by line (`process=False` = lazy generator, process killed when the scan stops). TikTok:
+  `downloader.impersonate_value()` -> `--impersonate chrome` only when the exe lists the chrome target. Cookies
+  (Platform Accounts) go to a Netscape file in a private temp folder for that run only and are deleted right after
+  (never logged). Cancel: `ydl.cancel_event` stops the exe even during extraction; on Windows the whole process tree is
+  killed (`taskkill /T /F` - the one-file exe has a child process). `video_media.resolve_stream` (inline preview)
+  still uses the library.
+- **Grid card volume** (`reels_grid.ReelVolumePopup`, `ReelMiniBar.volume_popup`): hover or press on the mini bar's
+  volume icon opens a small vertical slider (0-100) above it (child of the card thumbnail, hides 450 ms after the
+  mouse leaves); click still toggles mute; slider 0 = muted, unmute from 0 -> 50; last volume kept for the session in
+  `reels_grid._session_volume` (all cards / grids; default 80). `ReelInlinePlayer.volume` / `set_volume`.
+- **Video Manager page size**: `VIDEO_PAGE_SIZES = (25, 50, 100, 200, 500)`, `VIDEO_DEFAULT_PAGE_SIZE = 100` (Grid and
+  List share it).
+- **Card footer Play**: connected to `pressed` (`ReelCard._footer_play`) - starts playback in the card on the press
+  itself, NoFocus buttons. The original bug could NOT be reproduced offscreen (synthetic window-level clicks always
+  played); a real-mouse check on the owner's screen was not possible from the agent (window not in front). Owner:
+  please confirm after SYNC.
+- **List View download states** (owner mockup mock_7; `app/widgets/list_download.py` `ListDownloadCell`,
+  `video_thumbs.ThumbnailCell.set_download_state`, `VideoTable.refresh_download_state`): Download Status cell = thin
+  lime bar + "Downloading 42%" / "Queued" chip (clock) / lime "✓ Downloaded" pill / red "Failed · Retry" (Retry button)
+  / plain status pill; row thumbnail = small lime ring + "42%" tag, dim ring when queued, lime check badge when
+  downloaded, red ring + retry arrow when failed; failed rows light red (`failedRow` property, theme.qss). Click on
+  the bar / text / Queued chip / thumbnail of an active row -> the same "Cancel download" menu as the card ring
+  (`VideoTable.cancelRequested` -> `VideosPage.cancel_download`); Retry / failed thumbnail -> download again. State
+  source: `VideosPage.download_state_for(id)` -> (state, %, note, status) (queue first). Download Status column 140
+  design px. Each row's download button (`VideoRowDownload`) queues that single video. Header master box ticks /
+  unticks every row on the current page IN PLACE (`set_page_checked`, no table rebuild); Download Selected (bulk bar)
+  and Download All work from the List View (tested).
+- **Dashboard real images** (`app/widgets/creators.py` `creator_photo_source` / `creator_initials`,
+  `avatar.Avatar(initials=)`, `app/widgets/videos.py` `thumb_pixmap` + `thumbnail_provider`): Recent Creators cards
+  and Top Performing Creators rows draw the creator's saved `photo_path` (the Creators tab source, usually
+  `<data dir>\creator_photos\`), else initials on a light lime circle (+ platform badge on the cards; demo mode keeps
+  the sample faces); Recent Videos thumbnails come from Video Manager's thumbnail provider (local file / saved
+  thumbnail / platform), neutral grey tile while loading. Recent Creators / Top creators **Videos / Pending** are
+  now counted from the library (`dashboard_data.build_dashboard_data`: Pending = not downloaded) - the saved creator
+  counters were never updated (always 0).
+- Real checks 2026-12-18 (PC, temp CMP_DATA_DIR, owner data untouched; `C:\Users\Public\cmp_v1481_real.py`,
+  `cmp_v1481_cancel.py`): install when missing -> yt-dlp 2026.12.12 (30 s, 23.7 MB), impersonate chrome available;
+  downgrade to 2026.12.06 then check -> updated to 2026.12.12 (16 s); again -> current; background start returns in
+  0.000 s. YouTube `jNQXAC9IVRw` via the exe -> ok 8.6 s, 629,172 bytes, 10 progress ticks 0 -> 100, caption read.
+  Cancel at 1.5 s / 6 s (extraction phase) -> "cancelled" 3.0 s / 7.6 s total, 0 leftover yt-dlp.exe processes.
+  TikTok @nasa Top 10 via the exe -> 10 videos with views in 11.7 s; YouTube @NASA Top 30 -> 30 in 4.1 s.
+- Tests: new `tests/test_v159_v1481.py` (16 tests); updated `test_v135` (pager mechanics patched to 10 / page),
+  `test_v152`, `test_v154`, `test_v157` (Download tab instead of Scraping), `test_v158` (List View cell text).
+- Shots: `C:\Users\Public\cmp_v1481_shots\` (sandbox `/workspace/work/shots_v1481/`): settings_download_tab(_narrow),
+  grid_card_volume_slider, grid_page_volume, page_size_100_menu, list_view_download_states, dashboard_real_photos.
 
 ## LAST CHANGE - v1.48.0 Card download progress (ring / Queued / Downloaded / Failed + Retry, per-download Cancel) + Clipro download robustness (2026-12-18 PKT)
 - Owner approved mockup `C:\Users\Public\cmp_v147_mockups\mock_6.png` (sandbox copy `/workspace/work/mock_v147/mock_6.png`).

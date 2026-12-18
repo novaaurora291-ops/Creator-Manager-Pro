@@ -2055,6 +2055,52 @@ QMenu#ReelCancelMenu::item:disabled { color: #77776F; font-weight: 600; }
 QMenu#ReelCancelMenu::item:selected { background: #FFE6E4; color: #B5544E; }
 QMenu#ReelCancelMenu::separator { height: 1px; background: #EFEFE8; margin: 3px 6px; }
 
+/* v1.48.1 Settings > Download (merged Scraping tab, yt-dlp engine), grid card volume slider, List View download
+   states (mock_7), Dashboard real photos */
+QPushButton#YtDlpUpdateButton {
+    background: #D4F94E; color: #171717; border: 1px solid #C2E83E; border-radius: 8px;
+    padding: 0 14px; font-size: 12px; font-weight: 700;
+}
+QPushButton#YtDlpUpdateButton:hover { background: #C7F23F; }
+QPushButton#YtDlpUpdateButton:disabled { background: #EEF5D2; color: #8A8A80; border-color: #E2EBC4; }
+QLabel#YtDlpVersion { background: transparent; font-size: 13px; font-weight: 700; color: #171717; }
+QLabel#YtDlpState { background: transparent; font-size: 12px; font-weight: 600; border-radius: 9px; padding: 2px 9px; }
+QLabel#YtDlpState[kind="ok"] { background: #E5F4D5; color: #3E6E1C; }
+QLabel#YtDlpState[kind="busy"] { background: #EFEFEA; color: #55554E; }
+QLabel#YtDlpState[kind="bad"] { background: #FBE3DF; color: #B0392B; }
+QFrame#ReelVolumePopup { background: rgba(10, 10, 10, 175); border-radius: 10px; }
+QSlider#ReelVolumeSlider { background: transparent; min-width: 18px; }
+QSlider#ReelVolumeSlider::groove:vertical { width: 4px; background: rgba(255, 255, 255, 80); border-radius: 2px; }
+QSlider#ReelVolumeSlider::add-page:vertical { background: #D4F94E; border-radius: 2px; }
+QSlider#ReelVolumeSlider::sub-page:vertical { background: rgba(255, 255, 255, 80); border-radius: 2px; }
+QSlider#ReelVolumeSlider::handle:vertical {
+    height: 12px; width: 12px; margin: 0 -4px; border-radius: 6px; background: #D4F94E; border: 1px solid #FFFFFF;
+}
+QProgressBar#ListDownloadBar { background: #E9E9E2; border: none; border-radius: 3px; max-width: 128px; }
+QProgressBar#ListDownloadBar::chunk { background: #D4F94E; border-radius: 3px; }
+QPushButton#ListDownloadText {
+    background: transparent; border: none; padding: 0; text-align: left; font-size: 11px; font-weight: 600; color: #2B2B27;
+}
+QPushButton#ListDownloadText:hover { color: #668E39; }
+QPushButton#ListQueuedChip {
+    background: #F1F1EC; color: #2B2B27; border: 1px solid #DADAD2; border-radius: 9px;
+    padding: 2px 10px 2px 7px; font-size: 11px; font-weight: 600;
+}
+QPushButton#ListQueuedChip:hover { border-color: #B6D878; }
+QLabel#ListDownloadedPill {
+    background: #D4F94E; color: #171717; border-radius: 7px; padding: 3px 9px; font-size: 11px; font-weight: 700;
+}
+QLabel#ListFailedText { background: transparent; color: #D23B33; font-size: 12px; font-weight: 600; }
+QPushButton#ListRetryButton {
+    background: #FFFFFF; color: #D23B33; border: 1px solid #E5484D; border-radius: 7px;
+    padding: 1px 9px; font-size: 11px; font-weight: 700;
+}
+QPushButton#ListRetryButton:hover { background: #FFE6E4; }
+QToolButton#VideoRowDownload {
+    background: #FFFFFF; border: 1px solid #E5E5DE; border-radius: 6px;
+}
+QToolButton#VideoRowDownload:hover { background: #F0FFCC; border-color: #D3E7AE; }
+
 /* splash:start - v1.43.0 startup splash (app/splash.py applies this block itself; the card is painted in code) */
 QWidget#StartupSplash { background: transparent; }
 QWidget#StartupSplash QLabel { font-family: "Segoe UI"; }

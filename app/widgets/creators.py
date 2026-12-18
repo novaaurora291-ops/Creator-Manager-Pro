@@ -16,7 +16,7 @@ from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import CREATORS, RECENT_CREATORS, Creator
 from app.resources.icons import icon
 from app.services.platforms import creator_platform, normalize_platform
-from app.widgets.avatar import Avatar, CreatorAvatar
+from app.widgets.avatar import Avatar, CreatorAvatar, initials_for
 from app.widgets.common import Card, ElidedLabel, Pill, SectionHeader, ViewAllButton
 
 
@@ -77,7 +77,7 @@ class TopCreatorsCard(Card):
             number.setFixedWidth(12)
             number.setStyleSheet("font-size:12px;font-weight:600;")
             row.addWidget(number)
-            row.addWidget(Avatar(26, creator.avatar))
+            row.addWidget(Avatar(26, creator.avatar, creator_photo_source(creator), initials=creator_initials(creator)))
             name = ElidedLabel(creator.username)
             name.setStyleSheet("font-size:12px;font-weight:600;")
             name.setMinimumWidth(60)
@@ -93,6 +93,22 @@ class TopCreatorsCard(Card):
             views.setStyleSheet("font-size:11px;")
             row.addWidget(views)
             layout.addLayout(row)
+
+
+def creator_photo_source(creator) -> str | None:
+    """v1.48.1 Dashboard: the creator's real saved profile photo (the same ``photo_path`` the Creators tab draws,
+    usually ``<data dir>\\creator_photos\\``), None when there is no readable file."""
+    import os
+
+    path = (getattr(creator, "photo_path", "") or "").strip()
+    return path if path and os.path.isfile(path) else None
+
+
+def creator_initials(creator) -> str:
+    """Initials for a creator without a photo (real data mode only; demo data keeps its sample faces)."""
+    if demo_data_enabled():
+        return ""
+    return initials_for((getattr(creator, "display_name", "") or "").strip() or getattr(creator, "username", ""))
 
 
 def _clear_layout(layout) -> None:
@@ -162,7 +178,9 @@ class CreatorGalleryCard(QFrame):
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(10)
         platform = creator_platform(creator)
-        self.avatar = CreatorAvatar(creator.avatar, self.AVATAR, platform=platform)
+        # v1.48.1: the creator's real photo (else initials) + the platform badge
+        self.avatar = CreatorAvatar(creator.avatar, self.AVATAR, creator_photo_source(creator), platform=platform,
+                                    initials=creator_initials(creator))
         top.addWidget(self.avatar, alignment=Qt.AlignmentFlag.AlignTop)
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 18, 0)  # room for the floating options button

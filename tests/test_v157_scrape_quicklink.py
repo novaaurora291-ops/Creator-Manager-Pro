@@ -582,48 +582,41 @@ class PageTests(TempData):
         creator.popup.hide()
 
 
-# --------------------------------------------------------------------------- Settings > Scraping (mock_3)
+# --------------------------------------------------------------------------- Settings > Download (v1.48.1: the v1.47
+# Scraping tab content moved into the Download tab; the Cookies status card is gone)
 class SettingsScrapingTests(TempData):
-    def test_scraping_tab_in_the_existing_tab_bar(self):
+    def test_scraping_sections_live_in_the_download_tab(self):
         _app()
         from app.pages.settings import SettingsPage
         from app.services import download_settings as ds
         from app.services import scrape_filter as sf
 
         page = SettingsPage()
-        self.assertTrue(page.scraping_panel.isHidden())
-        self.assertTrue(page.settings_tabs["Scraping"].isEnabled())
-        self.assertEqual(page.tab_bar.tabs.index(page.settings_tabs["Scraping"]),
-                         page.tab_bar.tabs.index(page.settings_tabs["Download"]) + 1)
-        page.settings_tabs["Scraping"].click()
-        self.assertFalse(page.scraping_panel.isHidden())
-        self.assertTrue(page.platform_section.isHidden())
-        self.assertTrue(page.downloads_card.isHidden())
-        panel = page.scraping_panel
-        self.assertEqual(panel.cookie_text("youtube"), "Not set up")
-        self.assertEqual(panel.parallel_slider.maximum(), 8)
-        self.assertEqual(panel.parallel_spin.value(), ds.DEFAULT_PARALLEL)
-        self.assertEqual(ds.DEFAULT_PARALLEL, 3)
-        panel.parallel_spin.setValue(6)
-        self.assertEqual(ds.parallel_downloads(), 6)
-        self.assertEqual(panel.parallel_slider.value(), 6)
-        self.assertEqual(panel.parallel_spin.text(), "6")
-        panel.parallel_slider.setValue(4)
-        self.assertEqual((panel.parallel_spin.text(), ds.parallel_downloads()), ("4", 4))
-        panel.parallel_spin.setValue(6)
-        panel.form.fields["min_views"].setText("5K")
-        panel.override_switch.click()
-        self.assertFalse(sf.per_asset_enabled())
-        panel.save_button.click()
-        self.assertEqual(sf.default_filter().min_views, 5000)
-        self.assertEqual(panel.saved_label.text(), "Saved")
-        panel.cookie_rows["tiktok"][1].click()                              # Manage -> Platform Accounts
-        self.assertFalse(page.platform_section.isHidden())
-        self.assertTrue(page.scraping_panel.isHidden())
+        self.assertNotIn("Scraping", page.settings_tabs)
+        self.assertFalse(page.download_panel.isVisibleTo(page))
         page.settings_tabs["Download"].click()
-        self.assertEqual(page.downloads_card.parallel_combo.currentData(), 6)
+        self.assertTrue(page.download_panel.isVisibleTo(page))
+        self.assertTrue(page.platform_section.isHidden())
+        card = page.downloads_card
+        self.assertEqual(card.parallel_slider.maximum(), 8)
+        self.assertEqual(card.parallel_spin.value(), ds.DEFAULT_PARALLEL)
+        self.assertEqual(ds.DEFAULT_PARALLEL, 3)
+        card.parallel_spin.setValue(6)
+        self.assertEqual(ds.parallel_downloads(), 6)
+        self.assertEqual(card.parallel_slider.value(), 6)
+        self.assertEqual(card.parallel_spin.text(), "6")
+        card.parallel_slider.setValue(4)
+        self.assertEqual((card.parallel_spin.text(), ds.parallel_downloads()), ("4", 4))
+        filt = page.scrape_filter_card
+        filt.form.fields["min_views"].setText("5K")
+        page.override_card.override_switch.click()
+        self.assertFalse(sf.per_asset_enabled())
+        filt.save_button.click()
+        self.assertEqual(sf.default_filter().min_views, 5000)
+        self.assertEqual(filt.saved_label.text(), "Saved")
+        page.show_settings_tab("Scraping")                                   # old name -> Download
+        self.assertTrue(page.settings_tabs["Download"].isChecked())
         page.resize(1500, 900)
-        page.settings_tabs["Scraping"].click()
         page.grab()
 
     def test_cookie_state_reads_saved_status_only(self):

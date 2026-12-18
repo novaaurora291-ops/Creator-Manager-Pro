@@ -23,7 +23,8 @@ from functools import lru_cache
 from math import ceil
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import (QByteArray, QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThreadPool, QTimer,
+                            QUrl, Signal)
 from PySide6.QtGui import (
     QColor,
     QIcon,
@@ -41,7 +42,7 @@ from PySide6.QtGui import (
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QProgressBar, QPushButton, QScrollArea,
-                               QSizePolicy, QToolButton, QWidget)
+                               QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
 
 from app.data.video_data import SAVED_VIDEO_CREATORS, Video, demo_video_creators
 from app.resources.artwork import video_thumbnail
@@ -55,6 +56,11 @@ from app.widgets.video_table import STATUS_COLORS
 from app.resources.icons import icon as app_icon
 
 LIME = "#D7FF59"
+VOLUME_POPUP_SIZE = QSize(34, 112)      # v1.48.1 vertical volume slider above the mini bar's volume icon
+VOLUME_POPUP_GAP = 4
+VOLUME_HIDE_MS = 450
+DEFAULT_VOLUME = 80
+_session_volume = {"value": DEFAULT_VOLUME}   # v1.48.1: last volume, kept for this session (all cards / grids)
 CARD_RADIUS = 12
 TAB_SIZE = 28
 TAB_RADII = (12, 0, 10, 0)            # top-left, top-right, bottom-right, bottom-left (matches the 12 px card corner)
@@ -911,6 +917,8 @@ class ReelThumbnail(QWidget):
         self.status_text = ""
         self.overlay.setVisible(not inline)
         self.mini_bar.setVisible(inline)
+        if not inline:
+            self.mini_bar.hide_volume()
         if inline:
             self._place_mini_bar()
             self.mini_bar.raise_()
@@ -1215,12 +1223,15 @@ class ReelCard(QFrame):
             button.setIconSize(QSize(19, 19))
             button.setToolTip(tips[name])
             button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.setStyleSheet("QToolButton#ReelAction { background: transparent; border: none; border-radius: 7px; }"
                                  "QToolButton#ReelAction:hover { background: #F1F4E6; }")
             layout.addWidget(button)
             self.buttons[name] = button
         self._set_action_icons(False)
-        self.buttons["play"].clicked.connect(self._inline)
+        # v1.48.1: the footer Play starts playback in this card on the press itself (one click, like the big Play
+        # circle); it never waits for a release that a re-layout / tooltip could swallow
+        self.buttons["play"].pressed.connect(self._footer_play)
         self.buttons["download"].clicked.connect(lambda: self._emit(self.downloadRequested))
         self.buttons["favorite"].clicked.connect(lambda: self._emit(self.favoriteRequested))
         self.buttons["more"].clicked.connect(self._more)
@@ -1283,6 +1294,11 @@ class ReelCard(QFrame):
     def _inline(self) -> None:
         if self.video is not None and not self.pending:
             self.inlineRequested.emit(self)
+
+    def _footer_play(self) -> None:
+        """v1.48.1 footer Play: same as the big Play circle - starts this card (or plays / pauses it when it is the
+        card already playing)."""
+        self._inline()
 
     def _more(self) -> None:
         if self.video is not None:
@@ -1647,8 +1663,42 @@ class ReelsGridView(QScrollArea):
 
 
 
+class ReelVolumePopup(QFrame):
+    """v1.48.1: small vertical volume slider that opens above the mini bar's volume icon (hover / click). Child of the
+    card thumbnail (never a window). Styles: theme.qss (v1.48.1 block)."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("ReelVolumePopup")
+        ui_scale.set_no_scale(self, "all")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 8, 0, 8)
+        layout.setSpacing(0)
+        self.slider = QSlider(Qt.Orientation.Vertical)
+        self.slider.setObjectName("ReelVolumeSlider")
+        self.slider.setRange(0, 100)
+        self.slider.setSingleStep(5)
+        self.slider.setPageStep(10)
+        self.slider.setToolTip("Volume")
+        self.slider.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        layout.addWidget(self.slider, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.setFixedSize(VOLUME_POPUP_SIZE)
+        self.hide()
+
+    def mousePressEvent(self, event):   # the popup's own background never reaches the picture
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        event.accept()
+
+
 class ReelMiniBar(QFrame):
-    """v1.33.0: compact translucent player bar inside a playing card - Play/Pause, seek bar, Mute/Unmute."""
+    """v1.33.0: compact translucent player bar inside a playing card - Play/Pause, seek bar, Mute/Unmute.
+    v1.48.1: hovering (or clicking) the volume icon opens ``volume_popup`` (vertical slider 0-100) above it; a click on
+    the icon still toggles mute."""
+
+    volumeChanged = Signal(int)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -1678,6 +1728,15 @@ class ReelMiniBar(QFrame):
         layout.addWidget(self.seek, stretch=1)
         self.mute_button = self._button("volume", "Mute")
         layout.addWidget(self.mute_button)
+        self.volume_popup = ReelVolumePopup(parent)
+        self.volume_popup.slider.valueChanged.connect(self._volume_moved)
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.setInterval(VOLUME_HIDE_MS)
+        self._hide_timer.timeout.connect(self._maybe_hide_volume)
+        for widget in (self.mute_button, self.volume_popup, self.volume_popup.slider):
+            widget.installEventFilter(self)
+        self.mute_button.pressed.connect(self.show_volume)
 
     @staticmethod
     def _button(name: str, tooltip: str) -> QToolButton:
@@ -1697,6 +1756,69 @@ class ReelMiniBar(QFrame):
     def set_muted(self, muted: bool) -> None:
         self.mute_button.setIcon(app_icon("volume-x" if muted else "volume", "#FFFFFF", 16))
         self.mute_button.setToolTip("Unmute" if muted else "Mute")
+
+    # ---------------------------------------------------------------- v1.48.1 volume popup
+    def set_volume(self, value: int) -> None:
+        """Show ``value`` (0-100) on the slider without emitting ``volumeChanged``."""
+        slider = self.volume_popup.slider
+        slider.blockSignals(True)
+        slider.setValue(max(0, min(100, int(value))))
+        slider.blockSignals(False)
+
+    def volume(self) -> int:
+        return self.volume_popup.slider.value()
+
+    def _volume_moved(self, value: int) -> None:
+        self.volumeChanged.emit(int(value))
+
+    def volume_anchor(self) -> QPoint:
+        """Top-left of the popup in the thumbnail: centred over the volume icon, just above the bar."""
+        popup = self.volume_popup
+        center = self.mute_button.mapTo(self.parentWidget(), self.mute_button.rect().center()) \
+            if self.parentWidget() is not None else self.mute_button.geometry().center()
+        x = center.x() - popup.width() // 2
+        if self.parentWidget() is not None:
+            x = max(2, min(x, self.parentWidget().width() - popup.width() - 2))
+        return QPoint(x, self.y() - popup.height() - VOLUME_POPUP_GAP)
+
+    def show_volume(self) -> None:
+        if not self.isVisible():
+            return
+        self._hide_timer.stop()
+        popup = self.volume_popup
+        popup.move(self.volume_anchor())
+        popup.show()
+        popup.raise_()
+
+    def hide_volume(self) -> None:
+        self._hide_timer.stop()
+        self.volume_popup.hide()
+
+    def _maybe_hide_volume(self) -> None:
+        popup = self.volume_popup
+        if popup.slider.isSliderDown():
+            self._hide_timer.start()
+            return
+        cursor = QCursor.pos()
+        for widget in (self.mute_button, popup):
+            if widget.isVisible() and widget.rect().contains(widget.mapFromGlobal(cursor)):
+                return
+        popup.hide()
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt name
+        kind = event.type()
+        if kind == QEvent.Type.Enter:
+            if obj is self.mute_button:
+                self.show_volume()
+            else:
+                self._hide_timer.stop()
+        elif kind == QEvent.Type.Leave:
+            self._hide_timer.start()
+        return False
+
+    def hideEvent(self, event):
+        self.hide_volume()
+        super().hideEvent(event)
 
     # clicks on the bar's own background never reach the picture (no accidental play / pause)
     def mousePressEvent(self, event):
@@ -1752,7 +1874,7 @@ class ReelInlinePlayer(QObject):
             return
         self.player = QMediaPlayer(self)
         self.audio = QAudioOutput(self)
-        self.audio.setVolume(0.8)
+        self.audio.setVolume(self.volume / 100)
         self.audio.setMuted(self.muted)
         self.player.setAudioOutput(self.audio)
         self.sink = QVideoSink(self)
@@ -1788,8 +1910,10 @@ class ReelInlinePlayer(QObject):
         bar.play_button.clicked.connect(self.toggle_playback)
         bar.mute_button.clicked.connect(self.toggle_mute)
         bar.seek.seekRequested.connect(self.seek)
+        bar.volumeChanged.connect(self.set_volume)
         bar.seek.setRange(0, 0)
         bar.set_muted(self.muted)
+        bar.set_volume(0 if self.muted else self.volume)
         card.thumb.set_inline(True)
         self._got_frame = False
         self._no_picture.stop()
@@ -1830,7 +1954,8 @@ class ReelInlinePlayer(QObject):
             bar = card.thumb.mini_bar
             for signal, slot in ((bar.play_button.clicked, self.toggle_playback),
                                  (bar.mute_button.clicked, self.toggle_mute),
-                                 (bar.seek.seekRequested, self.seek)):
+                                 (bar.seek.seekRequested, self.seek),
+                                 (bar.volumeChanged, self.set_volume)):
                 try:
                     signal.disconnect(slot)
                 except (RuntimeError, TypeError):
@@ -1856,10 +1981,33 @@ class ReelInlinePlayer(QObject):
 
     def toggle_mute(self) -> None:
         self.muted = not self.muted
+        if not self.muted and self.volume <= 0:      # unmuting a slider at 0 gives a usable level back
+            self.volume = 50
+        self._apply_audio()
+
+    @property
+    def volume(self) -> int:
+        """v1.48.1: last volume 0-100, remembered for the session (shared by every card / grid)."""
+        return int(_session_volume["value"])
+
+    @volume.setter
+    def volume(self, value: int) -> None:
+        _session_volume["value"] = max(0, min(100, int(value)))
+
+    def set_volume(self, value: int) -> None:
+        """Volume slider moved: 0 = muted; any level above 0 unmutes."""
+        self.volume = value
+        self.muted = self.volume == 0
+        self._apply_audio()
+
+    def _apply_audio(self) -> None:
         if self.audio is not None:
+            self.audio.setVolume(self.volume / 100)
             self.audio.setMuted(self.muted)
         if self.card is not None:
-            self.card.thumb.mini_bar.set_muted(self.muted)
+            bar = self.card.thumb.mini_bar
+            bar.set_muted(self.muted)
+            bar.set_volume(0 if self.muted else self.volume)
 
     def seek(self, ms: int) -> None:
         if self.player is None:

@@ -12,15 +12,30 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       red ring + Retry, ring click -> Cancel download (per-job cancel), List View live text; Clipro network retries x3 +
       offline wait, TikTok / Instagram pacing, skip already downloaded (see CHANGELOG 1.48.0). Downloads queue side
       panel (mock_4) was REJECTED by the owner - do not build it.
-- [ ] [P1] [videos] List View download status design - owner mockup in progress (v1.48.0 shows only "42%" / "Queued"
-      text in the Download Status column; the pill keeps the record's status colour).
+- [x] [P1] [videos] v1.48.1 List View download states (mock_7): bar + % / Queued chip / Downloaded pill / Failed ·
+      Retry + red row, thumbnail ring, cancel / retry, row Download button, header master box, bulk downloads from
+      the List View (see CHANGELOG 1.48.1).
+- [x] [P1] [download] v1.48.1 standalone yt-dlp.exe for downloads + YouTube / TikTok listings (tools folder, startup
+      self-update with checksum check, library fallback, Settings > Download version + Update now).
+- [x] [P1] [settings] v1.48.1 Scraping tab merged into Download (one parallel control, no Cookies status card).
+- [x] [P1] [videos] v1.48.1 grid card volume slider, 100 / page default (25-500), footer Play on one press.
+- [x] [P1] [dashboard] v1.48.1 real creator photos (initials fallback), real video thumbnails, Videos / Pending counts
+      from the library.
+- [ ] [P2] [videos] Footer ▷ "needs more than one click" could not be reproduced offscreen (v1.48.1 switched it to
+      start on press); owner to confirm on the real screen after SYNC.
+- [ ] [P3] [download] Inline card / Video Details preview stream (`video_media.resolve_stream`) still uses the yt_dlp
+      library, not the exe (only downloads + listings were switched in v1.48.1).
+- [ ] [P3] [download] yt-dlp.exe startup costs ~1-2 s per run (one-file exe unpacks itself); many TikTok per-video
+      count lookups (filters needing likes) are slower than with the library. Consider the yt-dlp onedir build.
+- [ ] [P3] [videos] 500 / page builds 500 table rows / cards with widgets - slow on big libraries; consider a
+      model/view table or lazy card creation if the owner uses it.
 - [ ] [P2] [videos] Clipro port next rows (plan C:\Users\Public\cmp_clipro_port_plan.md): download parity rest
       (aria2c > 20 MB, FB no-formats retry, H.264 for FB, URL grouping, URL-history dedupe), v1.49 Instagram full
       scrape (Playwright port), v1.50 Facebook full scrape, v1.51 resume (scrape checkpoint) + per-creator filter
       override.
-- [ ] [P3] [videos] Cancel of a running download takes effect at its next progress tick; during yt-dlp's extraction
-      (before the first byte) it waits until extraction ends (v1.48.0). A "Cancel download" entry in the ⋮ / row menu
-      and a "Cancel all" are not built.
+- [ ] [P3] [videos] (v1.48.1: with yt-dlp.exe a Cancel also stops the extraction phase; with the library fallback it
+      still waits for the next progress tick.) A "Cancel download" entry in the ⋮ / row menu and a "Cancel all" are
+      not built.
 - [ ] [P3] [videos] Card ring tooltip shows the generic "Download failed - click Retry"; the saved download_error
       reason is not on the Video model yet (List View / Video Details show it).
 - [ ] [P2] [videos] Online mix: a Full scrape of a very large YouTube channel lists every video page by page (all

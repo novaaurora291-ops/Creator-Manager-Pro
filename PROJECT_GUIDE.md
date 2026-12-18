@@ -57,7 +57,10 @@ app/
     niche_fields.py         SubNicheSelector, AudioTypeSelector
     video_table.py, videos.py, video_details.py         Video table and details
     download_ui.py          v1.44.0 AssetChooserDialog, ActionToast (Undo), start_file_drag (QDrag local file URLs, Copy)
-    download_settings_ui.py v1.44.0 Settings cards "Downloads" (master folder, parallel) + "AI & Captions"
+    download_settings_ui.py v1.44.0 Settings cards "Downloads" (master folder, parallel) + "AI & Captions";
+                            v1.48.1 DownloadTabPanel (the whole Settings > Download tab) + YtDlpEngineCard
+    list_download.py        v1.48.1 ListDownloadCell: List View Download Status cell (bar / Queued / Downloaded /
+                            Failed · Retry, Cancel menu) - mock_7
     profile_browser.py      ProfileBrowserPanel (v1.38.0): Creators centre-area browser card for Open Creator Page
                             (native WebView2 QWebView, lazy + never-hidden surface; Loading / Login / Error states)
     video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2 (v1.24.0: fallback only);
@@ -65,7 +68,7 @@ app/
     video_player.py         InlineVideoPlayer (v1.24.0): Video Details in-panel QMediaPlayer (local file or resolved
                             stream), FrameView (QVideoSink frames painted by a plain widget), controls, error page;
                             v1.25.0: PlayerPoster (real blurred thumbnail), SeekSlider, overlay bar, Expand/Collapse
-    video_thumbs.py         Video table thumbnails (v1.24.0): VideoThumbnailProvider (memory/disk cache, local-file
+    video_thumbs.py         (v1.48.1: ThumbnailCell.set_download_state ring / badge) Video table thumbnails (v1.24.0): VideoThumbnailProvider (memory/disk cache, local-file
                             FrameGrabber, remote worker jobs), ThumbnailCell (frame + centred Play icon)
     reel_thumbnail.py       Async thumbnail loader (host allow-list, 8 MB cap), poster/play button
     assets.py               Asset cards, platform logos, earnings chart, AssetDetailsPanel
@@ -492,6 +495,10 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
 
 ## Real downloads, captions, drag-out (v1.44.0)
 Services (Qt-free unless noted):
+- `app/services/ytdlp_exe.py` (v1.48.1) - standalone `<data dir>\tools\yt-dlp.exe`: `start_background_update` (main.py,
+  daemon thread), `check_and_update` / `install_release` (GitHub release + SHA2-256SUMS + `--version`, atomic swap,
+  log `<data dir>\logs\ytdlp.log`), `youtube_dl_class()` (exe stand-in `ExeYoutubeDL` or the library fallback),
+  `opts_to_args`. Used by `downloader` and `online_videos`.
 - `app/services/downloader.py` - `download_video(url, out_dir, progress, cancel)` -> `DownloadResult`; yt-dlp options
   per platform ported from Clipro (`build_ydl_opts`), cookies from Platform Accounts in memory only, `friendly_error`.
 - `app/services/download_robust.py` (Qt-free, v1.48.0) - Clipro download robustness used by `run_job`: network
@@ -537,7 +544,8 @@ Tests: `tests/test_v152_downloads.py`.
 - `app/services/online_queue.py`: `filter_for`, `scrapeProgress`, `full_scrape`, `retry`, `stop`, `status`,
   `batch_summary`.
 - UI: `app/widgets/scrape_filter_ui.py` (`ScrapeFilterForm`, `ScrapeFilterChip`, `ScrapeFilterPopover`),
-  `app/widgets/scrape_settings_ui.py` (`ScrapingSettingsPanel`, Settings > Scraping), `creator_filter.py`
+  `app/widgets/scrape_settings_ui.py` (v1.48.1: `ScrapeDefaultsCard`, `PerAssetOverrideCard`, `ParallelControl` -
+  shown in Settings > Download; the Scraping tab was removed), `creator_filter.py`
   (`set_scrape_status`, `scrape_rects`, footer + Stop), `VideosPage.scrape_filter / apply_scrape_filter /
   save_default_scrape_filter / full_scrape / retry_scrape / stop_scrapes`.
 - Quick Link: `app/services/quick_link.py` (`parse_clipboard`, `ensure_creator`, `quick_link`),

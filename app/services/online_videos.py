@@ -276,10 +276,9 @@ def ytdlp_list_options(platform: str, limit: int) -> dict:
                   "logger": video_media._SilentLogger(), "cookiefile": None, "lazy_playlist": True}
     if platform == "tiktok":
         opts["http_headers"] = {**downloader.DESKTOP_HEADERS, "User-Agent": random.choice(downloader._TIKTOK_UAS)}
-        if downloader.curl_cffi_available():
-            target = downloader._impersonate_target()
-            if target is not None:
-                opts["impersonate"] = target
+        target = downloader.impersonate_value()
+        if target is not None:
+            opts["impersonate"] = target
     elif platform in ("facebook", "instagram"):
         opts["http_headers"] = dict(downloader.DESKTOP_HEADERS)
     return opts
@@ -301,10 +300,9 @@ def list_with_ytdlp(platform: str, urls: list[str], handle: str, limit: int = ON
 
     if ydl_class is None:
         try:
-            import yt_dlp
+            ydl_class = _yt_dlp_class(None)
         except ImportError:
             return [], "yt-dlp is not installed (run RUN_APP.bat)"
-        ydl_class = yt_dlp.YoutubeDL
     jar = video_media.platform_cookies(platform) if cookies is None else cookies
     error = ""
     for url in urls:
@@ -642,9 +640,9 @@ def _ydl(ydl_class, options: dict, jar):
 def _yt_dlp_class(ydl_class):
     if ydl_class is not None:
         return ydl_class
-    import yt_dlp
+    from app.services import ytdlp_exe   # v1.48.1: standalone yt-dlp.exe, library fallback
 
-    return yt_dlp.YoutubeDL
+    return ytdlp_exe.youtube_dl_class()
 
 
 def youtube_options() -> dict:
@@ -663,10 +661,9 @@ def tiktok_options() -> dict:
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "ignoreerrors": True, "extract_flat": True,
             "socket_timeout": 20, "logger": video_media._SilentLogger(), "cookiefile": None,
             "http_headers": {**downloader.DESKTOP_HEADERS, "User-Agent": random.choice(downloader._TIKTOK_UAS)}}
-    if downloader.curl_cffi_available():
-        target = downloader._impersonate_target()
-        if target is not None:
-            opts["impersonate"] = target
+    target = downloader.impersonate_value()
+    if target is not None:
+        opts["impersonate"] = target
     return opts
 
 

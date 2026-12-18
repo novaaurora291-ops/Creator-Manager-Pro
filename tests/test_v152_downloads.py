@@ -132,15 +132,15 @@ class SettingsTabTests(unittest.TestCase):
         from app.pages.settings import SettingsPage
 
         page = SettingsPage()
-        self.assertTrue(page.downloads_card.isHidden())
+        self.assertFalse(page.downloads_card.isVisibleTo(page))       # v1.48.1: the Download tab panel is hidden
         self.assertTrue(page.settings_tabs["Download"].isEnabled())
         page.settings_tabs["Download"].click()
-        self.assertFalse(page.downloads_card.isHidden())
-        self.assertFalse(page.captions_card.isHidden())
+        self.assertTrue(page.downloads_card.isVisibleTo(page))
+        self.assertTrue(page.captions_card.isVisibleTo(page))
         self.assertTrue(page.platform_section.isHidden())
         page.settings_tabs["Platform Accounts"].click()
         self.assertFalse(page.platform_section.isHidden())
-        self.assertTrue(page.captions_card.isHidden())
+        self.assertFalse(page.captions_card.isVisibleTo(page))
         self.assertEqual(page.downloads_card.folder_field.text(), download_settings.master_folder())
 
 
