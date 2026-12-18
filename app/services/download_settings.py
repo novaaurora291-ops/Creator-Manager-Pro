@@ -3,7 +3,7 @@
 Stored in the same QSettings as the rest of CMP (``CMP_DATA_DIR/settings.ini`` in tests, the registry otherwise):
 
 - ``downloads/master_folder``  root of the folder layout (``app.services.download_paths``), default D:\\CMP Videos
-- ``downloads/parallel``       videos downloaded at the same time (1-4, default 2)
+- ``downloads/parallel``       videos downloaded at the same time (1-8, default 3; v1.47.0, was 1-4 / 2)
 - ``downloads/creator_assets`` JSON {creator key: asset name} = the asset picked once for a creator linked to several
 - ``captions/*``               AI & Captions: on/off, provider, base URL, model, prompt, max length, API key
 
@@ -24,8 +24,8 @@ PROVIDER_DEFAULTS = {
     "DeepSeek": ("https://api.deepseek.com", "deepseek-flash"),
     "OpenAI-compatible": ("https://api.openai.com/v1", "gpt-4o-mini"),
 }
-DEFAULT_PARALLEL = 2
-MAX_PARALLEL = 4
+DEFAULT_PARALLEL = 3              # v1.47.0 (owner: Clipro default 3, max 8)
+MAX_PARALLEL = 8
 DEFAULT_CAPTION_LIMIT = 100        # Clipro default (Title emoji | #a #b #c fits in 100 chars)
 
 _memory_key = ""

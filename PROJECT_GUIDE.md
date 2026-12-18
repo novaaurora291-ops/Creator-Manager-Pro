@@ -521,3 +521,22 @@ Tests: `tests/test_v152_downloads.py`.
   `refresh_online`, `flush_online`, `_materialize_online` / `add_to_library`; widgets `asset_filter.SourceSwitch`,
   `CreatorFilterButton.set_source_counts`, `ReelThumbnail.set_source`, `StatusPill.set_custom`,
   `VideoTable.addToLibraryRequested`. `Video.source` = "" | "excel" | "online". Tests: `tests/test_v154_online_mix.py`.
+
+## Scrape filter, Clipro listing, stored results, Quick Link (v1.47.0)
+- `app/services/scrape_filter.py` (Qt-free): `ScrapeFilter` (Clipro caps `scan_cap` / `match_cap`, `passes`,
+  `needs_lookup`, `kind_ok`, `apply`, `served_by`, `summary`), settings `default_filter` / `save_default_filter`,
+  `per_asset_enabled`, `asset_override` / `set_asset_filter`, `filter_for_asset`.
+- `app/services/online_videos.py`: `scrape_creator(target, flt, full, force, progress, cancel)` (store first, then
+  `scrape_youtube` / `scrape_tiktok` / v1.46 IG + FB), `_scan` (Clipro stop rules), `_lazy_listing`
+  (`process=False`), `_youtube_walk`, `tiktok_video_counts`; `fetch_creator` = v1.46 API.
+- `app/storage/online_store.py`: `<data dir>/online_scrape.db` (`scrape_runs`, `online_items`, `online_targets`),
+  `online_store()`, `target_key(platform, url, kind)`.
+- `app/services/online_queue.py`: `filter_for`, `scrapeProgress`, `full_scrape`, `retry`, `stop`, `status`,
+  `batch_summary`.
+- UI: `app/widgets/scrape_filter_ui.py` (`ScrapeFilterForm`, `ScrapeFilterChip`, `ScrapeFilterPopover`),
+  `app/widgets/scrape_settings_ui.py` (`ScrapingSettingsPanel`, Settings > Scraping), `creator_filter.py`
+  (`set_scrape_status`, `scrape_rects`, footer + Stop), `VideosPage.scrape_filter / apply_scrape_filter /
+  save_default_scrape_filter / full_scrape / retry_scrape / stop_scrapes`.
+- Quick Link: `app/services/quick_link.py` (`parse_clipboard`, `ensure_creator`, `quick_link`),
+  `AssetsPage.quick_link`, `widgets/assets.py` `QuickLinkButton` / `QuickLinkToast`, `AssetsPage.creatorAdded`.
+- Tests: `tests/test_v157_scrape_quicklink.py`.

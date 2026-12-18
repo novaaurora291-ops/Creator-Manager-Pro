@@ -1,6 +1,6 @@
 """Background download queue (v1.44.0): a few parallel workers, live progress, never blocks the UI.
 
-``DownloadQueue.enqueue(job)`` runs ``run_job`` on its own ``QThreadPool`` (Settings > Downloads > parallel, 1-4).
+``DownloadQueue.enqueue(job)`` runs ``run_job`` on its own ``QThreadPool`` (Settings > Downloads > parallel, 1-8 since v1.47.0).
 Signals arrive on the UI thread (queued connections):
 
     jobStarted(identifier)            the worker picked the job up

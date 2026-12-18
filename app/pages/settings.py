@@ -18,6 +18,9 @@ from app.widgets.common import Card
 from app.widgets.download_settings_ui import CaptionSettingsCard, DownloadsSettingsCard
 from app.widgets.gemini_bar import GeminiBar
 from app.widgets.platform_accounts import PLATFORMS, CookieHelpDialog, PlatformAccountCard
+from app.widgets.scrape_settings_ui import ScrapingSettingsPanel
+
+ACTIVE_TABS = ("Platform Accounts", "Download", "Scraping")
 
 
 class PlatformSection(Card):
@@ -181,6 +184,11 @@ class SettingsPage(QWidget):
         self.outer_layout.addWidget(self.downloads_card)
         self.captions_card = CaptionSettingsCard()
         self.outer_layout.addWidget(self.captions_card)
+        # v1.47.0 (mock_3): "Scraping" tab in the same tab bar - default scrape filter, per-asset override, cookies
+        # status (from Platform Accounts), parallel downloads 1-8
+        self.scraping_panel = ScrapingSettingsPanel()
+        self.scraping_panel.manageAccountsRequested.connect(lambda: self.show_settings_tab("Platform Accounts"))
+        self.outer_layout.addWidget(self.scraping_panel)
         self.outer_layout.addStretch(1)
         self.show_settings_tab("Platform Accounts")
 
@@ -193,6 +201,7 @@ class SettingsPage(QWidget):
             ("General", "settings"),
             ("Platform Accounts", "database"),
             ("Download", "download"),
+            ("Scraping", "zap"),
             ("Upload", "upload"),
             ("Storage", "database"),
             ("Appearance", "image"),
@@ -207,11 +216,13 @@ class SettingsPage(QWidget):
             button.setIcon(icon(icon_name, size=16))
             button.setCheckable(True)
             button.setChecked(label == "Platform Accounts")
-            button.setEnabled(label in ("Platform Accounts", "Download"))
+            button.setEnabled(label in ACTIVE_TABS)
             button.setToolTip({"Platform Accounts": "Platform accounts, cookies and Gemini AI",
-                               "Download": "Master folder, parallel downloads and AI captions (v1.44.0)"}.get(
+                               "Download": "Master folder, parallel downloads and AI captions (v1.44.0)",
+                               "Scraping": "Online mix scrape filter, per-asset override, cookies status, parallel "
+                                           "downloads (v1.47.0)"}.get(
                 label, "Not included in this UI milestone"))
-            if label in ("Platform Accounts", "Download"):
+            if label in ACTIVE_TABS:
                 button.clicked.connect(lambda _checked=False, name=label: self.show_settings_tab(name))
             button.setFixedHeight(36)
             group.addButton(button)
@@ -221,15 +232,26 @@ class SettingsPage(QWidget):
         self.outer_layout.addWidget(self.tab_bar)
 
     def show_settings_tab(self, label: str) -> None:
-        """v1.44.0: "Platform Accounts" (cookies + Gemini) or "Download" (Downloads + AI & Captions)."""
+        """v1.44.0: "Platform Accounts" (cookies + Gemini) or "Download" (Downloads + AI & Captions); v1.47.0
+        "Scraping" (default scrape filter, per-asset override, cookies status, parallel downloads)."""
+        label = label if label in ACTIVE_TABS else "Platform Accounts"
         download = label == "Download"
+        scraping = label == "Scraping"
         self.settings_tabs[label].setChecked(True)
         for widget in (getattr(self, "platform_section", None), getattr(self, "gemini_bar", None)):
             if widget is not None:
-                widget.setVisible(not download)
+                widget.setVisible(label == "Platform Accounts")
         for widget in (getattr(self, "downloads_card", None), getattr(self, "captions_card", None)):
             if widget is not None:
                 widget.setVisible(download)
+        panel = getattr(self, "scraping_panel", None)
+        if panel is not None:
+            panel.setVisible(scraping)
+            if scraping:
+                panel.reload()          # cookies / parallel may have changed on the other tabs
+        card = getattr(self, "downloads_card", None)
+        if download and card is not None and hasattr(card, "reload"):
+            card.reload()
         self.outer_layout.invalidate()
         self.updateGeometry()
 

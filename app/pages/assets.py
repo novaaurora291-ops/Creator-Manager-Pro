@@ -22,6 +22,7 @@ from PySide6.QtGui import (
     QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QIcon, QKeySequence, QPainter, QPixmap, QShortcut,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QDialog,
     QFileDialog,
@@ -743,6 +744,7 @@ class _PhotoEmitter(QObject):
 class AssetsPage(QWidget):
     linkedCreatorsChanged = Signal(int)  # v1.20.0: page identifier of an asset whose linked creators changed
     openCreatorRequested = Signal(str)   # v1.31.0: Linked Creators avatar / @handle -> MainWindow opens it in Creators
+    creatorAdded = Signal(str)           # v1.47.0 Quick Link saved a new creator ("@handle") -> Creators reloads
 
     FILTER_TABS = ("All Assets", "Monetized", "Non-Monetized", "Pending")
     DETAILS_WIDTH = 380
@@ -1165,7 +1167,11 @@ class AssetsPage(QWidget):
         self.details.performanceRequested.connect(self.open_performance)
         self.details.unlinkCreatorRequested.connect(self.confirm_unlink_creator)
         self.details.openCreatorRequested.connect(self.openCreatorRequested)
+        self.details.quickLinkRequested.connect(lambda identifier: self.quick_link(identifier))
         root.addWidget(self.details_scroll)
+        from app.widgets.assets import QuickLinkToast
+
+        self.quick_toast = QuickLinkToast(self)
 
     def hide_details(self) -> None:
         self.details_scroll.hide()
@@ -1771,6 +1777,25 @@ class AssetsPage(QWidget):
             unlink=lambda handles: self._change_links(identifier, handles, False)[0])
         self.last_link_dialog = dialog
         dialog.exec()
+
+    def quick_link(self, identifier: int, text: str | None = None):
+        """v1.47.0 Quick Link (mock_5): the creator profile URL on the clipboard is added to Creators when it is new and
+        linked to this asset through the normal link path; a toast says what happened. Returns the QuickLinkResult."""
+        from app.services.quick_link import quick_link
+
+        asset = self._asset(identifier)
+        if asset is None:
+            return None
+        if text is None:
+            text = QApplication.clipboard().text() if QApplication.instance() else ""
+        result = quick_link(text, asset.creators)
+        if result.ok:
+            if result.added:
+                self.creatorAdded.emit(result.handle)
+            self.link_creators(identifier, [result.handle])
+        self.last_quick_link = result
+        self.quick_toast.show_message(result.message, result.ok, self.details_scroll)
+        return result
 
     def link_creators_for(self, identifiers, *_args) -> None:
         """Right-click Link / Unlink Creator: one asset -> the normal Manage Linked Creators dialog; 2+ assets -> the

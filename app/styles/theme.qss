@@ -1890,6 +1890,145 @@ QCheckBox#SettingsCheck { font-size: 12px; font-weight: 600; spacing: 8px; }
 QCheckBox#SettingsCheck::indicator { width: 16px; height: 16px; border: 1px solid #CFCFC6; border-radius: 4px; background: #FFFFFF; }
 QCheckBox#SettingsCheck::indicator:checked { background: #D4F94E; border-color: #A7C96B; }
 
+/* v1.47.0 Online mix scrape filter (mock_1), dropdown scrape status (mock_2), Settings > Scraping (mock_3),
+   Quick Link (mock_5) - app/widgets/scrape_filter_ui.py, creator_filter.py, scrape_settings_ui.py, assets.py */
+QPushButton#ScrapeFilterChip {
+    background: #F4FDD6;
+    border: 2px solid #C9EE45;
+    border-radius: 8px;
+    padding: 0 28px 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #171717;
+    text-align: left;
+}
+QPushButton#ScrapeFilterChip:hover { background: #ECFBBE; }
+QFrame#ScrapeFilterPopover { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 14px; }
+QLabel#ScrapeFilterTitle { font-size: 17px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#ScrapeFilterNote { font-size: 11px; color: #77776F; background: transparent; }
+QFrame#ScrapeSegment { background: #F6F6F1; border: 1px solid #DEDED6; border-radius: 9px; }
+QPushButton#ScrapeSegmentButton {
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    font-size: 12px;
+    color: #2A2A25;
+    padding: 0 8px;
+}
+QPushButton#ScrapeSegmentButton:hover { background: #EEEEE7; }
+QPushButton#ScrapeSegmentButton:checked { background: #D4F94E; color: #171717; font-weight: 700; }
+QFrame#ScrapeTopPill { background: transparent; border-radius: 7px; }
+QFrame#ScrapeTopPill[active="true"] { background: #D4F94E; }
+QLabel#ScrapeTopLabel { background: transparent; font-size: 12px; color: #2A2A25; }
+QFrame#ScrapeTopPill[active="true"] QLabel#ScrapeTopLabel { font-weight: 700; color: #171717; }
+QLineEdit#ScrapeTopField {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD4;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0 4px;
+}
+QFrame#ScrapeFieldsBox { background: #FFFFFF; border: 1px solid #E3E3DB; border-radius: 9px; }
+QLabel#ScrapeFieldLabel, QLabel#ScrapeRowLabel { background: transparent; font-size: 12px; color: #3A3A35; }
+QLabel#ScrapeRowLabel { font-weight: 600; }
+QLineEdit#ScrapeField {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD4;
+    border-radius: 7px;
+    padding: 0 10px;
+    font-size: 12px;
+    selection-background-color: #D7FF59;
+}
+QLineEdit#ScrapeField:focus, QLineEdit#ScrapeTopField:focus { border-color: #B6D878; }
+QLineEdit#ScrapeField:disabled { background: #F3F3EE; color: #A3A39B; }
+QPushButton#ScrapeApplyButton, QPushButton#ScrapeSaveButton {
+    background: #D4F94E;
+    border: 1px solid #C2E63F;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #171717;
+    padding: 0 22px;
+}
+QPushButton#ScrapeApplyButton:hover, QPushButton#ScrapeSaveButton:hover { background: #C7F23F; }
+QPushButton#ScrapeDefaultButton {
+    background: #FFFFFF;
+    border: 1px solid #CFCFC6;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #171717;
+}
+QPushButton#ScrapeDefaultButton:hover { background: #F5F5F0; }
+QFrame#CreatorScrapeFooter { background: transparent; border-top: 1px solid #ECECE5; }
+QLabel#CreatorScrapeFooterText { background: transparent; font-size: 12px; color: #2A2A25; }
+QProgressBar#CreatorScrapeBar { background: #E6E6DF; border: none; border-radius: 3px; }
+QProgressBar#CreatorScrapeBar::chunk { background: #C5EE4F; border-radius: 3px; }
+QPushButton#CreatorScrapeStop {
+    background: #FFFFFF;
+    border: 1px solid #CFCFC6;
+    border-radius: 8px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+QPushButton#CreatorScrapeStop:hover { background: #F5F5F0; }
+QLabel#ScrapeCardTitle { background: transparent; font-size: 18px; font-weight: 700; color: #171717; }
+QLabel#ScrapeHint { background: transparent; font-size: 11px; color: #77776F; }
+QLabel#ScrapeSwitchText { background: transparent; font-size: 13px; font-weight: 600; color: #1F1F1B; }
+QLabel#ScrapeSavedText { background: transparent; font-size: 12px; color: #4F7A16; font-weight: 600; padding-right: 10px; }
+QFrame#CookieRow { background: transparent; border-bottom: 1px solid #EEEEE8; }
+QLabel#CookieName { background: transparent; font-size: 13px; font-weight: 600; color: #1F1F1B; }
+QLabel#CookiePill { border-radius: 10px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+QLabel#CookiePill[kind="ok"] { background: #E5F4D5; color: #3E6E1C; }
+QLabel#CookiePill[kind="warn"] { background: #FFF1CF; color: #8A6D00; }
+QLabel#CookiePill[kind="bad"] { background: #FBE3DF; color: #B0392B; }
+QLabel#CookiePill[kind="muted"] { background: #EFEFEA; color: #55554E; }
+QPushButton#CookieManageLink {
+    background: transparent;
+    border: none;
+    font-size: 12px;
+    font-weight: 600;
+    color: #2A2A25;
+    text-decoration: underline;
+    padding: 2px 4px;
+}
+QPushButton#CookieManageLink:hover { color: #668E39; }
+QSlider#ParallelSlider::groove:horizontal { height: 6px; background: #E3E3DC; border-radius: 3px; }
+QSlider#ParallelSlider::sub-page:horizontal { background: #C5EE4F; border-radius: 3px; }
+QSlider#ParallelSlider::handle:horizontal {
+    background: #FFFFFF;
+    border: 2px solid #C5EE4F;
+    width: 16px;
+    height: 16px;
+    margin: -7px 0;
+    border-radius: 9px;
+}
+QLineEdit#ParallelSpin {
+    background: #FFFFFF;
+    border: 1px solid #DCDCD4;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #171717;
+}
+QLineEdit#ParallelSpin:focus { border-color: #B6D878; }
+QToolButton#QuickLinkButton {
+    background: #D4F94E;
+    border: 1px solid #C2E63F;
+    border-radius: 7px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #171717;
+}
+QToolButton#QuickLinkButton:hover { background: #C7F23F; }
+QFrame#QuickLinkToast { background: #FFFFFF; border: 1px solid #DCDCD4; border-left: 4px solid #7BCB22; border-radius: 10px; }
+QFrame#QuickLinkToast[kind="error"] { border-left: 4px solid #D9534F; }
+QLabel#QuickLinkToastText { background: transparent; font-size: 13px; font-weight: 600; color: #171717; }
+QToolButton#QuickLinkToastClose { background: transparent; border: none; padding: 4px; }
+
 /* splash:start - v1.43.0 startup splash (app/splash.py applies this block itself; the card is painted in code) */
 QWidget#StartupSplash { background: transparent; }
 QWidget#StartupSplash QLabel { font-family: "Segoe UI"; }

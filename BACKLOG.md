@@ -5,6 +5,20 @@
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.
 
 ## Features (not built yet)
+- [x] [P1] [videos] v1.47.0 Online mix scrape filter (mock_1), Clipro YouTube / TikTok listing, stored results
+      (online_scrape.db), dropdown scrape status + Full scrape / Retry / Stop (mock_2), Settings > Scraping (mock_3),
+      parallel downloads 1-8 default 3, My Assets Quick Link (mock_5) (see CHANGELOG 1.47.0).
+- [ ] [P1] [videos] Card progress rings - owner mockup in progress (separate task). Downloads queue side panel
+      (mock_4) was REJECTED by the owner - do not build it.
+- [ ] [P2] [videos] Clipro port next rows (plan C:\Users\Public\cmp_clipro_port_plan.md): v1.48 download parity
+      (aria2c > 20 MB, network retries x3 + offline wait, FB no-formats retry, H.264 for FB, per-platform pacing, URL
+      grouping, history dedupe), v1.49 Instagram full scrape (Playwright port), v1.50 Facebook full scrape, v1.51 resume
+      (scrape checkpoint) + per-creator filter override.
+- [ ] [P2] [videos] Online mix: a Full scrape of a very large YouTube channel lists every video page by page (all
+      tabs); there is no ETA (cap unknown -> "scraping N"). Consider showing the channel's video count when yt-dlp gives
+      `playlist_count`.
+- [ ] [P3] [videos] Quick Link saves only platform / @username / profile URL; niche, followers and photo stay empty
+      until the creator is edited or re-imported (Auto Import would fetch them - could be queued after Quick Link).
 - [x] [P1] [assets] v1.46.1 Linked Creators click opens the creator's Creator Page directly (Creators tab + selected +
       in-app page), Back returns to the gallery (see CHANGELOG 1.46.1).
 - [x] [P1] [data] v1.46.2 Real data only: sample data off unless CMP_DEMO_DATA=1, Dashboard from the DB, header /
@@ -20,8 +34,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [ ] [P2] [videos] Online mix: Instagram needs the saved Instagram session (anonymous API is rate-limited) and its
       online cards carry no thumbnail URL; Facebook lists only the ~20 videos the page's first /videos/ screen embeds
       (no scrolling / pagination) (v1.46.0).
-- [ ] [P3] [videos] Online mix: per-creator "Retry" for a failed profile (today "Refresh online" re-reads all) and a
-      setting for the per-creator cap (`ONLINE_LIMIT` 30) / cache TTL (6 h) (v1.46.0).
+- [x] [P3] [videos] Online mix: per-creator "Retry" for a failed profile and a setting for the per-creator cap
+      (v1.47.0: dropdown Retry, Scrape filter Top N / All, Settings > Scraping).
 - [x] [P1] [videos] v1.45.1 Asset filter rows / closed button show the asset's real logo (My Assets picture) + platform
       badge, initials fallback (see CHANGELOG 1.45.1).
 - [ ] [P3] [assets] Assets without a saved picture (demo assets, hand-made assets, imports whose photo could not be

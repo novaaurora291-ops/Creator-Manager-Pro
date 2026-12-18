@@ -469,6 +469,8 @@ class MainWindow(QMainWindow):
         # v1.31.0: My Assets > Asset Details > Linked Creators avatar / @handle opens that creator in Creators
         if getattr(self, "assets_page", None) is not None and getattr(self, "creators_page", None) is not None:
             self.assets_page.openCreatorRequested.connect(self.open_creator_profile)
+            # v1.47.0 Quick Link added a creator: Creators lists it at once
+            self.assets_page.creatorAdded.connect(lambda _handle: self.creators_page.reload_creators())
         outer.addLayout(body, stretch=1)
         self.sidebar.navigationRequested.connect(self.navigate)
 

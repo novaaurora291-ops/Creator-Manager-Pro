@@ -304,6 +304,82 @@ def linked_grid_cell(index: int, count: int, columns: int = LINKED_COLUMNS) -> t
     return row, (columns - in_row) + 2 * position, 2
 
 
+class QuickLinkButton(QToolButton):
+    """v1.47.0 lime "Quick Link" (mock_5). Hover shows what is on the clipboard ("Clipboard: instagram.com/x")."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("QuickLinkButton")
+        self.setText(" Quick Link")
+        self.setIcon(icon("clipboard", "#171717", 13))
+        self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.setToolTip("Link the creator whose profile link is on the clipboard (added to Creators if new)")
+
+    def enterEvent(self, event) -> None:  # noqa: N802 - Qt name
+        from app.services.quick_link import short_clip
+
+        try:
+            text = QApplication.clipboard().text()
+        except Exception:  # noqa: BLE001
+            text = ""
+        self.setToolTip(f"Clipboard: {short_clip(text)}" if text.strip()
+                        else "Copy a creator's profile link (YouTube, TikTok, Instagram, Facebook), then click")
+        super().enterEvent(event)
+
+
+class QuickLinkToast(QFrame):
+    """v1.47.0 light toast (mock_5): green check / red alert + text + close; hides itself after a few seconds."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setObjectName("QuickLinkToast")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(14, 9, 8, 9)
+        layout.setSpacing(10)
+        self.mark = QLabel()
+        self.mark.setFixedSize(22, 22)
+        layout.addWidget(self.mark)
+        self.label = QLabel("")
+        self.label.setObjectName("QuickLinkToastText")
+        self.label.setWordWrap(True)
+        layout.addWidget(self.label, stretch=1)
+        close = QToolButton()
+        close.setObjectName("QuickLinkToastClose")
+        close.setIcon(icon("close", "#55554E", 12))
+        close.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        close.clicked.connect(self.hide)
+        layout.addWidget(close)
+        from PySide6.QtCore import QTimer
+
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.hide)
+        self.kind = ""
+        self.hide()
+
+    def show_message(self, text: str, ok: bool = True, anchor: QWidget | None = None, ms: int = 5000) -> None:
+        self.kind = "success" if ok else "error"
+        self.setProperty("kind", self.kind)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.mark.setPixmap(icon_pixmap("check-circle" if ok else "alert-triangle", "#3E8E1C" if ok else "#C0362C", 22))
+        self.label.setText(text)
+        parent = self.parentWidget()
+        area = anchor.geometry() if anchor is not None and anchor.isVisible() else parent.rect()
+        if anchor is not None and anchor.parentWidget() is not parent and anchor.isVisible():
+            top_left = anchor.mapTo(parent, anchor.rect().topLeft())
+            area = anchor.rect().translated(top_left)
+        width = max(260, min(area.width() - 16, 420))
+        self.setFixedWidth(width)
+        self.adjustSize()
+        self.move(area.x() + (area.width() - width) // 2, area.bottom() - self.height() - 14)
+        self.show()
+        self.raise_()
+        self.timer.start(ms)
+
+
 class LinkedCreatorTile(QWidget):
     """One linked creator in Asset Details: round avatar with the "×" unlink badge over its top-right corner and the
     @handle below. Avatar / handle click -> `openRequested(handle)`; badge click -> `unlinkRequested(handle)` only
@@ -605,6 +681,7 @@ class AssetDetailsPanel(QFrame):
     performanceRequested = Signal(int)  # v1.42.0 Recent Performance "Details ›" / chart click
     unlinkCreatorRequested = Signal(int, str)  # v1.31.0 avatar "×": asset identifier, handle
     openCreatorRequested = Signal(str)         # v1.31.0 avatar / @handle click: open the creator in Creators
+    quickLinkRequested = Signal(int)           # v1.47.0 Linked Creators "Quick Link" (clipboard profile URL)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -647,7 +724,8 @@ class AssetDetailsPanel(QFrame):
         button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         return button
 
-    def _section_header(self, text: str, icon_name: str, button: QToolButton | None = None) -> tuple[QWidget, QLabel]:
+    def _section_header(self, text: str, icon_name: str, button: QToolButton | None = None,
+                        extra: QWidget | None = None) -> tuple[QWidget, QLabel]:
         widget = QWidget()
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(0, 3, 0, 0)  # v1.34.0 (was 6): the panel fits a maximized window
@@ -659,6 +737,8 @@ class AssetDetailsPanel(QFrame):
         layout.addStretch()
         if button is not None:
             layout.addWidget(button)
+        if extra is not None:
+            layout.addWidget(extra)
         return widget, label
 
     def _build_content(self) -> QWidget:
@@ -762,7 +842,11 @@ class AssetDetailsPanel(QFrame):
         # Linked Creators
         manage = self._small_button("Manage")
         manage.clicked.connect(lambda: self._emit(self.linkCreatorRequested))
-        creators_header, self.creators_title = self._section_header("Linked Creators", "users", manage)
+        # v1.47.0 (mock_5): lime "Quick Link" next to Manage - links the creator whose profile URL is on the clipboard
+        self.quick_link_button = QuickLinkButton()
+        self.quick_link_button.clicked.connect(lambda: self._emit(self.quickLinkRequested))
+        creators_header, self.creators_title = self._section_header("Linked Creators", "users", manage,
+                                                                    self.quick_link_button)
         layout.addWidget(creators_header)
         self.creators_holder = QWidget()
         self.creators_grid = QGridLayout(self.creators_holder)

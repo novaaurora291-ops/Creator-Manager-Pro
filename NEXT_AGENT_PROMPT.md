@@ -5,7 +5,82 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-18 · **Version:** 1.46.2 · **Branch:** `main`
+**Last updated:** 2026-12-18 · **Version:** 1.47.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.47.0 Online mix scrape filter + Clipro YouTube / TikTok scraping + dropdown scrape status + Settings > Scraping + Quick Link (2026-12-18 PKT)
+- Owner approved this scope from mockups `C:\Users\Public\cmp_v147_mockups\mock_1/2/3/5.png` (mock_4 downloads queue
+  side panel REJECTED - not built; card progress rings = separate mockup in progress). Plan:
+  `C:\Users\Public\cmp_clipro_port_plan.md` (v1.47.0 row; IG / FB full scrape, download parity, resume = later rows).
+- **Quick Link (mock_5)**: My Assets > Asset Details > Linked Creators: lime "Quick Link" next to "Manage"
+  (`widgets/assets.py` `QuickLinkButton`, hover tooltip "Clipboard: instagram.com/x"). Click -> `AssetsPage.quick_link`
+  -> `services/quick_link.py`: clipboard parsed with the Creators parser (`import_links.clipboard_entries` +
+  `detect_link`; YouTube / TikTok / Instagram / Facebook profile URLs), creator added with the Add Creator save path
+  (`import_queue.save_creator_values`: platform, @username, profile URL, source manual) unless
+  `creator_store.find_duplicate` finds it, then linked through the normal `_change_links` path (cards, Asset Details,
+  link event). Light toast `QuickLinkToast`: "Linked @handle · added to Creators" / "… · already in Creators" /
+  "… is already linked"; invalid / empty clipboard -> red friendly toast. `AssetsPage.creatorAdded` -> MainWindow
+  reloads Creators. Demo assets (CMP_DEMO_DATA=1) link in memory like the Manage dialog.
+- **Scrape filter (mock_1)**: `services/scrape_filter.py` `ScrapeFilter(mode top|all, top_n=30, max_videos, min_views,
+  max_views, min_likes, sort newest|views, kind shorts|videos|both)`. Clipro semantics (clone `E:\ToolProjects\
+  Downloading Tester - Creator Manager Pro\clipro` @ ec6107c): Top N = first N in profile order (not most viewed);
+  All = whole profile (cap 9999), Max videos = first N (no filter) / first N MATCHING (with a filter, "match cap");
+  a count filter drops a video only when the count is known (YouTube flat has no likes -> Min likes never drops).
+  CMP extras the owner approved in the mockup: Max views (known-only), Sort Most views (sorts the kept rows; Top N
+  sorts those N), Type (YouTube tabs; other platforms ignore it). Settings keys: `scrape/default_filter` (JSON),
+  `scrape/per_asset` (default on), `scrape/asset_filters` (JSON by asset name). `filter_for_asset`: asset filter >
+  default. Online mix strip: chip "Scrape: Top 30 ▾" (`widgets/scrape_filter_ui.py` `ScrapeFilterChip` /
+  `ScrapeFilterPopover` / `ScrapeFilterForm`) -> Apply (= the asset's own filter when the per-asset override is on,
+  else this session only) / Save as default (global; drops the asset's own). The strip now stays visible whenever an
+  asset's online mix is on (so the chip is reachable); its text gains "N found · N matched" while scraping.
+- **Clipro scraping ported** into `services/online_videos.py` (`scrape_creator(target, flt, full, force, progress,
+  cancel)`): YouTube = `scrape_youtube` (flat + lazy, player_client web,tv, cookies in memory; tabs Videos -> Shorts
+  -> Live walked in order in ONE session, next tab opened only while the cap is not reached - a channel home URL made
+  yt-dlp resolve every tab first = 123 s for @NASA, so the tabs are walked explicitly; Type picks the tabs; missing
+  tab skipped; nested playlists / flat tab entries still walked by `_youtube_walk`). TikTok = `scrape_tiktok`
+  (flat + curl_cffi impersonation, 3 tries with 2 s / 4 s backoff on an empty listing, IP-block / not-found not
+  retried, `tiktok_video_counts` per-video lookup ONLY when the filter needs a missing count). Shared Clipro stop rules
+  in `_scan`. Instagram / Facebook keep the v1.46 fetch (filter applied to what it returns). `fetch_creator` (v1.46
+  API) = Top N without the store.
+- **Stored results**: `storage/online_store.py` -> `<data dir>/online_scrape.db` (own file; creators.db untouched):
+  `scrape_runs` (mode quick|full, filter, status running|done|stopped|failed, found/checked/matched, complete),
+  `online_items` (every LISTED video per target in profile order with counts), `online_targets` (complete flag,
+  full_at / quick_at). target_key = platform|url|Type. A complete (Full) scrape answers "All" and any filter at any
+  age (no re-scrape); Top N uses stored rows younger than 6 h; a quick scrape on top of a complete one merges (new
+  uploads first). The v1.46 JSON cache stays (now carries `filter_key`).
+- **Controller** `services/online_queue.py`: `filter_for(handle)` (page = `VideosPage.scrape_filter()`), results
+  reused only with the same filter key, `progress` per creator (`scrapeProgress` signal), `full_scrape(target)`,
+  `retry(target)`, `stop()` (cancel events; Stop keeps what was found), `status(handle)` / `batch_summary()`.
+  A test fetcher taking only `target` still works.
+- **Creator dropdown (mock_2)**, inside the existing linked-creators dropdown (`widgets/creator_filter.py`): status
+  column (lime ✓ "N scraped" (+ "· full"), ⟳ "scraping x/y" + thin bar, ⚠ "failed" + Retry, "N kept · stopped",
+  "not scraped") + "Full scrape" button per row (rects shared by paint + click filter, a button click never ticks the
+  row), footer "Full scrape · 1 of 3 creators · 212 found · 37 matched" + bar + Stop while a batch runs; popup
+  540 px. `set_scrape_status`, `scrape_text` (tests). Excel / Online counts moved to the row tooltip.
+- **Settings > Scraping (mock_3)**: new "Scraping" tab in the EXISTING Settings tab bar (after Download),
+  `widgets/scrape_settings_ui.py` `ScrapingSettingsPanel`: Default scrape filter (same form), Per-asset override
+  switch, Cookies status per platform from Platform Accounts (`platform_sessions.has_cookies` / `stored_result`, no
+  cookie value read; Manage -> Platform Accounts tab), Downloads parallel slider + box 1-8 (default 3 = Clipro; was
+  1-4 / 2: `download_settings.MAX_PARALLEL` 8, `DEFAULT_PARALLEL` 3; the Download tab combo shows 1-8 and re-reads),
+  Save changes. Styles: theme.qss "v1.47.0" block (Scrape*, CreatorScrape*, Cookie*, Parallel*, QuickLink*).
+- Folder naming unchanged. demo_mode respected (no sample data added).
+- Real fetch check 2026-12-18 (PC, script `C:\Users\Public\cmp_v147_fetch.py`, temp CMP_DATA_DIR, no saved cookies,
+  owner data dir untouched): YouTube @NASA Top 30 + Min views 10K -> 30 listed / 30 kept (29 with views, lowest
+  45K; 1 without a count kept), 2.4 s (was 107 s before the lazy `process=False` listing); Top 30 Shorts -> 30 Shorts
+  in 1.1 s (Shorts flat entries carry no views); same filter again -> served from online_scrape.db in 0.0 s; All +
+  Max 60 + Min 100K + Videos -> 99 listed, first 60 matching kept, 2.4 s. TikTok @nasa Top 30 -> 30 (views + likes
+  known) 6.3 s; Top 10 + Min 100K + Max 1M -> 10 listed, 7 kept, 5.8 s (no per-video lookup needed).
+- Tests: new `tests/test_v157_scrape_quicklink.py` (24: filter semantics, settings, YouTube tab walk /
+  lazy stop / Type, nested walk, All match cap, TikTok 3 tries + backoff + no retry on block, lookup only with a
+  filter, store full -> filters without re-scrape, Stop keeps found, controller filter / progress / full / stop /
+  old fetcher, page chip + popover Apply / Save as default, dropdown status + Full scrape click (row not toggled) +
+  footer + Retry, Stop button, Settings Scraping tab, cookie states, Quick Link service + page). Results 2026-12-18 (PC, offscreen, temp CMP_DATA_DIR, one module per process, every module except test_v131_linked_creators / test_v130_responsive): 57 modules, 725 tests; 55 modules OK incl. test_v157_scrape_quicklink 24/24 and test_v154_online_mix 18/18. 2 failures, both PRE-EXISTING (same as v1.46.2): test_v124_video_media.test_failed_resolution_shows_message_and_reel_fallback and test_youtube_sync.test_sync_now_fills_recent_performance. Re-run after the last UI fix: test_v157 24, test_v154 18, test_v152 16, test_v151_splash 10, test_v146_window_size 10, test_v134_fit_window 7, test_smoke 31 = all OK.
+- Screenshots (offscreen, CMP_DEMO_DATA=1, temp data dir, fake fetcher): `C:\Users\Public\cmp_v147_shots\`
+  v147_1_scrape_filter.png, v147_1b_filter_applied.png, v147_2_creator_dropdown.png, v147_3_settings_scraping.png,
+  v147_5_quick_link.png (script `C:\Users\Public\cmp_v147_shots.py`).
+- Not in v1.47.0 (next, see BACKLOG): downloads queue side panel (mock_4 rejected), card progress rings (new mockup
+  pending), Instagram / Facebook full scrape (Playwright port, plan v1.49 / v1.50), download parity (aria2c,
+  retries, pacing - plan v1.48), resume after crash (checkpoint), multi-account cookie pool, per-creator filter
+  override, YouTube Shorts view counts (flat listing has none).
 
 ## LAST CHANGE - v1.46.2 "Real data only": no dummy / sample data in the app (2026-12-18 PKT)
 - Owner (approved 2026-12-18): "jab main sync karun to dummy data hat jaye sara" - after SYNC_FROM_GITHUB.bat only

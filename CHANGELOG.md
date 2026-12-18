@@ -5,6 +5,32 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.47.0] - 2026-12-18 - Online mix scrape filter, Clipro YouTube / TikTok scraping, Settings > Scraping, Quick Link
+### Added
+- My Assets > Asset Details > Linked Creators: lime **Quick Link** next to Manage. Copy a creator's profile link
+  (YouTube, TikTok, Instagram, Facebook), click: the creator is added to Creators when new and linked to the asset;
+  a toast says "Linked @handle · added to Creators" (or "already in Creators"). A clipboard without a profile link
+  shows a friendly message.
+- Video Manager Online mix: **"Scrape: Top 30 ▾"** chip with a filter popover - Top videos N | All videos, Max videos,
+  Min views, Max views, Min likes, Sort Newest | Most views, Type Shorts | Videos | Both, Apply / Save as default.
+  Clipro rules: Top N = newest N in profile order; a count the platform does not show never drops a video.
+- Linked-creators dropdown: per-creator scrape status (✓ N scraped / ⟳ scraping x/y with a bar / ⚠ failed + Retry /
+  not scraped), a **Full scrape** button per creator (whole profile, stored), footer progress + **Stop** (keeps what
+  was found).
+- Settings > **Scraping** tab (in the existing tab bar): default scrape filter, per-asset override switch, cookies
+  status per platform (from Platform Accounts, Manage opens it), parallel downloads 1-8.
+- Scrape results are stored (`online_scrape.db` in the data folder), so changing the filter or asking for "All" after a
+  Full scrape needs no new scrape.
+### Changed
+- YouTube / TikTok profile listing ported from Clipro: YouTube tabs Videos -> Shorts -> Live read lazily (Top 30 of a
+  big channel ~2 s), TikTok 3 tries with backoff and a per-video count lookup only when a filter needs it.
+  Instagram / Facebook keep the v1.46 fetch for now.
+- Parallel downloads: 1-8, default 3 (was 1-4, default 2).
+- The Online mix strip stays visible while an asset's online mix is on (the Scrape chip is always reachable); the
+  dropdown's Excel / Online counts moved to the row tooltip.
+### Tests
+- `tests/test_v157_scrape_quicklink.py`.
+
 ## [1.46.2] - 2026-12-18 - Real data only (no dummy / sample data)
 ### Changed
 - The built-in sample data is off: Creators, Video Manager, My Assets, the Asset filter / download folders, Creator

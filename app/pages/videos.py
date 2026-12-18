@@ -58,6 +58,7 @@ from app.services.drag_files import drag_targets, skip_message, split_files
 from app.services.clipboard_import import READY, ClipboardImportController, ImportItem, ImportResult, video_key
 from app.services import online_videos as ov
 from app.services.online_queue import OnlineVideosController
+from app.services import scrape_filter as sf
 from app.services.import_links import parse_count
 from app.services.platforms import canonical_platform
 from app.storage.creator_store import creator_store, display_username, normalize_username
@@ -146,6 +147,10 @@ class VideosPage(QWidget):
         self.source_mode = SOURCE_BOTH
         self.online = OnlineVideosController(self)
         self.online.changed.connect(self._online_changed)
+        # v1.47.0 scrape filter (mock_1): asset filter > default; Apply without the per-asset override = this session
+        self._session_filter: sf.ScrapeFilter | None = None
+        self.online.filter_for = lambda _handle: self.scrape_filter()
+        self.online.scrapeProgress.connect(self._scrape_progress)
         self.online_videos: list[Video] = []
         self._online_by_id: dict[int, Video] = {}
         self._online_meta: dict[int, ov.OnlineVideo] = {}
@@ -298,6 +303,10 @@ class VideosPage(QWidget):
         button.setFixedSize(185, 36)
         button.set_creators(self._creator_filter_options(usernames))
         button.selectionChanged.connect(self.set_creator_filter)
+        # v1.47.0 (mock_2): per-creator scrape status, Full scrape / Retry, footer progress + Stop
+        button.fullScrapeRequested.connect(self.full_scrape)
+        button.retryRequested.connect(self.retry_scrape)
+        button.stopRequested.connect(self.stop_scrapes)
         return button
 
     def _niche_filter(self) -> NicheFilterButton:
@@ -442,6 +451,16 @@ class VideosPage(QWidget):
         self.online_error_label.setObjectName("OnlineInfoError")
         layout.addWidget(self.online_error_label)
         layout.addStretch()
+        # v1.47.0 (mock_1): "Scrape: Top 30 ▾" chip + popover (Top / All, Max videos, Min / Max views, Min likes,
+        # Sort, Type, Apply / Save as default)
+        from app.widgets.scrape_filter_ui import ScrapeFilterChip, ScrapeFilterPopover
+
+        self.scrape_chip = ScrapeFilterChip()
+        self.scrape_chip.clicked.connect(self.open_scrape_filter)
+        layout.addWidget(self.scrape_chip)
+        self.scrape_popover = ScrapeFilterPopover(self)
+        self.scrape_popover.applied.connect(self.apply_scrape_filter)
+        self.scrape_popover.savedDefault.connect(self.save_default_scrape_filter)
         self.online_refresh_button = QPushButton("  Refresh online")
         self.online_refresh_button.setObjectName("OnlineRefreshButton")
         self.online_refresh_button.setIcon(icon("refresh", "#2F6FDB", 15))
@@ -825,6 +844,7 @@ class VideosPage(QWidget):
         button.blockSignals(False)
         self.selected_creators = set(button.selected_usernames())
         self.filters["creator"] = self._creator_filter_text()
+        self.scrape_chip.set_filter(self.scrape_filter(), self._scrape_filter_is_own())   # v1.47.0
         self._rebuild_online()
         self._request_online()     # v1.46.0: linked creators' profile videos (cache first, background fetch)
         self._sync_mix_controls()
@@ -932,6 +952,85 @@ class VideosPage(QWidget):
         if not self.asset_name or self.source_mode == SOURCE_EXCEL or not self.online.enabled:
             return 0
         return self.online.request(self._online_targets(), force=force)
+
+    # ------------------------------------------------------------------ v1.47.0 scrape filter / Full scrape / Stop
+    def scrape_filter(self) -> sf.ScrapeFilter:
+        """The filter the Online mix uses now: this session's Apply, else the asset's own filter, else the default."""
+        if self._session_filter is not None:
+            return self._session_filter
+        return sf.filter_for_asset(self.asset_name)
+
+    def _scrape_filter_is_own(self) -> bool:
+        return self._session_filter is None and bool(self.asset_name) and sf.per_asset_enabled() and \
+            sf.asset_override(self.asset_name) is not None
+
+    def open_scrape_filter(self) -> None:
+        note = "" if sf.per_asset_enabled() else "Per-asset filters are off (Settings > Scraping): Apply is used " \
+                                                 "until the app closes; Save as default keeps it."
+        self.scrape_popover.open_for(self.scrape_chip, self.scrape_filter(), note)
+
+    def apply_scrape_filter(self, flt: sf.ScrapeFilter) -> None:
+        """Apply: the picked asset's own filter (per-asset override on), else this session's filter. Stored rows are
+        re-filtered at once; only a filter they cannot answer scrapes again."""
+        flt = flt.normalized()
+        if self.asset_name and sf.per_asset_enabled():
+            sf.set_asset_filter(self.asset_name, flt)
+            self._session_filter = None
+        else:
+            self._session_filter = flt
+        self._scrape_filter_changed()
+
+    def save_default_scrape_filter(self, flt: sf.ScrapeFilter) -> None:
+        """Save as default: the global default (Settings > Scraping); this asset follows it (its own filter dropped)."""
+        sf.save_default_filter(flt.normalized())
+        if self.asset_name:
+            sf.set_asset_filter(self.asset_name, None)
+        self._session_filter = None
+        self._scrape_filter_changed()
+
+    def _scrape_filter_changed(self) -> None:
+        self.scrape_chip.set_filter(self.scrape_filter(), self._scrape_filter_is_own())
+        self._request_online()
+        self.current_page = 1
+        self.refresh_all()
+
+    def _target_of(self, handle: str) -> ov.OnlineTarget:
+        return ov.target_for(handle, self._creator_record(handle))
+
+    def full_scrape(self, handle: str) -> bool:
+        """Dropdown "Full scrape": the creator's whole profile (stored; the filter then applies to it)."""
+        if not self.asset_name or not self.online.enabled:
+            return False
+        started = self.online.full_scrape(self._target_of(handle))
+        if started and self.source_mode == SOURCE_EXCEL:
+            self.set_source_mode(SOURCE_BOTH)
+        self.refresh_all()
+        return started
+
+    def retry_scrape(self, handle: str) -> int:
+        if not self.asset_name or not self.online.enabled:
+            return 0
+        started = self.online.retry(self._target_of(handle))
+        self.refresh_all()
+        return started
+
+    def stop_scrapes(self) -> int:
+        """Footer "Stop": running scrapes stop and keep what they found (Clipro rule)."""
+        return self.online.stop()
+
+    def _scrape_progress(self, _key: str = "") -> None:
+        """Live counts while scraping: dropdown rows + footer and the strip text (no grid rebuild)."""
+        self._push_scrape_status()
+        self._refresh_online_strip()
+
+    def _push_scrape_status(self) -> None:
+        button = self.filter_combos["creator"]
+        if not self.asset_name or not self.online.enabled or self.source_mode == SOURCE_EXCEL:
+            button.set_scrape_status({}, None)
+            return
+        status = {name: self.online.status(name) for name in button.usernames()}
+        summary = self.online.batch_summary()
+        button.set_scrape_status(status, summary if summary["running"] else None)
 
     def refresh_online(self) -> int:
         """"Refresh online": read every linked creator's profile again (cache skipped)."""
@@ -1052,16 +1151,16 @@ class VideosPage(QWidget):
         shown = [video for video in self.online_videos if handle_key(video.username) in keys]
         with_online = len({handle_key(video.username) for video in shown})
         excel_keys = {handle_key(video.username) for video in self.videos} & keys
-        if not loading and not shown and not errors:
-            self.online_strip.setVisible(False)
-            self.online_spinner.clock.set_running(False)
-            return
+        # v1.47.0: the strip stays while an asset's online mix is on, so the Scrape filter chip is always reachable
 
         def plural(count: int, word: str) -> str:
             return f"{count} {word}{'' if count == 1 else 's'}"
 
         if loading:
             text = f"Online: {plural(len(loading), 'creator')} loading from profile…"
+            summary = self.online.batch_summary()
+            if summary["found"]:
+                text += f"  {summary['found']} found · {summary['matched']} matched"
         else:
             text = f"Online: {plural(len(shown), 'video')} from {plural(with_online, 'creator')}"
         self.online_label.setText(text)
@@ -1185,6 +1284,7 @@ class VideosPage(QWidget):
         if self.asset_name:   # v1.45.0: the asset's creator rows show their video counts under the other filters
             self.filter_combos["creator"].set_counts(self._asset_creator_counts())
         self.filter_combos["creator"].set_source_counts(self._asset_source_counts())   # v1.46.0
+        self._push_scrape_status()   # v1.47.0 dropdown scrape status / Full scrape / footer
         self._refresh_online_strip()
         self.refresh_status_counts()
         filtered = self._filtered_videos()

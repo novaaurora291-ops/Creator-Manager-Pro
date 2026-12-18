@@ -24,6 +24,12 @@ asset's linked creators, each with its video count on the right, under "All link
 linked creator (all rows show ticked); a click unticks / ticks one (the last one stays ticked); "All linked" ticks
 all again. Closed label: "3 creators · Mixed" / "@name" / "2 creators · Mixed" with up to 3 stacked avatars.
 ``clear_asset_scope`` goes back to the plain "All Creators" list.
+
+v1.47.0 (owner mockup mock_2) Online mix scrape status INSIDE this dropdown (asset scope, online on): each linked
+creator row shows its status column (lime ✓ "30 scraped" / ⟳ "scraping 12/30" with a thin bar / ⚠ "failed" + Retry
+/ "not scraped") and a "Full scrape" button on the right; a footer under the list shows the running batch
+("Full scrape · 1 of 3 creators · 212 found · 37 matched" + bar) and Stop. Clicks on Full scrape / Retry never
+tick / untick the row. ``set_scrape_status(status, footer)`` feeds it (``{}`` = v1.46 Excel / Online tags).
 """
 
 from __future__ import annotations
@@ -32,10 +38,12 @@ from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QProgressBar,
     QPushButton,
     QStyle,
     QStyledItemDelegate,
@@ -65,6 +73,13 @@ LIME = "#C5EE4F"
 LIME_BORDER = "#A7D33C"
 ROW_SELECTED = "#F0FAD9"
 POPUP_WIDTH_SOURCES = 380  # v1.46.0: wider while the rows carry "Excel N · Online N" tags
+POPUP_WIDTH_SCRAPE = 540  # v1.47.0: status column + "Full scrape" button
+SCRAPE_BUTTON_W = 92
+SCRAPE_BUTTON_H = 28
+SCRAPE_STATUS_W = 150
+SCRAPE_OK = "#4F7A16"
+SCRAPE_FAIL = "#C0362C"
+SCRAPE_MUTED = "#77776F"
 SOURCE_TAG_COLORS = {"excel": ("#EFEFEA", "#55554E"), "ok": ("#D7FF59", "#171717"),
                      "loading": ("#F0FAD9", "#405B1D"), "error": ("#FDECEC", "#B42318")}
 
@@ -192,8 +207,11 @@ class CreatorFilterDelegate(QStyledItemDelegate):
                                    QRectF(0, 0, AVATAR_SIZE * 3, AVATAR_SIZE * 3))
         name_left = avatar_left + AVATAR_SIZE + 10
         right = rect.right() - 6
+        scrape = self.button.scrape_status.get(username) if scoped and not is_all else None
         sources = self.button.source_counts.get(username) if scoped and not is_all else None
-        if sources is not None:     # v1.46.0 Online mix: "Excel N" + lime "Online N" tags on the right
+        if scrape is not None:      # v1.47.0 (mock_2): status column + Full scrape button
+            right = self._paint_scrape(painter, rect, text_font, scrape)
+        elif sources is not None:   # v1.46.0 Online mix: "Excel N" + lime "Online N" tags on the right
             right = self._paint_source_tags(painter, rect, right, text_font, sources)
         elif scoped and not is_all:   # video count on the right
             count_font = QFont(text_font)
@@ -217,6 +235,84 @@ class CreatorFilterDelegate(QStyledItemDelegate):
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
         painter.restore()
 
+
+    # ---------------------------------------------------------------- v1.47.0 scrape column
+    @staticmethod
+    def scrape_rects(rect: QRectF) -> tuple[QRectF, QRectF, QRectF]:
+        """(status column, Retry link, Full scrape button) of one row - shared by paint and the click filter."""
+        button = QRectF(rect.right() - 6 - SCRAPE_BUTTON_W, rect.center().y() - SCRAPE_BUTTON_H / 2,
+                        SCRAPE_BUTTON_W, SCRAPE_BUTTON_H)
+        status = QRectF(button.x() - 14 - SCRAPE_STATUS_W, rect.y(), SCRAPE_STATUS_W, rect.height())
+        retry = QRectF(status.x() + 70, rect.y() + 6, 48, rect.height() - 12)
+        return status, retry, button
+
+    def _paint_scrape(self, painter: QPainter, rect: QRectF, base_font: QFont, scrape: dict) -> float:
+        status_rect, retry_rect, button_rect = self.scrape_rects(rect)
+        state = scrape.get("state", "")
+        font = QFont(base_font)
+        font.setPixelSize(12)
+        painter.setFont(font)
+        x = status_rect.x()
+        middle = status_rect.center().y()
+        if state == "scraping":
+            mark = pixmap("refresh", "#3B3B35", 14)
+            painter.drawPixmap(QRectF(x, middle - 13, 14, 14), mark, QRectF(mark.rect()))
+            cap = int(scrape.get("cap") or 0)
+            found = int(scrape.get("found") or 0)
+            text = f"scraping {found}/{cap}" if cap else f"scraping {found}"
+            painter.setPen(QColor("#1A1A17"))
+            painter.drawText(QRectF(x + 20, middle - 15, status_rect.width() - 20, 18),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+            bar = QRectF(x, middle + 6, status_rect.width() - 8, 4)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#E6E6DF"))
+            painter.drawRoundedRect(bar, 2, 2)
+            share = min(1.0, found / cap) if cap else (0.25 + 0.5 * ((found // 25) % 2))
+            painter.setBrush(QColor(LIME))
+            painter.drawRoundedRect(QRectF(bar.x(), bar.y(), max(4.0, bar.width() * share), bar.height()), 2, 2)
+        elif state in ("scraped", "stopped"):
+            pen = QPen(QColor(SCRAPE_OK if state == "scraped" else SCRAPE_MUTED), 1.8, Qt.PenStyle.SolidLine,
+                       Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            tick = QPainterPath(QPointF(x + 1, middle))
+            tick.lineTo(x + 5, middle + 4)
+            tick.lineTo(x + 12, middle - 4)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPath(tick)
+            count = int(scrape.get("count") or 0)
+            text = f"{count} scraped" if state == "scraped" else f"{count} kept · stopped"
+            if state == "scraped" and scrape.get("complete"):
+                text += " · full"
+            painter.setPen(QColor(SCRAPE_OK if state == "scraped" else SCRAPE_MUTED))
+            painter.drawText(QRectF(x + 20, status_rect.y(), status_rect.width() - 20, status_rect.height()),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+        elif state == "failed":
+            mark = pixmap("alert-triangle", SCRAPE_FAIL, 14)
+            painter.drawPixmap(QRectF(x, middle - 7, 14, 14), mark, QRectF(mark.rect()))
+            painter.setPen(QColor(SCRAPE_FAIL))
+            painter.drawText(QRectF(x + 20, status_rect.y(), 48, status_rect.height()),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), "failed")
+            link = QFont(font)
+            link.setUnderline(True)
+            painter.setFont(link)
+            painter.setPen(QColor("#1A1A17"))
+            painter.drawText(retry_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), "Retry")
+            painter.setFont(font)
+        else:
+            painter.setPen(QColor(SCRAPE_MUTED))
+            painter.drawText(status_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                             "not scraped")
+        # Full scrape button (outline; "Scraping…" while this creator's Full scrape runs)
+        running_full = state == "scraping" and scrape.get("full")
+        painter.setPen(QPen(QColor("#CFCFC6"), 1))
+        painter.setBrush(QColor("#F3F3EE" if running_full else "#FFFFFF"))
+        painter.drawRoundedRect(button_rect, 7, 7)
+        bold = QFont(font)
+        bold.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(bold)
+        painter.setPen(QColor("#8A8A80" if running_full else "#1A1A17"))
+        painter.drawText(button_rect, int(Qt.AlignmentFlag.AlignCenter), "Scraping…" if running_full else "Full scrape")
+        return status_rect.x() - 10
 
     @staticmethod
     def _paint_source_tags(painter: QPainter, rect: QRectF, right: float, base_font: QFont,
@@ -291,6 +387,70 @@ class CreatorFilterPopup(QFrame):
         self.empty_label.setFixedHeight(40)
         layout.addWidget(self.empty_label)
         self.empty_label.hide()
+        # v1.47.0 (mock_2): scrape footer - "Full scrape · 1 of 3 creators · 212 found · 37 matched", bar, Stop
+        self.footer = QFrame()
+        self.footer.setObjectName("CreatorScrapeFooter")
+        footer = QHBoxLayout(self.footer)
+        footer.setContentsMargins(10, 8, 6, 4)
+        footer.setSpacing(12)
+        texts = QVBoxLayout()
+        texts.setSpacing(6)
+        self.footer_label = QLabel("")
+        self.footer_label.setObjectName("CreatorScrapeFooterText")
+        texts.addWidget(self.footer_label)
+        self.footer_bar = QProgressBar()
+        self.footer_bar.setObjectName("CreatorScrapeBar")
+        self.footer_bar.setTextVisible(False)
+        self.footer_bar.setFixedHeight(6)
+        self.footer_bar.setRange(0, 1000)
+        texts.addWidget(self.footer_bar)
+        footer.addLayout(texts, stretch=1)
+        self.stop_button = QPushButton("  Stop")
+        self.stop_button.setObjectName("CreatorScrapeStop")
+        self.stop_button.setIcon(icon("square", "#171717", 14))
+        self.stop_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.stop_button.setFixedHeight(34)
+        self.stop_button.clicked.connect(lambda: button.stopRequested.emit())
+        footer.addWidget(self.stop_button, alignment=Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.footer)
+        self.footer.hide()
+        self.list.viewport().installEventFilter(self)
+
+    def set_footer(self, summary: dict | None) -> None:
+        if not summary:
+            self.footer.hide()
+            self._fit()
+            return
+        total, done = int(summary.get("total") or 0), int(summary.get("done") or 0)
+        kind = "Full scrape" if summary.get("full") else "Scraping"
+        current = min(total, done + 1)
+        self.footer_label.setText(f"{kind}  ·  {current} of {total} creator{'s' if total != 1 else ''}  ·  "
+                                  f"{summary.get('found', 0)} found  ·  {summary.get('matched', 0)} matched")
+        self.footer_bar.setValue(int(1000 * done / total) if total else 0)
+        was = self.footer.isVisible()
+        self.footer.show()
+        if not was:
+            self._fit()
+
+    def _scrape_hit(self, position) -> tuple[str, str] | None:
+        """('full' | 'retry', "@name") when a click lands on a row's Full scrape button / Retry link."""
+        if not self.button.scrape_status:
+            return None
+        item = self.list.itemAt(position)
+        if item is None:
+            return None
+        name = item.data(USERNAME_ROLE)
+        status = self.button.scrape_status.get(name) if name is not None else None
+        if status is None:
+            return None
+        rect = QRectF(self.list.visualItemRect(item)).adjusted(2, 1, -2, -1)
+        _status, retry, full = CreatorFilterDelegate.scrape_rects(rect)
+        point = QPointF(position)
+        if full.contains(point):
+            return "full", name
+        if status.get("state") == "failed" and retry.contains(point):
+            return "retry", name
+        return None
 
     # ---------------------------------------------------------------- content
     def refilter(self, text: str | None = None) -> None:
@@ -362,6 +522,19 @@ class CreatorFilterPopup(QFrame):
         self.list.viewport().update()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt name
+        view = getattr(self, "list", None)
+        if view is not None and watched is view.viewport() and event.type() in (QEvent.Type.MouseButtonPress,
+                                                                QEvent.Type.MouseButtonRelease,
+                                                                QEvent.Type.MouseButtonDblClick):
+            hit = self._scrape_hit(event.position().toPoint())
+            if hit is not None:
+                if event.type() == QEvent.Type.MouseButtonRelease:
+                    action, name = hit
+                    signal = self.button.fullScrapeRequested if action == "full" else self.button.retryRequested
+                    signal.emit(name)
+                    self.list.viewport().update()
+                return True          # a button click never ticks / unticks the row
+            return False
         if watched is self.search and event.type() == QEvent.Type.KeyPress:
             key = event.key()
             count = self.list.count()
@@ -395,6 +568,9 @@ class CreatorFilterButton(QPushButton):
     """The "All Creators" filter button + its multi-select dropdown."""
 
     selectionChanged = Signal(list)        # sorted "@name" list ([] = All Creators)
+    fullScrapeRequested = Signal(str)      # v1.47.0 dropdown row "Full scrape"
+    retryRequested = Signal(str)           # v1.47.0 dropdown row "Retry" (failed)
+    stopRequested = Signal()               # v1.47.0 footer "Stop"
     currentTextChanged = Signal(str)       # QComboBox-compatible: "All Creators" / "@name" / "3 creators"
 
     def __init__(self, parent: QWidget | None = None):
@@ -410,6 +586,9 @@ class CreatorFilterButton(QPushButton):
         self.mix_label = "Mixed"               # asset scope: closed label suffix ("Mixed"; "" = By creator)
         # v1.46.0 Online mix: "@name" -> (Excel count, Online count | None, online state "ok"/"loading"/"error"/"")
         self.source_counts: dict[str, tuple[int, int | None, str]] = {}
+        # v1.47.0: "@name" -> OnlineVideosController.status() dict; footer = batch summary (None = hidden)
+        self.scrape_status: dict[str, dict] = {}
+        self.scrape_footer: dict | None = None
         self.popup = CreatorFilterPopup(self)
         self.clicked.connect(self.showPopup)
         self._refresh_text()
@@ -449,6 +628,7 @@ class CreatorFilterButton(QPushButton):
         self.scoped = False
         self.counts = {}
         self.set_source_counts({})
+        self.set_scrape_status({}, None)
         self.selected = set()
         self.set_creators(options)
         self._refresh_text()
@@ -464,8 +644,46 @@ class CreatorFilterButton(QPushButton):
         counts = dict(counts or {})
         if counts != self.source_counts:
             self.source_counts = counts
-            self.popup.setFixedWidth(POPUP_WIDTH_SOURCES if counts else POPUP_WIDTH)
+            self.popup.setFixedWidth(self._popup_width())
             self.popup.list.viewport().update()
+
+    def _popup_width(self) -> int:
+        if self.scrape_status:
+            return POPUP_WIDTH_SCRAPE
+        return POPUP_WIDTH_SOURCES if self.source_counts else POPUP_WIDTH
+
+    def set_scrape_status(self, status: dict[str, dict], footer: dict | None = None) -> None:
+        """v1.47.0: per-creator scrape status ({} = none, e.g. no asset / source Excel) + the footer summary."""
+        status = dict(status or {})
+        changed = status != self.scrape_status
+        self.scrape_status = status
+        self.scrape_footer = footer
+        self.popup.setFixedWidth(self._popup_width())
+        self.popup.set_footer(footer if status else None)
+        for row in range(self.popup.list.count()):
+            item = self.popup.list.item(row)
+            name = item.data(USERNAME_ROLE)
+            info = status.get(name) if name is not None else None
+            if info is not None:
+                tip = info.get("error") or ""
+                item.setToolTip(f"{name}  ·  {self.source_text(name)}" + (f"\n{tip}" if tip else ""))
+        if changed or footer:
+            self.popup.list.viewport().update()
+
+    def scrape_text(self, username: str) -> str:
+        """Tests: the row's status as text ("30 scraped", "scraping 12/30", "failed", "not scraped")."""
+        info = self.scrape_status.get(username)
+        if not info:
+            return ""
+        state = info.get("state")
+        if state == "scraping":
+            cap = int(info.get("cap") or 0)
+            return f"scraping {info.get('found', 0)}/{cap}" if cap else f"scraping {info.get('found', 0)}"
+        if state == "scraped":
+            return f"{info.get('count', 0)} scraped"
+        if state == "stopped":
+            return f"{info.get('count', 0)} kept · stopped"
+        return "failed" if state == "failed" else "not scraped"
 
     def source_text(self, username: str) -> str:
         """Tests: the row's tags as text ("Excel 3 · Online 12", "Online …" while loading)."""

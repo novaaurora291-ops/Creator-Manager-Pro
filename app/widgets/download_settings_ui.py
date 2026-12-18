@@ -99,6 +99,12 @@ class DownloadsSettingsCard(Card):
         if not text:
             self.folder_field.setText(ds.master_folder())
 
+    def reload(self) -> None:
+        """v1.47.0: re-read the parallel count (Settings > Scraping changes the same setting)."""
+        self.parallel_combo.blockSignals(True)
+        self.parallel_combo.setCurrentIndex(ds.parallel_downloads() - 1)
+        self.parallel_combo.blockSignals(False)
+
     def _save_parallel(self) -> None:
         ds.set_parallel_downloads(int(self.parallel_combo.currentData() or ds.DEFAULT_PARALLEL))
 

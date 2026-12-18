@@ -51,6 +51,7 @@ class OnlineVideo:
     likes: int | None = None
     duration: float = 0.0
     published: str = ""            # yyyy-mm-dd or ""
+    kind: str = ""                 # v1.47.0 YouTube: short | video | live ("" = not known / other platforms)
 
     @property
     def key(self) -> str:
@@ -76,6 +77,15 @@ class OnlineResult:
     videos: list[OnlineVideo] = field(default_factory=list)
     error: str = ""
     fetched_at: float = 0.0        # time.time() of the fetch
+    # v1.47.0 scrape filter + Clipro-style counters (found = listed, checked = count-filtered, matched = kept)
+    filter_key: str = ""
+    found: int = 0
+    checked: int = 0
+    matched: int = 0
+    complete: bool = False         # the whole profile was listed
+    stopped: bool = False          # Stop pressed: what was found is kept
+    full: bool = False             # a "Full scrape" run
+    source: str = "network"        # network | stored (served from online_scrape.db, no new scrape)
 
     @property
     def ok(self) -> bool:
@@ -83,8 +93,8 @@ class OnlineResult:
 
     def to_dict(self) -> dict:
         return {"version": CACHE_VERSION, "handle": self.handle, "platform": self.platform,
-                "profile_url": self.profile_url, "fetched_at": self.fetched_at,
-                "videos": [asdict(video) for video in self.videos]}
+                "profile_url": self.profile_url, "fetched_at": self.fetched_at, "filter_key": self.filter_key,
+                "complete": self.complete, "videos": [asdict(video) for video in self.videos]}
 
     @classmethod
     def from_dict(cls, data: dict) -> "OnlineResult":
@@ -95,8 +105,12 @@ class OnlineResult:
                                              if key in item}))
             except TypeError:
                 continue
-        return cls(str(data.get("handle") or ""), str(data.get("platform") or ""), str(data.get("profile_url") or ""),
-                   videos, "", float(data.get("fetched_at") or 0))
+        result = cls(str(data.get("handle") or ""), str(data.get("platform") or ""),
+                     str(data.get("profile_url") or ""), videos, "", float(data.get("fetched_at") or 0))
+        result.filter_key = str(data.get("filter_key") or "")
+        result.complete = bool(data.get("complete"))
+        result.matched = len(videos)
+        return result
 
 
 def handle_key(handle) -> str:
@@ -138,8 +152,10 @@ def cache_path(target: OnlineTarget) -> Path:
     return cache_dir() / f"{target.platform or 'x'}_{safe}_{digest}.json"
 
 
-def load_cached(target: OnlineTarget, max_age: float = CACHE_TTL_S, now: float | None = None) -> OnlineResult | None:
-    """A fresh cached result (younger than ``max_age``) or None."""
+def load_cached(target: OnlineTarget, max_age: float = CACHE_TTL_S, now: float | None = None,
+                filter_key: str | None = None) -> OnlineResult | None:
+    """A fresh cached result (younger than ``max_age``) or None. v1.47.0: with ``filter_key`` only a result read with
+    that scrape filter counts (a v1.46 file without a key counts as the default Top 30)."""
     path = cache_path(target)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -151,6 +167,11 @@ def load_cached(target: OnlineTarget, max_age: float = CACHE_TTL_S, now: float |
     current = time.time() if now is None else now
     if result.fetched_at <= 0 or current - result.fetched_at > max_age or current < result.fetched_at - 60:
         return None
+    if filter_key is not None:
+        from app.services.scrape_filter import DEFAULT_FILTER
+
+        if (result.filter_key or DEFAULT_FILTER.key()) != filter_key:
+            return None
     result.handle = target.handle
     return result
 
@@ -450,26 +471,421 @@ def list_instagram(handle: str, limit: int = ONLINE_LIMIT, fetch=None) -> tuple[
     return videos, ("" if videos else "no public reels returned (Instagram may need a login)")
 
 
+# ---------------------------------------------------------------- v1.47.0 Clipro scrapers (YouTube, TikTok)
+# ported from clipro ec6107c workers/extract_worker.py (_extract_youtube, _tiktok_options, _tiktok_listing,
+# _tiktok_video_counts, _extract_tiktok) - Qt-free, cookies in yt-dlp's in-memory jar instead of a cookie file
+# (AGENTS rule 5), the filter passed in as a ScrapeFilter instead of Clipro's global config.
+TIKTOK_LISTING_TRIES = 3          # Clipro: an empty TikTok listing is tried again, 2 s then 4 s later
+_NO_RETRY_WORDS = ("ip address is blocked", "does not exist", "404", "not found", "private", "unsupported url")
+
+
+class _Stats:
+    def __init__(self):
+        self.found = self.checked = self.matched = 0
+        self.complete = False
+        self.stopped = False
+
+
+def _cancelled(cancel) -> bool:
+    try:
+        return bool(cancel()) if callable(cancel) else bool(cancel is not None and cancel.is_set())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def youtube_base_url(profile_url: str) -> str:
+    base = profile_url.split("?")[0].rstrip("/")
+    parts = base.split("/")
+    if parts and parts[-1].lower() in _YT_TABS:
+        base = "/".join(parts[:-1])
+    return base
+
+
+def youtube_scrape_urls(profile_url: str, kind: str) -> list[str]:
+    """Type -> the channel tabs listed, in Clipro's order (Videos -> Shorts -> Live). Each tab is read lazily and the
+    next one is opened only while the cap is not reached (a channel home would make yt-dlp resolve every tab in full
+    first - about 2 minutes for a big channel such as @NASA)."""
+    base = youtube_base_url(profile_url)
+    if kind == "shorts":
+        return [f"{base}/shorts"]
+    if kind == "videos":
+        return [f"{base}/videos"]
+    return [f"{base}/videos", f"{base}/shorts", f"{base}/streams"]
+
+
+def _tab_kind(text) -> str:
+    lowered = str(text or "").lower().rstrip("/")
+    if lowered.endswith("shorts"):
+        return "short"
+    if lowered.endswith(("live", "streams")):
+        return "live"
+    if lowered.endswith("videos"):
+        return "video"
+    return ""
+
+
+def _is_tab_url(url) -> bool:
+    url = str(url or "").split("?")[0].rstrip("/").lower()
+    return "youtube.com/" in url and url.rsplit("/", 1)[-1] in ("videos", "shorts", "streams", "live")
+
+
+def _youtube_walk(ydl, info: dict, tab: str = "", depth: int = 0):
+    """Clipro ``_entries``: video entries in order; a channel home lists its tabs as nested playlists (walked in
+    order). A tab that comes back as a plain URL entry (flat mode) is opened with the same session."""
+    raw = info.get("entries") if isinstance(info, dict) else None
+    if raw is None:
+        if isinstance(info, dict):
+            yield tab, info
+        return
+    for entry in raw:
+        if not entry:
+            continue
+        if entry.get("_type") == "playlist" and entry.get("entries") is not None:
+            yield from _youtube_walk(ydl, entry, _tab_kind(entry.get("title") or entry.get("webpage_url")) or tab,
+                                     depth + 1)
+        elif depth < 2 and _is_tab_url(entry.get("url") or entry.get("webpage_url")):
+            url = entry.get("url") or entry.get("webpage_url")
+            try:
+                sub = _lazy_listing(ydl, url, 0) or {}
+            except Exception:  # noqa: BLE001 - one tab failing must not stop the others
+                continue
+            yield from _youtube_walk(ydl, sub, _tab_kind(url), depth + 1)
+        else:
+            yield tab, entry
+
+
+def entry_to_video(entry: dict, platform: str, handle: str, tab: str = "") -> OnlineVideo | None:
+    """One flat-listing entry -> OnlineVideo (None = not a video, e.g. a channel / tab row)."""
+    if not isinstance(entry, dict):
+        return None
+    video_id = str(entry.get("id") or "")
+    url = _entry_url(entry, platform, handle)
+    if platform == "youtube":
+        if not re.match(r"^[A-Za-z0-9_-]{11}$", video_id):
+            match = re.search(r"(?:v=|/shorts/|youtu\.be/)([A-Za-z0-9_-]{11})", url)
+            video_id = match.group(1) if match else ""
+        if not video_id:
+            return None
+        if not url or ("/watch" not in url and "/shorts/" not in url):
+            url = f"https://www.youtube.com/watch?v={video_id}"
+    elif platform == "tiktok":
+        url = url.split("?")[0]
+    if not video_id or not url:
+        return None
+    title = " ".join(str(entry.get("title") or entry.get("description") or "").split())
+    try:
+        duration = float(entry.get("duration") or 0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    kind = ""
+    if platform == "youtube":
+        kind = tab or ("short" if "/shorts/" in url else "video")
+    return OnlineVideo(platform, video_id, url, title[:300], _thumb(entry), _count(entry.get("view_count")),
+                       _count(entry.get("like_count")), duration, _date(entry), kind)
+
+
+def _scan(entries, platform: str, handle: str, flt, stats: _Stats, progress=None, cancel=None, lookup=None
+          ) -> list[OnlineVideo]:
+    """Read listing entries with Clipro's stop rules: Top N = the first N videos; All = the whole profile, stopping
+    at Max videos (no filter: first N listed; with a filter: first N matching). Returns every LISTED video (counts
+    filled in by ``lookup`` when the filter needs a missing one) - the filter itself is applied by the caller."""
+    listed: list[OnlineVideo] = []
+    seen: set[str] = set()
+    scan_cap = flt.scan_cap()
+    match_cap = flt.match_cap()
+    shown_cap = 0 if scan_cap >= 9999 else scan_cap
+    exhausted = True
+    for item in entries:
+        tab, entry = item if isinstance(item, tuple) else ("", item)
+        if _cancelled(cancel):
+            stats.stopped = True
+            exhausted = False
+            break
+        video = entry_to_video(entry, platform, handle, tab)
+        if video is None or video.video_id in seen or not flt.kind_ok(platform, video.kind):
+            continue
+        seen.add(video.video_id)
+        if flt.filtering and lookup is not None and flt.needs_lookup(video.views, video.likes):
+            counts = lookup(video.url) or {}
+            if video.views is None:
+                video.views = _count(counts.get("views"))
+            if video.likes is None:
+                video.likes = _count(counts.get("likes"))
+        listed.append(video)
+        stats.found += 1
+        if flt.filtering:
+            stats.checked += 1
+        if flt.passes(video.views, video.likes):
+            stats.matched += 1
+        if progress is not None:
+            try:
+                progress(stats.found, stats.checked, stats.matched, shown_cap)
+            except Exception:  # noqa: BLE001
+                pass
+        if stats.found >= scan_cap or (match_cap and stats.matched >= match_cap):
+            exhausted = False
+            break
+    stats.complete = exhausted and not stats.stopped
+    return listed
+
+
+def _ydl(ydl_class, options: dict, jar):
+    ydl = ydl_class(options)
+    for cookie in jar or []:
+        try:
+            ydl.cookiejar.set_cookie(cookie)     # memory only, never a cookie file
+        except Exception:  # noqa: BLE001
+            pass
+    return ydl
+
+
+def _yt_dlp_class(ydl_class):
+    if ydl_class is not None:
+        return ydl_class
+    import yt_dlp
+
+    return yt_dlp.YoutubeDL
+
+
+def youtube_options() -> dict:
+    """Clipro _extract_youtube options (flat + lazy, player_client web,tv) + CMP's silent logger."""
+    from app.services import video_media
+
+    return {"quiet": True, "no_warnings": True, "skip_download": True, "ignoreerrors": True, "extract_flat": True,
+            "lazy_playlist": True, "extractor_args": {"youtube": {"player_client": ["web", "tv"]}},
+            "socket_timeout": 20, "logger": video_media._SilentLogger(), "cookiefile": None}
+
+
+def tiktok_options() -> dict:
+    """Clipro _tiktok_options: flat listing, browser identity (curl_cffi impersonation), cookies from memory."""
+    from app.services import downloader, video_media
+
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "ignoreerrors": True, "extract_flat": True,
+            "socket_timeout": 20, "logger": video_media._SilentLogger(), "cookiefile": None,
+            "http_headers": {**downloader.DESKTOP_HEADERS, "User-Agent": random.choice(downloader._TIKTOK_UAS)}}
+    if downloader.curl_cffi_available():
+        target = downloader._impersonate_target()
+        if target is not None:
+            opts["impersonate"] = target
+    return opts
+
+
+def _lazy_listing(ydl, url: str, cap: int) -> dict | None:
+    """The tab's listing with its entries still LAZY (``process=False``: yt-dlp fetches the next page only when the
+    scan asks for it, so Top 30 of a 5,000-video channel reads one page instead of all - measured 107 s -> ~2 s for
+    @NASA). A redirect result (no entries) falls back to the normal processed listing, capped by ``playlistend``."""
+    try:
+        info = ydl.extract_info(url, download=False, process=False)
+    except TypeError:          # a stand-in without the process keyword
+        info = None
+    if isinstance(info, dict) and info.get("entries") is not None:
+        return info
+    if cap and cap < 9999:
+        try:
+            ydl.params["playlistend"] = int(cap)
+        except Exception:  # noqa: BLE001
+            pass
+    return ydl.extract_info(url, download=False)
+
+
+def scrape_youtube(url: str, handle: str, flt, stats: _Stats, progress=None, cancel=None, ydl_class=None,
+                   cookies=None) -> tuple[list[OnlineVideo], str]:
+    """[YT FLAT ONLY] (Clipro): titles, ids and the listing's rounded views; no per-video request, no likes. The Type's
+    tabs are walked in order in one yt-dlp session; a missing tab (no Shorts / Live) is skipped."""
+    from app.services import video_media
+
+    try:
+        ydl_class = _yt_dlp_class(ydl_class)
+    except ImportError:
+        return [], "yt-dlp is not installed (run RUN_APP.bat)"
+    jar = video_media.platform_cookies("youtube") if cookies is None else cookies
+    errors: list[str] = []
+    try:
+        with _ydl(ydl_class, youtube_options(), jar) as ydl:
+            def entries():
+                for tab_url in youtube_scrape_urls(url, flt.kind):
+                    if _cancelled(cancel):
+                        return
+                    try:
+                        info = _lazy_listing(ydl, tab_url, flt.scan_cap())
+                    except Exception as exc:  # noqa: BLE001 - yt-dlp raises many types
+                        errors.append(str(exc))
+                        if "ip address is blocked" in str(exc).lower():
+                            return
+                        continue
+                    if info:
+                        yield from _youtube_walk(ydl, info, _tab_kind(tab_url))
+
+            listed = _scan(entries(), "youtube", handle, flt, stats, progress, cancel)
+    except Exception as exc:  # noqa: BLE001
+        return [], friendly_error(str(exc))
+    if listed or stats.stopped:
+        return listed, ""
+    return [], friendly_error(errors[0]) if errors else "no public videos on this profile"
+
+
+def tiktok_video_counts(video_url: str, ydl_class=None, cookies=None) -> dict:
+    """Clipro _tiktok_video_counts: views / likes / comments of one video ({} when it cannot be read)."""
+    from app.services import video_media
+
+    opts = tiktok_options()
+    opts["extract_flat"] = False
+    opts["ignoreerrors"] = False
+    try:
+        with _ydl(_yt_dlp_class(ydl_class), opts,
+                  video_media.platform_cookies("tiktok") if cookies is None else cookies) as ydl:
+            data = ydl.extract_info(video_url, download=False) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+    return {"views": data.get("view_count"), "likes": data.get("like_count"), "comments": data.get("comment_count")}
+
+
+def scrape_tiktok(url: str, handle: str, flt, stats: _Stats, progress=None, cancel=None, ydl_class=None,
+                  cookies=None, sleep=time.sleep, tries: int = TIKTOK_LISTING_TRIES) -> tuple[list[OnlineVideo], str]:
+    """Clipro _extract_tiktok: yt-dlp listing with impersonation, up to 3 tries (2 s / 4 s backoff) when it comes
+    back empty, one per-video count lookup only when the filter needs a count the listing lacks."""
+    from app.services import video_media
+
+    try:
+        ydl_class = _yt_dlp_class(ydl_class)
+    except ImportError:
+        return [], "yt-dlp is not installed (run RUN_APP.bat)"
+    jar = video_media.platform_cookies("tiktok") if cookies is None else cookies
+    error = ""
+    for attempt in range(max(1, tries)):
+        if _cancelled(cancel):
+            stats.stopped = True
+            break
+        if attempt:
+            sleep(2 * attempt)
+        try:
+            with _ydl(ydl_class, tiktok_options(), jar) as ydl:
+                info = ydl.extract_info(url, download=False)
+                if not info:
+                    error = ""
+                    continue
+                entries = info.get("entries")
+                rows = [("", info)] if entries is None else (("", entry) for entry in entries)
+                local = _Stats()
+                listed = _scan(rows, "tiktok", handle, flt, local, progress, cancel,
+                               lookup=lambda video_url: tiktok_video_counts(video_url, ydl_class, jar))
+        except Exception as exc:  # noqa: BLE001
+            error = friendly_error(str(exc))
+            if any(word in str(exc).lower() for word in _NO_RETRY_WORDS):
+                break
+            continue
+        if listed or local.stopped:
+            stats.__dict__.update(local.__dict__)
+            return listed, ""
+        error = ""                                   # an empty listing: Clipro tries again
+    return [], error or (f"TikTok did not list any videos after {max(1, tries)} tries (blocked or login needed - "
+                         "refresh the TikTok cookies in Settings > Platform Accounts)")
+
+
 # ---------------------------------------------------------------- one creator
-def fetch_creator(target: OnlineTarget, limit: int = ONLINE_LIMIT, ydl_class=None) -> OnlineResult:
-    """Blocking (worker thread). Never raises."""
-    result = OnlineResult(target.handle, target.platform, target.url, fetched_at=time.time())
+def _stored_serves(stored, flt, now: float) -> bool:
+    """Stored rows answer the filter without a new scrape: a complete profile (a Full scrape) answers "All" at any
+    age; Top N needs rows younger than ``CACHE_TTL_S`` that cover it."""
+    rows = [video for video in stored.videos if flt.kind_ok(video.platform, video.kind)]
+    if flt.mode == "all":
+        if stored.complete:
+            return True
+        matched = sum(1 for video in rows if flt.passes(video.views, video.likes))
+        return flt.served_by(len(rows), False, matched) and now - stored.updated_at <= CACHE_TTL_S
+    if now - stored.updated_at > CACHE_TTL_S:
+        return False
+    return flt.served_by(len(rows), stored.complete)
+
+
+def scrape_creator(target: OnlineTarget, flt=None, *, full: bool = False, force: bool = False, progress=None,
+                   cancel=None, ydl_class=None, use_store: bool = True, sleep=time.sleep) -> OnlineResult:
+    """v1.47.0 one creator with a ScrapeFilter (worker thread, never raises).
+
+    ``full`` = "Full scrape": the whole profile is listed (no count filter, the filter's Type), stored complete, and
+    the shown videos are ``flt`` applied to it. Without ``force`` stored rows that answer ``flt`` are used (no
+    network). YouTube / TikTok use the Clipro listings; Instagram / Facebook keep the v1.46 fetch (filter applied
+    to what it returns)."""
+    from app.services.scrape_filter import DEFAULT_FILTER, full_scan_of
+
+    flt = (flt or DEFAULT_FILTER).normalized()
+    result = OnlineResult(target.handle, target.platform, target.url, fetched_at=time.time(), filter_key=flt.key(),
+                          full=full)
     if target.error or not target.url:
         result.error = target.error or "no profile URL saved for this creator"
         return result
+    store = key = None
+    if use_store:
+        try:
+            from app.storage.online_store import online_store, target_key
+
+            store = online_store()
+            key = target_key(target.platform, target.url, flt.kind)
+            stored = None if (force or full) else store.load(key)
+        except Exception:  # noqa: BLE001 - the store is an add-on; scraping still works without it
+            store = stored = None
+        if stored is not None and _stored_serves(stored, flt, time.time()):
+            result.videos = flt.apply(stored.videos)
+            result.found = len(stored.videos)
+            result.matched = len(result.videos)
+            result.complete = stored.complete
+            result.source = "stored"
+            if not result.videos:
+                result.error = "no videos match the scrape filter"
+            return result
+    scan = full_scan_of(flt) if full else flt
+    stats = _Stats()
+    run_id = None
+    if store is not None:
+        try:
+            run_id = store.start_run(key, target.handle, target.platform, target.url, flt.kind,
+                                     "full" if full else "quick", scan.key())
+        except Exception:  # noqa: BLE001
+            run_id = None
     try:
         if target.platform == "youtube":
-            videos, error = list_with_ytdlp("youtube", youtube_tab_urls(target.url), target.handle, limit, ydl_class)
+            listed, error = scrape_youtube(target.url, target.handle, scan, stats, progress, cancel, ydl_class)
         elif target.platform == "tiktok":
-            videos, error = list_with_ytdlp("tiktok", [target.url], target.handle, limit, ydl_class)
-        elif target.platform == "facebook":
-            videos, error = list_facebook(target.url, limit)
-        elif target.platform == "instagram":
-            videos, error = list_instagram(target.handle, limit)
+            listed, error = scrape_tiktok(target.url, target.handle, scan, stats, progress, cancel, ydl_class,
+                                          sleep=sleep)
+        elif target.platform in ("facebook", "instagram"):
+            limit = min(scan.scan_cap(), 500)
+            if target.platform == "facebook":
+                listed, error = list_facebook(target.url, limit)
+            else:
+                listed, error = list_instagram(target.handle, limit)
+            stats.found = len(listed)
+            stats.matched = sum(1 for video in listed if scan.passes(video.views, video.likes))
         else:
-            videos, error = [], "unsupported platform"
+            listed, error = [], "unsupported platform"
     except Exception as exc:  # noqa: BLE001 - a fetch must never crash the page
-        videos, error = [], friendly_error(str(exc))
-    result.videos = videos[:limit]
-    result.error = "" if videos else (error or "no videos found")
+        listed, error = [], friendly_error(str(exc))
+    saved = None
+    if store is not None and listed:
+        try:
+            saved = store.save(key, listed, stats.complete, full)
+        except Exception:  # noqa: BLE001
+            saved = None
+    rows = saved.videos if saved is not None else listed
+    result.videos = flt.apply(rows)
+    result.found, result.checked, result.matched = stats.found, stats.checked, len(result.videos)
+    result.complete = bool(saved.complete if saved is not None else stats.complete)
+    result.stopped = stats.stopped
+    if not listed:
+        result.error = "stopped" if stats.stopped else (error or "no videos found")
+    elif not result.videos:
+        result.error = "no videos match the scrape filter"
+    if store is not None and run_id is not None:
+        try:
+            status = "stopped" if stats.stopped else ("failed" if not listed else "done")
+            store.finish_run(run_id, status, stats.found, stats.checked, result.matched, result.complete,
+                             result.error)
+        except Exception:  # noqa: BLE001
+            pass
     return result
+
+
+def fetch_creator(target: OnlineTarget, limit: int = ONLINE_LIMIT, ydl_class=None) -> OnlineResult:
+    """Blocking (worker thread). Never raises. v1.46 entry point = Top ``limit``, no store (scripts / tests)."""
+    from app.services.scrape_filter import ScrapeFilter
+
+    return scrape_creator(target, ScrapeFilter(top_n=limit), ydl_class=ydl_class, use_store=False)
