@@ -5,6 +5,17 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.50.0] - 2026-12-19 - Performance opens as a page with Back
+### Changed
+- **My Assets > Recent Performance "Details ›" now opens Performance as a full page inside My Assets** (owner-approved
+  mockup B) instead of a floating window over the grid. The page hides the asset grid and the Asset Details panel and
+  shows a "← Back" button with the breadcrumb "My Assets › <asset> › Performance".
+- **Back (or Esc) returns exactly where you were**: same asset selected, Details panel open, grid scroll kept.
+- Same content as before: header with the platform logo and range (Last 30 days / 90 days / All), 4 KPI cards, Views
+  over time + Upload frequency charts, the Videos table (now fills the page width and height), Last sync / Source,
+  Sync Now and Export CSV. The X close button is gone (Back replaces it). A video's Open still shows it in the app's
+  own browser.
+
 ## [1.49.1] - 2026-12-18 - External API key is a backup for DeepSeek captions
 ### Changed
 - **Captions: the External API key is now a real backup for step 2 (DeepSeek).** When DeepSeek fails (no key, an

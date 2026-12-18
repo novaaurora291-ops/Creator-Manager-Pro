@@ -1,4 +1,4 @@
-"""Asset Details > Recent Performance card and the in-app Performance window (v1.42.0).
+"""Asset Details > Recent Performance card (v1.42.0) and the in-app Performance page (v1.50.0, was a window).
 
 Both draw only real synced data (see ``app.services.asset_performance``). Charts are QPainter widgets in the style of
 the Dashboard charts (lime bars / line, light grid, small grey labels); no chart library.
@@ -11,7 +11,6 @@ from PySide6.QtGui import QColor, QCursor, QFont, QImage, QLinearGradient, QPain
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
-    QDialog,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -49,8 +48,8 @@ def _font(widget: QWidget, size: float, bold: bool = False) -> QFont:
     from app import ui_scale
 
     font = QFont(widget.font())
-    # charts in a page follow the page's UI scale; the Performance window is a dialog (not scaled, like every app
-    # dialog), so its charts set scale_fonts = False
+    # charts follow the page's UI scale (v1.50.0: the Performance page too); a chart can opt out with
+    # scale_fonts = False
     factor = max(.85, ui_scale.current_factor()) if getattr(widget, "scale_fonts", True) else 1.0
     font.setPointSizeF(size * factor)
     font.setBold(bold)
@@ -512,7 +511,7 @@ class AssetPerformanceCard(QFrame):
         self._fill_chart()
 
 
-# --------------------------------------------------------------------------- Performance window
+# --------------------------------------------------------------------------- Performance page
 class _KpiCard(QFrame):
     def __init__(self, icon_name: str, caption: str, parent: QWidget | None = None):
         super().__init__(parent)
@@ -596,12 +595,16 @@ class _Thumb(QWidget):
         p.end()
 
 
-class PerformanceDialog(QDialog):
-    """In-app modal "Performance — <asset> (<platform type>)" window. ``openVideoRequested(url)`` asks the page to show
-    the video in the app's own browser (never the system browser); ``syncRequested`` = Sync Now."""
+class PerformancePage(QWidget):
+    """v1.50.0 My Assets > asset > Performance as a page inside My Assets (was the floating ``PerformanceDialog``
+    window): "← Back" + breadcrumb "My Assets › <asset> › Performance", header "Performance — <asset> (<platform
+    type>)" + range, KPI cards, charts, Videos table and the Last sync / Sync Now / Export CSV footer.
+    ``openVideoRequested(url)`` asks the page to show the video in the app's own browser (never the system browser);
+    ``syncRequested`` = Sync Now; ``backRequested`` = Back button or Esc (the page returns to the grid)."""
 
     openVideoRequested = Signal(str)
     syncRequested = Signal()
+    backRequested = Signal()
 
     thumbnails_enabled = True   # tests switch remote thumbnails off
 
@@ -615,18 +618,37 @@ class PerformanceDialog(QDialog):
         self.summary: Summary | None = None
         self.rows: list[dict] = []
         self._thumb_keys: dict[str, _Thumb] = {}
-        self.setObjectName("PerformanceDialog")
-        self.setModal(True)
-        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        self.setWindowTitle(f"Performance — {asset.name} - Creator Manager Pro")
+        self.setObjectName("PerformancePage")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)   # Esc reaches keyPressEvent once the page has focus
+        self.setMinimumSize(0, 0)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        outer.setContentsMargins(20, 12, 16, 12)   # same margins as the My Assets grid
+        outer.setSpacing(10)
+
+        crumbs = QHBoxLayout()
+        crumbs.setSpacing(12)
+        self.back_button = QPushButton("  Back")
+        self.back_button.setObjectName("PerfBackButton")
+        self.back_button.setIcon(icon("arrow-left", "#171717", 16))
+        self.back_button.setIconSize(QSize(16, 16))
+        self.back_button.setFixedHeight(34)
+        self.back_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.back_button.setToolTip("Back to My Assets (Esc)")
+        self.back_button.setAutoDefault(False)
+        self.back_button.clicked.connect(self.backRequested)
+        crumbs.addWidget(self.back_button, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.breadcrumb_text = f"My Assets › {asset.name} › Performance"
+        self.breadcrumb = ElidedLabel(self.breadcrumb_text)
+        self.breadcrumb.setObjectName("PerfBreadcrumb")
+        self.breadcrumb.setToolTip(self.breadcrumb_text)
+        crumbs.addWidget(self.breadcrumb, stretch=1, alignment=Qt.AlignmentFlag.AlignVCenter)
+        outer.addLayout(crumbs)
 
         header = QFrame()
         header.setObjectName("PerfDialogHeader")
         head = QHBoxLayout(header)
-        head.setContentsMargins(22, 16, 14, 12)
+        head.setContentsMargins(2, 0, 0, 0)
         head.setSpacing(10)
         logo = QLabel()
         logo.setPixmap(platform_logo(asset.platform, 26))
@@ -647,14 +669,6 @@ class PerformanceDialog(QDialog):
         self.range_combo.setMinimumWidth(140)
         self.range_combo.currentIndexChanged.connect(lambda *_: self.refresh())
         head.addWidget(self.range_combo, alignment=Qt.AlignmentFlag.AlignVCenter)
-        self.close_button = QToolButton()
-        self.close_button.setObjectName("PerfCloseButton")
-        self.close_button.setIcon(icon("close", "#1A1A17", 20))
-        self.close_button.setIconSize(QSize(20, 20))
-        self.close_button.setToolTip("Close")
-        self.close_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.close_button.clicked.connect(self.reject)
-        head.addWidget(self.close_button, alignment=Qt.AlignmentFlag.AlignTop)
         outer.addWidget(header)
 
         self.scroll = QScrollArea()
@@ -665,7 +679,7 @@ class PerformanceDialog(QDialog):
         host = QWidget()
         host.setObjectName("PerfDialogHost")
         content = QVBoxLayout(host)
-        content.setContentsMargins(18, 12, 18, 14)
+        content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(12)
         kpis = QGridLayout()
         kpis.setHorizontalSpacing(12)
@@ -683,12 +697,11 @@ class PerformanceDialog(QDialog):
         charts.setSpacing(12)
         views_card, views_box = self._panel("Views over time")
         self.area = AreaChart()
-        self.area.scale_fonts = False
+        self.area.setMinimumHeight(150)
         views_box.addWidget(self.area, stretch=1)
         charts.addWidget(views_card, stretch=5)
         uploads_card, uploads_box = self._panel("Upload frequency")
         self.upload_chart = BarChart(axis=True)
-        self.upload_chart.scale_fonts = False
         self.upload_chart.setMinimumHeight(150)
         uploads_box.addWidget(self.upload_chart, stretch=1)
         charts.addWidget(uploads_card, stretch=2)
@@ -704,15 +717,15 @@ class PerformanceDialog(QDialog):
         self.table_empty = QLabel("No videos were published in this period.")
         self.table_empty.setObjectName("PerfMuted")
         table_box.addWidget(self.table_empty)
-        content.addWidget(table_card)
-        content.addStretch(1)
+        table_box.addStretch(1)
+        content.addWidget(table_card, stretch=1)   # the Videos table fills the rest of the page
         self.scroll.setWidget(host)
         outer.addWidget(self.scroll, stretch=1)
 
         footer = QFrame()
         footer.setObjectName("PerfDialogFooter")
         foot = QHBoxLayout(footer)
-        foot.setContentsMargins(22, 10, 18, 12)
+        foot.setContentsMargins(16, 10, 12, 10)
         foot.setSpacing(10)
         self.last_sync = ElidedLabel("")
         self.last_sync.setObjectName("PerfDialogSync")
@@ -731,8 +744,15 @@ class PerformanceDialog(QDialog):
         foot.addWidget(self.export_button)
         outer.addWidget(footer)
 
-        self._fit_parent()
         self.set_state(state)
+
+    def keyPressEvent(self, event) -> None:
+        """Esc = Back (returns to the My Assets grid with the same asset and details panel)."""
+        if event.key() == Qt.Key.Key_Escape:
+            event.accept()
+            self.backRequested.emit()
+            return
+        super().keyPressEvent(event)
 
     @staticmethod
     def _panel(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -745,18 +765,6 @@ class PerformanceDialog(QDialog):
         label.setObjectName("PerfPanelTitle")
         box.addWidget(label)
         return card, box
-
-    def _fit_parent(self) -> None:
-        """Sized relative to the main window (works with any QT_SCALE_FACTOR), centred over it."""
-        host = self.parentWidget().window() if self.parentWidget() is not None else None
-        if host is None or host.width() < 200:
-            self.resize(980, 680)
-            return
-        width = max(min(760, host.width() - 24), min(1120, int(host.width() * .84)))
-        height = max(min(520, host.height() - 24), min(820, int(host.height() * .9)))
-        self.resize(width, height)
-        centre = host.mapToGlobal(host.rect().center())
-        self.move(centre.x() - width // 2, centre.y() - height // 2)
 
     # ----- data
     @property
@@ -899,7 +907,7 @@ class PerformanceDialog(QDialog):
                 pass
 
     def open_video(self, url: str) -> None:
-        """In-app only: the page closes this window and shows the video in its own browser."""
+        """In-app only: My Assets leaves this page and shows the video in its own browser."""
         if url:
             self.openVideoRequested.emit(url)
 
@@ -917,6 +925,6 @@ class PerformanceDialog(QDialog):
         export_csv(path, self.summary.videos if self.summary else [])
         return path
 
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
-        self._fit_parent()
+
+# v1.50.0: old name kept so existing imports keep working (it is a page now, not a QDialog)
+PerformanceDialog = PerformancePage

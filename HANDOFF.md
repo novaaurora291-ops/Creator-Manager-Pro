@@ -6,35 +6,53 @@
 > Keep this file 100% current. Rewrite it at the end of every milestone.
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
-**Last updated:** 2026-12-18 PKT
-**Version:** 1.49.1
+**Last updated:** 2026-12-19 PKT
+**Version:** 1.50.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## NEXT TASK (APPROVED, NOT BUILT) - v1.50.0 Performance opens as a full page with Back (2026-12-19 PKT)
+## NEXT TASK - none approved yet (v1.50.0 done 2026-12-19 PKT); ask the owner which BACKLOG item is next
 
-Owner approved **mockup B** on 2026-12-19 ~02:39 PKT: `docs/mockups/v1.50_performance_page_B.png`
-(also `C:\Users\Public\cmp_v149_mockups\mock_p2.png`; rejected option A = `mock_p1.png`, a dimmed modal).
+v1.50.0 (Performance as a page with Back, mockup B) is BUILT and pushed. No new task is approved. Ask the owner before
+building anything; candidates from `BACKLOG.md` (owner picks):
+- Owner checks (need the owner's keys / screen): DeepSeek key + Test, Gemini login (Caption > Login, Refresh), real AI
+  captions after a download; DeepSeek 402 -> External API backup; footer ▷ one-press play; the Performance page on the
+  real screen (Back / Esc, 900 / 1280 / 1680 px).
+- Clipro port next rows (plan `C:\Users\Public\cmp_clipro_port_plan.md`): download parity rest (aria2c > 20 MB,
+  FB no-formats retry, H.264 for FB, URL grouping, URL-history dedupe), Instagram full scrape (Playwright port),
+  Facebook full scrape, scrape resume (checkpoint) + per-creator filter.
+- Local AI model download / CUDA engine / Whisper (not ported), Clipro Gemini crash recovery + parallel Gemini.
+- P3: Instagram / TikTok / Facebook performance sync source (Performance page empty state for them today).
 
-**Problem (owner screenshot):** My Assets > asset > Recent Performance "Details ›" opens `PerformanceDialog`
-(`app/widgets/asset_performance.py`, `QDialog` + `FramelessWindowHint`, no border / shadow / scrim). It floats over the
-My Assets grid and the asset details panel and looks mixed / broken.
-
-**Build (scope is ONLY this):**
-- No popup. `AssetsPage.open_performance(identifier)` (`app/pages/assets.py` ~1300) shows the Performance view as a page
-  INSIDE My Assets (add it to `self.center_stack` or `self.pages`, whichever hides the grid AND the right details panel).
-- Top row: white rounded `← Back` button + grey breadcrumb `My Assets › <asset name> › Performance`.
-  Back (and Esc) returns to exactly where the user was (same asset selected, details panel open, scroll kept).
-- Same content as today: header (platform logo, "Performance — <asset>", "(<platform type>)", range combo "Last 30 days"),
-  4 KPI cards, Views over time + Upload frequency charts, Videos table (fills the width, more rows visible), footer
-  "Last sync … · Source …" + Sync Now + Export CSV. Remove the X close button (Back replaces it).
-- Easiest path: turn the body of `PerformanceDialog` into a `PerformancePage(QWidget)` with the same signals
-  (`openVideoRequested`, `syncRequested`) and add `backRequested`; keep `PerformanceDialog` only if tests need it, or update
-  tests (grep `performance_dialog`, `PerformanceDialog`, `open_performance` in tests/). Keep `self.performance_dialog`
-  attribute name or alias it so old callers do not break. Video "Open" must still open the in-app browser.
-- Styling only in `app/styles/theme.qss` (light theme, lime #D4F94E). Real data only (no sample rows).
-- Tests: new `tests/test_v162_performance_page.py` (opens as page, breadcrumb text, Back restores grid + panel, Esc,
-  no QDialog created). Run module subsets offscreen with temp CMP_DATA_DIR; skip test_v130/test_v131.
-- Release v1.50.0: APP_VERSION, CHANGELOG, HANDOFF, NEXT_AGENT_PROMPT, BACKLOG. Then delete throwaway shots/temp dirs.
+## LAST CHANGE - v1.50.0 Performance opens as a full page inside My Assets with Back (2026-12-19 PKT)
+- Owner-approved mockup B (`docs/mockups/v1.50_performance_page_B.png`). Recent Performance "Details ›" / chart click
+  no longer opens the floating frameless `PerformanceDialog`.
+- `app/widgets/asset_performance.py`: `PerformancePage(QWidget)` (objectName `PerformancePage`) replaces the dialog
+  class; `PerformanceDialog = PerformancePage` alias kept for old imports. Signals `openVideoRequested(url)`,
+  `syncRequested`, new `backRequested` (Back button `back_button` / Esc in `keyPressEvent`, also from a focused child).
+  Top row: `back_button` ("← Back", `PerfBackButton`) + `breadcrumb` (`ElidedLabel#PerfBreadcrumb`, text in
+  `breadcrumb_text` = "My Assets › <asset> › Performance", full text as tooltip). Header (logo, `title`, `subtitle`,
+  `range_combo`), 4 KPI cards (`kpi`), charts (`area`, `upload_chart`, now follow the page UI scale), Videos table
+  (`rows`, `headers`; the card stretches to fill the page), footer card (`last_sync`, `sync_button`, `export_button`).
+  X close button, `_fit_parent`, modal / window flags removed. Content (KPIs, ranges, table, CSV) unchanged.
+- `app/pages/assets.py`: new `view_stack` (QStackedWidget `AssetsViewStack`) = `browse_view` (`AssetsBrowseView`,
+  holds the old root row: `center_stack` grid / asset browser + `details_scroll`) + the PerformancePage while open,
+  so the page hides the grid AND the Details panel without touching them (selection, Details, grid scroll kept).
+  `open_performance(identifier)` -> page (None when nothing synced), `close_performance()` = Back (shows
+  `browse_view`, deletes the page), `_drop_performance_page()`, `performance_open` property, `performance_page`
+  attribute with `performance_dialog` property alias (getter / setter). Open video -> page closes, in-app browser
+  (`center_stack` -> `asset_browser`) as before; Sync Now refreshes the open page (`_refresh_performance_dialog`).
+- `app/styles/theme.qss` (block "Asset Details > Recent Performance card + Performance window"): `QDialog#PerformanceDialog`
+  and `PerfCloseButton` rules removed; new `QWidget#PerformancePage`, `QPushButton#PerfBackButton`, `QLabel#PerfBreadcrumb`;
+  header transparent, scroll / host `#F7F6F0`, footer = white rounded card.
+- Tests: new `tests/test_v162_performance_page.py` (8: page not dialog / no new window, breadcrumb + header, Back
+  restores grid + selection + Details + scroll, Esc (page + child), reopen replaces page + Open stays in app, Sync Now,
+  min size fits 900 px, qss names). Updated `tests/test_v147_asset_performance.py` (PerformancePage, not a window,
+  Back instead of X).
+- PC run 2026-12-19 (every module separately, temp CMP_DATA_DIR, offscreen; test_v130 / test_v131 skipped; the old
+  runner `C:\Users\Public\cmp_runtests.py` no longer exists, a temp copy of the same runner was used and deleted):
+  62 modules, 800 tests, all OK except the 2 known fails (test_v124 reel fallback, test_youtube_sync "YouTube RSS" label).
+- Verified offscreen screenshot at 1180 px (matches mockup B) and Back -> grid + Details; shots were deleted.
+- Not checked: the real screen (owner to look after SYNC_FROM_GITHUB.bat).
 
 ## LAST CHANGE - v1.49.1 External API key = real BACKUP for DeepSeek in the caption pipeline (2026-12-18 PKT)
 - Owner-approved. `app/services/captions.py`: step 2 now has a backup. When DeepSeek **fails** (no DeepSeek key,

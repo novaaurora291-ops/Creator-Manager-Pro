@@ -2,7 +2,7 @@
 
 Numbers come only from synced snapshots (library_store.video_snapshots): Total views (30d) = views of the videos
 published in the last 30 days, change vs the previous 30 days (only when that period is covered), 8 weekly buckets,
-Videos / Best / Avg. Views | Uploads toggle, empty state, Details opens the dialog, dialog KPIs / table, Open stays
+Videos / Best / Avg. Views | Uploads toggle, empty state, Details opens the Performance page (v1.50.0, was a dialog), dialog KPIs / table, Open stays
 in the app (no QDesktopServices / webbrowser), CSV export. Temp LibraryStore / CMP_DATA_DIR only; no network.
 """
 
@@ -146,10 +146,10 @@ class PerformanceUiTests(unittest.TestCase):
         from app.pages.assets import AssetsPage
         from app.services.asset_import import STORE_ID_OFFSET
         from app.storage.library_store import AssetRecord, LibraryStore
-        from app.widgets.asset_performance import PerformanceDialog
+        from app.widgets.asset_performance import PerformancePage
 
         self.app = _app()
-        PerformanceDialog.thumbnails_enabled = False
+        PerformancePage.thumbnails_enabled = False
         self.tmp = Path(tempfile.mkdtemp(prefix="cmp_v147_"))
         self.store = LibraryStore(self.tmp / "creators.db")
         self.yt = self.store.add_asset(AssetRecord(name="GTA Daily", platform="YouTube", handle="@gtadaily",
@@ -175,9 +175,9 @@ class PerformanceUiTests(unittest.TestCase):
         _pump()
 
     def tearDown(self):
-        from app.widgets.asset_performance import PerformanceDialog
+        from app.widgets.asset_performance import PerformancePage
 
-        PerformanceDialog.thumbnails_enabled = True
+        PerformancePage.thumbnails_enabled = True
         self.page.close_performance()
         for patcher in self.patchers:
             patcher.stop()
@@ -248,10 +248,10 @@ class PerformanceUiTests(unittest.TestCase):
         dialog = self.page.performance_dialog
         self.assertIsNotNone(dialog)
         self.assertTrue(dialog.isVisible())
-        self.assertTrue(dialog.isModal())
+        self.assertFalse(dialog.isWindow())                        # v1.50.0: a page inside My Assets, not a window
         self.assertIn("Performance — GTA Daily", dialog.title.text())
         self.assertEqual(dialog.subtitle.text(), "(YouTube Channel)")
-        dialog.close_button.click()
+        dialog.back_button.click()                                 # v1.50.0: Back replaces the X
         _pump()
         self.assertIsNone(self.page.performance_dialog)
         centre = QPointF(card.chart.width() / 2, card.chart.height() / 2)

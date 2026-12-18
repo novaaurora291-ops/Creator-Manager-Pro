@@ -6,7 +6,10 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 
 ## Features (not built yet)
 
-- **v1.50.0 (APPROVED 2026-12-19, next):** Performance "Details ›" opens as a full page inside My Assets with `← Back` + breadcrumb instead of the floating PerformanceDialog. Spec: HANDOFF.md "NEXT TASK"; mockup `docs/mockups/v1.50_performance_page_B.png`.
+- [x] [P1] [assets] v1.50.0 Performance "Details ›" opens as a full page inside My Assets (`← Back` + breadcrumb
+      "My Assets › <asset> › Performance", Back / Esc restore grid + selection + Details + scroll; no dialog, no X)
+      (mockup `docs/mockups/v1.50_performance_page_B.png`, see CHANGELOG 1.50.0).
+- [ ] [P2] [assets] Owner to check the v1.50.0 Performance page on the real screen (900 / 1280 / 1680 px, Back, Esc).
 - [x] [P1] [videos] v1.47.0 Online mix scrape filter (mock_1), Clipro YouTube / TikTok listing, stored results
       (online_scrape.db), dropdown scrape status + Full scrape / Retry / Stop (mock_2), Settings > Scraping (mock_3),
       parallel downloads 1-8 default 3, My Assets Quick Link (mock_5) (see CHANGELOG 1.47.0).
@@ -128,8 +131,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P2] [videos] Video Manager status chips -> underline tabs with icons and count pills (v1.42.1).
 - [x] [P1] [assets] Asset Details Recent Performance = compact card (30d views + change, Views/Uploads 8-week bars,
       Videos / Best / Avg) + in-app Performance window (KPIs, charts, Videos table, in-app Open, Export CSV) (v1.42.0).
-- [ ] [P3] [assets] Performance window is a dialog and does not follow the automatic UI scale (like every app dialog);
-      consider a shared dialog scale on very large screens (v1.42.0).
+- [x] [P3] [assets] Performance window is a dialog and does not follow the automatic UI scale (v1.42.0) - fixed in
+      v1.50.0: it is a page now and its charts follow the page scale.
 - [ ] [P3] [assets] Instagram / TikTok / Facebook assets have no performance sync source yet (empty state) (v1.42.0).
 - [x] [P1] [assets] Open Asset opens the asset page inside the app (in-app browser, like Creators), never the
       system browser (v1.41.0).

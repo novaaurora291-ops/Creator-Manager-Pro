@@ -760,7 +760,7 @@ class AssetsPage(QWidget):
         self.youtube_fetch = None    # v1.12.0 Sync Now fetcher (None = youtube_sync.http_get); tests inject a fake
         self.sync_in_background = True
         self.syncing: set[int] = set()  # store ids with a sync running
-        self.performance_dialog = None  # v1.42.0 open Performance window (Recent Performance > Details)
+        self.performance_page = None  # v1.50.0 open Performance page (Recent Performance > Details); was a window
         self._sync_emitter = _SyncEmitter(self)
         self._sync_emitter.finished.connect(self._on_sync_finished)
         # v1.15.0 linked-creator photos: refresher(creator) -> new path; None = real profile sync, except offscreen
@@ -781,7 +781,18 @@ class AssetsPage(QWidget):
         self._stat_columns = 0
         self._filter_wrapped: bool | None = None
 
-        root = QHBoxLayout(self)
+        # v1.50.0: Performance (Recent Performance > Details) is a page of its own: view_stack holds the browse view
+        # (grid / asset browser + Details panel) and, while open, the PerformancePage, which hides both.
+        page_layout = QVBoxLayout(self)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        page_layout.setSpacing(0)
+        self.view_stack = QStackedWidget()
+        self.view_stack.setObjectName("AssetsViewStack")
+        self.browse_view = QWidget()
+        self.browse_view.setObjectName("AssetsBrowseView")
+        self.view_stack.addWidget(self.browse_view)
+        page_layout.addWidget(self.view_stack)
+        root = QHBoxLayout(self.browse_view)
         root.setContentsMargins(20, 12, 16, 12)  # v1.34.0 (was 16 top / bottom)
         root.setSpacing(16)
         self.main = QWidget()
@@ -1302,37 +1313,62 @@ class AssetsPage(QWidget):
         }
 
     def open_performance(self, identifier: int):
-        """v1.42.0 Recent Performance "Details ›" / chart click: the in-app Performance window (modal, real synced data
-        only). Returns the dialog (None when the asset has nothing synced)."""
-        from app.widgets.asset_performance import PerformanceDialog
+        """Recent Performance "Details ›" / chart click: the Performance page inside My Assets (v1.50.0; was a modal
+        window in v1.42.0), real synced data only. It hides the grid and the Details panel; Back / Esc return to
+        exactly that view. Returns the page (None when the asset has nothing synced)."""
+        from app.widgets.asset_performance import PerformancePage
 
         asset = self._asset(identifier)
         state = self.youtube_state(asset)
         if asset is None or not state or not state.get("perf_videos"):
             return None
-        self.close_performance()
-        dialog = PerformanceDialog(asset, state, self.window())
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.asset_identifier = identifier
-        dialog.openVideoRequested.connect(lambda url, ident=identifier: self.open_performance_video(ident, url))
-        dialog.syncRequested.connect(lambda ident=identifier: self.sync_now(ident))
-        dialog.finished.connect(lambda *_: setattr(self, "performance_dialog", None))
-        self.performance_dialog = dialog
-        dialog.open()
-        return dialog
+        self._drop_performance_page()
+        page = PerformancePage(asset, state)
+        page.asset_identifier = identifier
+        page.openVideoRequested.connect(lambda url, ident=identifier: self.open_performance_video(ident, url))
+        page.syncRequested.connect(lambda ident=identifier: self.sync_now(ident))
+        page.backRequested.connect(self.close_performance)
+        self.performance_page = page
+        self.view_stack.addWidget(page)
+        self.view_stack.setCurrentWidget(page)
+        page.setFocus(Qt.FocusReason.OtherFocusReason)
+        return page
+
+    @property
+    def performance_dialog(self):
+        """Old name (v1.42.0 window) of ``performance_page``, kept for existing callers."""
+        return self.performance_page
+
+    @performance_dialog.setter
+    def performance_dialog(self, value) -> None:
+        self.performance_page = value
+
+    @property
+    def performance_open(self) -> bool:
+        return self.performance_page is not None and self.view_stack.currentWidget() is self.performance_page
 
     def close_performance(self) -> None:
-        dialog = getattr(self, "performance_dialog", None)
-        self.performance_dialog = None
-        if dialog is not None:
-            try:
-                dialog.close()
-            except RuntimeError:
-                pass
+        """Back / Esc: show the browse view again as it was (grid or asset page, selection, Details, scroll)."""
+        self.view_stack.setCurrentWidget(self.browse_view)
+        self._drop_performance_page()
+
+    def _drop_performance_page(self) -> None:
+        page = getattr(self, "performance_page", None)
+        self.performance_page = None
+        if page is None:
+            return
+        try:
+            if self.view_stack.currentWidget() is page:
+                self.view_stack.setCurrentWidget(self.browse_view)
+            self.view_stack.removeWidget(page)
+            page.hide()
+            page.deleteLater()
+        except RuntimeError:
+            pass
 
     def open_performance_video(self, identifier: int, url: str) -> None:
-        """Performance window > Open: the video page inside the app (same in-app browser as Open Asset), never the
-        system browser. The window closes; "Back to Assets" returns to the grid."""
+        """Performance page > Open: the video page inside the app (same in-app browser as Open Asset), never the
+        system browser. The Performance page closes; "Back to Assets" returns to the grid."""
         from app.services.profile_urls import ProfileTarget
 
         asset = self._asset(identifier)

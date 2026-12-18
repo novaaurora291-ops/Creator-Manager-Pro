@@ -1774,13 +1774,19 @@ QToolButton#PerfDetailsLink {
     background: transparent; border: none; padding: 2px 4px; font-size: 11px; font-weight: 600; color: #4C7A22;
 }
 QToolButton#PerfDetailsLink:hover { color: #2E4E12; text-decoration: underline; }
-QDialog#PerformanceDialog { background: #FFFFFF; border: 1px solid #D9D9D1; }
-QFrame#PerfDialogHeader { background: #FFFFFF; border: none; border-bottom: 1px solid #EFEFE8; }
+/* v1.50.0: Performance is a page inside My Assets (was a frameless dialog): Back + breadcrumb, no X */
+QWidget#PerformancePage { background: #F7F6F0; }
+QPushButton#PerfBackButton {
+    background: #FFFFFF; color: #171717; border: 1px solid #DCDCD3; border-radius: 8px; padding: 0 14px 0 10px;
+    font-size: 13px; font-weight: 600;
+}
+QPushButton#PerfBackButton:hover { background: #F6F7F0; border-color: #C8DF9F; }
+QPushButton#PerfBackButton:pressed { background: #EEF0E6; }
+QLabel#PerfBreadcrumb { background: transparent; font-size: 13px; color: #77776F; }
+QFrame#PerfDialogHeader { background: transparent; border: none; }
 QLabel#PerfDialogTitle { background: transparent; font-size: 20px; font-weight: 800; color: #111111; }
 QLabel#PerfDialogSubtitle { background: transparent; font-size: 15px; color: #66665E; }
-QToolButton#PerfCloseButton { background: transparent; border: none; padding: 4px; border-radius: 8px; }
-QToolButton#PerfCloseButton:hover { background: #F2F2EC; }
-QScrollArea#PerfDialogScroll, QWidget#PerfDialogHost { background: #F7F7F2; border: none; }
+QScrollArea#PerfDialogScroll, QWidget#PerfDialogHost { background: #F7F6F0; border: none; }
 QFrame#PerfKpiCard, QFrame#PerfPanel { background: #FFFFFF; border: 1px solid #E5E5DE; border-radius: 10px; }
 QLabel#PerfKpiIcon { background: #F0FFCC; border-radius: 9px; }
 QLabel#PerfKpiCaption { background: transparent; font-size: 11px; color: #55554E; }
@@ -1797,7 +1803,7 @@ QLabel#PerfTableTitle { background: transparent; font-size: 12px; font-weight: 6
 QLabel#PerfThumb { background: transparent; }
 QToolButton#PerfOpenButton { background: transparent; border: none; padding: 4px; border-radius: 6px; }
 QToolButton#PerfOpenButton:hover { background: #F0FFCC; }
-QFrame#PerfDialogFooter { background: #FFFFFF; border: none; border-top: 1px solid #EFEFE8; }
+QFrame#PerfDialogFooter { background: #FFFFFF; border: 1px solid #E5E5DE; border-radius: 10px; }
 QLabel#PerfDialogSync { background: transparent; font-size: 12px; color: #55554E; }
 QPushButton#PerfExportButton {
     background: #D7FF59; border: none; border-radius: 7px; padding: 7px 14px; font-size: 12px; font-weight: 700;
