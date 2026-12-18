@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 
+from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import CREATOR_RECORDS, Creator
 
 
@@ -49,9 +50,14 @@ VIDEO_CREATORS: dict[str, Creator] = {creator.username: creator for creator in C
 SAVED_VIDEO_CREATORS: dict[str, Creator] = {}  # filled by the Video Manager from creators.db ("@name" -> Creator)
 
 
+def demo_video_creators() -> dict[str, Creator]:
+    """v1.46.2: the sample creators by handle - {} unless CMP_DEMO_DATA=1 (app/data/demo_mode.py)."""
+    return VIDEO_CREATORS if demo_data_enabled() else {}
+
+
 def creator_for(username: str) -> Creator:
     """Demo creator, saved creator, or a plain placeholder so a row never crashes on an unknown handle."""
-    found = VIDEO_CREATORS.get(username) or SAVED_VIDEO_CREATORS.get(username)
+    found = demo_video_creators().get(username) or SAVED_VIDEO_CREATORS.get(username)
     if found is not None:
         return found
     return Creator(username=username, niche="", followers="", views="0", videos=0, pending=0, avatar=0,
@@ -120,3 +126,8 @@ VIDEO_RECORDS = [
     )
     for index, seed in enumerate(_VIDEO_SEEDS, start=1)
 ]
+
+
+def demo_video_records() -> list[Video]:
+    """v1.46.2: the 32 sample videos (/reel/DEMO links) - [] unless CMP_DEMO_DATA=1 (app/data/demo_mode.py)."""
+    return list(VIDEO_RECORDS) if demo_data_enabled() else []

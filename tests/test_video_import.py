@@ -2,6 +2,10 @@
 saving into library_store and the per-creator filter. v1.21.0: downloader-format tests live in
 tests/test_video_import_downloader.py."""
 
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
 import csv
 import os
 import sys

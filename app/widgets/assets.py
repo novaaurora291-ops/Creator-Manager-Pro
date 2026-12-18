@@ -29,7 +29,7 @@ from app.data.asset_data import (
     format_count,
     format_money,
 )
-from app.data.video_data import VIDEO_CREATORS
+from app.data.video_data import demo_video_creators
 from app.resources.icons import icon
 from app.resources.icons import pixmap as icon_pixmap
 from app.widgets.asset_performance import AssetPerformanceCard
@@ -168,7 +168,7 @@ def asset_target(asset: Asset):
 
 
 def _creator_avatar(username: str) -> int:
-    creator = VIDEO_CREATORS.get(username)
+    creator = demo_video_creators().get(username)
     return creator.avatar if creator else 0
 
 
@@ -344,7 +344,7 @@ class LinkedCreatorTile(QWidget):
             target.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             target.setToolTip(f"Open {username}'s Creator Page in Creators")  # v1.46.1
             target.installEventFilter(self)
-        creator = VIDEO_CREATORS.get(username)
+        creator = demo_video_creators().get(username)
         self.setToolTip(f"{username} · {creator.niche}" if creator else username)
 
     def _fit(self, *_args) -> None:

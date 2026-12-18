@@ -10,6 +10,10 @@ service parsers (yt-dlp flat entries, Facebook /videos/ JSON) and no fetching wi
 The fetcher is ALWAYS mocked: no network. Temp CMP_DATA_DIR per test (the real creators.db is never touched).
 """
 
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
 import json
 import os
 import sys

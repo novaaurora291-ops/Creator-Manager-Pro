@@ -7,8 +7,42 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-18 PKT
-**Version:** 1.46.1
+**Version:** 1.46.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.46.2 "Real data only": no dummy / sample data in the app (2026-12-18 PKT)
+- Owner (approved 2026-12-18): "jab main sync karun to dummy data hat jaye sara" - after SYNC_FROM_GITHUB.bat only
+  real data shows. The sample data was only in code (never in the DB), so this is a code release; no DB rows were
+  written or deleted.
+- Switch: `app/data/demo_mode.py` `demo_data_enabled()` - OFF by default, ON only with env `CMP_DEMO_DATA=1`
+  (read on every call). The sample constants stay in `sample_data.py` / `asset_data.py` / `video_data.py`; the app
+  reads them only through accessors that return `[]` / `{}` when OFF: `demo_creator_records()`,
+  `demo_video_library()`, `header_profile()` (sample_data), `demo_video_records()`, `demo_video_creators()`
+  (video_data; `creator_for` uses it), `demo_asset_records()` (asset_data).
+- With demo OFF: Creators = DB creators only ("No creators yet" empty state, no Clear Filters button when nothing is
+  saved); Creator Details = no fake Recent Videos; Video Manager = library videos only (no 32 /reel/DEMO videos, no
+  sample creators in the Add Video list / online-mix lookup; "No videos yet" grid text; a saved video's source link
+  opens in the browser instead of the "Demo Source URL" popup); My Assets = saved assets only ("No assets yet", no made-up "+8.4% this month" follower trend);
+  Asset filter + download-folder resolution (`services/asset_folders.py`) = saved assets only; Dashboard = computed
+  from the DB by `app/services/dashboard_data.py` (`load_dashboard_data()` -> stat cards, platform donut from saved
+  assets, Video Activity from downloaded_at / uploaded_at of the last 14 days, Today's Tasks, Recent Activity from
+  creators added / downloads / uploads / sync history, newest creators, top creators by followers, newest videos;
+  zeros + "No … yet" empty states when empty; "Demo data" pill hidden; date button "All Time / Your saved data";
+  re-read each time the Dashboard is shown (`DashboardPage.refresh_data`, read-only)); header = "You / This PC"
+  (no "Media Manager / Admin"); sidebar "Demo storage" card hidden. Reports were already real.
+- `deleted_demo_assets` table left as it is (only used in demo mode). Dashboard cards gained `set_*` methods
+  (`TopCreatorsCard.set_creators`, `RecentCreatorsCard.set_creators`, `RecentVideosCard.set_videos`,
+  `TasksCard.set_tasks`, `RecentActivityCard.set_activities`, `ActivityBarChart.set_items` + auto y-scale
+  `activity_maximum`). New style: `QLabel#DashboardEmptyText` in theme.qss.
+- One-time safety copy: `app/services/data_backup.py` `run_pre_v1462_backup()` (called from `main.py` before
+  MainWindow, never from tests / MainWindow) copies `creators.db` (+ -wal / -shm), `creator_photos/`, `asset_photos/`
+  to `<data dir>\backups\pre_v1462_<timestamp>\` with `BACKUP_INFO.txt`; copy only, once (skips when any
+  `backups\pre_v1462_*` exists), missing items skipped, never raises. Agents did NOT run it against the owner's folder.
+- Demo mode for tests / screenshots: every existing test module sets `os.environ.setdefault("CMP_DEMO_DATA", "1")`
+  at the top (so they keep their sample rows); run the app with sample data: `set CMP_DEMO_DATA=1` then RUN_APP.bat.
+- Tests: new `tests/test_v156_real_data_only.py` (20: switch, accessors off/on, asset folders, Creators / Video Manager
+  / My Assets / Creator Details off/on, Dashboard zeros off / sample on / real-row counts, header + storage off/on,
+  backup copy-once / empty / never-raises + main.py wiring). Results 2026-12-18 (PC, offscreen, temp CMP_DATA_DIR, one module per process, every module except test_v131_linked_creators / test_v130_responsive): 56 modules, 701 tests; 54 modules OK incl. test_v156_real_data_only 20/20. 2 failures, both PRE-EXISTING (same result on an untouched a3cd09f worktree): test_v124_video_media.test_failed_resolution_shows_message_and_reel_fallback (fallback button hidden) and test_youtube_sync.test_sync_now_fills_recent_performance (last-sync label elided before 'YouTube RSS').
 
 ## LAST CHANGE - v1.46.1 Linked creator click opens the Creator Page directly (2026-12-18 PKT)
 - Owner: in My Assets > Asset Details > Linked Creators, clicking a creator (avatar or @handle) should still go to the

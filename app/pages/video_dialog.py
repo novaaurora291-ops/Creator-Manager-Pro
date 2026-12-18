@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.data.sample_data import CREATOR_RECORDS, Creator
+from app.data.sample_data import Creator, demo_creator_records
 from app.data.video_data import DOWNLOAD_STATUSES, UPLOAD_STATUSES, Video
 from app.pages.creator_dialog import CreatorComboBox
 
@@ -24,7 +24,7 @@ class VideoDialog(QDialog):
         super().__init__(parent)
         self.video = video
         self.editing = video is not None
-        self.creators = list(creators) if creators else list(CREATOR_RECORDS)
+        self.creators = list(creators) if creators else demo_creator_records()
         self.setObjectName("VideoDialog")
         self.setModal(True)
         self.setWindowTitle("Edit Video" if self.editing else "Add Video")

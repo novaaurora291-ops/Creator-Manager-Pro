@@ -50,7 +50,7 @@ from PySide6.QtWidgets import (
 from app import ui_scale
 from app.data.asset_data import (
     ASSET_PLATFORMS,
-    ASSET_RECORDS,
+    demo_asset_records,
     ASSET_STATUSES,
     ASSET_TYPES,
     MONETIZATION_STATES,
@@ -59,6 +59,7 @@ from app.data.asset_data import (
     format_money,
     platform_distribution,
 )
+from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import CREATOR_COUNTRIES, CREATOR_NICHES
 from app.data.video_data import VIDEO_CREATORS
 from app.pages.creator_dialog import CreatorComboBox
@@ -873,7 +874,10 @@ class AssetsPage(QWidget):
             {"icon": "layers", "label": "Total Assets", "value": str(total), "detail": f"{pending} pending review"},
             {"icon": "check-circle", "label": "Monetized", "value": str(len(monetized)), "detail": f"{m_share}% of total", "progress": m_share},
             {"icon": "tag", "label": "Non-Monetized", "value": str(non), "detail": f"{n_share}% of total", "progress": n_share},
-            {"icon": "users", "label": "Total Followers", "value": format_count(followers), "detail": "↗ +8.4% this month", "trend": True},
+            # v1.46.2 real data only: the made-up "+8.4% this month" trend is demo-mode only
+            {"icon": "users", "label": "Total Followers", "value": format_count(followers), "detail": "↗ +8.4% this month", "trend": True}
+            if demo_data_enabled() else
+            {"icon": "users", "label": "Total Followers", "value": format_count(followers), "detail": "Across your assets"},
             {"icon": "money", "label": "Avg Monthly Earnings", "value": format_money(avg), "detail": f"{format_money(monthly)} total / mo"},
             {"icon": "grid", "label": "Platforms", "value": str(len(used)), "detail": ", ".join(used)},
         ]
@@ -1232,6 +1236,8 @@ class AssetsPage(QWidget):
             card.toggleRequested.connect(self.toggle_checked)
             card.contextRequested.connect(self.open_selection_menu)
             self.cards.append(card)
+        self.empty_label.setText("No assets yet. Add your first one with + Add Asset or Excel Sync."
+                                 if not self.assets else "No assets match these filters.")   # v1.46.2
         self.empty_label.setVisible(not records)
         self.result_label.setText(f"Showing {len(records)} of {len(self.assets)} assets")
         self._sync_checks()
@@ -1543,12 +1549,16 @@ class AssetsPage(QWidget):
         return len(removed)
 
     def _demo_assets(self) -> list[Asset]:
-        """ASSET_RECORDS minus the demo assets the user deleted (stable ids kept in library_store)."""
+        """ASSET_RECORDS minus the demo assets the user deleted (stable ids kept in library_store).
+        v1.46.2: none at all unless CMP_DEMO_DATA=1 (app/data/demo_mode.py) - deleted_demo_assets is left as it is."""
+        records = demo_asset_records()
+        if not records:
+            return []
         try:
             hidden = self.store().deleted_demo_assets()
         except Exception:  # an unreadable database must not break the page
             hidden = set()
-        return [replace(asset) for asset in ASSET_RECORDS if asset.identifier not in hidden]
+        return [replace(asset) for asset in records if asset.identifier not in hidden]
 
     # ----- saved assets (library_store)
     def store(self):

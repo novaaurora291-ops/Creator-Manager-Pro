@@ -43,7 +43,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea,
                                QSizePolicy, QToolButton, QWidget)
 
-from app.data.video_data import SAVED_VIDEO_CREATORS, VIDEO_CREATORS, Video
+from app.data.video_data import SAVED_VIDEO_CREATORS, Video, demo_video_creators
 from app.resources.artwork import video_thumbnail
 from app.resources.brand_logos import brand_pixmap, has_brand
 from app.services import video_media
@@ -157,7 +157,7 @@ def platform_key(video: Video) -> str:
 def creator_index() -> dict[str, object]:
     """normalized handle -> creator (saved creators win over the built-in demo creators)."""
     index: dict[str, object] = {}
-    for pool in (VIDEO_CREATORS, SAVED_VIDEO_CREATORS):
+    for pool in (demo_video_creators(), SAVED_VIDEO_CREATORS):
         for name, creator in pool.items():
             key = normalize_username(name or getattr(creator, "username", ""))
             if key:

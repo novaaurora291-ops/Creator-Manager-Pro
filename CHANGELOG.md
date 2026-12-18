@@ -5,6 +5,22 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.46.2] - 2026-12-18 - Real data only (no dummy / sample data)
+### Changed
+- The built-in sample data is off: Creators, Video Manager, My Assets, the Asset filter / download folders, Creator
+  Details and the Dashboard show only what is saved in your database (empty states when nothing is saved yet).
+- Dashboard numbers, charts, tasks, recent activity, recent / top creators and recent videos are computed from your
+  saved data (like Reports) and refresh each time the Dashboard opens.
+- Header shows "You / This PC" instead of the sample "Media Manager / Admin"; the sample "Storage Usage" card is hidden.
+- My Assets: the made-up "+8.4% this month" follower trend is gone.
+- A saved video's source link opens in the browser (the "Demo Source URL" popup is demo-mode only).
+### Added
+- One-time safety copy on first start: creators.db + creator_photos + asset_photos to
+  `<data dir>\backups\pre_v1462_<timestamp>\` (copy only, nothing changed or deleted).
+- `CMP_DEMO_DATA=1` turns the sample data back on (tests / screenshots).
+### Tests
+- `tests/test_v156_real_data_only.py` (20); existing tests opt in to sample data with `CMP_DEMO_DATA=1`.
+
 ## [1.46.1] - 2026-12-18 - Linked creator click opens the Creator Page directly
 ### Changed
 - My Assets > Asset Details > Linked Creators: clicking a creator (avatar or @handle) switches to Creators, selects

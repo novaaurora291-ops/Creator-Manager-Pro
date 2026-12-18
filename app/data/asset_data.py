@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, field
 
+from app.data.demo_mode import demo_data_enabled
+
 
 ASSET_PLATFORMS = ["Instagram", "Facebook", "YouTube", "TikTok"]
 ASSET_TYPES = ["Page", "Profile", "Channel", "Group"]
@@ -134,6 +136,11 @@ ASSET_RECORDS: list[Asset] = [
            "YPP application under review. Shorts views qualify; reused-content check pending.",
            (0, 0, 0, 0, 0, 0), "1.1M", "4.4%", 5),
 ]
+
+
+def demo_asset_records() -> list[Asset]:
+    """v1.46.2: the 12 sample assets (ids 1-12, no store id) - [] unless CMP_DEMO_DATA=1 (app/data/demo_mode.py)."""
+    return list(ASSET_RECORDS) if demo_data_enabled() else []
 
 
 def platform_distribution(assets: list[Asset]) -> dict[str, dict]:

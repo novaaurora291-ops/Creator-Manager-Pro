@@ -20,7 +20,8 @@ from PySide6.QtWidgets import (
 )
 
 from app import APP_VERSION, ui_scale
-from app.data.sample_data import DEMO, NAVIGATION
+from app.data.demo_mode import demo_data_enabled
+from app.data.sample_data import DEMO, NAVIGATION, header_profile
 from app.pages.assets import AssetsPageContainer
 from app.pages.creators import CreatorsPageContainer
 from app.pages.dashboard import DashboardScrollArea
@@ -92,15 +93,18 @@ class HeaderBar(QFrame):
         profile_layout = QHBoxLayout(profile)
         profile_layout.setContentsMargins(3, 0, 3, 0)
         profile_layout.setSpacing(9)
-        profile_layout.addWidget(Avatar(34, DEMO["profile"]["avatar"]))
+        profile_data = header_profile()   # v1.46.2: neutral "You / This PC" unless CMP_DEMO_DATA=1
+        profile_layout.addWidget(Avatar(34, profile_data["avatar"]))
         self.profile_text = QWidget()
         profile_text_layout = QVBoxLayout(self.profile_text)
         profile_text_layout.setContentsMargins(0, 0, 0, 0)
         profile_text_layout.setSpacing(0)
-        name = QLabel(DEMO["profile"]["name"])
+        name = QLabel(profile_data["name"])
+        name.setObjectName("HeaderProfileName")
         name.setStyleSheet("font-size:12px;font-weight:700;")
         profile_text_layout.addWidget(name)
-        role = QLabel(DEMO["profile"]["role"])
+        role = QLabel(profile_data["role"])
+        role.setObjectName("HeaderProfileRole")
         role.setStyleSheet("font-size:11px;color:#696960;")
         profile_text_layout.addWidget(role)
         profile_layout.addWidget(self.profile_text)
@@ -261,6 +265,8 @@ class Sidebar(QFrame):
         layout.addStretch()
         self.storage = StorageCard()
         layout.addWidget(self.storage)
+        # v1.46.2 real data only: the fictional "Demo storage" bar is shown only with CMP_DEMO_DATA=1
+        self.storage.setVisible(demo_data_enabled())
         ui_scale.set_no_scale(self)  # v1.30.0: width / margins set in set_window_width with ui_scale.px()
         self.set_window_width(1680)
 

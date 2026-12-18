@@ -67,9 +67,9 @@ def asset_links() -> list[AssetLink]:
     except Exception:  # noqa: BLE001 - a broken DB must not break the Video Manager
         pass
     try:
-        from app.data.asset_data import ASSET_RECORDS
+        from app.data.asset_data import demo_asset_records   # v1.46.2: [] unless CMP_DEMO_DATA=1
 
-        for asset in ASSET_RECORDS:
+        for asset in demo_asset_records():
             if asset.identifier not in hidden:
                 add(asset.name, asset.platform, asset.creators, getattr(asset, "avatar_path", ""),
                     getattr(asset, "color", 0))
@@ -95,9 +95,9 @@ def linked_asset_names(handle: str) -> list[str]:
     except Exception:  # noqa: BLE001 - a broken DB must not stop a download
         hidden = set()
     try:
-        from app.data.asset_data import ASSET_RECORDS
+        from app.data.asset_data import demo_asset_records   # v1.46.2: [] unless CMP_DEMO_DATA=1
 
-        for asset in ASSET_RECORDS:
+        for asset in demo_asset_records():
             if asset.identifier not in hidden and key in {handle_key(h) for h in asset.creators}:
                 names.append(asset.name.strip())
     except Exception:  # noqa: BLE001

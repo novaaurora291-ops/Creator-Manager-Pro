@@ -2,7 +2,11 @@
 
 from dataclasses import dataclass, field, replace
 
+from app.data.demo_mode import demo_data_enabled
 
+
+# v1.46.2: everything below is fictional sample data, shown only with CMP_DEMO_DATA=1 (app/data/demo_mode.py).
+# Use the demo_*() accessors at the bottom of this module, never the raw lists, for anything the app shows.
 DEMO = {
     "label": "Demo data",
     "date_range_label": "Last 30 Days",
@@ -196,3 +200,24 @@ NAVIGATION = [
     ("reports", "Reports", "chart"),
     ("settings", "Settings", "settings"),
 ]
+
+
+# --------------------------------------------------------------------------- v1.46.2 "Real data only" accessors
+# The app reads the sample data only through these: [] / {} unless CMP_DEMO_DATA=1 (app/data/demo_mode.py).
+
+def demo_creator_records() -> list[Creator]:
+    """The 25 sample creators (Creators page / Add Video list) - [] unless demo data is enabled."""
+    return list(CREATOR_RECORDS) if demo_data_enabled() else []
+
+
+def demo_video_library() -> dict[str, list[dict]]:
+    """Fake 'Recent Videos' rows of the sample creators (Creator Details) - {} unless demo data is enabled."""
+    return CREATOR_VIDEO_LIBRARY if demo_data_enabled() else {}
+
+
+# v1.46.2: header profile shown with real data (no fictional "Media Manager / Admin")
+REAL_PROFILE = {"name": "You", "role": "This PC", "avatar": 1}
+
+
+def header_profile() -> dict:
+    return DEMO["profile"] if demo_data_enabled() else REAL_PROFILE

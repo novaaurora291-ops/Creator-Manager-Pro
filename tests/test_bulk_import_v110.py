@@ -5,6 +5,10 @@ No network and no real Gemini: fetch / analysis / save are fakes from tests/test
 CMP_DATA_DIR temp folder; QMessageBox / QFileDialog / clipboard are mocked.
 """
 
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
 import csv
 import os
 import sys

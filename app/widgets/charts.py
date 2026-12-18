@@ -5,6 +5,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QConicalGradient, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import PLATFORMS, VIDEO_ACTIVITY
 from app.resources.icons import platform_color, platform_logo
 from app.services.platforms import normalize_platform, platform_label
@@ -107,7 +108,7 @@ class DonutChart(QWidget):
         self.setMinimumSize(self.MIN_SIDE, self.MIN_SIDE)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.slices: list[PlatformSlice] = []
-        self.set_items(PLATFORMS if items is None else items)
+        self.set_items((PLATFORMS if demo_data_enabled() else []) if items is None else items)   # v1.46.2
 
     @property
     def total(self) -> int:
@@ -202,32 +203,50 @@ class DonutChart(QWidget):
         painter.end()
 
 
+ACTIVITY_SCALES = (4, 8, 20, 40, 80, 200, 400, 800, 2000, 4000, 8000, 20000)
+
+
+def activity_maximum(items) -> int:
+    """v1.46.2: y-axis top for the bars - the smallest 'nice' value >= the largest bar (40 for the demo data)."""
+    top = max((max(int(down or 0), int(up or 0)) for _label, down, up in items or ()), default=0)
+    return next((scale for scale in ACTIVITY_SCALES if scale >= top), top)
+
+
 class ActivityBarChart(QWidget):
-    def __init__(self, parent: QWidget | None = None):
+    """Downloaded / Uploaded bars per date group. v1.46.2: ``items`` = (label, downloaded, uploaded) rows from the
+    real database (app/services/dashboard_data.py); the sample rows only with CMP_DEMO_DATA=1."""
+
+    def __init__(self, items=None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setMinimumSize(310, 122)
+        self.items = list((VIDEO_ACTIVITY if demo_data_enabled() else []) if items is None else items)
+
+    def set_items(self, items) -> None:
+        self.items = list(items or [])
+        self.update()
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         left, right, top, bottom = 31, 6, 10, 25
         chart = QRectF(left, top, max(1, self.width() - left - right), max(1, self.height() - top - bottom))
-        maximum = 40
+        items = self.items
+        maximum = max(1, activity_maximum(items))
         label_font = QFont(self.font())
         label_font.setPointSizeF(9.5)
         painter.setFont(label_font)
 
-        for value in range(0, maximum + 1, 10):
+        for value in range(0, maximum + 1, max(1, maximum // 4)):
             y = chart.bottom() - chart.height() * value / maximum
             painter.setPen(QPen(QColor("#EBEBE4"), 1))
             painter.drawLine(int(chart.left()), int(y), int(chart.right()), int(y))
             painter.setPen(QColor("#717168"))
             painter.drawText(QRectF(0, y - 9, left - 7, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(value))
 
-        group_width = chart.width() / len(VIDEO_ACTIVITY)
+        group_width = chart.width() / max(1, len(items))
         bar_width = max(5, min(12, group_width * .24))
         gap = 3
-        for i, (label, downloaded, uploaded) in enumerate(VIDEO_ACTIVITY):
+        for i, (label, downloaded, uploaded) in enumerate(items):
             center = chart.left() + group_width * (i + .5)
             downloaded_height = chart.height() * downloaded / maximum
             uploaded_height = chart.height() * uploaded / maximum

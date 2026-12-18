@@ -8,6 +8,10 @@ The native WebView2 is replaced by a fake view (offscreen). Temp CMP_DATA_DIR / 
 """
 
 import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
+import os
 import sys
 import tempfile
 import unittest

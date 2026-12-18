@@ -7,10 +7,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 ## Features (not built yet)
 - [x] [P1] [assets] v1.46.1 Linked Creators click opens the creator's Creator Page directly (Creators tab + selected +
       in-app page), Back returns to the gallery (see CHANGELOG 1.46.1).
-- [ ] [P1] [data] Owner: remove ALL dummy / demo data so only real data shows ("jab main sync karun to dummy data hat
-      jaye"). Investigated 2026-12-18 (read-only, no change yet): demo data is in code, not in the DB
-      (`app/data/sample_data.py`, `asset_data.py`, `video_data.py`, Dashboard / Recent Creators / charts widgets). Plan in
-      NEXT_AGENT_PROMPT "Dummy data removal - proposed plan"; waiting for the owner's go-ahead.
+- [x] [P1] [data] v1.46.2 Real data only: sample data off unless CMP_DEMO_DATA=1, Dashboard from the DB, header /
+      storage card neutral, one-time pre_v1462 backup (see CHANGELOG 1.46.2).
+- [ ] [P2] [data] Owner check after SYNC: all real creators / videos / assets visible, no sample rows (agents may not
+      open the real data dir).
+- [ ] [P3] [assets] My Assets "Import" (spreadsheet) button is still a placeholder message ("Demo Asset Import") -
+      wire it to Excel Sync or hide it.
 - [x] [P1] [videos] v1.46.0 Online mix: linked creators' profile videos mixed with Excel videos (Excel | Online | Both,
       badges, strip, dropdown counts, dedupe, Download -> library) (see CHANGELOG 1.46.0).
 - [ ] [P2] [videos] Online mix: YouTube Shorts flat-playlist entries have no view / like counts (cards show "—"); a

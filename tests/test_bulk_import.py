@@ -4,6 +4,10 @@ queue persistence / resume and the pause / stop / retry state machine.
 No network: every fetch / analysis / save is a fake. Data goes to a CMP_DATA_DIR temp folder.
 """
 
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
 import csv
 import os
 import sys

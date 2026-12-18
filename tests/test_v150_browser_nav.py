@@ -9,6 +9,10 @@ Creators > Open Creator Page and My Assets > Open Asset share ``app.widgets.prof
 The native WebView2 is replaced by a fake view with a real back / forward history (offscreen). Temp CMP_DATA_DIR only.
 """
 
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
 import json
 import os
 import sys

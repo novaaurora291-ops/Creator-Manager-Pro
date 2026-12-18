@@ -10,6 +10,10 @@
 Offscreen QPA, temp CMP_DATA_DIR and temp databases only.
 """
 
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
 from datetime import date
 
 import os

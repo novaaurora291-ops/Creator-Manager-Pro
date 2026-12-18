@@ -5,43 +5,45 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-18 · **Version:** 1.46.1 · **Branch:** `main`
+**Last updated:** 2026-12-18 · **Version:** 1.46.2 · **Branch:** `main`
 
-## Dummy data removal - proposed plan (investigated 2026-12-18, READ-ONLY, nothing changed yet; needs owner OK)
-- Owner: "jab main sync karun to dummy data hat jaye sara" - after the next SYNC_FROM_GITHUB.bat no dummy data should
-  show, then the owner adds real data. "Sync" = `SYNC_FROM_GITHUB.bat` (git fetch + `reset --hard origin/main` in the
-  repo folder). The data dir is OUTSIDE the repo, so a sync never touches data; removing demo data = a code release.
-- Where demo data lives (all IN CODE / in memory, never seeded into the DB):
-  - `app/data/sample_data.py`: `CREATOR_RECORDS` (25 demo creators, `id=None`, `source="demo"`), `CREATORS`,
-    `RECENT_CREATORS` (Dashboard row), `CREATOR_VIDEO_LIBRARY` (3 fake videos per demo creator, Creator Details),
-    `STATISTICS`, `PLATFORMS`, `VIDEO_ACTIVITY`, `TASKS`, `VIDEOS`, `ACTIVITIES`, `DEMO` (header "Media Manager / Admin",
-    "Demo storage", Dashboard "Demo" pill / dates).
-  - `app/data/asset_data.py`: `ASSET_RECORDS` (12 demo assets, identifiers 1..12, `store_id=None`, emails
-    `@example.com`).
-  - `app/data/video_data.py`: `VIDEO_RECORDS` (32 demo videos, identifiers 1..32 < `SAVED_VIDEO_OFFSET` 100000, URLs
-    `https://www.instagram.com/reel/DEMO0001/`.. = `video_media.is_demo_url`).
-- Where it is shown: Creators (`_load_creators`: demo only while creators.db has 0 creators), Video Manager (ALWAYS
-  32 demo videos + saved, `videos.py` `self.videos = VIDEO_RECORDS + saved`; `_dialog_creators` adds demo creators),
-  My Assets (ALWAYS 12 demo assets minus `deleted_demo_assets`), `services/asset_folders.py` `asset_links` /
-  `linked_asset_names` (demo assets in the Video Manager Asset filter AND in download-folder resolution: a real creator
-  whose handle matches a demo asset's linked handle can be offered a demo asset folder), `video_dialog.py` creator list,
-  `widgets/creator_details.py` (demo video list), Dashboard (`pages/dashboard.py`, `widgets/charts.py`,
-  `widgets/creators.py` Recent Creators, `widgets/videos.py`) = entirely demo, header profile + storage
-  (`main_window.py`). Reports already shows real data only.
-- How to tell demo from real: creators `id is None` / `source == "demo"`; videos identifier < 100000 or DEMO URL;
-  assets `store_id is None` (page id < 10000). DB rows are real by construction; the only way demo text reaches the
-  DB is a demo creator edited + saved (`creator_store` stores `source` "demo" as "manual") -> report DB creators whose
-  username matches a demo handle, never auto-delete them.
-- Proposed change (v1.47.0, one-time, every launch after sync): one switch `app/data/demo_mode.py`
-  `demo_data_enabled()` = False by default, True only with env `CMP_DEMO_DATA=1` (unit tests / screenshot scripts set
-  it so existing tests keep their demo rows). When False: Creators / Video Manager / My Assets / Asset filter /
-  download folders / video dialog / Creator Details use DB rows only (empty states when empty); Dashboard cards,
-  charts, Recent Creators, tasks, activity computed from the DB or zeros + empty states (like Reports); header shows
-  neutral name, "Demo storage" hidden. No DB writes, no deletes; `deleted_demo_assets` left as is (ignored).
-- Safety: before the first run of v1.47.0 the app (or the owner) copies `<data dir>\creators.db` (+ creator_photos,
-  asset_photos) to `<data dir>\backups\pre_v147_<timestamp>\` once; verify on a COPY of the real DB in a temp
-  CMP_DATA_DIR that every real creator / video / asset still shows and no demo row appears. Agents must never open the
-  real data dir themselves (owner rule) - row counts come from the owner or an owner-approved read-only copy.
+## LAST CHANGE - v1.46.2 "Real data only": no dummy / sample data in the app (2026-12-18 PKT)
+- Owner (approved 2026-12-18): "jab main sync karun to dummy data hat jaye sara" - after SYNC_FROM_GITHUB.bat only
+  real data shows. The sample data was only in code (never in the DB), so this is a code release; no DB rows were
+  written or deleted.
+- Switch: `app/data/demo_mode.py` `demo_data_enabled()` - OFF by default, ON only with env `CMP_DEMO_DATA=1`
+  (read on every call). The sample constants stay in `sample_data.py` / `asset_data.py` / `video_data.py`; the app
+  reads them only through accessors that return `[]` / `{}` when OFF: `demo_creator_records()`,
+  `demo_video_library()`, `header_profile()` (sample_data), `demo_video_records()`, `demo_video_creators()`
+  (video_data; `creator_for` uses it), `demo_asset_records()` (asset_data).
+- With demo OFF: Creators = DB creators only ("No creators yet" empty state, no Clear Filters button when nothing is
+  saved); Creator Details = no fake Recent Videos; Video Manager = library videos only (no 32 /reel/DEMO videos, no
+  sample creators in the Add Video list / online-mix lookup; "No videos yet" grid text; a saved video's source link
+  opens in the browser instead of the "Demo Source URL" popup); My Assets = saved assets only ("No assets yet", no made-up "+8.4% this month" follower trend);
+  Asset filter + download-folder resolution (`services/asset_folders.py`) = saved assets only; Dashboard = computed
+  from the DB by `app/services/dashboard_data.py` (`load_dashboard_data()` -> stat cards, platform donut from saved
+  assets, Video Activity from downloaded_at / uploaded_at of the last 14 days, Today's Tasks, Recent Activity from
+  creators added / downloads / uploads / sync history, newest creators, top creators by followers, newest videos;
+  zeros + "No … yet" empty states when empty; "Demo data" pill hidden; date button "All Time / Your saved data";
+  re-read each time the Dashboard is shown (`DashboardPage.refresh_data`, read-only)); header = "You / This PC"
+  (no "Media Manager / Admin"); sidebar "Demo storage" card hidden. Reports were already real.
+- `deleted_demo_assets` table left as it is (only used in demo mode). Dashboard cards gained `set_*` methods
+  (`TopCreatorsCard.set_creators`, `RecentCreatorsCard.set_creators`, `RecentVideosCard.set_videos`,
+  `TasksCard.set_tasks`, `RecentActivityCard.set_activities`, `ActivityBarChart.set_items` + auto y-scale
+  `activity_maximum`). New style: `QLabel#DashboardEmptyText` in theme.qss.
+- One-time safety copy: `app/services/data_backup.py` `run_pre_v1462_backup()` (called from `main.py` before
+  MainWindow, never from tests / MainWindow) copies `creators.db` (+ -wal / -shm), `creator_photos/`, `asset_photos/`
+  to `<data dir>\backups\pre_v1462_<timestamp>\` with `BACKUP_INFO.txt`; copy only, once (skips when any
+  `backups\pre_v1462_*` exists), missing items skipped, never raises. Agents did NOT run it against the owner's folder.
+- Demo mode for tests / screenshots: every existing test module sets `os.environ.setdefault("CMP_DEMO_DATA", "1")`
+  at the top (so they keep their sample rows); run the app with sample data: `set CMP_DEMO_DATA=1` then RUN_APP.bat.
+- Tests: new `tests/test_v156_real_data_only.py` (20: switch, accessors off/on, asset folders, Creators / Video Manager
+  / My Assets / Creator Details off/on, Dashboard zeros off / sample on / real-row counts, header + storage off/on,
+  backup copy-once / empty / never-raises + main.py wiring). Results 2026-12-18 (PC, offscreen, temp CMP_DATA_DIR, one module per process, every module except test_v131_linked_creators / test_v130_responsive): 56 modules, 701 tests; 54 modules OK incl. test_v156_real_data_only 20/20. 2 failures, both PRE-EXISTING (same result on an untouched a3cd09f worktree): test_v124_video_media.test_failed_resolution_shows_message_and_reel_fallback (fallback button hidden) and test_youtube_sync.test_sync_now_fills_recent_performance (last-sync label elided before 'YouTube RSS').
+- Still to verify by the owner after SYNC: every real creator / video / asset still shows and no sample row appears
+  (agents must not open the real data dir; ask the owner, or use an owner-approved COPY in a temp CMP_DATA_DIR).
+- Left as is (not sample data): My Assets "Import" (file) button is still a placeholder message ("Demo Asset Import")
+  - see BACKLOG.
 
 ## LAST CHANGE - v1.46.1 Linked creator click opens the Creator Page directly (2026-12-18 PKT)
 - Owner: in My Assets > Asset Details > Linked Creators, clicking a creator (avatar or @handle) should still go to the

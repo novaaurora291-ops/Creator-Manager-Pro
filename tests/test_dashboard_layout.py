@@ -1,6 +1,10 @@
 """v1.18.0 Dashboard: Platform Distribution brand icons and the five equal Recent Creators tiles (owner's mockup)."""
 
 import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
+import os
 import sys
 import tempfile
 import unittest

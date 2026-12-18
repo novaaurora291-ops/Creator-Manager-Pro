@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QToolButton,
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import VIDEOS
 from app.resources.artwork import video_thumbnail
 from app.resources.icons import icon
@@ -24,9 +26,12 @@ ROW_HEIGHT = 26  # v1.34.0 (was 36)
 
 
 class RecentVideosCard(Card):
+    """v1.46.2: ``videos`` = the newest library videos as row dicts (app/services/dashboard_data.py); the sample rows
+    only with CMP_DEMO_DATA=1. An empty list shows 'No videos yet'."""
+
     viewAllClicked = Signal()
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, videos=None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFixedHeight(200)  # v1.34.0: compact rows so the Dashboard fits a maximized window (was 298)
         layout = QVBoxLayout(self)
@@ -38,7 +43,8 @@ class RecentVideosCard(Card):
         header.actions.addWidget(button)
         layout.addWidget(header)
 
-        table = QTableWidget(len(VIDEOS), len(HEADERS))
+        table = QTableWidget(0, len(HEADERS))
+        self.table = table
         table.setObjectName("RecentVideosTable")
         table.setHorizontalHeaderLabels(HEADERS)
         table.verticalHeader().setVisible(False)
@@ -68,7 +74,22 @@ class RecentVideosCard(Card):
             alignment = Qt.AlignmentFlag.AlignRight if column in (4, 5) else Qt.AlignmentFlag.AlignCenter
             table.horizontalHeaderItem(column).setTextAlignment(alignment | Qt.AlignmentFlag.AlignVCenter)
 
-        for row, video in enumerate(VIDEOS):
+        layout.addWidget(table)
+        self.empty_label = QLabel("No videos yet. Add videos in Video Manager or Excel Sync.")
+        self.empty_label.setObjectName("DashboardEmptyText")
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)  # header stays on top
+        layout.addWidget(self.empty_label)
+        self.set_videos((VIDEOS if demo_data_enabled() else []) if videos is None else videos)
+
+    def set_videos(self, videos) -> None:
+        table = self.table
+        self.videos = [dict(video) for video in videos or []]
+        table.clearContents()
+        table.setRowCount(len(self.videos))
+        self.empty_label.setVisible(not self.videos)
+        table.setVisible(bool(self.videos))
+        for row, video in enumerate(self.videos):
             table.setRowHeight(row, ROW_HEIGHT)
             number = QTableWidgetItem(str(row + 1))
             number.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -96,7 +117,6 @@ class RecentVideosCard(Card):
             status_colors = ("#E1F4FD", "#3486A0") if video["status"] == "Ready" else ("#F0E6FF", "#865CB0")
             table.setCellWidget(row, 8, self._pill(video["status"], *status_colors))
             table.setCellWidget(row, 9, self._actions())
-        layout.addWidget(table)
 
     @staticmethod
     def _pill(text: str, background: str, foreground: str) -> QWidget:

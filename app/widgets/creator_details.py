@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 
 from app import ui_scale
 
-from app.data.sample_data import CREATOR_VIDEO_LIBRARY, Creator
+from app.data.sample_data import Creator, demo_video_library
 from app.resources.artwork import video_thumbnail
 from app.resources.icons import country_pixmap, icon, pixmap, platform_pixmap
 from app.services.platforms import creator_platform, platform_label
@@ -593,7 +593,7 @@ class CreatorDetailsPanel(QFrame):
                 item.widget().hide()
                 item.widget().deleteLater()
         self.video_row_widgets = []
-        records = CREATOR_VIDEO_LIBRARY.get(creator.username, []) if videos is None else videos
+        records = demo_video_library().get(creator.username, []) if videos is None else videos
         self.recent_videos = list(records[: self.MAX_RECENT_VIDEOS])
         has_videos = bool(self.recent_videos)
         self.videos_empty.setVisible(not has_videos)

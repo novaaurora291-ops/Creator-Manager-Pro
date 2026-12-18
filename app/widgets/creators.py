@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import CREATORS, RECENT_CREATORS, Creator
 from app.resources.icons import icon
 from app.services.platforms import creator_platform, normalize_platform
@@ -30,9 +31,12 @@ NICHE_COLORS = {
 
 
 class TopCreatorsCard(Card):
+    """v1.46.2: ``creators`` = the real top creators (app/services/dashboard_data.py); the sample list only with
+    CMP_DEMO_DATA=1. ``set_creators`` redraws the rows; an empty list shows 'No creators yet'."""
+
     viewAllClicked = Signal()
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, creators=None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFixedHeight(200)  # v1.39.3: same height as Recent Videos, its row on the Dashboard (v1.34.0: 190)
         layout = QVBoxLayout(self)
@@ -43,8 +47,30 @@ class TopCreatorsCard(Card):
         button.clicked.connect(self.viewAllClicked)
         header.actions.addWidget(button)
         layout.addWidget(header)
+        self.rows_host = QWidget()
+        self.rows_host.setObjectName("TopCreatorsRows")
+        self.rows_layout = QVBoxLayout(self.rows_host)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(2)
+        layout.addWidget(self.rows_host)
+        layout.addStretch(1)
+        self.creators: list[Creator] = []
+        self.set_creators((CREATORS if demo_data_enabled() else []) if creators is None else creators)
 
-        for rank, creator in enumerate(CREATORS, start=1):
+    def set_creators(self, creators) -> None:
+        self.creators = list(creators or [])
+        while self.rows_layout.count():
+            entry = self.rows_layout.takeAt(0)
+            if entry.widget() is not None:
+                entry.widget().deleteLater()
+            elif entry.layout() is not None:
+                _clear_layout(entry.layout())
+        if not self.creators:
+            empty = QLabel("No creators yet")
+            empty.setObjectName("DashboardEmptyText")
+            self.rows_layout.addWidget(empty)
+        layout = self.rows_layout
+        for rank, creator in enumerate(self.creators, start=1):
             row = QHBoxLayout()
             row.setSpacing(8)
             number = QLabel(str(rank))
@@ -67,7 +93,16 @@ class TopCreatorsCard(Card):
             views.setStyleSheet("font-size:11px;")
             row.addWidget(views)
             layout.addLayout(row)
-        layout.addStretch(1)
+
+
+def _clear_layout(layout) -> None:
+    """Delete every widget of a nested layout (v1.46.2 Dashboard cards redraw their rows on refresh)."""
+    while layout.count():
+        entry = layout.takeAt(0)
+        if entry.widget() is not None:
+            entry.widget().deleteLater()
+        elif entry.layout() is not None:
+            _clear_layout(entry.layout())
 
 
 def followers_text(value: str, platform: str = "") -> str:
@@ -191,10 +226,13 @@ class CreatorGalleryCard(QFrame):
 
 
 class RecentCreatorsCard(Card):
+    """v1.46.2: ``creators`` = the newest saved creators (app/services/dashboard_data.py); the sample row only with
+    CMP_DEMO_DATA=1. An empty list shows 'No creators yet'."""
+
     viewAllClicked = Signal()
     addCreatorClicked = Signal()
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, creators=None, parent: QWidget | None = None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(17, 9, 17, 9)
@@ -213,16 +251,36 @@ class RecentCreatorsCard(Card):
         self.gallery = QGridLayout()
         self.gallery.setContentsMargins(0, 0, 0, 0)
         self.gallery.setSpacing(13)  # v1.30.0: 1rem gap (scaled with the UI)
-        self.cards = [CreatorGalleryCard(creator) for creator in RECENT_CREATORS]  # v1.40.0 demo row
+        self.empty_label = QLabel("No creators yet. Add your first creator with + Add Creator.")
+        self.empty_label.setObjectName("DashboardEmptyText")
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.setParent(self)
+        self.empty_label.hide()
+        self.cards: list[CreatorGalleryCard] = []
         self._columns = 0
         layout.addLayout(self.gallery)
-        self.set_columns(5)
+        layout.addWidget(self.empty_label)
+        self.set_creators((RECENT_CREATORS if demo_data_enabled() else []) if creators is None else creators)
+
+    def set_creators(self, creators) -> None:
+        for card in self.cards:
+            self.gallery.removeWidget(card)
+            card.hide()
+            card.deleteLater()
+        self.cards = [CreatorGalleryCard(creator, self) for creator in creators or []]
+        self.empty_label.setVisible(not self.cards)
+        columns, self._columns = self._columns or 5, 0
+        self.set_columns(columns)
 
     def set_columns(self, columns: int) -> None:
         columns = max(1, columns)
         if columns == self._columns:
             return
         self._columns = columns
+        if not self.cards:
+            self.setFixedHeight(52 + CreatorGalleryCard.CARD_HEIGHT // 2)
+            self.updateGeometry()
+            return
         for card in self.cards:
             self.gallery.removeWidget(card)
         for index, card in enumerate(self.cards):

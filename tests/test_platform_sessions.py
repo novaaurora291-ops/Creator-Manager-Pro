@@ -6,6 +6,10 @@ never the owner's registry. The fake cookie values below are made up.
 """
 
 import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
+import os
 import sys
 import tempfile
 import time

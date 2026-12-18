@@ -1,4 +1,8 @@
 """v1.30.0 responsive + HiDPI: shared scale tokens, fluid base font, grid columns, panel widths, no clipping."""
+
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
 import os
 import tempfile
 import unittest

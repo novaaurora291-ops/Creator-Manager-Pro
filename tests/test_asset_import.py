@@ -6,6 +6,10 @@ No network and no Gemini: every fetch / analysis is a fake. Data goes to a CMP_D
 """
 
 import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
+import os
 import sys
 import tempfile
 import threading

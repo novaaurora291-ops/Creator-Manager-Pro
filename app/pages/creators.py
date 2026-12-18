@@ -25,8 +25,8 @@ from PySide6.QtWidgets import (
 from app import ui_scale
 from app.data.sample_data import (
     AUDIO_VOICE_OVER,
-    CREATOR_RECORDS,
-    CREATOR_VIDEO_LIBRARY,
+    demo_creator_records,
+    demo_video_library,
     Creator,
 )
 from app.pages.creator_dialog import CreatorDialog
@@ -96,7 +96,7 @@ class CreatorsPage(QWidget):
         self.store = creator_store()
         self.video_library = {
             username: [dict(video) for video in videos]
-            for username, videos in CREATOR_VIDEO_LIBRARY.items()
+            for username, videos in demo_video_library().items()   # v1.46.2: {} unless CMP_DEMO_DATA=1
         }
         self.using_demo = False
         self._load_creators()
@@ -375,6 +375,8 @@ class CreatorsPage(QWidget):
         clear.setObjectName("SecondaryButton")
         clear.clicked.connect(self.clear_filters)
         empty_layout.addWidget(clear, alignment=Qt.AlignmentFlag.AlignCenter)
+        # v1.46.2 real data only: an empty database says so (no filter hint, no Clear Filters button)
+        self.empty_title, self.empty_text, self.empty_clear = empty_title, empty_text, clear
         empty_layout.addStretch()
 
         self.details_scroll = QScrollArea()
@@ -398,15 +400,17 @@ class CreatorsPage(QWidget):
         self.outer_layout.addLayout(self.body_layout, stretch=1)
 
     def _load_creators(self) -> None:
-        """Real creators come from SQLite. Demo records are shown only until the first real creator is saved."""
+        """Real creators come from SQLite. v1.46.2: demo records only with CMP_DEMO_DATA=1 and an empty database;
+        otherwise an empty database shows an empty Creators page."""
         real = self.store.list_creators()
-        self.using_demo = not real
+        demo = [] if real else demo_creator_records()
+        self.using_demo = bool(demo)
         if real:
             self.creators = real
             for creator in real:
                 self.video_library.setdefault(creator.username, [])
         else:
-            self.creators = [replace(creator) for creator in CREATOR_RECORDS]
+            self.creators = [replace(creator) for creator in demo]
 
     def reload_creators(self, select: str | None = None) -> None:
         self._load_creators()
@@ -521,6 +525,16 @@ class CreatorsPage(QWidget):
             pending = []
         return [*pending, *self.cards]
 
+    def _update_empty_state(self) -> None:
+        """v1.46.2: 'No creators yet' when nothing is saved, 'No creators found' when search / filters hide them."""
+        if not hasattr(self, "empty_title"):
+            return
+        none_saved = not self.creators and not self.pending_cards
+        self.empty_title.setText("No creators yet" if none_saved else "No creators found")
+        self.empty_text.setText("Add your first creator with + Add Creator, Quick Add or Excel Sync."
+                                if none_saved else "Try another search or clear the current filters.")
+        self.empty_clear.setVisible(not none_saved)
+
     def _arrange_gallery(self) -> None:
         items = self._gallery_items()
         for card in self.pending_cards.values():
@@ -537,6 +551,7 @@ class CreatorsPage(QWidget):
                 self.gallery_layout.addWidget(card, *divmod(index, columns))
                 card.setVisible(True)
         else:
+            self._update_empty_state()
             self.gallery_layout.addWidget(self.empty_widget, 0, 0, 1, columns)
             self.empty_widget.setVisible(True)
         for column in range(max(6, self.MAX_GALLERY_COLUMNS)):

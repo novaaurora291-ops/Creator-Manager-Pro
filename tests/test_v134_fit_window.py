@@ -1,5 +1,9 @@
 """v1.34.0 "Auto (fits window)": the UI factor follows the window width AND height, and every reference page
 (Dashboard, My Assets, Excel Sync, Reports, Settings) fits a maximized window without a page scrollbar."""
+
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
 import os
 import tempfile
 import unittest

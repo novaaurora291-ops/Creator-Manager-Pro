@@ -63,6 +63,11 @@ def main() -> int:
     # v1.39.0: every combo popup / menu / submenu anchored to its control and kept inside the app window
     popup_position.install(app)
 
+    splash.step(45, "Checking data…")
+    # v1.46.2: one-time copy of creators.db + photos to <data dir>/backups/pre_v1462_<timestamp>/ (copy only, once)
+    from app.services.data_backup import run_pre_v1462_backup
+    run_pre_v1462_backup()
+
     splash.step(50, "Loading creators…")
     from app.main_window import MainWindow   # heavy: every page module, stores, services
 

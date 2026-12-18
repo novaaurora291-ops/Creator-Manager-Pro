@@ -6,6 +6,10 @@ Videos / Best / Avg. Views | Uploads toggle, empty state, Details opens the dial
 in the app (no QDesktopServices / webbrowser), CSV export. Temp LibraryStore / CMP_DATA_DIR only; no network.
 """
 
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
 import csv
 import os
 import sys

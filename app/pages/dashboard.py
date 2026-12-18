@@ -15,7 +15,8 @@ from PySide6.QtWidgets import (
 
 from app import ui_scale
 from app.resources.icons import platform_pixmap
-from app.data.sample_data import ACTIVITIES, DEMO, PLATFORMS, STATISTICS, TASKS
+from app.data.demo_mode import demo_data_enabled
+from app.services.dashboard_data import TASK_DESTINATIONS, DashboardData, load_dashboard_data
 from app.widgets.charts import ActivityBarChart, DonutChart
 from app.widgets.common import (
     Card,
@@ -42,27 +43,37 @@ BOTTOM_ROW_HEIGHT = 190
 
 
 class DateRangeButton(QPushButton):
-    def __init__(self, parent: QWidget | None = None):
+    """v1.46.2: 'All Time / Your saved data' with real data; the fictional demo period only with CMP_DEMO_DATA=1."""
+
+    def __init__(self, data: DashboardData | None = None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("DateButton")
         self.setFixedSize(300, 48)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.setToolTip("Fictional demo reporting period; no live data is connected")
+        data = data or load_dashboard_data()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(13, 4, 13, 4)
         layout.setSpacing(11)
         layout.addWidget(IconLabel("calendar", 22))
         text = QVBoxLayout()
         text.setSpacing(1)
-        title = QLabel(DEMO["date_range_label"])
+        title = QLabel()
         title.setStyleSheet("font-size:13px;font-weight:700;")
         text.addWidget(title)
-        date = QLabel(f"Demo • {DEMO['historical_dates']}")
+        date = QLabel()
         date.setStyleSheet("font-size:11px;color:#77776F;")
         text.addWidget(date)
+        self.title_label, self.detail_label = title, date
+        self.set_data(data)
         layout.addLayout(text)
         layout.addStretch()
         layout.addWidget(IconLabel("chevron-down", 18))
+
+    def set_data(self, data: DashboardData) -> None:
+        self.title_label.setText(data.period_title)
+        self.detail_label.setText(data.period_detail)
+        self.setToolTip("Fictional demo reporting period; no live data is connected" if data.demo
+                        else "Totals from the creators, videos and assets saved in Creator Manager Pro")
 
 
 class PlatformLegendRow(QWidget):
@@ -132,7 +143,7 @@ class PlatformDistributionCard(Card):
         layout.addLayout(content, stretch=1)
         self.legend_rows: list[tuple[QLabel, QLabel, QLabel]] = []
         self.legend_widgets: list[QWidget] = []
-        self.set_items(PLATFORMS if items is None else items)
+        self.set_items(load_dashboard_data().platforms if items is None else items)
 
     @property
     def slices(self):
@@ -163,7 +174,7 @@ class PlatformDistributionCard(Card):
 
 
 class VideoActivityCard(Card):
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, items=None, parent: QWidget | None = None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 10, 16, 8)
@@ -188,7 +199,8 @@ class VideoActivityCard(Card):
             legend_layout.addWidget(text)
             legend_layout.addSpacing(6)
         layout.addLayout(self.header)
-        layout.addWidget(ActivityBarChart())
+        self.chart = ActivityBarChart(items)
+        layout.addWidget(self.chart)
         self._compact = None
         self._set_compact(False)
 
@@ -216,7 +228,7 @@ class VideoActivityCard(Card):
 class TasksCard(Card):
     navigateRequested = Signal(str)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, tasks=None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFixedHeight(BOTTOM_ROW_HEIGHT)  # v1.34.0: one bottom row with Top Creators / Recent Activity
         layout = QVBoxLayout(self)
@@ -227,9 +239,19 @@ class TasksCard(Card):
         view_all.clicked.connect(lambda: self.navigateRequested.emit("uploads"))
         header.actions.addWidget(view_all)
         layout.addWidget(header)
+        self.rows_host = QWidget()
+        self.rows_layout = QVBoxLayout(self.rows_host)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(2)
+        layout.addWidget(self.rows_host)
+        layout.addStretch(1)
+        self.set_tasks(load_dashboard_data().tasks if tasks is None else tasks)
 
-        destinations = ["downloader", "uploads", "uploads", "creators", "reports"]
-        for (icon_name, title, count), destination in zip(TASKS, destinations):
+    def set_tasks(self, tasks) -> None:
+        """v1.46.2: (icon, title, count) rows - counted from the database, the sample rows only in demo mode."""
+        _clear(self.rows_layout)
+        layout = self.rows_layout
+        for (icon_name, title, count), destination in zip(tasks, TASK_DESTINATIONS):
             row = ClickableRow()
             row.setStyleSheet("ClickableRow:hover { background:#FAFAF5; border-radius:7px; }")
             row_layout = QHBoxLayout(row)
@@ -247,13 +269,12 @@ class TasksCard(Card):
             row_layout.addWidget(IconLabel("chevron-right", 15, "#55554E"))
             row.clicked.connect(lambda checked=False, key=destination: self.navigateRequested.emit(key))
             layout.addWidget(row)
-        layout.addStretch(1)
 
 
 class RecentActivityCard(Card):
     viewAllClicked = Signal()
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, activities=None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFixedHeight(BOTTOM_ROW_HEIGHT)
         layout = QVBoxLayout(self)
@@ -264,8 +285,23 @@ class RecentActivityCard(Card):
         view_all.clicked.connect(self.viewAllClicked)
         header.actions.addWidget(view_all)
         layout.addWidget(header)
+        self.rows_host = QWidget()
+        self.rows_layout = QVBoxLayout(self.rows_host)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(2)
+        layout.addWidget(self.rows_host)
+        layout.addStretch(1)
+        self.set_activities(load_dashboard_data().activities if activities is None else activities)
 
-        for icon_name, text, timestamp in ACTIVITIES:
+    def set_activities(self, activities) -> None:
+        """v1.46.2: newest saved events (creators added, downloads, uploads, syncs); 'No activity yet' when none."""
+        _clear(self.rows_layout)
+        layout = self.rows_layout
+        if not activities:
+            empty = QLabel("No activity yet")
+            empty.setObjectName("DashboardEmptyText")
+            layout.addWidget(empty)
+        for icon_name, text, timestamp in activities:
             row = QHBoxLayout()
             row.setSpacing(10)
             tile = IconTile(icon_name, 22, 14)
@@ -278,7 +314,16 @@ class RecentActivityCard(Card):
             time.setObjectName("ActivityTime")
             row.addWidget(time)
             layout.addLayout(row)
-        layout.addStretch(1)
+
+
+def _clear(layout) -> None:
+    """Delete every widget / nested layout of ``layout`` (v1.46.2: Dashboard cards redraw their rows on refresh)."""
+    while layout.count():
+        entry = layout.takeAt(0)
+        if entry.widget() is not None:
+            entry.widget().deleteLater()
+        elif entry.layout() is not None:
+            _clear(entry.layout())
 
 
 class _HeadingBlock(QWidget):
@@ -299,6 +344,8 @@ class DashboardPage(QWidget):
         super().__init__(parent)
         self.setObjectName("DashboardPage")
         self.setMinimumWidth(0)
+        # v1.46.2 real data only: every value comes from the database (sample values only with CMP_DEMO_DATA=1)
+        self.data = load_dashboard_data()
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(20, 6, 20, 6)
@@ -318,14 +365,16 @@ class DashboardPage(QWidget):
         self.title_label = title
         ui_scale.set_no_scale(title, "size")  # its minimum height is measured from the live (scaled) font
         title_row.addWidget(title)
-        title_row.addWidget(Pill(DEMO["label"], "#F1FFD5", "#526E2B"), alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.demo_pill = Pill("Demo data", "#F1FFD5", "#526E2B")
+        self.demo_pill.setVisible(self.data.demo)   # v1.46.2: the "Demo data" tag only in demo mode
+        title_row.addWidget(self.demo_pill, alignment=Qt.AlignmentFlag.AlignVCenter)
         title_row.addStretch()
         heading_layout.addLayout(title_row)
         subtitle = QLabel("Here's your complete overview of creators, videos and assets.")
         subtitle.setObjectName("PageSubtitle")
         subtitle.setWordWrap(True)
         heading_layout.addWidget(subtitle)
-        self.date_button = DateRangeButton()
+        self.date_button = DateRangeButton(self.data)
         self._header_columns = 0
         outer.addLayout(self.header_layout)
 
@@ -333,7 +382,7 @@ class DashboardPage(QWidget):
         self.statistics_layout.setContentsMargins(0, 0, 0, 0)
         self.statistics_layout.setHorizontalSpacing(ui_scale.DESIGN_TOKENS["space"])  # v1.30.0: 1rem gaps
         self.statistics_layout.setVerticalSpacing(10)
-        self.stat_cards = [StatCard(data) for data in STATISTICS]
+        self.stat_cards = [StatCard(data) for data in self.data.statistics]
         self._statistics_columns = 0
         outer.addLayout(self.statistics_layout)
 
@@ -348,14 +397,14 @@ class DashboardPage(QWidget):
         self.charts_layout.setContentsMargins(0, 0, 0, 0)
         self.charts_layout.setHorizontalSpacing(10)
         self.charts_layout.setVerticalSpacing(10)
-        self.platform_card = PlatformDistributionCard()
-        self.activity_chart_card = VideoActivityCard()
+        self.platform_card = PlatformDistributionCard(self.data.platforms)
+        self.activity_chart_card = VideoActivityCard(self.data.video_activity)
         self._chart_columns = 0
 
-        self.recent_creators = RecentCreatorsCard()
+        self.recent_creators = RecentCreatorsCard(self.data.recent_creators)
         self.recent_creators.viewAllClicked.connect(lambda: self.navigateRequested.emit("creators"))
         self.recent_creators.addCreatorClicked.connect(lambda: self.navigateRequested.emit("creators"))
-        self.recent_videos = RecentVideosCard()
+        self.recent_videos = RecentVideosCard(self.data.recent_videos)
         self.recent_videos.viewAllClicked.connect(lambda: self.navigateRequested.emit("videos"))
         # v1.39.3: Recent Videos | Top Performing Creators in one row (2 : 1 like the old three-card bottom row)
         self.videos_row = QWidget()
@@ -371,16 +420,45 @@ class DashboardPage(QWidget):
         self.insights_layout.setContentsMargins(0, 0, 0, 0)
         self.insights_layout.setHorizontalSpacing(10)
         self.insights_layout.setVerticalSpacing(10)
-        self.top_creators = TopCreatorsCard()
+        self.top_creators = TopCreatorsCard(self.data.top_creators)
         self.top_creators.viewAllClicked.connect(lambda: self.navigateRequested.emit("creators"))
-        self.tasks = TasksCard()
+        self.tasks = TasksCard(self.data.tasks)
         self.tasks.navigateRequested.connect(self.navigateRequested)
-        self.activity = RecentActivityCard()
+        self.activity = RecentActivityCard(self.data.activities)
         self.activity.viewAllClicked.connect(lambda: self.navigateRequested.emit("reports"))
         self._mode = ""
         self._insights_columns = 0
         outer.addStretch(1)  # v1.34.0: spare height (tall windows) goes below the last row, gaps stay even
         self._apply_layout(1400)
+
+    def refresh_data(self) -> None:
+        """v1.46.2: re-read the database (real data mode; called each time the Dashboard is shown). Read-only."""
+        if demo_data_enabled():
+            return
+        self.data = load_dashboard_data()
+        self.demo_pill.setVisible(self.data.demo)
+        self.date_button.set_data(self.data)
+        for card in self.stat_cards:
+            self.statistics_layout.removeWidget(card)
+            card.hide()
+            card.deleteLater()
+        self.stat_cards = [StatCard(data) for data in self.data.statistics]
+        self._statistics_columns, columns = 0, self._statistics_columns or 6
+        self._set_statistics_columns(columns)
+        self.platform_card.set_items(self.data.platforms)
+        self.activity_chart_card.chart.set_items(self.data.video_activity)
+        self.recent_creators.set_creators(self.data.recent_creators)
+        self.recent_videos.set_videos(self.data.recent_videos)
+        self.top_creators.set_creators(self.data.top_creators)
+        self.tasks.set_tasks(self.data.tasks)
+        self.activity.set_activities(self.data.activities)
+        self._apply_layout(self.width() or 1400)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if getattr(self, "_shown_once", False):
+            self.refresh_data()   # the first show already has fresh data from __init__
+        self._shown_once = True
 
     def _set_header_columns(self, columns: int) -> None:
         if columns == self._header_columns:

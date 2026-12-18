@@ -4,6 +4,10 @@ Name search, @handle search (with and without "@"), same-name creators picked by
 (Up / Down / Enter / Esc) and assignment of the unmatched rows. Fixture data is built here (temp CMP_DATA_DIR)."""
 
 import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
+import os
 import sys
 import tempfile
 import unittest

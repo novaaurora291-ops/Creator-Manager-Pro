@@ -5,6 +5,10 @@ editable mapping, Profile + Platform creator match, duplicates and the redesigne
 All data is a small sanitized fixture built here (no real export is committed)."""
 
 import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
+import os
 import sys
 import tempfile
 import unittest

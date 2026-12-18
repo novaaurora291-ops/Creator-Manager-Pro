@@ -11,6 +11,10 @@ Root causes fixed in app/widgets/profile_browser.py:
 Fake view only (offscreen, no WebView2), temp CMP_DATA_DIR, fake cookie values.
 """
 
+import os
+
+os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data
+
 import json
 import os
 import sys

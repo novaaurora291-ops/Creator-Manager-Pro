@@ -28,6 +28,8 @@ QLabel#SectionTitle { font-size: 17px; font-weight: 700; }
 QLabel#StatLabel { color: #363632; font-size: 12px; }
 QLabel#StatValue { font-size: 23px; font-weight: 700; }
 QLabel#MutedText { color: #77776F; }
+/* v1.46.2 real data only: Dashboard empty states (no creators / videos / activity yet) */
+QLabel#DashboardEmptyText { color: #77776F; font-size: 12px; padding: 8px 0; }
 QLabel#SmallText { font-size: 12px; }
 QLabel#TrendLabel { color: #4C8520; font-size: 12px; font-weight: 600; }
 QLabel#TableHeading { color: #696960; font-size: 12px; font-weight: 600; }

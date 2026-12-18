@@ -35,16 +35,17 @@ from app.data.niche_taxonomy import (
     sub_niche_matches,
 )
 from app.data.sample_data import AUDIO_TYPES
-from app.data.sample_data import CREATOR_RECORDS
+from app.data.demo_mode import demo_data_enabled
+from app.data.sample_data import demo_creator_records
 from app.data.video_data import (
     DOWNLOAD_STATUSES,
     SAVED_VIDEO_CREATORS,
     SAVED_VIDEO_OFFSET,
     UPLOAD_STATUSES,
-    VIDEO_CREATORS,
-    VIDEO_RECORDS,
     Video,
     creator_for,
+    demo_video_creators,
+    demo_video_records,
 )
 from app.pages.creator_dialog import CreatorComboBox
 from app.pages.video_dialog import VideoDialog
@@ -133,7 +134,7 @@ class VideosPage(QWidget):
             library_store().reset_stale_downloads()
         except Exception:  # noqa: BLE001
             pass
-        self.videos = [replace(video) for video in VIDEO_RECORDS]
+        self.videos = [replace(video) for video in demo_video_records()]   # v1.46.2: [] unless CMP_DEMO_DATA=1
         self.videos.extend(self._load_saved_videos())
         self.filters = {key: "All" for key in ("creator", "niche", "sub_niche", "audio", "download", "upload")}
         self.selected_creators: set[str] = set()   # v1.23.0 multi-select creator filter ("@name"s, OR); empty = all
@@ -917,7 +918,7 @@ class VideosPage(QWidget):
         for creator in self._saved_creators():
             if handle_key(creator.username) == key:
                 return creator
-        for name, creator in VIDEO_CREATORS.items():
+        for name, creator in demo_video_creators().items():
             if handle_key(name) == key:
                 return creator
         return None
@@ -1369,6 +1370,9 @@ class VideosPage(QWidget):
     def _show_page_records(self) -> None:
         """v1.32.0: only the visible view builds its widgets; the other one is rebuilt when the user switches."""
         start = getattr(self, "_page_start", 0)
+        # v1.46.2 real data only: an empty library says so instead of blaming the search / filters
+        self.grid.empty_label.setText("No videos yet. Add videos with + Add Video or import them in Excel Sync."
+                                      if not self.videos else "No videos match the current search and filters.")
         if self.view_mode == "grid":
             self.grid.set_videos(self.page_records)
             self._decorate_cards()
@@ -2075,13 +2079,22 @@ class VideosPage(QWidget):
         if video is not None and video.source == "online":   # v1.46.0 "Open on platform"
             QDesktopServices.openUrl(QUrl(video.url))
             return
-        if video:
-            QMessageBox.information(self, "Demo Source URL", f"{video.url}\n\nNo external page was opened in this GUI-only demo.")
+        if video is None:
+            return
+        url = (video.url or "").strip()
+        # v1.46.2 real data only: a saved video's link opens on its platform (the demo popup is for demo mode only)
+        if not demo_data_enabled() and video.saved_id is not None and url.lower().startswith(("http://", "https://")):
+            QDesktopServices.openUrl(QUrl(url))
+            return
+        if not demo_data_enabled():
+            QMessageBox.information(self, "Source URL", "This video has no web link saved.")
+            return
+        QMessageBox.information(self, "Demo Source URL", f"{video.url}\n\nNo external page was opened in this GUI-only demo.")
 
     def _dialog_creators(self) -> list:
         saved = [replace(c, username=display_username(c.username)) for c in self._saved_creators()]
         names = {c.username for c in saved}
-        return saved + [c for c in CREATOR_RECORDS if c.username not in names]
+        return saved + [c for c in demo_creator_records() if c.username not in names]
 
     def open_edit_dialog(self, identifier: int) -> None:
         video = self._video(identifier)
