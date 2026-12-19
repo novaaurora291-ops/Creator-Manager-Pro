@@ -406,7 +406,7 @@ class ReelsGridTests(unittest.TestCase):
         self.assertIn(STATUS_COLORS["Pending"][1], card.upload_pill.styleSheet())
         layout = card.footer.layout()
         order = [layout.itemAt(i).widget() for i in range(layout.count()) if layout.itemAt(i).widget()]
-        self.assertEqual(order, [card.download_pill, card.upload_pill, card.buttons["play"], card.buttons["download"],
+        self.assertEqual(order, [card.download_pill, card.upload_pill, card.buttons["download"],   # v1.53.0: no Play
                                  card.buttons["favorite"], card.buttons["more"]])
         played, downloaded, favorited = [], [], []
         page.table.playRequested.connect(played.append)
@@ -414,7 +414,8 @@ class ReelsGridTests(unittest.TestCase):
         page.table.favoriteRequested.connect(favorited.append)
         resolver = mock.Mock(return_value=StreamInfo(False, error="test: no stream"))
         with mock.patch("app.widgets.reels_grid.ReelInlinePlayer.resolver", resolver):
-            card.buttons["play"].click()       # v1.33.0: plays inside the card, Details stays closed
+            card.thumb.playClicked.emit()      # v1.33.0: plays inside the card, Details stays closed (v1.53.0: the
+            #                                  footer Play is gone - the big Play circle is the one play control)
             _app().processEvents()
         self.assertEqual(played, [])
         self.assertTrue(card.thumb.inline)

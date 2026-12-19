@@ -9,7 +9,7 @@ landscape crop. Creator photos load on first paint and are cached per size (HiDP
 Card anatomy (owner's mockup): 9:16 thumbnail with a centred translucent Play circle, a top-left 28 x 28 frosted tab
 (radii 12 / 0 / 10 / 0) with the source platform's brand logo, a white Reels icon top-right and a bottom gradient
 overlay (Views + Likes, 20 px creator photo + @handle, "Niche · Reel Type"); a white footer with the Download / Upload
-status pills and Play, Download, Favorite, 3-dots - wired by the page to the same handlers as the table.
+status pills and Download, Favorite, 3-dots (v1.53.0: no footer Play) - wired by the page to the same handlers as the table.
 
 v1.33.0 Grid inline playback: in Grid View a card click never opens the Video Details panel (that panel is List View
 only). The video plays inside that same 9:16 card (``ReelInlinePlayer``: one shared QMediaPlayer + QVideoSink for the
@@ -1176,20 +1176,23 @@ class StatusPill(QLabel):
 
 
 class ReelCard(QFrame):
-    """One video card: 9:16 thumbnail + white footer (status pills, Play, Download, Favorite, 3-dots)."""
+    """One video card: 9:16 thumbnail + white footer (status pills, Download, Favorite, 3-dots).
+
+    v1.53.0 (owner): the footer Play icon next to Download is removed - the thumbnail / big Play circle plays the
+    video inside the card (unchanged), so no behaviour depended on the footer button alone."""
 
     playRequested = Signal(int)
     openRequested = Signal(int)
     downloadRequested = Signal(int)
     favoriteRequested = Signal(int)
     menuRequested = Signal(int, QWidget)
-    inlineRequested = Signal(object)     # v1.33.0: thumbnail / Play circle / footer Play -> play inside this card
+    inlineRequested = Signal(object)     # v1.33.0: thumbnail / Play circle -> play inside this card
     retryRequested = Signal(int)         # v1.36.0: failed clipboard import -> fetch again
     dragRequested = Signal(int)          # v1.44.0: drag a downloaded video file out of CMP
     selectToggled = Signal(int)          # v1.44.0: Ctrl+click selects the card (shared with the table's ticks)
     cancelRequested = Signal(int)        # v1.48.0: ring of a queued / downloading card -> "Cancel download"
 
-    ACTIONS = ("play", "download", "favorite", "more")
+    ACTIONS = ("download", "favorite", "more")      # v1.53.0: "play" removed (owner)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -1214,7 +1217,7 @@ class ReelCard(QFrame):
         layout.addWidget(self.upload_pill)
         layout.addStretch()
         self.buttons: dict[str, QToolButton] = {}
-        tips = {"play": "Play video in this card", "download": "Download video",
+        tips = {"download": "Download video",
                 "favorite": "Add to Favorites", "more": "More video actions"}
         for name in self.ACTIONS:
             button = QToolButton()
@@ -1229,9 +1232,6 @@ class ReelCard(QFrame):
             layout.addWidget(button)
             self.buttons[name] = button
         self._set_action_icons(False)
-        # v1.48.1: the footer Play starts playback in this card on the press itself (one click, like the big Play
-        # circle); it never waits for a release that a re-layout / tooltip could swallow
-        self.buttons["play"].pressed.connect(self._footer_play)
         self.buttons["download"].clicked.connect(lambda: self._emit(self.downloadRequested))
         self.buttons["favorite"].clicked.connect(lambda: self._emit(self.favoriteRequested))
         self.buttons["more"].clicked.connect(self._more)
@@ -1282,7 +1282,6 @@ class ReelCard(QFrame):
 
     def _set_action_icons(self, muted: bool) -> None:
         color = ACTION_MUTED if muted else "#1A1A17"   # v1.36.0: greyed actions on a fetching / failed card
-        self.buttons["play"].setIcon(_qicon(reel_icon("play", color, 19, 1.9)))
         self.buttons["download"].setIcon(_qicon(reel_icon("download", color, 19, 1.9)))
         self.buttons["more"].setIcon(_qicon(reel_icon("more", color, 19, 2.0)))
         self._muted_icons = muted
@@ -1294,11 +1293,6 @@ class ReelCard(QFrame):
     def _inline(self) -> None:
         if self.video is not None and not self.pending:
             self.inlineRequested.emit(self)
-
-    def _footer_play(self) -> None:
-        """v1.48.1 footer Play: same as the big Play circle - starts this card (or plays / pauses it when it is the
-        card already playing)."""
-        self._inline()
 
     def _more(self) -> None:
         if self.video is not None:

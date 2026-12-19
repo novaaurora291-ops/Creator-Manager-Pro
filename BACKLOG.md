@@ -8,8 +8,14 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 
 - [x] [P1] [videos] v1.52.0 Scrape filter popover + Settings "Video Selection & Filters": Top videos / Max videos /
       Min views / Min likes are spin boxes (arrows + typing, "∞" = no limit, wheel only with focus) (CHANGELOG 1.52.0).
-- [ ] [P1] [videos] v1.53.0 (owner, in progress): remove the grid card footer Play icon; profile scrape shows only
-      ~9-10 videos (fix the real cause per platform); scraping / downloading like Clipro for every platform.
+- [x] [P1] [videos] v1.53.0 grid card footer Play icon removed; profile scrape "only 9-10 videos" fixed (Instagram /
+      Facebook reels tab scrolled like Clipro with the saved session, URL formats per platform) (CHANGELOG 1.53.0).
+- [ ] [P1] [videos] Owner check: save fresh Instagram + Facebook cookies, then scrape an Instagram creator (Top 30 =
+      30 reels) and a Facebook page on the real screen (dev PC sessions expired - logged-in scroll tested with fakes).
+- [ ] [P1] [download] Download parity with Clipro still open (owner 2026-12-19 item 3): aria2c > 20 MB, Facebook
+      no-formats retry, H.264 for Facebook, URL grouping, URL-history dedupe.
+- [ ] [P2] [videos] Instagram / Facebook scroll: Clipro's per-reel caption pool / reel-page probe not ported (counts
+      come from the scroll payload, then the stats pass); show `OnlineResult.note` (expired session) in the strip.
 - [ ] [P1] [captions] v1.54.0 (owner, queued): Local AI like Clipro (detection, import a Clipro local_ai_models
       folder, inference, model download); real GPU test on the owner's RTX 4060 PC later.
 - [x] [P1] [assets] v1.50.0 Performance "Details ›" opens as a full page inside My Assets (`← Back` + breadcrumb

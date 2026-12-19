@@ -5,21 +5,74 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-19 · **Version:** 1.52.0 · **Branch:** `main`
+**Last updated:** 2026-12-19 · **Version:** 1.53.0 · **Branch:** `main`
 
-## NEXT TASK - owner queue (2026-12-19 PKT): v1.53.0 then v1.54.0 (in progress / queued)
+## NEXT TASK - owner queue (2026-12-19 PKT): v1.54.0 Local AI like Clipro (approved, not started)
 
-v1.52.0 (Scrape filter number fields = spin boxes) is BUILT and pushed. The owner queued, in this order:
-1. **v1.53.0** (approved, in progress): (a) remove the footer Play icon on Video Manager grid cards (keep Download;
-   the thumbnail / big Play circle still plays inside the card); (b) BUG: a profile scrape shows only ~9-10 videos -
-   find the real cause per platform and fix it; (c) scraping / downloading for every platform must work like Clipro
-   (read-only reference `E:\ToolProjects\Downloading Tester - Creator Manager Pro\clipro` @ ec6107c): profile vs
-   reels / shorts tab URL handling per platform, yt-dlp options, cookies, pagination - copied into CMP's own modules
-   (no import from Clipro, no secrets / licence code).
-2. **v1.54.0** (approved, queued): Local AI captions like Clipro (detection, model folder incl. importing an existing
-   Clipro `local_ai_models` folder into a CMP-owned folder, inference / caption pipeline, model download copied from
-   Clipro). Do NOT download the 5.8 GB model on the dev PC; unit tests with fakes; the real GPU run waits for access
-   to the owner's RTX 4060 PC.
+v1.53.0 (grid card footer Play removed, Instagram / Facebook profile scroll like Clipro, URL formats) is BUILT and
+pushed. Next, approved by the owner (2026-12-19):
+1. **v1.54.0 Local AI captions exactly like Clipro**: detection, model folder handling incl. importing / copying an
+   existing Clipro `local_ai_models` folder into a CMP-owned folder (NOT inside the repo, never committed), the
+   inference / caption pipeline, and the model download copied from Clipro. Do NOT download the 5.8 GB model on the
+   dev PC; unit tests with fakes. Source (read-only): `D:\clipro_v1.3_final` - `core/local_ai.py` (20 KB) +
+   `core/local_caption.py` (18 KB) are what v1.49.0 ported; the newer, bigger copies with the download / CUDA engine
+   / menu are in `D:\clipro_v1.3_final\build\pyarmor_src\core\local_ai.py` (127 KB),
+   `...\core\local_caption.py` (105 KB), `...\ui\local_ai_menu.py` (177 KB), `...\workers\local_ai_worker.py`
+   (29 KB). The E: Clipro clone (ec6107c) has NO Local AI code. Real GPU end-to-end waits for access to the owner's
+   RTX 4060 PC (model already downloaded there for Clipro).
+2. Still open from the owner's v1.53 ask (item 3, not built): DOWNLOAD parity with Clipro per platform (aria2c for
+   files > 20 MB, Facebook no-formats retry, H.264 re-encode for Facebook, URL grouping, URL-history dedupe) - plan
+   `C:\Users\Public\cmp_clipro_port_plan.md`, Clipro `modules/*.get_ydl_opts`, `workers/download_worker.py`.
+3. Owner check needed: fresh Instagram + Facebook cookies in Settings > Platform Accounts, then an Online mix scrape
+   of an Instagram creator (Top 30 must show 30 reels) and a Facebook page. The dev PC's only sessions (Clipro's,
+   Dec 4) are expired, so the logged-in scroll was verified with fake pages only.
+
+## LAST CHANGE - v1.53.0 Profile scrape gets every video (Instagram / Facebook scroll like Clipro), no footer Play (2026-12-19 PKT)
+- Owner (2026-12-19): (1) remove the Play icon next to Download on Video Manager grid cards; (2) BUG "a profile
+  scrape shows only ~9-10 videos"; (3) scraping like Clipro for every platform, incl. profile vs reels / shorts tab URL
+  formats (owner hint).
+- (1) `app/widgets/reels_grid.py` `ReelCard`: `ACTIONS` = download, favorite, more (the footer Play button, its icon
+  and `_footer_play` are gone). The thumbnail / big Play circle still plays inside the card (`thumb.playClicked` /
+  `clicked` -> `_inline`), so nothing depended on the footer button alone. Tests updated: test_v132 (footer order,
+  play via the Play circle), test_v133 (`test_play_circle_plays_inline_and_footer_has_no_play`), test_v159
+  (`test_footer_play_removed_play_circle_still_plays`, volume test plays via the Play circle).
+- (2) Root cause (reproduced 2026-12-19 with `online_videos.scrape_creator`, temp data dir): YouTube @NASA and TikTok
+  @nasa were complete (Top 30 = 30, All max 60 = 60). Instagram: `instagram_profile.fetch_with_session` keeps only
+  the FIRST timeline GraphQL response (12 posts; the videos among them = the 9-10 cards) and the public route returns
+  the same 12 - nothing scrolls. Facebook: `list_facebook` parses only the first screen of /videos/ (NASA: 21, also
+  21 logged-out in a real browser: the rest needs a login).
+- (3) New `app/services/profile_scrape.py` (Qt-free, Clipro @ ec6107c ported, no import from Clipro): `clean_url`
+  (core/url_normalize), `profile_tab_url(platform, url)` (Instagram `/<user>/reels/` from any profile / tab form,
+  Facebook `/<page>/reels/` with /videos|/reels|/posts|/about stripped, m./mbasic. -> www., `profile.php?id=N` ->
+  `&sk=reels_tab`; TikTok `@user` without video / query; YouTube channel base), `is_single_video_url`, Instagram
+  payload walk (`ig_walk`: shortcode -> views / likes / caption / is_video / thumbnail from graphql + /api/v1/ +
+  embedded JSON), `FacebookEdgeStore` (aggregated_fb_shorts edges, for(;;) bodies, raw fallback), DOM link scans,
+  `scroll_collect` (Clipro loop: wheel 3000 + scrollBy 1500, stop at the cap or after 8 rounds without new items AND
+  4 without page growth, cancel, progress), `verify_session` (home page first, login form / no logged-in nav =
+  expired), `has_session` (Instagram `sessionid`, Facebook `c_user` + `xs`), `open_browser` (installed Edge / Chrome
+  via browser_runtime, headless, cookies in memory only), `run_instagram` / `run_facebook` (testable on a page
+  object), `scrape_instagram` / `scrape_facebook`. Not ported: Clipro's per-reel caption pool / reel-page probe (the
+  v1.51 stats pass fills missing counts).
+- `app/services/online_videos.py`: `browser_scrape_enabled()` (off when CMP_OFFLINE_MEDIA=1, i.e. unit tests),
+  `scroll_profile(platform, url, limit, cookies, cancel, progress)` -> OnlineVideos (kind "reel", Instagram photos
+  dropped); `scrape_creator` uses it for Instagram / Facebook when a session is saved (cap = scan cap, max 500;
+  `complete` from the scroll), else / on failure the old first-page routes; the reason is kept in the new
+  `OnlineResult.note` (not cached) and logged on `cmp.online` (never cookies). TikTok scrapes
+  `profile_tab_url("tiktok", url)`.
+- Video Selection & Filters wiring re-checked: `filter_for_asset` -> default filter (Top N / Max videos / Min views /
+  Min likes / Sort) and Resolution -> `downloader.build_ydl_opts` `format_sort res:N` (test added).
+- Tests: new `tests/test_v165_profile_scrape.py` (18: URL formats, clean_url, single-video patterns, IG walk, FB edge
+  store + ids, IG scroll past 12 / whole feed / login + limit pages / cancel + progress, FB scroll + edges, session
+  pre-flight + verify, scrape_creator session route Top 30 = 30 sorted, All cap 500 + complete, blocked -> fallback +
+  note, tests / no session -> old route, TikTok URL cleaned, Settings -> scrape + download wiring, footer without Play).
+- Real checks on the dev PC 2026-12-19 (temp data dirs, deleted): Settings card saved -> real scrape: YouTube @NASA
+  Top 30 most views = 30 sorted; All >=100K max 40 = 40 (56 listed); TikTok @nasa 30 / 40, same checks. Instagram /
+  Facebook through the new route with the only sessions on this PC (Clipro's, Dec 4, read in memory, never printed):
+  both EXPIRED -> `verify_session` caught it, Facebook fell back to 21 (first screen), Instagram reported the expired
+  session. Logged-in scrolling itself was verified only with fake pages.
+- PC test run 2026-12-19 (every module separately, offscreen, test_v130 / test_v131 skipped, temp runner deleted):
+  65 modules, 840 tests, 838 pass, 2 fail = the known pre-existing test_v124 (reel fallback) + test_youtube_sync
+  ("YouTube RSS" label). Re-checked by the next agent before the commit: YouTube @NASA (channel URL) Top 30 = 30.
 
 ## LAST CHANGE - v1.52.0 Scrape filter number fields are spin boxes (arrows + typing) (2026-12-19 PKT)
 - Owner request (Urdu voice note + screenshot, 2026-12-19): the "Scrape filter" popover number fields must have up /

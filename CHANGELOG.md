@@ -5,6 +5,19 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.53.0] - 2026-12-19 - Profile scrapes read the whole profile; no Play icon in the card footer
+### Fixed
+- **Online mix showed only ~9-10 videos of an Instagram creator.** CMP read only the first 12 posts of the profile
+  (the videos among them). Now, with your Instagram cookies saved in Settings > Platform Accounts, CMP opens the
+  creator's Reels tab in the background browser and scrolls it like Clipro does until Top N (or Max videos / the
+  whole profile for "All") is reached. Facebook pages work the same way with saved Facebook cookies (their Reels tab);
+  without cookies Facebook still shows the first screen only.
+- When the saved Instagram / Facebook session has expired, CMP says so instead of quietly showing a short list.
+- TikTok profile links that point at one video or carry extra "?lang=…" parts are cleaned to the profile first.
+### Changed
+- **Video Manager grid cards: the Play icon next to Download is removed.** Click the thumbnail or the big Play
+  circle to play a video inside its card, as before.
+
 ## [1.52.0] - 2026-12-19 - Scrape filter number boxes get arrows
 ### Changed
 - **Scrape filter popover (Video Manager "Scrape: …") and Settings > Download "Video Selection & Filters":** Top

@@ -93,6 +93,7 @@ class OnlineResult:
     stopped: bool = False          # Stop pressed: what was found is kept
     full: bool = False             # a "Full scrape" run
     source: str = "network"        # network | stored (served from online_scrape.db, no new scrape)
+    note: str = ""                 # v1.53.0: why the browser scroll was skipped (e.g. "session expired"), not cached
 
     @property
     def ok(self) -> bool:
@@ -422,6 +423,47 @@ def parse_facebook_videos(html: str, page_url: str, limit: int = ONLINE_LIMIT) -
             if len(videos) >= limit:
                 break
     return videos
+
+
+def browser_scrape_enabled() -> bool:
+    """v1.53.0: the Clipro browser scroll (Instagram / Facebook) runs in the real app; unit tests (CMP_OFFLINE_MEDIA=1)
+    never open a browser."""
+    import os
+
+    return os.environ.get("CMP_OFFLINE_MEDIA") != "1"
+
+
+def _scrolled_videos(platform: str, items: list[dict]) -> list[OnlineVideo]:
+    videos = []
+    for item in items:
+        if platform == "instagram" and item.get("is_video") is False:
+            continue                                     # a photo post (only on a profile grid, not the reels tab)
+        videos.append(OnlineVideo(platform, str(item["id"]), item["url"], " ".join(str(item.get("caption") or "").split())[:300],
+                                  item.get("thumbnail") or "", _count(item.get("views")), _count(item.get("likes")),
+                                  kind="reel"))
+    return videos
+
+
+def scroll_profile(platform: str, profile_url: str, limit: int, cookies=None, cancel=None, progress=None
+                   ) -> tuple[list[OnlineVideo] | None, bool, str]:
+    """v1.53.0 Clipro route: scroll the creator's reels tab in the browser with the saved session
+    (``profile_scrape``). Returns (videos or None when the route is not available, complete, note)."""
+    from app.services import platform_sessions, profile_scrape
+
+    if not browser_scrape_enabled():
+        return None, False, ""
+    jar = platform_sessions.load_cookies(platform) if cookies is None else cookies
+    if not profile_scrape.has_session(platform, jar):
+        return None, False, ""
+    scrape = profile_scrape.scrape_instagram if platform == "instagram" else profile_scrape.scrape_facebook
+    try:
+        items, complete = scrape(profile_url, max(1, int(limit)), jar, cancel, progress)
+    except profile_scrape.ScrapeBlocked as exc:
+        return None, False, str(exc)
+    except Exception as exc:  # noqa: BLE001 - the old route still answers
+        return None, False, friendly_error(str(exc))
+    videos = _scrolled_videos(platform, items)
+    return (videos, complete, "") if videos else (None, False, "")
 
 
 def list_facebook(profile_url: str, limit: int = ONLINE_LIMIT, fetch=None, cookies=None) -> tuple[list[OnlineVideo], str]:
@@ -878,14 +920,34 @@ def scrape_creator(target: OnlineTarget, flt=None, *, full: bool = False, force:
         if target.platform == "youtube":
             listed, error = scrape_youtube(target.url, target.handle, scan, stats, progress, cancel, ydl_class)
         elif target.platform == "tiktok":
-            listed, error = scrape_tiktok(target.url, target.handle, scan, stats, progress, cancel, ydl_class,
-                                          sleep=sleep)
+            from app.services.profile_scrape import profile_tab_url   # v1.53.0: profile URL, no video / query
+
+            listed, error = scrape_tiktok(profile_tab_url("tiktok", target.url), target.handle, scan, stats, progress,
+                                          cancel, ydl_class, sleep=sleep)
         elif target.platform in ("facebook", "instagram"):
             limit = min(scan.scan_cap(), 500)
-            if target.platform == "facebook":
+            # v1.53.0 (owner bug "only 9-10 videos"): the old routes read only the first page (Instagram's first 12
+            # posts, Facebook's first screen). With a saved session the reels tab is scrolled like Clipro does.
+            report = None
+            if progress is not None:
+                report = lambda n: progress(n, 0, n, 0 if limit >= 500 else limit)  # noqa: E731
+            listed, scrolled_complete, note = scroll_profile(target.platform, target.url, limit, cancel=cancel,
+                                                             progress=report)
+            if listed is not None:
+                error = ""
+                stats.complete = scrolled_complete
+            elif target.platform == "facebook":
                 listed, error = list_facebook(target.url, limit)
             else:
                 listed, error = list_instagram(target.handle, limit)
+            if note:
+                result.note = note
+                import logging
+
+                logging.getLogger("cmp.online").warning("%s scroll skipped for %s: %s", target.platform,
+                                                        target.handle, note)
+                if not listed:
+                    error = note
             stats.found = len(listed)
             stats.matched = sum(1 for video in listed if scan.passes(video.views, video.likes))
         else:

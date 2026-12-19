@@ -318,7 +318,7 @@ class GridPlayerTests(_VideoPageCase):
 
         page = self.page()
         first = self.card(page, "alpha")
-        first.buttons["play"].click()
+        first.thumb.playClicked.emit()
         _pump()
         player = page.grid.inline_player
         bar = first.thumb.mini_bar
@@ -347,31 +347,21 @@ class GridPlayerTests(_VideoPageCase):
         bar.mute_button.click()
         popup.slider.setValue(62)
         second = self.card(page, "bravo")                                    # remembered for the session
-        second.buttons["play"].click()
+        second.thumb.playClicked.emit()
         _pump()
         self.assertEqual(second.thumb.mini_bar.volume_popup.slider.value(), 62)
         self.assertTrue(popup.isHidden())                                    # the first card's popup closed
         self.assertEqual(reels_grid._session_volume["value"], 62)
 
-    def test_footer_play_starts_on_a_single_press(self):
+    def test_footer_play_removed_play_circle_still_plays(self):
+        """v1.53.0 (owner): the footer Play icon next to Download is gone; the big Play circle plays in the card."""
         page = self.page()
         card = self.card(page, "charlie")
-        QTest.mousePress(card.buttons["play"], Qt.MouseButton.LeftButton)
+        self.assertEqual(tuple(card.buttons), ("download", "favorite", "more"))
+        card.thumb.playClicked.emit()
         _pump()
         self.assertTrue(card.thumb.inline)
         self.assertEqual(page.grid.inline_player.identifier, card.video.identifier)
-        QTest.mouseRelease(card.buttons["play"], Qt.MouseButton.LeftButton)
-        _pump()
-        self.assertEqual(page.grid.inline_player.identifier, card.video.identifier)   # the release does nothing more
-        point = card.buttons["play"].mapTo(page.window(), card.buttons["play"].rect().center())
-        page.grid.inline_player.stop()
-        page.grid.ensureWidgetVisible(card.buttons["play"], 40, 60)
-        _pump()
-        point = card.buttons["play"].mapTo(page.window(), card.buttons["play"].rect().center())
-        QTest.mouseClick(page.window().windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                         point)
-        _pump()
-        self.assertTrue(card.thumb.inline)
 
     def test_default_page_size_100_and_sizes_up_to_500(self):
         from app.pages.videos import VIDEO_DEFAULT_PAGE_SIZE, VIDEO_PAGE_SIZES

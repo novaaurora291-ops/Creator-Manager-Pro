@@ -160,14 +160,15 @@ class GridInlinePlaybackTests(unittest.TestCase):
         self.assertEqual(page.grid.inline_player.identifier, card.video.identifier)
         self.resolver.assert_called_once()
 
-    def test_play_circle_and_footer_play_also_play_inline(self):
+    def test_play_circle_plays_inline_and_footer_has_no_play(self):
         page = self.page()
         card = self.card(page, "zqb133")
         self.click(card, card.thumb.play_rect().center().toPoint())
         self.assertTrue(card.thumb.inline)
         page.grid.inline_player.stop()
         self.assertFalse(card.thumb.inline)
-        card.buttons["play"].click()
+        self.assertNotIn("play", card.buttons)      # v1.53.0 (owner): the footer Play icon is removed
+        card.thumb.playClicked.emit()
         _app().processEvents()
         self.assertTrue(card.thumb.inline)
         self.assertTrue(page.details_scroll.isHidden())

@@ -552,6 +552,13 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
   (`process=False`), `_youtube_walk`, `tiktok_video_counts`; `fetch_creator` = v1.46 API. v1.51.0:
   `video_counts(platform, url, ydl_class, cookies, cancel)` / `fetch_video_stats(video)` = one video's views / likes /
   comments (extract_flat off, `process=False`, ignore-no-formats), `OnlineVideo.comments / stats_at / needs_stats`.
+  v1.53.0: `scroll_profile` (Instagram / Facebook with a saved session -> `profile_scrape`), `browser_scrape_enabled`
+  (off with CMP_OFFLINE_MEDIA=1), `OnlineResult.note` (why the scroll was skipped, not cached).
+- `app/services/profile_scrape.py` (v1.53.0, Qt-free, Clipro port): `clean_url`, `profile_tab_url(platform, url)`
+  (IG `/<user>/reels/`, FB `/<page>/reels/` or `profile.php?id=N&sk=reels_tab`, TikTok `@user`, YouTube base),
+  `is_single_video_url`, `ig_walk`, `FacebookEdgeStore`, `scroll_collect`, `verify_session`, `has_session`,
+  `open_browser` (installed Edge / Chrome, cookies in memory), `run_instagram` / `run_facebook` (page object, testable
+  with fakes), `scrape_instagram` / `scrape_facebook`, `ScrapeBlocked(kind)`.
 - `app/storage/online_store.py`: `<data dir>/online_scrape.db` (`scrape_runs`, `online_items`, `online_targets`),
   `online_store()`, `target_key(platform, url, kind)`. v1.51.0: `online_items.comments / stats_at` (added to old
   files with ALTER TABLE), `update_stats(video_key, views, likes, comments)`, `save(..., reset_stats)`.
