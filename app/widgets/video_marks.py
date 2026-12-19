@@ -64,6 +64,7 @@ class VideoMarksController(QObject):
         self.page_keys: set[str] = set()         # video keys seen on the page(s) in this session
         self.new_keys: set[str] = set()
         self.sent: dict[str, dict] = {}          # key -> mark last handed to the overlay
+        self.sent_open: dict | None = None       # v1.56.2 the opened video last handed to the overlay
         self._library: dict[str, dict] = {}
         self._library_at = 0.0
         self._busy = False
@@ -93,6 +94,7 @@ class VideoMarksController(QObject):
         self.timer.stop()
         self.enabled = False
         self.keys, self.urls, self.page_keys, self.sent = {}, {}, set(), {}
+        self.sent_open = None
         self._busy = False
 
     def invalidate_library(self) -> None:
@@ -126,6 +128,13 @@ class VideoMarksController(QObject):
         """One poll result -> the ``apply`` script that was run ("" when nothing had to be sent)."""
         if data.get("fresh"):
             self.sent = {}                       # a new document: its overlay starts empty
+            self.sent_open = None
+        page_href = data.get("href", "")
+        open_key = vm.opened_key(page_href)           # v1.56.2 the video opened in the browser ("" on a grid)
+        if open_key and open_key.partition(":")[0] != self.platform:
+            open_key = ""
+        if open_key:
+            self.urls.setdefault(open_key, vm.canonical_url(page_href))
         new_map: dict[str, str] = {}
         found: dict[str, str] = {}
         for href in data.get("links", []):
@@ -154,17 +163,21 @@ class VideoMarksController(QObject):
             self.downloadRequested.emit(url, request["resolution"], request["again"])
         library = self.library()
         marks = {}
-        for key in self.page_keys:
+        for key in self.page_keys | ({open_key} if open_key else set()):
             mark = vm.mark_for(key, library, self.new_keys)
             if self.sent.get(key) != mark:
                 marks[key] = mark
-        if not new_map and not marks:
+        opened = {"k": open_key, "h": page_href if open_key else ""}
+        send_open = opened != self.sent_open
+        if not new_map and not marks and not send_open:
             return ""
         self.sent.update(marks)
-        script = vm.apply_js(new_map, marks, _setting_resolution())
+        self.sent_open = opened
+        script = vm.apply_js(new_map, marks, _setting_resolution(), opened if send_open else None)
         try:
             self.panel.view.runJavaScript(script, _ignore)   # the Qt WebView2 plugin needs a callback
         except (RuntimeError, TypeError, AttributeError):
             for key in marks:                     # not delivered: send again next poll
                 self.sent.pop(key, None)
+            self.sent_open = None
         return script

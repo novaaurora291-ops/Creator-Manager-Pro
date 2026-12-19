@@ -7,8 +7,50 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.56.1
+**Version:** 1.56.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.56.2 Opened video: one clean control, no grid overlays over the player (2026-12-20 PKT)
+- Owner: marks from v1.55.0 leaked over the player when a video was opened (IG reel modal, TikTok video modal, YouTube
+  Shorts, Facebook reel). Wanted: hide every grid overlay while a video is open and show ONE control for THAT video
+  (keyed by its own id) at the player's top-right, not over platform controls.
+- `app/services/video_marks.py`: `opened_key(page_url)` = key of the opened video (YouTube `/watch?v=` + `/shorts/<id>`,
+  TikTok `/@u/video|photo/<id>`, Instagram `/reel|reels|p|tv/<code>` also under `/<user>/`, Facebook `/reel/<id>`,
+  `/watch/?v=`, `/<page>/videos/<id>`; tab / grid URLs -> ""). `apply_js(..., opened)` adds `open: {k, h}`.
+  MARKS_JS: `VIEWER_RE` (same rules, tested against opened_key) -> `M.viewing()`; while viewing, render hides the
+  layer + bar and `renderOpen` draws `#cmp-open` (only when `open.h === location.href`): NEW / Uploaded pills, lime
+  round download button, or Downloaded + quality chip (menu Best / 1080p / 720p) + Download again + "Already downloaded
+  <date> · download again?" tip, or "Downloading…". Position: `player()` = biggest visible `<video>`, else the media
+  box under the centre (YouTube Shorts shows a thumbnail before the video moves in); spots tried in order = inside the
+  player's top-right stepping down 44 px, then just outside the corner, then the page top-right; `freeAt` rejects a
+  spot over a small clickable platform element (link / button / field / role / cursor:pointer, <= 220x140).
+  After the player closes (`wasViewing`) marks are redrawn at 200 / 600 / 1500 / 3000 ms (modal close changes only
+  styles). popstate also redraws. Duplicate links of one video: the on-screen copy gets the mark.
+- `app/widgets/video_marks.py`: `handle()` reads `opened_key(href)` (same platform only), maps its URL in `urls` (so a
+  click on the control goes through `downloadRequested` -> CreatorsPage.download_from_page -> normal queue), adds
+  its mark to the marks sent, sends `open` only when it changed (`sent_open`, reset on a fresh document / end).
+- Tests: new `tests/test_v170_opened_video.py` (opened_key per platform + grid pages, JS regex agrees, payload,
+  controller with a fake view: opened reel mark + key, request -> downloadRequested, downloaded post, back to grid,
+  other platform ignored). Full suite in `runall` (see below).
+- REAL CHECK 2026-12-20 (dev PC, visible ProfileBrowserPanel + VideoMarksController in a temp CMP_DATA_DIR with the
+  owner's saved sessions copied, real mouse via SetCursorPos/mouse_event, downloads with `downloader.download_video`
+  into a temp folder; screenshots looked at, then deleted): **YouTube @BestHaircuts /shorts** -> click a Short: grid
+  marks + bar hidden, lime button beside the player's top-right; click -> "Downloading…" -> Downloaded + 1080p chip +
+  Download again + tooltip (10 s, file OK); browser Back -> grid card ring + Downloaded + date, bar "1 Downloaded".
+  **TikTok @nasa** -> video modal: button inside the stage's top-right under TikTok's "…" (not over search / avatar);
+  download OK (4 s) -> Download again + chip; close X -> 15 grid marks back. **Instagram nasa /reels/** -> reel modal:
+  control inside the video's top-right; download OK -> Downloaded + chip (chip got a light border: dark chip was
+  invisible on dark video) ; close X -> grid marks + bar back. **Facebook NASA /videos/** -> reel page: control inside
+  top-right; download OK (17 s), chip -> 720p -> Download again sent (720, again=True); close X -> grid, Downloaded
+  mark on the Latest Videos card (needed the on-screen-copy fix).
+- Limits: the YouTube session on the dev PC shows signed out (Shorts still play); the control follows the biggest
+  on-screen `<video>`, so a page with two big players picks the bigger; position is re-checked on every redraw.
+
+## NEXT TASK - owner queue (2026-12-20 PKT)
+1. Owner: SYNC (+ `pip install -r requirements.txt`) and check v1.56.0 / v1.56.1 (Local AI caption on the RTX 4060
+   PC) / v1.56.2 (open a video on a creator page on each platform: one control at the player, no grid marks over it).
+2. In progress: v1.57.0 drag a downloaded video file out of CMP (creator page card / opened-video control / Video
+   Manager) into browsers, Explorer, WhatsApp / Telegram.
 
 ## LAST CHANGE - v1.56.1 Local AI fixes: ffmpeg fallback, emoji repair, VRAM-busy warning, test temp cleanup (2026-12-20 PKT)
 - From the v1.54 Local AI test on the owner's RTX 4060 PC (rtx-pc, test-only clone): CMP had no ffmpeg; good Local
@@ -31,12 +73,6 @@
   parallel - compileall force-writes the same .pyc; it passes alone). After the run no `cmp*` temp folders were left.
 - Not checked for real here (dev PC has an AMD RX 580, no CUDA): the owner should run a Local AI caption on the RTX
   4060 PC after SYNC (pip install -r requirements.txt for imageio-ffmpeg).
-
-## NEXT TASK - owner queue (2026-12-20 PKT)
-1. Owner: SYNC (+ `pip install -r requirements.txt`) and check v1.56.0 (a /shorts and a /reels/ link with Top 30 +
-   Min views; TikTok photo posts; Facebook 1080p -> H.264) and v1.56.1 (Local AI caption on the RTX 4060 PC).
-2. In progress: v1.56.2 creator page marks - no grid overlays over an opened / playing video + one control for the
-   opened video; v1.57.0 drag a downloaded video file out of CMP.
 
 ## LAST CHANGE - v1.56.0 Clipro parity scraping (2026-12-20 PKT)
 - Owner (repeated many times): copy Clipro's scraping logic EXACTLY for YouTube, TikTok, Instagram, Facebook. Clipro

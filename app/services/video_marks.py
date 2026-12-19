@@ -228,11 +228,43 @@ def download_requests(items) -> list[dict]:
     return result
 
 
-def apply_js(keys: dict[str, str], marks: dict[str, dict], resolution: str = "") -> str:
-    """The ``__cmpMarks.apply(...)`` call for ``runJavaScript`` (``resolution`` = the hover quality default)."""
+def opened_key(page_url: str) -> str:
+    """v1.56.2 the video OPENED in the browser (its own page or a modal that changed the URL: YouTube
+    ``/watch?v=`` + ``/shorts/<id>``, TikTok ``/@u/video/<id>``, Instagram ``/reel/`` ``/p/`` ``/tv/`` (also under
+    ``/<user>/``), Facebook ``/reel/<id>``, ``/watch/?v=``, ``/<page>/videos/<id>``) -> its key; "" on a grid /
+    profile page (``/@x/shorts``, ``/<user>/reels/``, ``/<page>/reels/`` are tabs, not videos)."""
+    host, path, query = _segments(page_url)
+    if not path and not query.get("v"):
+        return ""
+    lowered = [p.lower() for p in path]
+    if "youtube.com" in host or host == "youtu.be":
+        if not (lowered[:1] == ["watch"] and query.get("v")) and not (lowered[:1] == ["shorts"] and len(path) > 1) \
+                and host != "youtu.be":
+            return ""
+    elif "tiktok.com" in host:
+        if len(lowered) < 3 or lowered[1] not in ("video", "photo"):
+            return ""
+    elif "instagram.com" in host:
+        tail = lowered[-2:] if len(lowered) >= 2 else []
+        if len(tail) < 2 or tail[0] not in ("reel", "reels", "p", "tv"):
+            return ""
+    elif "facebook.com" in host or "fb.watch" in host:
+        if not (len(lowered) >= 2 and lowered[-2] in ("reel", "videos")) and not (lowered[:1] == ["watch"]
+                                                                                  and query.get("v")):
+            return ""
+    else:
+        return ""
+    return link_key(page_url)
+
+
+def apply_js(keys: dict[str, str], marks: dict[str, dict], resolution: str = "", opened: dict | None = None) -> str:
+    """The ``__cmpMarks.apply(...)`` call for ``runJavaScript`` (``resolution`` = the hover quality default;
+    ``opened`` = v1.56.2 ``{"k": key, "h": page URL}`` of the video opened in the browser, {"k": ""} = none)."""
     data = {"keys": keys, "marks": marks}
     if resolution:
         data["res"] = resolution
+    if opened is not None:
+        data["open"] = opened
     payload = json.dumps(data, ensure_ascii=True)
     return f"window.__cmpMarks && window.__cmpMarks.apply({payload});"
 
@@ -246,6 +278,8 @@ MARKS_JS = r"""
 (() => {
   if (window.__cmpMarks) { return 'ok'; }
   const VIDEO_RE = /\/(watch\/?\?v=|shorts\/|video\/|reels?\/|p\/|tv\/|videos\/)/i;
+  // v1.56.2: an OPENED video (its own page or a modal that changed the URL) - grid overlays are hidden then
+  const VIEWER_RE = /youtube\.com\/(?:watch\?|shorts\/[\w-]{6,})|youtu\.be\/|tiktok\.com\/@[^/]+\/(?:video|photo)\/\d+|instagram\.com\/(?:[\w.]+\/)?(?:reels?|p|tv)\/[\w-]{5,}|facebook\.com\/(?:reel\/\d+|watch\/?\?v=|(?:[^/?#]+\/)?videos\/(?:[^/?#]+\/)?\d+)/i;
   const C = { new: '#F97316', dl: '#22C55E', up: '#3B82F6', done: '#A3A3A3' };
   const NS = 'http://www.w3.org/2000/svg';
   // no HTML strings anywhere: YouTube enforces Trusted Types, so every node is built with createElement(NS)
@@ -281,7 +315,8 @@ MARKS_JS = r"""
   };
   const M = window.__cmpMarks = {
     sent: new Set(), keyOf: {}, marks: {}, els: {}, raf: 0, scanTimer: 0, fresh: true,
-    hover: '', menu: '', quality: {}, requests: [], res: '1080', px: -1, py: -1, rects: {},
+    hover: '', menu: '', quality: {}, requests: [], res: '1080', px: -1, py: -1, rects: {}, openKey: '', openHref: '',
+    openSig: '',
     hide: (() => { try { return localStorage.getItem('cmp_hide_done') === '1'; } catch (e) { return false; } })()
   };
   const css = `
@@ -326,6 +361,16 @@ MARKS_JS = r"""
   .cmp-menu button:hover,.cmp-menu button[data-on="1"]{background:rgba(215,255,89,.25)}
   .cmp-tip{position:absolute;left:4px;top:-44px;flex-direction:column;align-items:center;padding:5px 9px;border-radius:7px;background:rgba(255,255,255,.97);color:#171717;font:500 11px/14px "Segoe UI",system-ui,sans-serif;font-style:italic;white-space:nowrap;box-shadow:0 3px 12px rgba(0,0,0,.22)}
   .cmp-mk.tipdown .cmp-tip{top:40px}
+  #cmp-open{position:fixed;z-index:2147483000;display:none;flex-direction:column;align-items:flex-end;gap:7px;pointer-events:none}
+  #cmp-open .cmp-row{display:flex;align-items:center;gap:7px}
+  :where(#cmp-open button){all:unset;box-sizing:border-box}
+  #cmp-open button{cursor:pointer;pointer-events:auto}
+  #cmp-open .cmp-dlbtn{position:static;display:flex}
+  #cmp-open .cmp-q,#cmp-open .cmp-again-btn{display:inline-flex}
+  #cmp-open .cmp-q{border:1px solid rgba(255,255,255,.6);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  #cmp-open .cmp-menu{position:static;display:flex}
+  #cmp-open .cmp-tip{position:static;display:none;flex-direction:column;align-items:flex-end}
+  #cmp-open .cmp-row:hover + .cmp-tip,#cmp-open .cmp-row:hover ~ .cmp-tip{display:flex}
   `;
   M.install = () => {
     if (!document.body) { return false; }
@@ -383,8 +428,10 @@ MARKS_JS = r"""
     Object.assign(M.keyOf, payload.keys || {});
     Object.assign(M.marks, payload.marks || {});
     if (payload.res) { M.res = payload.res; }
+    if (payload.open) { M.openKey = payload.open.k || ''; M.openHref = payload.open.h || ''; }
     M.schedule();
   };
+  M.viewing = () => VIEWER_RE.test(location.href);
   M.schedule = () => { if (!M.raf) { M.raf = requestAnimationFrame(M.render); } };
   const topClip = () => {
     let bottom = 0;
@@ -491,9 +538,134 @@ MARKS_JS = r"""
     }
     return '';
   };
+  const player = (clip) => {
+    let best = null, area = 0;
+    for (const v of document.querySelectorAll('video')) {
+      const r = v.getBoundingClientRect();
+      const st = getComputedStyle(v);
+      if (st.visibility === 'hidden' || st.display === 'none' || r.width < 120 || r.height < 120) { continue; }
+      const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+      const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, clip);
+      if (w <= 0 || h <= 0) { continue; }
+      if (w * h > area) { area = w * h; best = r; }
+    }
+    if (best) { return best; }
+    // no <video> on screen yet (YouTube Shorts shows the reel's thumbnail first): the media box under the centre
+    let e = document.elementFromPoint(innerWidth / 2, clip + (innerHeight - clip) / 2);
+    while (e && e !== document.body) {
+      const r = e.getBoundingClientRect();
+      if (r.width >= 200 && r.height >= 300 && r.width < innerWidth * 0.9 && !(M.openBox && M.openBox.contains(e))) { return r; }
+      e = e.parentElement;
+    }
+    return null;
+  };
+  const buildOpen = (box, k, mark) => {
+    while (box.firstChild) { box.removeChild(box.firstChild); }
+    const status = mark.s, date = mark.d;
+    const row = node('div', 'cmp-row');
+    if (status === 'new') { row.appendChild(node('span', 'cmp-pill new', node('i'), 'NEW')); }
+    if (status === 'up' || status === 'done') { row.appendChild(node('span', 'cmp-pill up', svg('up'), 'Uploaded')); }
+    if (mark.b) {
+      row.appendChild(node('span', 'cmp-pill busy', node('i'), 'Downloading\u2026'));
+      box.appendChild(row);
+      return;
+    }
+    if (status === 'dl' || status === 'done') {
+      const q = M.quality[k] || M.res;
+      row.appendChild(node('span', 'cmp-pill dl', svg('check'), 'Downloaded'));
+      const chip = tap(node('button', 'cmp-q', (QLABEL[q] || q) + ' \u25BE'), () => { M.menu = M.menu === k ? '' : k; M.schedule(); });
+      chip.title = 'Quality for this download';
+      const again = tap(node('button', 'cmp-again-btn', svg('dls'), 'Download again'), () => request(k, q, true));
+      row.append(chip, again);           // its tooltip is the 'Already downloaded <date>' card below (no native title)
+      box.appendChild(row);
+      if (M.menu === k) {
+        const menu = node('div', 'cmp-menu');
+        for (const value of QUALITIES) {
+          const item = tap(node('button', '', QLABEL[value]), () => { M.quality[k] = value; M.menu = ''; M.schedule(); });
+          item.dataset.on = value === q ? '1' : '0';
+          menu.appendChild(item);
+        }
+        box.appendChild(menu);
+      }
+      box.appendChild(node('div', 'cmp-tip', node('span', '', 'Already downloaded' + (date ? ' ' + date : '')),
+        node('span', '', 'download again?')));
+      return;
+    }
+    const button = tap(node('button', 'cmp-dlbtn', svg('dl', '#171717')), () => request(k, M.res, false));
+    button.title = 'Download this video with CMP';
+    row.appendChild(button);
+    box.appendChild(row);
+  };
+  const CONTROL = 'a[href],button,input,textarea,select,[role="button"],[role="link"],[role="slider"],[contenteditable="true"]';
+  const control = (el) => {
+    // a small clickable thing (a link / button / field, or anything with a pointer cursor such as TikTok's "..."
+    // div); the big player surface itself (click = pause) does not count
+    for (let e = el, i = 0; e && e !== document.body && i < 4; e = e.parentElement, i++) {
+      const r = e.getBoundingClientRect();
+      if (r.width > 220 || r.height > 140) { return false; }
+      if (e.matches(CONTROL) || getComputedStyle(e).cursor === 'pointer') { return true; }
+    }
+    return false;
+  };
+  const freeAt = (x, y, w, h) => {
+    for (const [px, py] of [[x + 2, y + 2], [x + w - 2, y + 2], [x + w / 2, y + h / 2], [x + 2, y + h - 2], [x + w - 2, y + h - 2]]) {
+      for (const el of document.elementsFromPoint(px, py)) {
+        if (M.openBox && M.openBox.contains(el)) { continue; }
+        if (control(el)) { return false; }            // a platform button / link / field under the control
+        break;
+      }
+    }
+    return true;
+  };
+  M.renderOpen = (clip) => {
+    let box = document.getElementById('cmp-open');
+    if (!box) { box = M.openBox = document.createElement('div'); box.id = 'cmp-open'; document.body.appendChild(box); }
+    const k = M.openHref === location.href ? M.openKey : '';
+    const mark = k ? M.marks[k] : null;
+    if (!mark) { box.style.display = 'none'; return; }
+    const sig = [k, mark.s || '', mark.d || '', mark.b ? 1 : 0, M.quality[k] || M.res, M.menu === k ? 1 : 0].join('|');
+    if (box.dataset.sig !== sig) { box.dataset.sig = sig; buildOpen(box, k, mark); }
+    const r = player(clip);
+    box.style.display = 'flex';
+    const width = box.offsetWidth || 40, height = (box.firstChild && box.firstChild.offsetHeight) || 34;
+    // spots in order: inside the player's top-right corner (stepping down past the platform's own top controls),
+    // then just outside that corner, else the page's top-right; the first one over no platform control wins
+    const spots = [];
+    if (r) {
+      const edge = Math.min(r.right, innerWidth), top0 = Math.max(clip, r.top);
+      for (let dy = 12; dy < Math.min(r.height - height, 300); dy += 44) { spots.push([edge - 12 - width, top0 + dy]); }
+      spots.push([edge + 12, top0 + 4]);
+    }
+    spots.push([innerWidth - 24 - width, clip + 12]);
+    const ok = ([x, y]) => x >= 4 && x + width <= innerWidth - 4 && y + height <= innerHeight && freeAt(x, y, width, height);
+    const spot = spots.find(ok) || spots[spots.length - 1];
+    box.style.top = spot[1] + 'px';
+    box.style.right = (innerWidth - spot[0] - width) + 'px';
+  };
   M.render = () => {
     M.raf = 0;
     if (!M.install()) { return; }
+    if (M.viewing()) {
+      // v1.56.2 (owner): a video is open - no grid frames / dates / hover buttons / count bar over it; one control
+      // for THAT video (its own status + download) sits at the player's top-right corner instead.
+      const clip = topClip();
+      M.layer.style.display = 'none';
+      M.bar.style.display = 'none';
+      M.hover = '';
+      M.rects = {};
+      M.renderOpen(clip);
+      M.wasViewing = true;
+      return;
+    }
+    if (M.wasViewing) {
+      // the player just closed: the platform brings the grid back over the next moments (TikTok / Instagram modal
+      // close changes only styles, which the MutationObserver does not see) - draw the marks again as it settles
+      M.wasViewing = false;
+      for (const ms of [200, 600, 1500, 3000]) { setTimeout(M.schedule, ms); }
+    }
+    M.layer.style.display = '';
+    const openBox = document.getElementById('cmp-open');
+    if (openBox) { openBox.style.display = 'none'; }
     const best = {};
     const all = {};
     for (const a of document.querySelectorAll('a[href]')) {
@@ -522,7 +694,10 @@ MARKS_JS = r"""
       let pick = null, area = 0;
       for (const a of all[k]) {
         const r = thumbRect(a);
-        const s2 = r.width * r.height;
+        // v1.56.2 the same video twice on a page (Facebook "Latest Videos" + the Videos grid): the copy on screen wins
+        const seen = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
+          Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+        const s2 = seen > 0 ? 1e9 + seen : r.width * r.height;
         if (s2 > area) { area = s2; pick = r; }
       }
       if (pick && pick.width >= 60 && pick.height >= 60) { best[k] = pick; }
@@ -568,7 +743,8 @@ MARKS_JS = r"""
   };
   M.remove = () => {
     for (const el of document.querySelectorAll('[data-cmp-hidden="1"]')) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }
-    for (const id of ['cmp-marks-layer', 'cmp-marks-bar', 'cmp-marks-style']) { const el = document.getElementById(id); if (el) { el.remove(); } }
+    for (const id of ['cmp-marks-layer', 'cmp-marks-bar', 'cmp-marks-style', 'cmp-open']) { const el = document.getElementById(id); if (el) { el.remove(); } }
+    removeEventListener('popstate', M.schedule);
     if (M.observer) { M.observer.disconnect(); }
     removeEventListener('scroll', M.schedule, true);
     removeEventListener('resize', M.schedule);
@@ -586,7 +762,9 @@ MARKS_JS = r"""
   addEventListener('mousemove', M.move, { capture: true, passive: true });
   document.documentElement.addEventListener('mouseleave', M.leave);
   addEventListener('resize', M.schedule, { passive: true });
-  const ours = (record) => (M.layer && M.layer.contains(record.target)) || (M.bar && M.bar.contains(record.target));
+  addEventListener('popstate', M.schedule);   // v1.56.2 a modal opened / closed by the platform's own router
+  const ours = (record) => (M.layer && M.layer.contains(record.target)) || (M.bar && M.bar.contains(record.target)) ||
+    (M.openBox && M.openBox.contains(record.target));
   M.observer = new MutationObserver((records) => {
     if (M.scanTimer || records.every(ours)) { return; }
     M.scanTimer = setTimeout(() => { M.scanTimer = 0; M.schedule(); }, 250);

@@ -5,6 +5,19 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.56.2] - 2026-12-20 - Opened video: one clean control, no grid overlays over the player
+### Fixed
+- **No more creator-page marks over a playing video**: when a video is opened on the creator page (Instagram reel
+  window or /reel/, TikTok video, YouTube Short or watch page, Facebook reel / video), the grid frames, date chips,
+  hover buttons and the count bar are hidden.
+### Added
+- **One control for the opened video** at the player's top-right (moved down / beside it when the platform's own
+  buttons are there): its status (NEW / Downloaded / Uploaded) and a lime download button, or for a downloaded video
+  "Download again" with the quality chip (default from Settings) and "Already downloaded <date>". The download goes
+  through the normal queue and the control updates live; back on the grid the cards show the right marks.
+### Fixed
+- Facebook: a video shown twice on the page (Latest Videos + the Videos grid) now gets its mark on the copy you see.
+
 ## [1.56.1] - 2026-12-20 - Local AI fixes: ffmpeg fallback, emoji repair, VRAM-busy warning, test temp cleanup
 ### Fixed
 - **ffmpeg on a fresh install**: `imageio-ffmpeg` is now in requirements; downloads, captions and Local AI find ffmpeg
