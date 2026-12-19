@@ -5,6 +5,15 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.54.1] - 2026-12-20 - Real scrape test fixes: Facebook pages without a Reels tab, stuck Facebook downloads
+### Fixed
+- **Facebook pages without a Reels tab (e.g. NASA) showed only the first screen** (21 videos for Top 30, never more
+  for "All"). The Reels tab of such a page is empty, so CMP now scrolls the page's **Videos** tab instead, with views,
+  likes and date for every video. Real test: NASA Top 30 -> 30, All · max 60 -> 60 (was 21 / 21).
+- **A Facebook video could never download again after one broken try** ("HTTP Error 416: Request range not
+  satisfiable" in ~4 s on every retry, because of the leftover `.part` file). CMP now deletes that video's partial file
+  once and downloads it again from the start (real test: the stuck 16-min MrBeast reel then downloaded, 1080p).
+
 ## [1.54.0] - 2026-12-19 - Local AI captions like Clipro: download, engine, import from Clipro
 ### Added
 - **Settings > Download > Caption > "Local AI ▾"** now works like Clipro's Local AI menu: it shows your GPU and the

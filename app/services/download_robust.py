@@ -189,6 +189,36 @@ def existing_download(url: str, out_dir: str) -> str:
     return ""
 
 
+_RANGE_ERROR = re.compile(r"\b416\b|range not satisfiable", re.I)
+_PARTIAL_ENDINGS = (".part", ".ytdl")
+
+
+def remove_partials(url: str, out_dir: str) -> int:
+    """v1.54.1 delete this video's leftover ``<prefix>_<id>*.part`` / ``.ytdl`` files (only this video's stem).
+    Returns how many were removed. Never raises."""
+    from app.services import downloader, video_media
+
+    platform = video_media.platform_for_url(url)
+    video_id = video_id_from_url(url, platform)
+    if not video_id or not out_dir:
+        return 0
+    stem = f"{downloader.PREFIX.get(platform, 'video')}_{video_id}"
+    removed = 0
+    try:
+        names = os.listdir(out_dir)
+    except OSError:
+        return 0
+    for name in names:
+        lowered = name.lower()
+        if name.startswith(stem + ".") and (lowered.endswith(_PARTIAL_ENDINGS) or ".part-frag" in lowered):
+            try:
+                os.remove(os.path.join(out_dir, name))
+                removed += 1
+            except OSError:
+                continue
+    return removed
+
+
 # ---------------------------------------------------------------- the robust download
 def download_with_retries(url: str, out_dir: str, download_fn, progress=None, cancel: threading.Event | None = None,
                           status: Callable[[str], None] | None = None, pacer: Pacer | None = None,
@@ -222,6 +252,7 @@ def download_with_retries(url: str, out_dir: str, download_fn, progress=None, ca
             if not cancel_wait(wait, cancel, sleep):
                 return DownloadResult(False, error="cancelled")
     attempt = 0
+    restarted = False
     result = DownloadResult(False, error="download failed")
     try:
         while attempt < max(1, attempts):
@@ -239,6 +270,12 @@ def download_with_retries(url: str, out_dir: str, download_fn, progress=None, ca
                 if not wait_for_internet(cancel, online, sleep):
                     return DownloadResult(False, error="cancelled")
                 say("")
+                continue
+            if not restarted and _RANGE_ERROR.search(raw or "") and remove_partials(url, out_dir):
+                # v1.54.1 (real Facebook test): a leftover .part the server will not resume (HTTP 416) failed every
+                # later try in ~4 s - start this video once more from zero.
+                restarted = True
+                say("Restarting download")
                 continue
             if not looks_like_network_error(raw):
                 return result

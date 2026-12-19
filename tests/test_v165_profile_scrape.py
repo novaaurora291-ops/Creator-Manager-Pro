@@ -248,6 +248,38 @@ class ScrollTests(unittest.TestCase):
         self.assertEqual((items[0]["views"], items[0]["likes"]), (4321, 21))
         self.assertIsNone(items[5]["views"])                       # unknown stays unknown (stats pass fills it)
 
+    def test_facebook_videos_tab_reads_video_nodes(self):
+        """v1.54.1 (real NASA test): a page without a Reels tab is scrolled on its /videos/ tab; the counts and date
+        come from the video nodes in the page HTML / GraphQL replies."""
+        self.assertEqual(ps.facebook_videos_tab_url("https://www.facebook.com/NASA/reels/"),
+                         "https://www.facebook.com/NASA/videos/")
+        self.assertEqual(ps.facebook_videos_tab_url("https://www.facebook.com/profile.php?id=7&sk=reels_tab"),
+                         "https://www.facebook.com/profile.php?id=7&sk=videos")
+        hrefs = [f"/NASA/videos/{2000000 + index}/" for index in range(25)]
+        node = ('{"node":{"id":"2000000","playable_duration":61,"play_count":98765,'
+                '"reaction_count":{"count":432},"publish_time":1765000000}}')
+        page = FakePage(hrefs, per_scroll=10, html=node)
+        items, _complete = ps.run_facebook(page, "https://www.facebook.com/NASA/videos/", 20, wait_ms=0)
+        self.assertEqual(len(items), 20)
+        self.assertEqual((items[0]["views"], items[0]["likes"]), (98765, 432))
+        self.assertTrue(items[0]["published"])
+        self.assertIsNone(items[1]["views"])
+
+    def test_facebook_empty_reels_tab_falls_back_to_videos_tab(self):
+        calls = []
+
+        def fake_run(page, url, cap, cancel=None, progress=None):
+            calls.append(url)
+            return ([] if "/reels/" in url else [{"id": "1", "url": "u"}]), False
+
+        with mock.patch.object(ps, "open_browser", return_value=(None, None, None, object())), \
+                mock.patch.object(ps, "verify_session"), mock.patch.object(ps, "_close"), \
+                mock.patch.object(ps, "run_facebook", side_effect=fake_run):
+            items, _ = ps.scrape_facebook("https://www.facebook.com/NASA", 30,
+                                          [{"name": "c_user", "value": "1"}, {"name": "xs", "value": "2"}])
+        self.assertEqual(calls, ["https://www.facebook.com/NASA/reels/", "https://www.facebook.com/NASA/videos/"])
+        self.assertEqual(len(items), 1)
+
     def test_session_preflight_and_verify(self):
         self.assertTrue(ps.has_session("instagram", [{"name": "sessionid", "value": "x"}]))
         self.assertFalse(ps.has_session("instagram", [{"name": "csrftoken", "value": "x"}]))
@@ -330,6 +362,43 @@ class ScrapeCreatorTests(unittest.TestCase):
             ov.scrape_creator(ov.OnlineTarget("@nasa", "tiktok", "https://www.tiktok.com/@nasa/video/123?lang=en"),
                               ScrapeFilter(top_n=5), use_store=False)
         self.assertEqual(tiktok.call_args.args[0], "https://www.tiktok.com/@nasa")
+
+
+class DownloadRestartTests(unittest.TestCase):
+    """v1.54.1 (real Facebook test): a leftover .part answered with HTTP 416 is deleted and the video starts again
+    once; other videos' files are never touched."""
+
+    def test_range_error_restarts_once_from_zero(self):
+        from app.services import download_robust as dr
+        from app.services.downloader import DownloadResult
+
+        folder = tempfile.mkdtemp(prefix="cmp_v1541_")
+        url = "https://www.facebook.com/reel/26835065242830799/"
+        part = os.path.join(folder, "fb_26835065242830799.mp4.part")
+        other = os.path.join(folder, "fb_111.mp4.part")
+        for path in (part, other):
+            Path(path).write_bytes(b"x")
+        calls = []
+
+        def fake_download(u, out_dir, progress=None, cancel=None):
+            calls.append(os.path.exists(part))
+            if os.path.exists(part):
+                return DownloadResult(False, error="unable to download video data: HTTP Error 416",
+                                      raw_error="ERROR: HTTP Error 416: Requested Range Not Satisfiable")
+            return DownloadResult(True, os.path.join(out_dir, "fb_26835065242830799.mp4"))
+
+        result = dr.download_with_retries(url, folder, fake_download, sleep=lambda _s: None, skip_existing=False)
+        self.assertTrue(result.ok)
+        self.assertEqual(calls, [True, False])
+        self.assertTrue(os.path.exists(other))
+
+        def always_416(u, out_dir, progress=None, cancel=None):
+            Path(part).write_bytes(b"x")
+            return DownloadResult(False, error="HTTP Error 416", raw_error="HTTP Error 416")
+
+        calls.clear()
+        result = dr.download_with_retries(url, folder, always_416, sleep=lambda _s: None, skip_existing=False)
+        self.assertFalse(result.ok)                                 # restarted once only, no loop
 
 
 class SettingsWiringTests(unittest.TestCase):

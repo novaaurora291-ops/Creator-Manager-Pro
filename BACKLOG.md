@@ -10,8 +10,18 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       Min views / Min likes are spin boxes (arrows + typing, "∞" = no limit, wheel only with focus) (CHANGELOG 1.52.0).
 - [x] [P1] [videos] v1.53.0 grid card footer Play icon removed; profile scrape "only 9-10 videos" fixed (Instagram /
       Facebook reels tab scrolled like Clipro with the saved session, URL formats per platform) (CHANGELOG 1.53.0).
-- [ ] [P1] [videos] Owner check: save fresh Instagram + Facebook cookies, then scrape an Instagram creator (Top 30 =
-      30 reels) and a Facebook page on the real screen (dev PC sessions expired - logged-in scroll tested with fakes).
+- [x] [P1] [videos] Real scrape test with the owner's fresh cookies, all 4 platforms (2026-12-20, HANDOFF "REAL SCRAPE
+      TEST"): fixed in v1.54.1 - Facebook pages without a Reels tab (NASA) scroll the Videos tab; HTTP 416 stuck .part.
+- [ ] [P2] [videos] Owner decision: a YouTube `/@x/shorts` (or `/videos`) URL still walks Videos -> Shorts -> Live
+      (v1.49 Type removed), so a Shorts URL lists long videos first. Read only that tab when the URL names one?
+- [ ] [P2] [videos] Owner decision: "All + Min views/likes + Max N" on Instagram / Facebook scrolls up to 500 posts
+      before keeping the first N matches (IG nasa 173 s for 15). Stop the scroll once N matches have counts?
+- [ ] [P2] [download] Owner decision: TikTok photo / slideshow posts download as audio-only `.m4a` and count as OK
+      (Clipro same) - skip them, or mark "photo post"? TikTok video comes as HEVC (may need the HEVC codec to play).
+- [ ] [P2] [download] Facebook: when 1080p exists only as AV1, the avc1-first format (Clipro) picks 720p H.264 -
+      ties to the open "H.264 for Facebook" parity item (download AV1 1080p + re-encode?).
+- [ ] [P3] [videos] Comments count stays empty: YouTube (yt-dlp gives none), and TikTok / IG / FB rows skip the
+      stats pass because the listing already has views + likes (v1.51 rule). Owner: read comments too?
 - [ ] [P1] [download] Download parity with Clipro still open (owner 2026-12-19 item 3): aria2c > 20 MB, Facebook
       no-formats retry, H.264 for Facebook, URL grouping, URL-history dedupe.
 - [ ] [P2] [videos] Instagram / Facebook scroll: Clipro's per-reel caption pool / reel-page probe not ported (counts

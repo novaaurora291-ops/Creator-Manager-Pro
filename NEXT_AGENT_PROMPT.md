@@ -5,7 +5,30 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-19 · **Version:** 1.54.0 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.54.1 · **Branch:** `main`
+
+## REAL SCRAPE TEST - v1.54.1 (2026-12-20 PKT, dev PC, owner's fresh cookies)
+Owner gave fresh IG / FB / TikTok / YouTube cookies; saved through `platform_sessions` exactly like Settings >
+Platform Accounts (check_session -> save_cookies -> record_result; DPAPI; never printed): all four **Connected**.
+Tested through CMP's own code (`online_videos.scrape_creator` force, no store; `OnlineVideosController` stats pass;
+`download_robust.download_with_retries` + `downloader.download_video`, Resolution setting 1080):
+- YouTube @NASA: Top 30 most views 30 in 6.3 s; All max 60 -> 60 (2.8 s); All >=500K max 20 -> 20 (3.8 s, 97
+  listed); Top 30 >=100K -> 21 of the first 30 (Clipro rule). Stats pass (controller): 30/30 views + likes in 80 s
+  (3 parallel); **comments never come for YouTube** (yt-dlp gives no comment_count even on a full extract). Min likes
+  keeps every YouTube row until the stats pass (listing has no likes - Clipro rule). Download 1080p h264+aac OK.
+- TikTok @nasa: Top 30 most views 30 (8.3 s); All max 60 -> 60 newest-first by date; All >=50K likes max 15 -> 15 (48
+  listed). Listing has views + likes (no stats pass). Download 1080x1920 **HEVC**; a photo/slideshow post downloads as
+  `.m4a` (audio only) and counts as OK (Clipro does the same).
+- Instagram nasa: profile URL and /reels/ both work. Top 30 most views 30 (20.5 s); All max 60 -> 60 (29 s); Top 30
+  >=100K likes -> 9; All >=5M max 15 -> 15 but **173 s** (the scroll reads 500 posts before the match cap applies -
+  spec "with a filter the whole profile is scanned"). Download 720x1280 h264 (Instagram's best).
+- Facebook: MrBeast6000 (has a Reels tab) Top 30 30 (19 s), All max 60 -> 60 (27 s). **NASA (no Reels tab) gave 21
+  from the HTTP fallback -> fixed in v1.54.1** (now 30 / 60 via the Videos tab, ~45-50 s). Downloads 1080p h264 for
+  reels; a NASA /videos/ video came as **720p h264 because its 1080p/1440p exist only as AV1** (FB format string
+  prefers avc1, Clipro rule). **416 stuck .part -> fixed in v1.54.1.**
+- NASA's /videos/ tab starts with a few 2019-2023 "featured" videos after the newest 6 (Newest = page order).
+- YouTube `/@x/shorts` and `/@x/videos` URLs read the same Videos -> Shorts -> Live walk as `/@x` (v1.49 Type removed),
+  so a /shorts URL gives long videos first.
 
 ## NEXT TASK - owner queue (2026-12-19 PKT): owner checks of v1.53 / v1.54 on his PC, then download parity
 
@@ -20,9 +43,10 @@ import) are BUILT and pushed. Next:
 2. Still open from the owner's v1.53 ask (item 3, not built): DOWNLOAD parity with Clipro per platform (aria2c for
    files > 20 MB, Facebook no-formats retry, H.264 re-encode for Facebook, URL grouping, URL-history dedupe) - plan
    `C:\Users\Public\cmp_clipro_port_plan.md`, Clipro `modules/*.get_ydl_opts`, `workers/download_worker.py`.
-3. Owner check needed: fresh Instagram + Facebook cookies in Settings > Platform Accounts, then an Online mix scrape
-   of an Instagram creator (Top 30 must show 30 reels) and a Facebook page. The dev PC's only sessions (Clipro's,
-   Dec 4) are expired, so the logged-in scroll was verified with fake pages only.
+3. DONE 2026-12-20 (v1.54.1): fresh IG / FB / TikTok / YouTube cookies saved on the dev PC, real scrape + stats +
+   1080p download test on all four platforms - see "REAL SCRAPE TEST" above. Open product decisions listed there
+   and in BACKLOG (YouTube /shorts URL, TikTok photo posts, Facebook AV1 1080p vs H.264 720p, IG/FB match-cap stop,
+   comments count).
 
 ## LAST CHANGE - v1.54.0 Local AI like Clipro: model download, llama.cpp engine, import Clipro's model (2026-12-19 PKT)
 - Owner (2026-12-19): the Caption card's "Local AI ▾" said "Not installed … model download is not built into CMP

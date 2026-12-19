@@ -440,7 +440,7 @@ def _scrolled_videos(platform: str, items: list[dict]) -> list[OnlineVideo]:
             continue                                     # a photo post (only on a profile grid, not the reels tab)
         videos.append(OnlineVideo(platform, str(item["id"]), item["url"], " ".join(str(item.get("caption") or "").split())[:300],
                                   item.get("thumbnail") or "", _count(item.get("views")), _count(item.get("likes")),
-                                  kind="reel"))
+                                  published=str(item.get("published") or ""), kind="reel"))
     return videos
 
 

@@ -713,14 +713,46 @@ def scrape_instagram(url: str, cap: int, cookies, cancel=None, progress=None) ->
 
 
 # ---------------------------------------------------------------- Facebook
+def facebook_videos_tab_url(reels_url: str) -> str:
+    """v1.54.1 the page's /videos/ tab for a reels tab URL (``profile.php?id=N&sk=reels_tab`` -> ``sk=videos``)."""
+    if "sk=reels_tab" in reels_url:
+        return reels_url.replace("sk=reels_tab", "sk=videos")
+    base = reels_url.split("?")[0].rstrip("/")
+    if base.lower().endswith("/reels"):
+        base = base[: -len("/reels")]
+    return base + "/videos/"
+
+
+def _fb_video_nodes(text: str, url: str, rows: dict) -> None:
+    """v1.54.1 /videos/ tab: views / likes / date of the video nodes in one body (the page HTML or a GraphQL reply),
+    read with the parser the HTTP route uses (``online_videos.parse_facebook_videos``). Never raises."""
+    try:
+        from app.services.online_videos import parse_facebook_videos
+
+        for video in parse_facebook_videos(text or "", url, 100000):
+            old = rows.get(video.video_id)
+            if old is None or (old.views is None and video.views is not None):
+                rows[video.video_id] = video
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def run_facebook(page, url: str, cap: int, cancel=None, progress=None, wait_ms: int = 1800) -> tuple[list[dict], bool]:
-    """The Clipro Facebook scroll on an open page. Returns (items in page order, complete)."""
+    """The Clipro Facebook scroll on an open page. Returns (items in page order, complete).
+
+    v1.54.1: on a /videos/ tab (pages without a Reels tab, e.g. NASA) the counts come from the video nodes of the page
+    HTML and the GraphQL replies (the reel edge store has nothing there)."""
     edges = FacebookEdgeStore()
+    videos_tab = "/videos" in url.split("?")[0].lower() or "sk=videos" in url
+    nodes: dict = {}
 
     def on_response(response) -> None:
         try:
             if "graphql" in (response.url or "").lower():
-                edges.ingest(response.text())
+                text = response.text()
+                edges.ingest(text)
+                if videos_tab:
+                    _fb_video_nodes(text, url, nodes)
         except Exception:  # noqa: BLE001
             pass
 
@@ -739,12 +771,22 @@ def run_facebook(page, url: str, cap: int, cancel=None, progress=None, wait_ms: 
     links: dict[str, str] = {}
     complete = scroll_collect(page, lambda: _fb_collect(page, ordered, links), lambda: len(ordered), cap, cancel,
                               progress, wait_ms)
+    if videos_tab:
+        try:
+            _fb_video_nodes(page.content(), url, nodes)
+        except Exception:  # noqa: BLE001
+            pass
     items = []
     for video_id in ordered[:cap]:
+        node = nodes.get(video_id)
+        views = edges.get(video_id, "views")
+        likes = edges.get(video_id, "likes")
         items.append({"id": video_id, "url": links.get(video_id) or f"https://www.facebook.com/reel/{video_id}/",
-                      "views": edges.get(video_id, "views"), "likes": edges.get(video_id, "likes"),
-                      "comments": edges.get(video_id, "comments"), "caption": edges.get(video_id, "caption") or "",
-                      "thumbnail": ""})
+                      "views": views if views is not None else getattr(node, "views", None),
+                      "likes": likes if likes is not None else getattr(node, "likes", None),
+                      "comments": edges.get(video_id, "comments"),
+                      "caption": edges.get(video_id, "caption") or getattr(node, "title", "") or "",
+                      "thumbnail": getattr(node, "thumbnail_url", "") or "", "published": getattr(node, "published", "")})
     return items, complete
 
 
@@ -757,7 +799,13 @@ def scrape_facebook(url: str, cap: int, cookies, cancel=None, progress=None) -> 
     manager, browser, _context, page = open_browser(cookies, ".facebook.com")
     try:
         verify_session(page, "facebook")
-        return run_facebook(page, profile_tab_url("facebook", url), cap, cancel, progress)
+        tab = profile_tab_url("facebook", url)
+        items, complete = run_facebook(page, tab, cap, cancel, progress)
+        if not items and not _cancelled(cancel):
+            # v1.54.1 (real test, NASA): a page without a Reels tab shows an empty /reels/ grid - scroll its /videos/
+            # tab instead of falling back to the HTTP route's first screen (21 videos for Top 30).
+            items, complete = run_facebook(page, facebook_videos_tab_url(tab), cap, cancel, progress)
+        return items, complete
     finally:
         _close(manager, browser)
 
