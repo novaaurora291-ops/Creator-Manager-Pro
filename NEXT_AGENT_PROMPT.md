@@ -5,20 +5,67 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-19 · **Version:** 1.50.0 · **Branch:** `main`
+**Last updated:** 2026-12-19 · **Version:** 1.51.0 · **Branch:** `main`
 
-## NEXT TASK - none approved yet (v1.50.0 done 2026-12-19 PKT); ask the owner which BACKLOG item is next
+## NEXT TASK - none approved yet (v1.51.0 done 2026-12-19 PKT); ask the owner which BACKLOG item is next
 
-v1.50.0 (Performance as a page with Back, mockup B) is BUILT and pushed. No new task is approved. Ask the owner before
-building anything; candidates from `BACKLOG.md` (owner picks):
-- Owner checks (need the owner's keys / screen): DeepSeek key + Test, Gemini login (Caption > Login, Refresh), real AI
-  captions after a download; DeepSeek 402 -> External API backup; footer ▷ one-press play; the Performance page on the
-  real screen (Back / Esc, 900 / 1280 / 1680 px).
+v1.51.0 (Online mix stats pass: views / likes per video) is BUILT and pushed. No new task is approved. Ask the owner
+before building anything; candidates from `BACKLOG.md` (owner picks):
+- Owner checks (need the owner's keys / screen): Online mix cards filling views / likes on the real screen (asset with
+  YouTube / TikTok creators, "· updating stats…" in the strip); DeepSeek key + Test, Gemini login, real AI captions
+  after a download; DeepSeek 402 -> External API backup; footer ▷ one-press play; the Performance page (Back / Esc).
 - Clipro port next rows (plan `C:\Users\Public\cmp_clipro_port_plan.md`): download parity rest (aria2c > 20 MB,
   FB no-formats retry, H.264 for FB, URL grouping, URL-history dedupe), Instagram full scrape (Playwright port),
   Facebook full scrape, scrape resume (checkpoint) + per-creator filter.
 - Local AI model download / CUDA engine / Whisper (not ported), Clipro Gemini crash recovery + parallel Gemini.
-- P3: Instagram / TikTok / Facebook performance sync source (Performance page empty state for them today).
+- P3: Instagram / TikTok / Facebook performance sync source; show the stored comments count somewhere (v1.51.0 note).
+
+## LAST CHANGE - v1.51.0 Online mix stats pass: views + likes per video, live on the cards (2026-12-19 PKT)
+- Owner-approved (chat 2026-12-19). Closes BACKLOG P2 "Online mix: YouTube Shorts flat-playlist entries have no view /
+  like counts". Cause: listings use yt-dlp `extract_flat` (YouTube flat = rounded views, Shorts none, never likes).
+- `app/services/online_videos.py`: `OnlineVideo` gained `comments` (int | None) + `stats_at` (time read, 0 = never) and
+  the property `needs_stats` (url, not read yet, views or likes missing). New `video_counts(platform, url, ydl_class,
+  cookies, cancel)` = the old `tiktok_video_counts` body generalised: extract_flat False, ignoreerrors False,
+  `ignore_no_formats_error`, `extract_info(..., process=False)` (no format selection), platform options (TikTok
+  impersonation, YouTube `youtube_options()` WITHOUT the listing's `player_client web,tv` - that raises
+  UnboundLocalError `new_player_ytcfg` for single videos in yt-dlp 2026.12.06, FB / IG desktop headers), saved cookies
+  in yt-dlp's in-memory jar, `cancel_event` on the exe backend (Stop kills the process). Raises on failure.
+  `fetch_video_stats(video, cancel)` = counts without None; `tiktok_video_counts` now calls `video_counts` (same
+  result shape, never raises). `scrape_creator` saves with `reset_stats=full or force`.
+- `app/services/ytdlp_exe.py` `opts_to_args`: `ignore_no_formats_error` -> `--ignore-no-formats-error`.
+- `app/storage/online_store.py`: `online_items.comments` + `stats_at` (SCHEMA_VERSION 2; old files get them with
+  ALTER TABLE in `__init__`), `load` reads them, `save(key, videos, complete, full, reset_stats=False)` carries filled
+  counts (views / likes / comments / stats_at) to videos listed again (a later quick scrape keeps exact counts;
+  Full scrape / Refresh online = reset -> read again), `update_stats(video_key, views, likes, comments)` (COALESCE,
+  every target listing that video).
+- `app/services/online_queue.py` `OnlineVideosController`: stats pass. `_done` (not stopped results) and the disk-cache
+  path of `request` call `queue_stats(key)` (shown videos with `needs_stats`, not running / tried this session).
+  Own `stats_pool` (`stats_parallel` = `download_settings.parallel_downloads()`, fallback `STATS_PARALLEL` 3),
+  `_pump_stats` picks `stats_priority()` keys first (page = online cards on the current page), `_StatsTask` (worker):
+  `stats_pacer` = `download_robust.Pacer()` (TikTok 1.5-2.5 s / Instagram 0.8-1.4 s, cancel-aware wait), fetch,
+  `online_store().update_stats` in the worker, signal `filled` -> `_stats_filled` (GUI thread) sets the counts on the
+  in-memory result, re-applies the scrape filter when it filters / sorts by views (`flt.passes` / `flt.sorted`: a
+  filled count below Min views / Min likes drops the card, unknown counts stay as before), re-saves the JSON cache,
+  emits `statsChanged(handle_key)`; `statsChanged("")` when the pass ends / is stopped. Errors: logged on logger
+  `cmp.online` ("stats skipped for youtube:<id>: <friendly_error>", no cookies), marked tried (not retried this
+  session). `stop()` also calls `stop_stats()` (queue cleared, cancel event set and replaced), `shutdown()` stops +
+  waits the stats pool. `stats_enabled` = enabled and (real fetcher or a test `stats_fetcher`): old tests with a fake
+  `fetcher` never start network stats. Full scrape / Refresh forget the creator's tried keys. `stats_pending()`,
+  `wait_stats(ms)` (tests), `stats_count`, `stats_store` (tests switch the DB write off).
+- `app/pages/videos.py`: `statsChanged` -> `_online_stats_changed` (key: `_rebuild_online` + debounced
+  `_schedule_refresh` = grid cards + List View; "": strip only), `stats_priority = _visible_online_keys`, strip text
+  adds " · updating stats…" while `stats_pending()` (no new widgets / styles).
+- Tests: new `tests/test_v163_mix_stats.py` (15: fetch options / process=False / errors, needs_stats, exe flag, store
+  keep + reset + old-DB migration, scrape_creator refresh resets, controller fill + signals, skip filled / known, Stop,
+  errors logged + skipped, filter uses filled counts, visible first, stats off for old fake fetchers, page grid card +
+  List View update live + strip text, Stop button stops the pass). Temp dirs removed in cleanup.
+- PC run 2026-12-19: every module separately (temp CMP_DATA_DIR, offscreen; test_v130 / test_v131
+  skipped; temp runner, deleted): 63 modules, 815 tests, all OK except the 2 known fails (test_v124 reel fallback,
+  test_youtube_sync "YouTube RSS" label).
+- Real check on the PC (temp CMP_DATA_DIR, deleted): @NASA Top 4 -> listed 2 s (views rounded / one None, likes None),
+  stats pass 13 s -> exact views + likes on all 4 (e.g. 1,762,714 views / 24,062 likes), same values in
+  online_scrape.db; comments came back None for YouTube with process=False. Library backend (no exe in the temp dir).
+- Not checked: the real screen (owner after SYNC_FROM_GITHUB.bat), TikTok / Instagram / Facebook stats on real profiles.
 
 ## LAST CHANGE - v1.50.0 Performance opens as a full page inside My Assets with Back (2026-12-19 PKT)
 - Owner-approved mockup B (`docs/mockups/v1.50_performance_page_B.png`). Recent Performance "Details ›" / chart click

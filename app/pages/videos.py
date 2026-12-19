@@ -152,6 +152,9 @@ class VideosPage(QWidget):
         self._session_filter: sf.ScrapeFilter | None = None
         self.online.filter_for = lambda _handle: self.scrape_filter()
         self.online.scrapeProgress.connect(self._scrape_progress)
+        # v1.51.0 stats pass: views / likes of online cards arrive one by one (cards on screen first)
+        self.online.statsChanged.connect(self._online_stats_changed)
+        self.online.stats_priority = self._visible_online_keys
         self.online_videos: list[Video] = []
         self._online_by_id: dict[int, Video] = {}
         self._online_meta: dict[int, ov.OnlineVideo] = {}
@@ -1072,6 +1075,23 @@ class VideosPage(QWidget):
         self._rebuild_online()
         self._schedule_refresh()
 
+    def _online_stats_changed(self, key: str = "") -> None:
+        """v1.51.0: a video's views / likes arrived (or the stats pass ended): cards + List View update (debounced)."""
+        if key:
+            self._rebuild_online()
+            self._schedule_refresh()
+        else:
+            self._refresh_online_strip()
+
+    def _visible_online_keys(self) -> set[str]:
+        """Video keys of the online cards on the current page (the stats pass reads these first)."""
+        keys = set()
+        for video in self.page_records:
+            meta = self._online_meta.get(video.identifier)
+            if meta is not None:
+                keys.add(meta.key)
+        return keys
+
     def flush_online(self, ms: int = 10000) -> None:
         """Tests / scripts: wait for the running profile fetches, then rebuild and refresh at once."""
         self.online.wait(ms)
@@ -1193,6 +1213,8 @@ class VideosPage(QWidget):
                 text += f"  {summary['found']} found · {summary['matched']} matched"
         else:
             text = f"Online: {plural(len(shown), 'video')} from {plural(with_online, 'creator')}"
+            if self.online.stats_pending():    # v1.51.0 per-video views / likes still arriving
+                text += " · updating stats…"
         self.online_label.setText(text)
         self.online_excel_label.setText(f"·  {plural(len(excel_keys), 'creator')} from Excel")
         if errors:

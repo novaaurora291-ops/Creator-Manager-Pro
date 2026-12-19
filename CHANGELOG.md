@@ -5,6 +5,20 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.51.0] - 2026-12-19 - Online mix cards fill in their views and likes
+### Added
+- **Video Manager > Online mix: views and likes now appear on the online cards.** After a scrape (and for online
+  cards already stored that still show "—"), each video's own page is read in the background and its exact views and
+  likes (and comments, stored for later) fill in on the Grid cards and in the List View one by one, cards on screen
+  first. The app never waits for it; the strip shows "· updating stats…" while it runs.
+- The counts are saved with the stored scrape results, so they are read only once; a Full scrape or "Refresh online"
+  reads them again.
+- Min views / Min likes in the Scrape filter and the "Most views" sort use the filled counts as soon as they arrive
+  (a video whose count is still unknown stays in, as before).
+- Uses the same saved Platform Accounts cookies and yt-dlp setup as the listing, the download "Parallel" setting
+  (default 3) and the TikTok / Instagram pacing of the downloads. Stop (scrape footer) and closing the app stop it; a
+  video that cannot be read is skipped quietly (logged without any cookie values).
+
 ## [1.50.0] - 2026-12-19 - Performance opens as a page with Back
 ### Changed
 - **My Assets > Recent Performance "Details ›" now opens Performance as a full page inside My Assets** (owner-approved

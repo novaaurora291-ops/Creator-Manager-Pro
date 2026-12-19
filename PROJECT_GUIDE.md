@@ -549,11 +549,15 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
   `per_asset_enabled`, `asset_override` / `set_asset_filter`, `filter_for_asset`.
 - `app/services/online_videos.py`: `scrape_creator(target, flt, full, force, progress, cancel)` (store first, then
   `scrape_youtube` / `scrape_tiktok` / v1.46 IG + FB), `_scan` (Clipro stop rules), `_lazy_listing`
-  (`process=False`), `_youtube_walk`, `tiktok_video_counts`; `fetch_creator` = v1.46 API.
+  (`process=False`), `_youtube_walk`, `tiktok_video_counts`; `fetch_creator` = v1.46 API. v1.51.0:
+  `video_counts(platform, url, ydl_class, cookies, cancel)` / `fetch_video_stats(video)` = one video's views / likes /
+  comments (extract_flat off, `process=False`, ignore-no-formats), `OnlineVideo.comments / stats_at / needs_stats`.
 - `app/storage/online_store.py`: `<data dir>/online_scrape.db` (`scrape_runs`, `online_items`, `online_targets`),
-  `online_store()`, `target_key(platform, url, kind)`.
+  `online_store()`, `target_key(platform, url, kind)`. v1.51.0: `online_items.comments / stats_at` (added to old
+  files with ALTER TABLE), `update_stats(video_key, views, likes, comments)`, `save(..., reset_stats)`.
 - `app/services/online_queue.py`: `filter_for`, `scrapeProgress`, `full_scrape`, `retry`, `stop`, `status`,
-  `batch_summary`.
+  `batch_summary`. v1.51.0 stats pass: `statsChanged`, `queue_stats`, `stop_stats`, `stats_pending`, `wait_stats`,
+  `stats_priority` (page = visible cards), `stats_parallel` (= download Parallel), `stats_pacer` (TikTok / IG pace).
 - UI: `app/widgets/scrape_filter_ui.py` (`ScrapeFilterForm`, `ScrapeFilterChip`, `ScrapeFilterPopover`),
   `app/widgets/scrape_settings_ui.py` (v1.48.1: `ScrapeDefaultsCard`, `PerAssetOverrideCard`, `ParallelControl` -
   shown in Settings > Download; the Scraping tab was removed), `creator_filter.py`

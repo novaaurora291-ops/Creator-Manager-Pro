@@ -52,6 +52,13 @@ class OnlineVideo:
     duration: float = 0.0
     published: str = ""            # yyyy-mm-dd or ""
     kind: str = ""                 # v1.47.0 YouTube: short | video | live ("" = not known / other platforms)
+    comments: int | None = None    # v1.51.0 filled by the per-video stats pass (None = not read)
+    stats_at: float = 0.0          # v1.51.0 time.time() the per-video stats were read (0 = never; listing counts only)
+
+    @property
+    def needs_stats(self) -> bool:
+        """v1.51.0: a listed video whose views or likes are missing and whose own page was not read yet."""
+        return self.stats_at <= 0 and bool(self.url) and (self.views is None or self.likes is None)
 
     @property
     def key(self) -> str:
@@ -721,20 +728,49 @@ def scrape_youtube(url: str, handle: str, flt, stats: _Stats, progress=None, can
     return [], friendly_error(errors[0]) if errors else "no public videos on this profile"
 
 
-def tiktok_video_counts(video_url: str, ydl_class=None, cookies=None) -> dict:
-    """Clipro _tiktok_video_counts: views / likes / comments of one video ({} when it cannot be read)."""
+def video_counts(platform: str, video_url: str, ydl_class=None, cookies=None, cancel=None) -> dict:
+    """v1.51.0 views / likes / comments of ONE video (yt-dlp, ``extract_flat`` off, the listing's options + the saved
+    Platform Accounts cookies in memory). No format is picked (``process=False`` + ignore-no-formats), so a video
+    without playable formats still reports its counts. Raises on failure (callers log / swallow it)."""
     from app.services import video_media
 
-    opts = tiktok_options()
+    if platform == "tiktok":
+        opts = tiktok_options()
+    elif platform == "youtube":
+        opts = youtube_options()
+        opts.pop("extractor_args", None)   # the listing's player_client web,tv breaks single videos in yt-dlp 2026.x
+    else:
+        opts = ytdlp_list_options(platform, 1)
+        opts.pop("playlistend", None)
+        opts.pop("lazy_playlist", None)
     opts["extract_flat"] = False
     opts["ignoreerrors"] = False
+    opts["ignore_no_formats_error"] = True
+    jar = video_media.platform_cookies(platform) if cookies is None else cookies
+    with _ydl(_yt_dlp_class(ydl_class), opts, jar) as ydl:
+        if cancel is not None and hasattr(ydl, "cancel_event"):
+            ydl.cancel_event = cancel          # yt-dlp.exe: Stop / app close kills the process
+        try:
+            data = ydl.extract_info(video_url, download=False, process=False)
+        except TypeError:                      # a stand-in without the process keyword
+            data = ydl.extract_info(video_url, download=False)
+    data = data if isinstance(data, dict) else {}
+    return {"views": _count(data.get("view_count")), "likes": _count(data.get("like_count")),
+            "comments": _count(data.get("comment_count"))}
+
+
+def fetch_video_stats(video: OnlineVideo, cancel=None, ydl_class=None, cookies=None) -> dict:
+    """v1.51.0 Online mix stats pass: the counts of one listed video ({} = nothing reported). Raises on errors."""
+    counts = video_counts(video.platform, video.url, ydl_class, cookies, cancel)
+    return {key: value for key, value in counts.items() if value is not None}
+
+
+def tiktok_video_counts(video_url: str, ydl_class=None, cookies=None) -> dict:
+    """Clipro _tiktok_video_counts: views / likes / comments of one video ({} when it cannot be read)."""
     try:
-        with _ydl(_yt_dlp_class(ydl_class), opts,
-                  video_media.platform_cookies("tiktok") if cookies is None else cookies) as ydl:
-            data = ydl.extract_info(video_url, download=False) or {}
+        return video_counts("tiktok", video_url, ydl_class, cookies)
     except Exception:  # noqa: BLE001
         return {}
-    return {"views": data.get("view_count"), "likes": data.get("like_count"), "comments": data.get("comment_count")}
 
 
 def scrape_tiktok(url: str, handle: str, flt, stats: _Stats, progress=None, cancel=None, ydl_class=None,
@@ -859,7 +895,7 @@ def scrape_creator(target: OnlineTarget, flt=None, *, full: bool = False, force:
     saved = None
     if store is not None and listed:
         try:
-            saved = store.save(key, listed, stats.complete, full)
+            saved = store.save(key, listed, stats.complete, full, reset_stats=full or force)
         except Exception:  # noqa: BLE001
             saved = None
     rows = saved.videos if saved is not None else listed

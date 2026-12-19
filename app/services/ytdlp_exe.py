@@ -316,6 +316,8 @@ def opts_to_args(opts: dict) -> list[str]:
             args += [flag, str(get(key))]
     if get("ignoreerrors"):
         args.append("-i")
+    if get("ignore_no_formats_error"):
+        args.append("--ignore-no-formats-error")     # v1.51.0 stats pass: counts of a video with no formats
     if get("noplaylist"):
         args.append("--no-playlist")
     if get("nooverwrites"):

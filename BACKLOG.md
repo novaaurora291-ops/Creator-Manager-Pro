@@ -82,8 +82,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       wire it to Excel Sync or hide it.
 - [x] [P1] [videos] v1.46.0 Online mix: linked creators' profile videos mixed with Excel videos (Excel | Online | Both,
       badges, strip, dropdown counts, dedupe, Download -> library) (see CHANGELOG 1.46.0).
-- [ ] [P2] [videos] Online mix: YouTube Shorts flat-playlist entries have no view / like counts (cards show "—"); a
-      cheap per-video metadata pass (or the /videos tab) could fill them (v1.46.0).
+- [x] [P2] [videos] Online mix: YouTube Shorts flat-playlist entries have no view / like counts (cards show "—"); a
+      cheap per-video metadata pass (or the /videos tab) could fill them (v1.46.0). DONE v1.51.0: background stats
+      pass fills views + likes per video (stored, cards update live).
+- [ ] [P3] [videos] Online mix stats pass: comments are read and stored but not shown anywhere yet; YouTube
+      `comment_count` is often missing with `process=False` (v1.51.0). Instagram likes need the saved IG session
+      (anonymous yt-dlp post reads are often blocked - those cards keep "—", logged as skipped).
 - [ ] [P2] [videos] Online mix: Instagram needs the saved Instagram session (anonymous API is rate-limited) and its
       online cards carry no thumbnail URL; Facebook lists only the ~20 videos the page's first /videos/ screen embeds
       (no scrolling / pagination) (v1.46.0).
