@@ -5,6 +5,16 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.52.0] - 2026-12-19 - Scrape filter number boxes get arrows
+### Changed
+- **Scrape filter popover (Video Manager "Scrape: …") and Settings > Download "Video Selection & Filters":** Top
+  videos, Max videos, Min views and Min likes are now spin boxes - click the up / down arrows to change the number
+  (Top / Max videos by 5, Min views by 1,000, Min likes by 100; hold for faster steps) or type any number as before
+  (500, 10K, 1.5M also work). Max videos shows "∞" for no limit. Apply, Save as default and Save changes keep the
+  same saved values.
+- The mouse wheel changes a number only after you click into its box, so scrolling the page never changes a filter
+  by accident.
+
 ## [1.51.0] - 2026-12-19 - Online mix cards fill in their views and likes
 ### Added
 - **Video Manager > Online mix: views and likes now appear on the online cards.** After a scrape (and for online

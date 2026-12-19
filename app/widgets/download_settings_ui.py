@@ -13,6 +13,9 @@ Removed in v1.49.0 (owner): the "Max views" field and the "Type Shorts / Videos 
 Manager scrape popover), the yt-dlp version / "Update now" card (the background self-update at startup stays, logged
 in ``logs\\ytdlp.log``) and the Per-asset override card (the behaviour stays ON: ``scrape_filter.per_asset_enabled``).
 
+v1.52.0 (owner): Top videos, Max videos, Min views and Min likes are spin boxes (``CountSpinBox``: arrows + typing,
+Max videos 0 = "∞"), same as the Video Manager scrape popover.
+
 Saving: the filter (card 1) with "Save changes"; Resolution, master folder, folder structure, parallel downloads and
 every caption setting at once.
 """
@@ -40,7 +43,7 @@ from app.resources.icons import pixmap
 from app.services import download_settings as ds
 from app.services import scrape_filter as sf
 from app.widgets.caption_card_ui import CaptionCard, icon_tile
-from app.widgets.scrape_filter_ui import Segment
+from app.widgets.scrape_filter_ui import CountSpinBox, Segment, spin_arrow_style
 
 
 def _label(text: str) -> QLabel:
@@ -151,13 +154,13 @@ class ModeOption(QFrame):
         self.label = QLabel(text)
         self.label.setObjectName("DlModeText")
         row.addWidget(self.label, stretch=1)
-        self.field: QLineEdit | None = None
+        self.field: CountSpinBox | None = None
         if with_field:
-            self.field = QLineEdit(str(sf.DEFAULT_TOP_N))
+            self.field = CountSpinBox(1, sf.ALL_SCAN_CAP, 5, sf.DEFAULT_TOP_N)     # v1.52.0: arrows + typing
             self.field.setObjectName("DlModeField")
             self.field.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.field.setFixedSize(62, 36)
-            self.field.setToolTip("How many of the newest videos (profile order) are read")
+            self.field.setFixedSize(84, 36)
+            self.field.setToolTip("How many of the newest videos (profile order) are read. Arrows step by 5, or type a number")
             row.addWidget(self.field)
         self.set_active(False)
 
@@ -190,7 +193,7 @@ class VideoSelectionCard(DlCard):
         self.top_field = self.top_option.field
         self.top_option.clicked.connect(lambda: self.set_mode(sf.TOP))
         self.all_option.clicked.connect(lambda: self.set_mode(sf.ALL))
-        self.top_field.textEdited.connect(lambda _t: (self.set_mode(sf.TOP), self.changed.emit()))
+        self.top_field.valueChanged.connect(lambda _v: (self.set_mode(sf.TOP), self.changed.emit()))
         modes.addWidget(self.top_option, stretch=1)
         modes.addWidget(self.all_option, stretch=1)
         self.body.addLayout(modes)
@@ -198,15 +201,22 @@ class VideoSelectionCard(DlCard):
         counts = QGridLayout()
         counts.setHorizontalSpacing(18)
         counts.setVerticalSpacing(6)
-        self.fields: dict[str, QLineEdit] = {}
-        specs = (("max_videos", "layers", "Max videos", "∞", "after filtering"),
-                 ("min_views", "eye", "Min views", "0", ""),
-                 ("min_likes", "thumbs-up", "Min likes", "0", ""))
-        for column, (key, icon_name, caption, placeholder, note) in enumerate(specs):
+        self.fields: dict[str, CountSpinBox] = {}
+        # v1.52.0: spin boxes (key, icon, caption, special text, maximum, step, note)
+        specs = (("max_videos", "layers", "Max videos", "∞", sf.ALL_SCAN_CAP, 5, "after filtering"),
+                 ("min_views", "eye", "Min views", "", sf.MAX_COUNT, 1000, ""),
+                 ("min_likes", "thumbs-up", "Min likes", "", sf.MAX_COUNT, 100, ""))
+        for column, (key, icon_name, caption, special, maximum, step, note) in enumerate(specs):
             counts.addWidget(_icon_label(icon_name, caption), 0, column)
-            field = _field(placeholder)
-            field.setToolTip("Numbers like 500, 10K or 1.5M. Empty = " + ("no limit" if placeholder == "∞" else "off"))
-            field.textEdited.connect(lambda _t: self.changed.emit())
+            field = CountSpinBox(0, maximum, step, 0)
+            field.setObjectName("DlSpin")
+            field.setFixedHeight(38)
+            field.setMinimumWidth(96)     # a 2,000,000,000 maximum must not widen the card (two-column reflow)
+            if special:
+                field.setSpecialValueText(special)     # 0 = ∞ = no limit
+            field.setToolTip(f"Arrows step by {step:,}, or type a number like 500, 10K or 1.5M. Empty / 0 = "
+                             + ("no limit (∞)" if special else "off"))
+            field.valueChanged.connect(lambda _v: self.changed.emit())
             self.fields[key] = field
             counts.addWidget(field, 1, column)
             if note:
@@ -236,6 +246,9 @@ class VideoSelectionCard(DlCard):
         rows.setColumnMinimumWidth(0, 130)
         rows.setColumnStretch(1, 1)
         self.body.addLayout(rows)
+        arrows = spin_arrow_style("DlSpin", "DlModeField")
+        if arrows:
+            self.setStyleSheet(arrows)
         self.set_filter(sf.default_filter())
 
     def set_mode(self, mode: str) -> None:
@@ -250,19 +263,21 @@ class VideoSelectionCard(DlCard):
 
     def set_filter(self, flt: sf.ScrapeFilter) -> None:
         flt = flt.normalized()
-        self.top_field.setText(str(flt.top_n))
-        for key, field in self.fields.items():
-            value = getattr(flt, key)
-            field.setText(sf.format_limit(value, "") if value else "")
+        for spin, value in [(self.top_field, flt.top_n)] + [(self.fields[k], getattr(flt, k)) for k in self.fields]:
+            spin.blockSignals(True)               # programmatic: no "changed" / mode switch (as setText did)
+            spin.setValue(value)
+            spin.blockSignals(False)
         self.sort.set_value(flt.sort)
         self.set_mode(flt.mode)
 
     def filter(self) -> sf.ScrapeFilter:
-        top = sf.parse_count(self.top_field.text()) or sf.DEFAULT_TOP_N
+        for spin in [self.top_field, *self.fields.values()]:
+            spin.interpretText()                  # a number still being typed counts
+        top = self.top_field.value() or sf.DEFAULT_TOP_N
         return sf.ScrapeFilter(mode=self.mode, top_n=top,
-                               max_videos=sf.parse_count(self.fields["max_videos"].text()),
-                               min_views=sf.parse_count(self.fields["min_views"].text()),
-                               min_likes=sf.parse_count(self.fields["min_likes"].text()),
+                               max_videos=self.fields["max_videos"].value(),
+                               min_views=self.fields["min_views"].value(),
+                               min_likes=self.fields["min_likes"].value(),
                                sort=self.sort.value() or sf.SORT_NEWEST).normalized()
 
     def reload(self) -> None:

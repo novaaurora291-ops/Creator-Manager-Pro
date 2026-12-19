@@ -3,6 +3,8 @@
 - ``ScrapeFilterForm``: Top videos [N] | All videos, Max videos, Min views, Min likes, Sort Newest | Most views
   (v1.49.0: Max views and Type Shorts | Videos | Both removed). ``compact`` = the popover layout (two label/field pairs per row), else the
   Settings layout (labels above the fields). Counts accept "10K", "1.5M"; empty / "∞" = no limit / off.
+  v1.52.0 (owner): the number fields (Top videos, Max videos, Min views, Min likes) are ``CountSpinBox`` spin boxes:
+  up / down arrows step the value and a custom number can still be typed. Max videos 0 shows "∞" (= no limit).
 - ``ScrapeFilterChip``: the "Scrape: Top 30 ▾" chip in the Online mix strip.
 - ``ScrapeFilterPopover``: Qt.Popup under the chip with the compact form + Apply / Save as default.
 
@@ -11,23 +13,104 @@ Semantics: ``app.services.scrape_filter``. Styles: theme.qss (v1.47.0 block, obj
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QColor, QCursor, QPainter, QPolygonF
+import re
+from pathlib import Path
+
+from PySide6.QtCore import QDir, QPointF, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QPainter, QPolygonF, QValidator
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QButtonGroup,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
-from app.resources.icons import icon
+from app.resources.icons import icon, pixmap
 from app.services import scrape_filter as sf
 from app.widgets import popup_position
+
+
+_TYPED_COUNT = re.compile(r"\d[\d,]*(?:\.\d*)?[kmb]?", re.IGNORECASE)
+_PARTIAL_COUNT = re.compile(r"[\d,.]*")
+
+
+class CountSpinBox(QSpinBox):
+    """v1.52.0: a count field with up / down arrows that still takes a typed number ("500", "10K", "1.5M").
+
+    ``empty`` is the value an empty box means (Top videos: 30, Max videos / Min views / Min likes: 0). With a
+    ``specialValueText`` ("∞") the minimum shows that text. The mouse wheel only steps the value while the box has
+    focus, so scrolling the popover / Settings page never changes a filter by accident.
+    """
+
+    def __init__(self, low: int, high: int, step: int, empty: int, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._empty = empty
+        self.setRange(low, high)
+        self.setSingleStep(step)
+        self.setValue(empty)
+        self.setAccelerated(True)
+        self.setKeyboardTracking(True)
+        self.setCorrectionMode(QAbstractSpinBox.CorrectionMode.CorrectToNearestValue)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
+
+    def _is_empty(self, text: str) -> bool:
+        raw = text.strip()
+        return raw == "" or raw == "∞" or (bool(self.specialValueText()) and raw == self.specialValueText())
+
+    def validate(self, text: str, pos: int):  # noqa: D401 - Qt override
+        raw = text.strip()
+        if self._is_empty(raw):
+            return QValidator.State.Acceptable
+        if _TYPED_COUNT.fullmatch(raw):
+            value = sf.parse_count(raw)
+            if self.minimum() <= value <= self.maximum():
+                return QValidator.State.Acceptable
+            return QValidator.State.Intermediate
+        if _PARTIAL_COUNT.fullmatch(raw):
+            return QValidator.State.Intermediate
+        return QValidator.State.Invalid
+
+    def valueFromText(self, text: str) -> int:  # noqa: N802 - Qt name
+        if self._is_empty(text):
+            return self._empty
+        return max(self.minimum(), min(self.maximum(), sf.parse_count(text)))
+
+    def setText(self, text) -> None:  # noqa: N802 - kept from the QLineEdit fields (callers / tests)
+        self.setValue(self.valueFromText(str(text or "")))
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 - Qt name
+        if not self.hasFocus():
+            event.ignore()
+            return
+        super().wheelEvent(event)
+
+
+def spin_arrow_style(*names: str) -> str:
+    """Arrow images for ``CountSpinBox`` objectNames (code-drawn icons saved to the temp folder, as bulk_import does).
+    The buttons themselves are styled in theme.qss (v1.52.0 block)."""
+    folder = Path(QDir.tempPath())
+    paths = {}
+    try:
+        for key, name in (("up", "chevron-up"), ("down", "chevron-down")):
+            path = folder / f"cmp_scrape_spin_{key}.png"
+            if not path.exists():
+                pixmap(name, "#171717", 12).save(str(path), "PNG")
+            paths[key] = path.as_posix()
+    except OSError:
+        return ""
+    names = names or ("ScrapeField", "ScrapeTopField")
+    rules = []
+    for key in ("up", "down"):
+        selector = ", ".join(f"QSpinBox#{name}::{key}-arrow" for name in names)
+        rules.append(f'{selector} {{ image: url("{paths[key]}"); width: 9px; height: 9px; }}')
+    return "".join(rules)
 
 
 class Segment(QFrame):
@@ -90,12 +173,12 @@ class ModeSegment(QFrame):
         self.top_label = QLabel("Top videos")
         self.top_label.setObjectName("ScrapeTopLabel")
         pill.addWidget(self.top_label)
-        self.top_field = QLineEdit(str(sf.DEFAULT_TOP_N))
+        self.top_field = CountSpinBox(1, sf.ALL_SCAN_CAP, 5, sf.DEFAULT_TOP_N)    # v1.52.0: arrows + typing
         self.top_field.setObjectName("ScrapeTopField")
         self.top_field.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.top_field.setFixedSize(46, height - 14)
-        self.top_field.setToolTip("How many of the newest videos (profile order) are read")
-        self.top_field.textEdited.connect(lambda _t: self.set_mode(sf.TOP))
+        self.top_field.setFixedSize(72, height - 14)
+        self.top_field.setToolTip("How many of the newest videos (profile order) are read. Arrows step by 5, or type a number")
+        self.top_field.valueChanged.connect(lambda _v: self.set_mode(sf.TOP))
         pill.addWidget(self.top_field)
         pill.addStretch(1)
         layout.addWidget(self.top_pill, stretch=1)
@@ -143,9 +226,10 @@ class ScrapeFilterForm(QWidget):
         self.mode.changed.connect(self._mode_changed)
         layout.addWidget(self.mode)
 
-        self.fields: dict[str, QLineEdit] = {}
-        specs = (("max_videos", "Max videos", "∞"), ("min_views", "Min views", "0"),
-                 ("min_likes", "Min likes", "0"))    # v1.49.0: Max views removed
+        self.fields: dict[str, CountSpinBox] = {}
+        # v1.49.0: Max views removed. v1.52.0: spin boxes (key, caption, special text, maximum, step)
+        specs = (("max_videos", "Max videos", "∞", sf.ALL_SCAN_CAP, 5), ("min_views", "Min views", "", sf.MAX_COUNT, 1000),
+                 ("min_likes", "Min likes", "", sf.MAX_COUNT, 100))
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         if compact:
@@ -158,21 +242,23 @@ class ScrapeFilterForm(QWidget):
         else:
             grid.setHorizontalSpacing(24)
             grid.setVerticalSpacing(6)
-        for index, (key, caption, placeholder) in enumerate(specs):
+        for index, (key, caption, special, maximum, step) in enumerate(specs):
             label = QLabel(caption)
             label.setObjectName("ScrapeFieldLabel")
-            field = QLineEdit()
+            field = CountSpinBox(0, maximum, step, 0)
             field.setObjectName("ScrapeField")
-            field.setPlaceholderText(placeholder)
+            if special:
+                field.setSpecialValueText(special)     # 0 = ∞ = no limit
             field.setFixedHeight(32 if compact else 40)
-            field.setToolTip("Numbers like 500, 10K or 1.5M. Empty = " + ("no limit" if placeholder == "∞" else "off"))
-            field.textEdited.connect(lambda _t: self.changed.emit())
+            field.setToolTip(f"Arrows step by {step:,}, or type a number like 500, 10K or 1.5M. Empty / 0 = "
+                             + ("no limit (∞)" if special else "off"))
+            field.valueChanged.connect(lambda _v: self.changed.emit())
             self.fields[key] = field
             row, column = divmod(index, 2)
             if compact:
                 grid.addWidget(label, row, column * 2)
                 grid.addWidget(field, row, column * 2 + 1)
-                field.setFixedWidth(84)
+                field.setFixedWidth(112)
             else:
                 grid.addWidget(label, row * 2, column)
                 grid.addWidget(field, row * 2 + 1, column)
@@ -202,6 +288,9 @@ class ScrapeFilterForm(QWidget):
             else:
                 layout.addWidget(label)
                 layout.addWidget(segment)
+        arrows = spin_arrow_style("ScrapeField", "ScrapeTopField")
+        if arrows:
+            self.setStyleSheet(arrows)
         self.set_filter(sf.DEFAULT_FILTER)
 
     def _mode_changed(self) -> None:
@@ -211,20 +300,22 @@ class ScrapeFilterForm(QWidget):
 
     def set_filter(self, flt: sf.ScrapeFilter) -> None:
         flt = flt.normalized()
-        self.mode.top_field.setText(str(flt.top_n))
+        for spin, value in [(self.mode.top_field, flt.top_n)] + [(self.fields[k], getattr(flt, k)) for k in self.fields]:
+            spin.blockSignals(True)               # programmatic: no "changed" / mode switch (as setText did)
+            spin.setValue(value)
+            spin.blockSignals(False)
         self.mode.set_mode(flt.mode)
-        for key in self.fields:
-            value = getattr(flt, key)
-            self.fields[key].setText(sf.format_limit(value, "") if value else "")
         self.sort.set_value(flt.sort)
         self._mode_changed()
 
     def filter(self) -> sf.ScrapeFilter:
-        top = sf.parse_count(self.mode.top_field.text()) or sf.DEFAULT_TOP_N
+        for spin in [self.mode.top_field, *self.fields.values()]:
+            spin.interpretText()                  # a number still being typed counts
+        top = self.mode.top_field.value() or sf.DEFAULT_TOP_N
         return sf.ScrapeFilter(mode=self.mode.mode, top_n=top,
-                               max_videos=sf.parse_count(self.fields["max_videos"].text()),
-                               min_views=sf.parse_count(self.fields["min_views"].text()),
-                               min_likes=sf.parse_count(self.fields["min_likes"].text()),
+                               max_videos=self.fields["max_videos"].value(),
+                               min_views=self.fields["min_views"].value(),
+                               min_likes=self.fields["min_likes"].value(),
                                sort=self.sort.value() or sf.SORT_NEWEST).normalized()
 
 
@@ -267,7 +358,7 @@ class ScrapeFilterPopover(QFrame):
     applied = Signal(object)          # ScrapeFilter
     savedDefault = Signal(object)     # ScrapeFilter
 
-    WIDTH = 392
+    WIDTH = 432       # v1.52.0: 392 -> 432, the spin boxes carry arrows
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)

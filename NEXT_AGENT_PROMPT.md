@@ -5,20 +5,50 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-19 · **Version:** 1.51.0 · **Branch:** `main`
+**Last updated:** 2026-12-19 · **Version:** 1.52.0 · **Branch:** `main`
 
-## NEXT TASK - none approved yet (v1.51.0 done 2026-12-19 PKT); ask the owner which BACKLOG item is next
+## NEXT TASK - owner queue (2026-12-19 PKT): v1.53.0 then v1.54.0 (in progress / queued)
 
-v1.51.0 (Online mix stats pass: views / likes per video) is BUILT and pushed. No new task is approved. Ask the owner
-before building anything; candidates from `BACKLOG.md` (owner picks):
-- Owner checks (need the owner's keys / screen): Online mix cards filling views / likes on the real screen (asset with
-  YouTube / TikTok creators, "· updating stats…" in the strip); DeepSeek key + Test, Gemini login, real AI captions
-  after a download; DeepSeek 402 -> External API backup; footer ▷ one-press play; the Performance page (Back / Esc).
-- Clipro port next rows (plan `C:\Users\Public\cmp_clipro_port_plan.md`): download parity rest (aria2c > 20 MB,
-  FB no-formats retry, H.264 for FB, URL grouping, URL-history dedupe), Instagram full scrape (Playwright port),
-  Facebook full scrape, scrape resume (checkpoint) + per-creator filter.
-- Local AI model download / CUDA engine / Whisper (not ported), Clipro Gemini crash recovery + parallel Gemini.
-- P3: Instagram / TikTok / Facebook performance sync source; show the stored comments count somewhere (v1.51.0 note).
+v1.52.0 (Scrape filter number fields = spin boxes) is BUILT and pushed. The owner queued, in this order:
+1. **v1.53.0** (approved, in progress): (a) remove the footer Play icon on Video Manager grid cards (keep Download;
+   the thumbnail / big Play circle still plays inside the card); (b) BUG: a profile scrape shows only ~9-10 videos -
+   find the real cause per platform and fix it; (c) scraping / downloading for every platform must work like Clipro
+   (read-only reference `E:\ToolProjects\Downloading Tester - Creator Manager Pro\clipro` @ ec6107c): profile vs
+   reels / shorts tab URL handling per platform, yt-dlp options, cookies, pagination - copied into CMP's own modules
+   (no import from Clipro, no secrets / licence code).
+2. **v1.54.0** (approved, queued): Local AI captions like Clipro (detection, model folder incl. importing an existing
+   Clipro `local_ai_models` folder into a CMP-owned folder, inference / caption pipeline, model download copied from
+   Clipro). Do NOT download the 5.8 GB model on the dev PC; unit tests with fakes; the real GPU run waits for access
+   to the owner's RTX 4060 PC.
+
+## LAST CHANGE - v1.52.0 Scrape filter number fields are spin boxes (arrows + typing) (2026-12-19 PKT)
+- Owner request (Urdu voice note + screenshot, 2026-12-19): the "Scrape filter" popover number fields must have up /
+  down arrows and still take a typed number; then (same day) the same for Settings > Download "Video Selection &
+  Filters".
+- `app/widgets/scrape_filter_ui.py`: new `CountSpinBox(QSpinBox)` (low, high, step, empty): `validate` accepts
+  "750", "10K", "1.5M", "2B" (`scrape_filter.parse_count`), an empty box and "∞"; `valueFromText` (empty = ``empty``:
+  Top 30, others 0; clamped), `setText(text)` kept for old callers / tests (= setValue(parse)), `wheelEvent` only
+  with focus (StrongFocus) so scrolling a page never changes a filter, accelerated arrows, CorrectToNearestValue.
+  `spin_arrow_style(*objectNames)` = chevron-up / -down PNGs (code-drawn, saved once to the temp folder as
+  `cmp_scrape_spin_up.png` / `_down.png`, like bulk_import's arrows) -> `::up-arrow` / `::down-arrow` rules set on
+  the form / card. `ScrapeFilterForm`: Top videos (`ScrapeTopField`, 1-9999, step 5, 72 px), Max videos (0-9999,
+  step 5, special value "∞" = no limit), Min views (0-2,000,000,000, step 1,000), Min likes (0-2,000,000,000, step
+  100), fields 84 -> 112 px, popover `WIDTH` 392 -> 432. `valueChanged` drives `changed` (Top's arrows / typing also
+  switch to Top mode as before); `set_filter` sets values with signals blocked (as the old setText did);
+  `filter()` calls `interpretText()` then reads `value()`. Same ScrapeFilter semantics / stored values.
+- `app/widgets/download_settings_ui.py` `VideoSelectionCard`: Top videos field (`DlModeField`, 84 px) and Max videos /
+  Min views / Min likes (`DlSpin`, min width 96 so the 2-billion maximum never stops the one-column reflow) are
+  CountSpinBoxes with the same ranges / steps / "∞"; save / reload unchanged.
+- `app/styles/theme.qss`: `QSpinBox#ScrapeField` / `#ScrapeTopField` / `#DlSpin` / `#DlModeField` (were QLineEdit
+  rules), up / down buttons (grey #EEF0E6, lime #D4F94E hover, #C2E63F pressed, divider left), disabled look.
+- Tests: new `tests/test_v164_filter_spinboxes.py` (7: typed counts incl. K / M, letters refused, empty -> 30 / 0,
+  clamp, arrows step, wheel ignored without focus, popover widgets + steps + "∞", arrows / typing reach `filter()`,
+  set_filter silent + round trip, Apply + Save as default round trip, Settings card spin boxes + Save changes +
+  one-column reflow at 1000 px).
+- PC run 2026-12-19: every module separately (offscreen; test_v130 / test_v131 skipped; temp runner, deleted):
+  64 modules, 822 tests, all OK except the 2 known fails (test_v124 reel fallback, test_youtube_sync "YouTube RSS").
+- Verified offscreen (screenshots, deleted): popover 432 x 337 with arrows on all four fields, "∞" in Max videos,
+  1,500,000,000 fits; Settings card arrows on Top / Max / Min views / Min likes. Not checked: the owner's real screen.
 
 ## LAST CHANGE - v1.51.0 Online mix stats pass: views + likes per video, live on the cards (2026-12-19 PKT)
 - Owner-approved (chat 2026-12-19). Closes BACKLOG P2 "Online mix: YouTube Shorts flat-playlist entries have no view /

@@ -1927,27 +1927,41 @@ QFrame#ScrapeTopPill { background: transparent; border-radius: 7px; }
 QFrame#ScrapeTopPill[active="true"] { background: #D4F94E; }
 QLabel#ScrapeTopLabel { background: transparent; font-size: 12px; color: #2A2A25; }
 QFrame#ScrapeTopPill[active="true"] QLabel#ScrapeTopLabel { font-weight: 700; color: #171717; }
-QLineEdit#ScrapeTopField {
+QSpinBox#ScrapeTopField {
     background: #FFFFFF;
     border: 1px solid #DCDCD4;
     border-radius: 6px;
     font-size: 12px;
     font-weight: 600;
-    padding: 0 4px;
+    padding: 0 18px 0 4px;
 }
 QFrame#ScrapeFieldsBox { background: #FFFFFF; border: 1px solid #E3E3DB; border-radius: 9px; }
 QLabel#ScrapeFieldLabel, QLabel#ScrapeRowLabel { background: transparent; font-size: 12px; color: #3A3A35; }
 QLabel#ScrapeRowLabel { font-weight: 600; }
-QLineEdit#ScrapeField {
+QSpinBox#ScrapeField {
     background: #FFFFFF;
     border: 1px solid #DCDCD4;
     border-radius: 7px;
-    padding: 0 10px;
+    padding: 0 22px 0 10px;
     font-size: 12px;
     selection-background-color: #D7FF59;
 }
-QLineEdit#ScrapeField:focus, QLineEdit#ScrapeTopField:focus { border-color: #B6D878; }
-QLineEdit#ScrapeField:disabled { background: #F3F3EE; color: #A3A39B; }
+QSpinBox#ScrapeField:focus, QSpinBox#ScrapeTopField:focus { border-color: #B6D878; }
+QSpinBox#ScrapeField:disabled { background: #F3F3EE; color: #A3A39B; }
+/* v1.52.0: Scrape spin-box arrows (images set in scrape_filter_ui._spin_arrow_style) */
+QSpinBox#ScrapeField::up-button, QSpinBox#ScrapeTopField::up-button {
+    subcontrol-origin: border; subcontrol-position: top right; width: 16px;
+    border: none; border-left: 1px solid #D9DBCF; background: #EEF0E6; border-top-right-radius: 6px;
+}
+QSpinBox#ScrapeField::down-button, QSpinBox#ScrapeTopField::down-button {
+    subcontrol-origin: border; subcontrol-position: bottom right; width: 16px;
+    border: none; border-left: 1px solid #D9DBCF; background: #EEF0E6; border-bottom-right-radius: 6px;
+}
+QSpinBox#ScrapeField::up-button:hover, QSpinBox#ScrapeField::down-button:hover,
+QSpinBox#ScrapeTopField::up-button:hover, QSpinBox#ScrapeTopField::down-button:hover { background: #D4F94E; }
+QSpinBox#ScrapeField::up-button:pressed, QSpinBox#ScrapeField::down-button:pressed,
+QSpinBox#ScrapeTopField::up-button:pressed, QSpinBox#ScrapeTopField::down-button:pressed { background: #C2E63F; }
+QSpinBox#ScrapeField::up-button:disabled, QSpinBox#ScrapeField::down-button:disabled { background: #F3F3EE; }
 QPushButton#ScrapeApplyButton, QPushButton#ScrapeSaveButton {
     background: #D4F94E;
     border: 1px solid #C2E63F;
@@ -2144,10 +2158,30 @@ QFrame#DlModeOption:hover { border-color: #C2E83E; }
 QFrame#DlModeOption[active="true"] { background: #D4F94E; border-color: #C2E83E; }
 QLabel#DlModeText { font-size: 15px; font-weight: 600; color: #171717; }
 QFrame#DlModeOption[active="true"] QLabel#DlModeText { font-weight: 700; }
-QLineEdit#DlModeField {
+QSpinBox#DlModeField {
     background: #FFFFFF; border: 1px solid #E1E1D9; border-radius: 8px; font-size: 14px; font-weight: 600;
+    padding: 0 20px 0 4px; selection-background-color: #D7FF59;
+}
+/* v1.52.0: Video Selection spin boxes (arrow images set in VideoSelectionCard via spin_arrow_style) */
+QSpinBox#DlSpin {
+    background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 8px; padding: 0 24px 0 12px; font-size: 13px;
     selection-background-color: #D7FF59;
 }
+QSpinBox#DlSpin:focus, QSpinBox#DlModeField:focus { border-color: #B6D878; }
+QSpinBox#DlSpin:disabled { background: #F4F4EF; color: #9C9C94; border-color: #E6E6DF; }
+QSpinBox#DlSpin::up-button, QSpinBox#DlModeField::up-button {
+    subcontrol-origin: border; subcontrol-position: top right; width: 18px;
+    border: none; border-left: 1px solid #D9DBCF; background: #EEF0E6; border-top-right-radius: 7px;
+}
+QSpinBox#DlSpin::down-button, QSpinBox#DlModeField::down-button {
+    subcontrol-origin: border; subcontrol-position: bottom right; width: 18px;
+    border: none; border-left: 1px solid #D9DBCF; background: #EEF0E6; border-bottom-right-radius: 7px;
+}
+QSpinBox#DlSpin::up-button:hover, QSpinBox#DlSpin::down-button:hover,
+QSpinBox#DlModeField::up-button:hover, QSpinBox#DlModeField::down-button:hover { background: #D4F94E; }
+QSpinBox#DlSpin::up-button:pressed, QSpinBox#DlSpin::down-button:pressed,
+QSpinBox#DlModeField::up-button:pressed, QSpinBox#DlModeField::down-button:pressed { background: #C2E63F; }
+QSpinBox#DlSpin::up-button:disabled, QSpinBox#DlSpin::down-button:disabled { background: #F4F4EF; }
 /* Caption card */
 QPushButton#CapHeaderButton {
     background: #FFFFFF; color: #171717; border: 1px solid #DCDCD4; border-radius: 9px;

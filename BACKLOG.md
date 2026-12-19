@@ -6,6 +6,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 
 ## Features (not built yet)
 
+- [x] [P1] [videos] v1.52.0 Scrape filter popover + Settings "Video Selection & Filters": Top videos / Max videos /
+      Min views / Min likes are spin boxes (arrows + typing, "∞" = no limit, wheel only with focus) (CHANGELOG 1.52.0).
+- [ ] [P1] [videos] v1.53.0 (owner, in progress): remove the grid card footer Play icon; profile scrape shows only
+      ~9-10 videos (fix the real cause per platform); scraping / downloading like Clipro for every platform.
+- [ ] [P1] [captions] v1.54.0 (owner, queued): Local AI like Clipro (detection, import a Clipro local_ai_models
+      folder, inference, model download); real GPU test on the owner's RTX 4060 PC later.
 - [x] [P1] [assets] v1.50.0 Performance "Details ›" opens as a full page inside My Assets (`← Back` + breadcrumb
       "My Assets › <asset> › Performance", Back / Esc restore grid + selection + Details + scroll; no dialog, no X)
       (mockup `docs/mockups/v1.50_performance_page_B.png`, see CHANGELOG 1.50.0).
