@@ -5,6 +5,19 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.54.0] - 2026-12-19 - Local AI captions like Clipro: download, engine, import from Clipro
+### Added
+- **Settings > Download > Caption > "Local AI ▾"** now works like Clipro's Local AI menu: it shows your GPU and the
+  model for it (8 GB GPU: Qwen3-VL 8B Q4, 5.8 GB) with **Download** (progress, speed, time left, Pause / Resume /
+  Cancel; checked against Clipro's pinned checksums), the llama.cpp engine (**Get CUDA · 767 MB** on NVIDIA, about
+  2x faster, or **Get Vulkan · 39 MB** for any GPU), and **Import from Clipro** when Clipro already downloaded the
+  model: it is copied into CMP's own models folder (instantly, without a second copy, when both are on the same
+  drive) and Clipro's folder is left as it is. **Delete** removes the model and engine again.
+- Downloads keep running when the menu closes; the Local AI dot turns orange while one runs.
+### Changed
+- "Not installed" now says "Download … or import the model Clipro already downloaded" instead of "the model download
+  is not built into CMP yet".
+
 ## [1.53.0] - 2026-12-19 - Profile scrapes read the whole profile; no Play icon in the card footer
 ### Fixed
 - **Online mix showed only ~9-10 videos of an Instagram creator.** CMP read only the first 12 posts of the profile

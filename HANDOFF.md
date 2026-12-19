@@ -7,28 +7,69 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-19 PKT
-**Version:** 1.53.0
+**Version:** 1.54.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## NEXT TASK - owner queue (2026-12-19 PKT): v1.54.0 Local AI like Clipro (approved, not started)
+## NEXT TASK - owner queue (2026-12-19 PKT): owner checks of v1.53 / v1.54 on his PC, then download parity
 
-v1.53.0 (grid card footer Play removed, Instagram / Facebook profile scroll like Clipro, URL formats) is BUILT and
-pushed. Next, approved by the owner (2026-12-19):
-1. **v1.54.0 Local AI captions exactly like Clipro**: detection, model folder handling incl. importing / copying an
-   existing Clipro `local_ai_models` folder into a CMP-owned folder (NOT inside the repo, never committed), the
-   inference / caption pipeline, and the model download copied from Clipro. Do NOT download the 5.8 GB model on the
-   dev PC; unit tests with fakes. Source (read-only): `D:\clipro_v1.3_final` - `core/local_ai.py` (20 KB) +
-   `core/local_caption.py` (18 KB) are what v1.49.0 ported; the newer, bigger copies with the download / CUDA engine
-   / menu are in `D:\clipro_v1.3_final\build\pyarmor_src\core\local_ai.py` (127 KB),
-   `...\core\local_caption.py` (105 KB), `...\ui\local_ai_menu.py` (177 KB), `...\workers\local_ai_worker.py`
-   (29 KB). The E: Clipro clone (ec6107c) has NO Local AI code. Real GPU end-to-end waits for access to the owner's
-   RTX 4060 PC (model already downloaded there for Clipro).
+v1.53.0 (profile scroll like Clipro, no footer Play) and v1.54.0 (Local AI like Clipro: download, engine, Clipro
+import) are BUILT and pushed. Next:
+1. **Owner check of v1.54.0 on the RTX 4060 PC** (has Clipro's model): Settings > Download > Caption > "Local AI ▾"
+   must show "GPU: NVIDIA GeForce RTX 4060 · 8 GB VRAM", model Qwen3-VL 8B (Q4) · 5.8 GB, "Clipro's model found" +
+   **Import from Clipro** (hard links when Clipro's folder is on the same drive as `%LOCALAPPDATA%`, else a copy),
+   then Installed; engine "llama.cpp (CUDA) ✓" when Clipro had the CUDA engine, else **Get CUDA · 767 MB**; turn on
+   step 4 and download one video with Gemini off -> the caption must come from Local AI (`llama_server.log` in the
+   CMP data dir `logs`). Real GPU inference was NOT run by the agent (dev PC: RX 580, no model).
 2. Still open from the owner's v1.53 ask (item 3, not built): DOWNLOAD parity with Clipro per platform (aria2c for
    files > 20 MB, Facebook no-formats retry, H.264 re-encode for Facebook, URL grouping, URL-history dedupe) - plan
    `C:\Users\Public\cmp_clipro_port_plan.md`, Clipro `modules/*.get_ydl_opts`, `workers/download_worker.py`.
 3. Owner check needed: fresh Instagram + Facebook cookies in Settings > Platform Accounts, then an Online mix scrape
    of an Instagram creator (Top 30 must show 30 reels) and a Facebook page. The dev PC's only sessions (Clipro's,
    Dec 4) are expired, so the logged-in scroll was verified with fake pages only.
+
+## LAST CHANGE - v1.54.0 Local AI like Clipro: model download, llama.cpp engine, import Clipro's model (2026-12-19 PKT)
+- Owner (2026-12-19): the Caption card's "Local AI ▾" said "Not installed … model download is not built into CMP
+  yet"; build it like Clipro: GPU detection, model selection (Qwen3-VL 8B Q4 for 8 GB), model folder incl.
+  importing / copying Clipro's `local_ai_models` into a CMP-owned folder, the download, the caption step. Do not
+  download the 5.8 GB model on the dev PC.
+- Source: `D:\clipro_v1.3_final` HEAD cfac0e3 plain files (read-only): `core/local_ai.py` (20 KB),
+  `workers/local_ai_worker.py`, `ui/local_ai_menu.py`, `tools/bin_fetch.py` (Vulkan pin). The `build\pyarmor_src`
+  copies named in the queue are the SAME files Pyarmor-obfuscated (unreadable) - the plain ones are the real source.
+- `app/services/local_ai.py` (Qt-free): `ModelFile` gains url / sha256 / subdir; CATALOG = Clipro's HF URLs + pinned
+  SHA-256 (vision files only: 8 GB tier = Qwen3VL-8B-Instruct-Q4_K_M.gguf + mmproj Q8_0 = 5.8 GB; Whisper / YAMNet
+  not ported); `download_tier` (Clipro: .part resume via HTTP Range, server-ignores-Range restart, size + SHA-256
+  check, Stopped on pause / cancel), `downloaded_bytes` / `delete_partial` / `delete_tier` / `free_bytes` /
+  `progress_text`; `ENGINES` cuda (llama b12977 win-cuda-12.4 + cudart, 767 MB, Clipro's optional CUDA engine) +
+  vulkan (b12977 win-vulkan-x64, 39 MB, what Clipro bundles in bin\llama\vulkan), `install_engine` (unzip exe +
+  dll into `<models>\runtime\<kind>` + VERSION, staging, retry os.replace), `engine_installed`, `delete_engines`;
+  Clipro import: `clipro_models_candidates` (registry `HKCU\Software\Clipro\Clipro\local_ai\models_dir`, then
+  `%APPDATA%\Clipro\local_ai_models`), `scan_models` / `find_clipro_models` (complete tier only, never the CMP folder),
+  `import_models` (vision files of each installed tier + Clipro's engines; hard link on the same drive, else chunked
+  .part copy with progress / cancel; the Clipro folder is only read); `run_job(kind, ...)` = Clipro worker logic
+  (disk check, ok / paused / cancelled / error). `server_exe` also finds `<models>\runtime\vulkan` and Clipro's
+  install `%LOCALAPPDATA%\Clipro\bin\llama`. `Status` gains vendor / tier_key / engine; the not-installed text now
+  says "Download … or import the model Clipro already downloaded". Default models folder (unchanged) =
+  `<CMP data dir>\local_ai_models` (`%LOCALAPPDATA%\...`, outside the repo). Caption step 4 (`caption_raw`,
+  llama-server, 12 frames) unchanged.
+- `app/widgets/caption_card_ui.py`: `LocalAIJobs` (app-wide QObject, one job at a time on a daemon thread; keeps
+  running when the dropdown closes; Clipro's LocalAIController) + `LocalAIDropdown`: Download · 5.8 GB / Resume /
+  Installed, progress bar + text, Pause, Cancel; "Engine: llama.cpp (CUDA|Vulkan) ✓" or Get CUDA · 767 MB (NVIDIA) /
+  Get Vulkan · 39 MB; "Clipro's model found" + Import from Clipro; Browse, Delete (model + engines, asks first);
+  Check again. Header dot is orange while a job runs. `theme.qss`: `QProgressBar#CapLaBar`.
+- Tests: new `tests/test_v166_local_ai.py` (13: catalog / URLs / SHA, progress text, resume + Range + checksum,
+  pause / cancel / disk space, Vulkan engine unzip + server_exe, engine without server, Clipro candidates, find +
+  import (untouched source, skip on re-run), copy fallback + cancel without .part, status texts, caption_raw with a
+  fake server, dropdown states, pause -> Resume -> Cancel on a thread, engine / import jobs).
+- Real checks on the dev PC 2026-12-19 (temp folder, deleted): GPU check = "AMD Radeon RX 580 2048SP · 8 GB VRAM" ->
+  Qwen3-VL 8B (Q4); no Clipro model folder on this PC (`%APPDATA%\Clipro\local_ai_models` missing); the real Vulkan
+  engine download (39 MB, SHA-256 OK) unpacked and `llama-server.exe --version` = "build 12977"; the real Hugging
+  Face Q4 model URL: first 3 MB -> Pause, Resume continued from 3 MB (Range) to 5 MB, Cancel removed the .part. NOT
+  run: the full 5.8 GB download, a GPU caption, the Clipro import with a real model, the CUDA engine download.
+- `tests/test_v165_profile_scrape.py` hardened: the settings-wiring test resets the saved default filter first
+  and sets Min likes to 0 before stepUp (it failed when a full run shares one CMP_DATA_DIR).
+- PC test run 2026-12-19 (every module separately, offscreen, one shared temp CMP_DATA_DIR, test_v130 / test_v131
+  skipped, temp runner deleted): 66 modules, 854 tests, 852 pass, 2 fail = the known pre-existing test_v124 (reel
+  fallback) + test_youtube_sync ("YouTube RSS" label); test_v165 re-run green after the fix above.
 
 ## LAST CHANGE - v1.53.0 Profile scrape gets every video (Instagram / Facebook scroll like Clipro), no footer Play (2026-12-19 PKT)
 - Owner (2026-12-19): (1) remove the Play icon next to Download on Video Manager grid cards; (2) BUG "a profile

@@ -10,7 +10,9 @@ clones), restyled for CMP's light theme (all styling in theme.qss, block "v1.49.
                 Gemini Login: avatar, name, e-mail, Connected, Refresh, Logout - or "Not logged in" + Login
 
 "Advanced ▾" opens a dropdown (AI caption on/off, Max length, DeepSeek model, Gemini wait / upload quality / retry,
-custom prompt; auto-saved). "Local AI ▾" opens the status dropdown (GPU, model, models folder, Check again).
+custom prompt; auto-saved). "Local AI ▾" opens the status dropdown (GPU, model, models folder, Check again); v1.54.0
+adds Clipro's Download (pause / resume / cancel, progress), the llama.cpp engine download (CUDA / Vulkan), "Import
+from Clipro" and Delete - the jobs run in ``LocalAIJobs`` (one app-wide, keeps running when the dropdown closes).
 Keys are saved DPAPI-encrypted (``download_settings.save_secret``) and never logged; network work (key test,
 balance, Gemini account check) runs on background threads, never the UI thread.
 """
@@ -33,6 +35,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QSizePolicy,
     QToolButton,
@@ -503,22 +506,184 @@ class AdvancedDropdown(_Dropdown):
         ds.set_caption_value("limit", value)
 
 
+def _size_text(size: int) -> str:
+    return f"{size / 1e9:.1f} GB" if size >= 1e9 else f"{size / 1e6:.0f} MB"
+
+
+class LocalAIJobs(QObject):
+    """v1.54.0 Clipro ``LocalAIController``: owns the one running Local AI job (model download, engine download or
+    Clipro import) on a daemon thread, so it keeps going when the dropdown closes. ``app.services.local_ai.run_job``
+    does the work (Qt-free); this only moves it off the UI thread and keeps the progress for the dropdown."""
+
+    changed = Signal()
+    progressed = Signal()
+    finished = Signal(str, str, str)          # kind, status (ok / paused / cancelled / error), message
+    _progress = Signal(object, object, float)  # done, total (python ints: > 2 GB), bytes/s
+    _done = Signal(str, str, str)
+
+    def __init__(self, parent: QObject | None = None):
+        super().__init__(parent)
+        self.kind = ""            # running job: model / cuda / vulkan / import ('' = none)
+        self.state = "idle"       # idle / running / paused / error
+        self.paused_kind = ""
+        self.message = ""
+        self.done = 0
+        self.total = 0
+        self.speed = 0.0
+        self._stop: str | None = None
+        self._thread: threading.Thread | None = None
+        self._progress.connect(self._on_progress)
+        self._done.connect(self._on_done)
+
+    @property
+    def busy(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self, kind: str, folder: str, tier=None, source=None) -> bool:
+        from app.services import local_ai
+
+        if self.busy or kind not in local_ai.JOB_KINDS:
+            return False
+        pack = tier if kind == "model" else local_ai.ENGINES.get(kind)
+        self.kind, self.state, self.message, self.speed, self._stop = kind, "running", "", 0.0, None
+        self.total = pack.size if pack is not None else (source.size if source is not None else 0)
+        self.done = local_ai.downloaded_bytes(folder, pack) if pack is not None else 0
+
+        def work() -> None:
+            status, message = local_ai.run_job(kind, folder, tier, lambda d, t, sp: self._progress.emit(d, t, sp),
+                                               lambda: self._stop, source)
+            self._done.emit(kind, status, message)
+
+        self._thread = threading.Thread(target=work, name=f"cmp-local-ai-{kind}", daemon=True)
+        self._thread.start()
+        self.changed.emit()
+        return True
+
+    def pause(self) -> None:
+        if self.busy:
+            self._stop = "pause"
+
+    def cancel(self, folder: str = "", tier=None) -> None:
+        from app.services import local_ai
+
+        if self.busy:
+            self._stop = "cancel"
+        elif self.state == "paused" and tier is not None:          # a paused download: drop its .part files
+            local_ai.delete_partial(folder, tier)
+            self.state, self.done, self.paused_kind, self.message = "idle", 0, "", ""
+            self.changed.emit()
+
+    def wait(self, timeout: float = 10) -> None:
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _on_progress(self, done, total, speed) -> None:
+        self.done, self.total, self.speed = int(done), int(total), float(speed)
+        self.progressed.emit()
+
+    def _on_done(self, kind: str, status: str, message: str) -> None:
+        self.speed = 0.0
+        self.kind = ""
+        if status == "ok":
+            self.state, self.message, self.paused_kind = "idle", "", ""
+            self.done = self.total
+        elif status == "paused":
+            self.state, self.message, self.paused_kind = "paused", "", kind
+        elif status == "cancelled":
+            self.state, self.message, self.done, self.paused_kind = "idle", "", 0, ""
+        else:
+            self.state, self.message, self.paused_kind = "error", message, kind
+        if status == "error":
+            import logging
+
+            logging.getLogger("cmp.local_ai").warning("Local AI %s job failed: %s", kind, message)
+        self.finished.emit(kind, status, message)
+        self.changed.emit()
+
+
+_JOBS: dict = {}
+
+
+def local_ai_jobs() -> LocalAIJobs:
+    """The one app-wide job runner (parented to the QApplication)."""
+    from PySide6.QtWidgets import QApplication
+
+    if "jobs" not in _JOBS:
+        _JOBS["jobs"] = LocalAIJobs(QApplication.instance())
+    return _JOBS["jobs"]
+
+
 class LocalAIDropdown(_Dropdown):
-    """Clipro "Local AI" menu (status part): GPU, model for it, models folder (Browse), Check again."""
+    """Clipro "Local AI" menu: GPU, model for it with Download / Pause / Resume / Cancel and progress, the llama.cpp
+    engine (Get CUDA / Get Vulkan), Import from Clipro, models folder (Browse), Delete, Check again."""
 
     statusChanged = Signal(object)          # local_ai.Status
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__("Local AI", parent)
-        self.setFixedWidth(440)
+        self.setFixedWidth(460)
         self.status_pill = _pill("Checking…", "busy")
         self.head.addWidget(self.status_pill)
         self.gpu_label = QLabel("GPU: checking…")
         self.gpu_label.setObjectName("DlRowLabel")
         self.body.addWidget(self.gpu_label)
+        # model + download (Clipro model_box)
+        model_row = QHBoxLayout()
+        model_row.setSpacing(8)
         self.model_label = QLabel("")
         self.model_label.setObjectName("DlHint")
-        self.body.addWidget(self.model_label)
+        self.model_label.setWordWrap(True)
+        model_row.addWidget(self.model_label, stretch=1)
+        self.download_button = self._button("Download", "download")
+        self.download_button.clicked.connect(self.start_download)
+        model_row.addWidget(self.download_button)
+        self.body.addLayout(model_row)
+        self.bar = QProgressBar()
+        self.bar.setObjectName("CapLaBar")
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(6)
+        self.bar.setRange(0, 1000)
+        self.body.addWidget(self.bar)
+        progress_row = QHBoxLayout()
+        progress_row.setSpacing(8)
+        self.progress_label = QLabel("")
+        self.progress_label.setObjectName("DlHint")
+        progress_row.addWidget(self.progress_label, stretch=1)
+        self.pause_button = self._button("Pause", "pause")
+        self.pause_button.clicked.connect(lambda: self.jobs.pause())
+        self.cancel_button = self._button("Cancel", "close")
+        self.cancel_button.clicked.connect(self.cancel_job)
+        progress_row.addWidget(self.pause_button)
+        progress_row.addWidget(self.cancel_button)
+        self.body.addLayout(progress_row)
+        # engine (llama.cpp): CUDA for NVIDIA, Vulkan for every GPU
+        self.engine_label = QLabel("Engine: llama.cpp")
+        self.engine_label.setObjectName("DlHint")
+        self.body.addWidget(self.engine_label)
+        engine_row = QHBoxLayout()
+        engine_row.setSpacing(8)
+        engine_row.addStretch(1)
+        self.cuda_button = self._button("Get CUDA", "download")
+        self.cuda_button.setToolTip("NVIDIA: llama.cpp CUDA build (about 2x faster captions, like Clipro)")
+        self.cuda_button.clicked.connect(lambda: self.start_engine("cuda"))
+        self.vulkan_button = self._button("Get Vulkan", "download")
+        self.vulkan_button.setToolTip("llama.cpp Vulkan build (every GPU; the engine Clipro ships)")
+        self.vulkan_button.clicked.connect(lambda: self.start_engine("vulkan"))
+        engine_row.addWidget(self.cuda_button)
+        engine_row.addWidget(self.vulkan_button)
+        self.body.addLayout(engine_row)
+        # import from Clipro
+        import_row = QHBoxLayout()
+        import_row.setSpacing(8)
+        self.import_label = QLabel("")
+        self.import_label.setObjectName("DlHint")
+        self.import_label.setWordWrap(True)
+        import_row.addWidget(self.import_label, stretch=1)
+        self.import_button = self._button("Import from Clipro", "folder")
+        self.import_button.clicked.connect(self.start_import)
+        import_row.addWidget(self.import_button)
+        self.body.addLayout(import_row)
+        # folder
         folder_row = QHBoxLayout()
         folder_row.setSpacing(8)
         self.folder_field = QLineEdit()
@@ -531,6 +696,10 @@ class LocalAIDropdown(_Dropdown):
         self.browse_button.setFixedHeight(34)
         self.browse_button.clicked.connect(self.browse)
         folder_row.addWidget(self.browse_button)
+        self.delete_button = self._button("Delete", "trash")
+        self.delete_button.setToolTip("Delete the downloaded model and engine from this folder")
+        self.delete_button.clicked.connect(self.delete_model)
+        folder_row.addWidget(self.delete_button)
         self.body.addWidget(QLabel("Models folder", objectName="DlRowLabel"))
         self.body.addLayout(folder_row)
         self.detail = QLabel("")
@@ -546,7 +715,32 @@ class LocalAIDropdown(_Dropdown):
         self.signals = _Signals()
         self.signals.result.connect(self._show)
         self.status = None
+        self.source = None              # local_ai.ImportSource (Clipro's folder with a model) or None
         self._busy = False
+        self.jobs = local_ai_jobs()
+        self.jobs.changed.connect(self._update_jobs)
+        self.jobs.progressed.connect(self._update_progress)
+        self.jobs.finished.connect(self._job_finished)
+        self._update_jobs()
+
+    @staticmethod
+    def _button(text: str, icon_name: str) -> QPushButton:
+        button = QPushButton(f" {text}")
+        button.setObjectName("DlButton")
+        button.setIcon(icon(icon_name, "#171717", 14))
+        button.setFixedHeight(30)
+        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        return button
+
+    def _folder(self) -> str:
+        from app.services import local_ai
+
+        return local_ai.models_dir(ds.caption_value("local_ai_dir"))
+
+    def _tier(self):
+        from app.services import local_ai
+
+        return local_ai.tier_by_key(getattr(self.status, "tier_key", "") or "")
 
     def refresh(self, fresh: bool = False) -> None:
         from app.services import local_ai
@@ -557,24 +751,146 @@ class LocalAIDropdown(_Dropdown):
         self._busy = True
         set_pill(self.status_pill, "Checking…", "busy")
         folder = ds.caption_value("local_ai_dir")
-        _run(self.signals, "status",
-             lambda: local_ai.status(folder, local_ai.check_hardware(fresh=fresh)))
 
-    def _show(self, _what: str, status) -> None:
+        def work():
+            current = local_ai.status(folder, local_ai.check_hardware(fresh=fresh))
+            source = local_ai.find_clipro_models(current.folder) if current.state != "unsupported" else None
+            return current, source
+
+        _run(self.signals, "status", work)
+
+    def _show(self, _what: str, payload) -> None:
         self._busy = False
-        if isinstance(status, Exception):
+        if isinstance(payload, Exception):
             set_pill(self.status_pill, "Check failed", "bad")
             return
-        self.status = status
+        status, source = payload if isinstance(payload, tuple) else (payload, None)
+        self.status, self.source = status, source
         kind = {"ready": "ok", "not_installed": "muted", "unsupported": "bad", "runtime_missing": "warn"}.get(
             status.state, "muted")
         set_pill(self.status_pill, status.text, kind)
         self.gpu_label.setText(status.gpu_line)
-        self.model_label.setText(f"Model for this GPU: {status.tier}" if status.tier else "")
-        self.model_label.setVisible(bool(status.tier))
         self.folder_field.setText(status.folder)
+        self.folder_field.setToolTip(status.folder)
         self.detail.setText(status.detail)
+        self.detail.setVisible(bool(status.detail))
+        self._update_jobs()
         self.statusChanged.emit(status)
+
+    # ---------------------------------------------------------------- state -> widgets
+    def _update_jobs(self) -> None:
+        from app.services import local_ai
+
+        status, jobs = self.status, self.jobs
+        supported = status is not None and status.state != "unsupported"
+        tier = self._tier()
+        folder = getattr(status, "folder", "") or self._folder()
+        installed = status is not None and status.state in ("ready", "runtime_missing")
+        running = jobs.busy
+        if tier is not None:
+            self.model_label.setText(f"Model for this GPU: {tier.title} · {local_ai.fmt_gb(tier.size)} · {tier.note}")
+        else:
+            self.model_label.setText(f"Model for this GPU: {status.tier}" if status is not None and status.tier else "")
+        self.model_label.setVisible(bool(self.model_label.text()))
+        resumable = jobs.state in ("paused", "error") and jobs.paused_kind == "model" and jobs.done > 0
+        if installed:
+            self.download_button.setText(" Installed")
+        elif running and jobs.kind == "model":
+            self.download_button.setText(" Downloading…")
+        else:
+            self.download_button.setText(f" Resume · {local_ai.fmt_gb(tier.size)}" if resumable and tier else
+                                         f" Download · {local_ai.fmt_gb(tier.size)}" if tier else " Download")
+        self.download_button.setVisible(supported and tier is not None)
+        self.download_button.setEnabled(supported and tier is not None and not installed and not running)
+        show_progress = running or jobs.state in ("paused", "error")
+        self.bar.setVisible(show_progress)
+        self.progress_label.setVisible(show_progress)
+        self.pause_button.setVisible(running and jobs.kind == "model")
+        self.cancel_button.setVisible(running or (jobs.state == "paused" and jobs.paused_kind == "model"))
+        # engine
+        vendor = getattr(status, "vendor", "")
+        engine = getattr(status, "engine", "") or ""
+        cuda_ok = local_ai.engine_installed(folder, "cuda") or (os.sep + "cuda" + os.sep) in engine.lower()
+        name = "CUDA" if vendor == "nvidia" and cuda_ok else "Vulkan" if engine else ""
+        self.engine_label.setText(f"Engine: llama.cpp ({name}) ✓" if name else
+                                  "Engine: llama.cpp - not installed (CUDA = fastest on NVIDIA, Vulkan = every GPU)")
+        self.engine_label.setVisible(supported)
+        self.cuda_button.setText(f" Get CUDA · {_size_text(local_ai.ENGINES['cuda'].size)}")
+        self.vulkan_button.setText(f" Get Vulkan · {_size_text(local_ai.ENGINES['vulkan'].size)}")
+        self.cuda_button.setVisible(supported and vendor == "nvidia" and not cuda_ok)
+        self.vulkan_button.setVisible(supported and not engine)
+        for button in (self.cuda_button, self.vulkan_button):
+            button.setEnabled(not running)
+        # import from Clipro
+        source = self.source
+        can_import = supported and source is not None and not installed
+        self.import_label.setText(f"Clipro's model found: {source.tiers[0].title}"
+                                  if source is not None and source.tiers else "")
+        self.import_label.setToolTip(f"{source.folder}\nCopied into CMP's own models folder (hard links on the same "
+                                     "drive, so no second copy); the Clipro folder is not changed."
+                                     if source is not None else "")
+        self.import_label.setVisible(can_import)
+        self.import_button.setVisible(can_import)
+        self.import_button.setEnabled(not running)
+        self.delete_button.setEnabled(supported and not running and (installed or local_ai.used_bytes(folder) > 0
+                                                                     if os.path.isdir(folder) else False))
+        self.browse_button.setEnabled(not running)
+        self._update_progress()
+        self.adjustSize()
+
+    def _update_progress(self) -> None:
+        from app.services import local_ai
+
+        jobs = self.jobs
+        if jobs.total:
+            self.bar.setValue(int(1000 * min(jobs.done, jobs.total) / jobs.total))
+        verb = {"import": "Importing", "cuda": "CUDA engine", "vulkan": "Vulkan engine"}.get(jobs.kind, "Downloading")
+        if jobs.busy:
+            self.progress_label.setText(local_ai.progress_text(jobs.done, jobs.total, jobs.speed, verb) if jobs.done
+                                        else f"{verb}: starting…")
+        elif jobs.state == "paused":
+            self.progress_label.setText(f"Paused · {local_ai.fmt_gb(jobs.done)} / {local_ai.fmt_gb(jobs.total)}")
+        elif jobs.state == "error":
+            self.progress_label.setText(jobs.message)
+
+    def _job_finished(self, _kind: str, status: str, _message: str) -> None:
+        if status in ("ok", "cancelled"):
+            self.refresh(fresh=False)
+
+    # ---------------------------------------------------------------- actions
+    def start_download(self) -> None:
+        tier = self._tier()
+        if tier is not None:
+            self.jobs.start("model", self._folder(), tier=tier)
+
+    def start_engine(self, kind: str) -> None:
+        self.jobs.start(kind, self._folder())
+
+    def start_import(self) -> None:
+        if self.source is not None:
+            self.jobs.start("import", self._folder(), source=self.source)
+
+    def cancel_job(self) -> None:
+        self.jobs.cancel(self._folder(), self._tier())
+
+    def delete_model(self) -> None:
+        from app.services import local_ai
+
+        tier = self._tier()
+        if tier is None or self.jobs.busy:
+            return
+        self.hide()                                  # Clipro: the menu closes before the question
+        answer = QMessageBox.question(self.parentWidget(), "Delete AI model",
+                                      f"Delete {tier.title} ({local_ai.fmt_gb(tier.size)}) and the llama.cpp engine "
+                                      f"from\n{self._folder()}?\nYou can download or import it again later.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        folder = self._folder()
+        if self.jobs.state == "paused":
+            self.jobs.cancel(folder, tier)
+        local_ai.delete_tier(folder, tier)
+        local_ai.delete_engines(folder)
+        self.refresh(fresh=False)
 
     def browse(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "Local AI models folder", self.folder_field.text())
@@ -685,6 +1001,7 @@ class CaptionCard(QFrame):
         self.advanced.changed.connect(self.refresh_ready)
         self.local_menu = LocalAIDropdown(self)
         self.local_menu.statusChanged.connect(self._local_status)
+        self.local_menu.jobs.changed.connect(lambda: self._local_status(self.local_menu.status))   # v1.54.0
         self.refresh_ready()
         self.show_account(bool(self._saved_account()), self._saved_account())
 
@@ -844,6 +1161,13 @@ class CaptionCard(QFrame):
                            "does the same rewrite before Gemini." if backup else ""))
 
     def _local_status(self, status) -> None:
+        if status is None and not self.local_menu.jobs.busy:
+            return
+        if self.local_menu.jobs.busy:                               # v1.54.0: a download / import is running
+            self.local_button.setIcon(_dot_icon("#C98A0B"))
+            self.local_button.setIconSize(QSize(18, 18))
+            self.local_button.setToolTip("Local AI: downloading…")
+            return
         dot = {"ready": "#3E8E1C", "not_installed": "#9A9A92", "unsupported": "#C0392B",
                "runtime_missing": "#C98A0B"}.get(getattr(status, "state", ""), "#9A9A92")
         self.local_button.setIcon(_dot_icon(dot))

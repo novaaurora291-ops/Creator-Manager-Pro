@@ -344,11 +344,13 @@ class SettingsWiringTests(unittest.TestCase):
         from app.services import scrape_filter as sf
         from app.widgets.download_settings_ui import DownloadTabPanel
 
+        sf.save_default_filter(sf.ScrapeFilter())        # v1.54.0: start clean (one data dir in a full run)
         panel = DownloadTabPanel()
         card = panel.filter_card
         card.all_option.clicked.emit()
         card.fields["max_videos"].setText("40")
         card.fields["min_views"].setText("100K")
+        card.fields["min_likes"].setValue(0)
         card.fields["min_likes"].stepUp()
         card.sort.buttons[sf.SORT_VIEWS].click()
         panel.save_button.click()

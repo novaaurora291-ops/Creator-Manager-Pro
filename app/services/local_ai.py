@@ -8,18 +8,28 @@ model tier for that VRAM (8 / 12 / 16 / 24 GB, under 8 GB = not supported), the 
 folder, and the caption itself: ~12 frames (ffmpeg) -> llama-server (llama.cpp, OpenAI-style chat with images) ->
 one ``Title emoji | #tags`` line.
 
-What is NOT ported (heavy, owner decision pending - BACKLOG): the multi-GB model download (Hugging Face, SHA-256,
-pause / resume), the CUDA engine download, Whisper speech and the YAMNet music detector. CMP finds a model folder
-the owner already has (Advanced > Local AI models folder, e.g. Clipro's ``local_ai_models``) and llama-server.exe
-in ``<models>\\runtime\\cuda``, ``<data dir>\\tools\\llama`` or ``<models>\\..\\bin\\llama``. Without them the
-status is "Not installed" and step 4 is skipped. Nothing is ever written into that folder (the server log goes to
-``<data dir>\\logs\\llama_server.log``).
+v1.54.0 (owner: "Local AI like Clipro") adds, ported from Clipro's plain source (``D:\\clipro_v1.3_final`` HEAD
+cfac0e3 ``core/local_ai.py`` + ``workers/local_ai_worker.py`` + ``ui/local_ai_menu.py``; the ``build\\pyarmor_src``
+copies are the same files Pyarmor-obfuscated, unreadable):
+- the model download: Hugging Face URLs + pinned SHA-256 (Clipro's, read from the HF API 2026-12-14), resumable
+  ``.part`` files, pause / resume / cancel, disk-space check, checksum check (``download_tier`` / ``run_job``). CMP
+  downloads only the vision files of a tier (8 GB GPU: Qwen3-VL 8B Q4 + mmproj = 5.8 GB); Whisper / YAMNet stay out.
+- the llama.cpp engine download (``install_engine``): Clipro's optional CUDA engine for NVIDIA (build b12977, CUDA
+  12.4 + cudart, 767 MB) and the Vulkan build Clipro bundles in ``bin\\llama\\vulkan`` (39 MB, every GPU), unpacked
+  into ``<models>\\runtime\\cuda`` / ``\\vulkan`` with a ``VERSION`` file.
+- importing an existing Clipro model folder (``find_clipro_models`` / ``import_models``): Clipro's saved models
+  folder (registry ``HKCU\\Software\\Clipro\\Clipro\\local_ai\\models_dir``) or ``%APPDATA%\\Clipro\\local_ai_models``
+  is copied into CMP's own folder (``<data dir>\\local_ai_models``, outside the repo) - hard links when both are on
+  one drive (no second 5.8 GB), else a chunked copy with progress / cancel. The Clipro folder is only read.
+Not ported: Whisper speech and the YAMNet music detector (Clipro's audio layer). The server log goes to
+``<data dir>\\logs\\llama_server.log``.
 """
 
 from __future__ import annotations
 
 import base64
 import glob
+import hashlib
 import json
 import os
 import re
@@ -31,6 +41,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -58,6 +69,9 @@ class LocalAIError(RuntimeError):
 class ModelFile:
     name: str
     size: int
+    url: str = ""          # v1.54.0: download URL (Hugging Face / GitHub release)
+    sha256: str = ""       # v1.54.0: pinned SHA-256 (HF LFS oid / GitHub asset digest)
+    subdir: str = ""       # v1.54.0: '' = <models>/<tier.key>, else <models>/<subdir>
 
 
 @dataclass(frozen=True)
@@ -73,17 +87,64 @@ class ModelTier:
         return sum(f.size for f in self.files)
 
 
-_QWEN_MMPROJ = ModelFile("mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", 752289728)
+_HF = "https://huggingface.co"
+
+
+def _hf(repo: str, name: str, size: int, sha: str) -> ModelFile:
+    return ModelFile(name, size, f"{_HF}/{repo}/resolve/main/{name}", sha)
+
+
+# Clipro core/local_ai.py: sizes + SHA-256 = Hugging Face LFS oid (read from the HF API by Clipro 2026-12-14)
+_QWEN_VL8 = "Qwen/Qwen3-VL-8B-Instruct-GGUF"
+_MINICPM = "openbmb/MiniCPM-V-4.7-35B-A3B-gguf"
+_QWEN27 = "unsloth/Qwen3.8-27B-GGUF"
+_QWEN_MMPROJ = _hf(_QWEN_VL8, "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf", 752289728,
+                   "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd")
 CATALOG = (
-    ModelTier("vram8", 7.5, "Qwen3-VL 8B (Q4)", "Best for 8 GB GPUs",
-              (ModelFile("Qwen3VL-8B-Instruct-Q4_K_M.gguf", 5027784800), _QWEN_MMPROJ)),
-    ModelTier("vram12", 11.0, "Qwen3-VL 8B (Q8)", "Best for 12 GB GPUs",
-              (ModelFile("Qwen3VL-8B-Instruct-Q8_0.gguf", 8709519456), _QWEN_MMPROJ)),
-    ModelTier("vram16", 15.0, "MiniCPM-V 4.7 (IQ3)", "Best for 16 GB GPUs",
-              (ModelFile("MiniCPM-V-4_7-35B-A3B-IQ3_XS.gguf", 14483689408), ModelFile("mmproj-model-f16.gguf", 1119575840))),
-    ModelTier("vram24", 22.0, "Qwen3.8 27B (Q4)", "Best for 24 GB+ GPUs",
-              (ModelFile("Qwen3.8-27B-UD-Q4_K_M.gguf", 16564259744), ModelFile("mmproj-F16.gguf", 927607488))),
+    ModelTier("vram8", 7.5, "Qwen3-VL 8B (Q4)", "Best for 8 GB GPUs", (
+        _hf(_QWEN_VL8, "Qwen3VL-8B-Instruct-Q4_K_M.gguf", 5027784800,
+            "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2"), _QWEN_MMPROJ)),
+    ModelTier("vram12", 11.0, "Qwen3-VL 8B (Q8)", "Best for 12 GB GPUs", (
+        _hf(_QWEN_VL8, "Qwen3VL-8B-Instruct-Q8_0.gguf", 8709519456,
+            "0d264b3941185d00a74f75c4245521dae088ff1efc90ab8d1754e83f5844adb0"), _QWEN_MMPROJ)),
+    ModelTier("vram16", 15.0, "MiniCPM-V 4.7 (IQ3)", "Best for 16 GB GPUs", (
+        _hf(_MINICPM, "MiniCPM-V-4_7-35B-A3B-IQ3_XS.gguf", 14483689408,
+            "a01df9378ee4c53ad2f7c2fda93bb2e2ece8a40112a81687b204717ed8896d32"),
+        _hf(_MINICPM, "mmproj-model-f16.gguf", 1119575840,
+            "bff3b688e14c300eca273092c37c50a0ddfcc2054e079af1a0480edeed5d20f1"))),
+    ModelTier("vram24", 22.0, "Qwen3.8 27B (Q4)", "Best for 24 GB+ GPUs", (
+        _hf(_QWEN27, "Qwen3.8-27B-UD-Q4_K_M.gguf", 16564259744,
+            "1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529"),
+        _hf(_QWEN27, "mmproj-F16.gguf", 927607488,
+            "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e"))),
 )
+
+# Clipro: llama.cpp engine, pinned release + GitHub asset SHA-256 (CUDA: core/local_ai.py; Vulkan: tools/bin_fetch.py)
+LLAMA_BUILD = "b12977"
+_LLAMA_DL = f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_BUILD}/"
+_ENGINE_DL = "runtime/_download"
+ENGINES = {
+    "cuda": ModelTier("cuda", 0.0, "CUDA engine", "About 2x faster on NVIDIA", (
+        ModelFile(f"llama-{LLAMA_BUILD}-bin-win-cuda-12.4-x64.zip", 375547503,
+                  _LLAMA_DL + f"llama-{LLAMA_BUILD}-bin-win-cuda-12.4-x64.zip",
+                  "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591", _ENGINE_DL),
+        ModelFile("cudart-llama-bin-win-cuda-12.4-x64.zip", 391443627,
+                  _LLAMA_DL + "cudart-llama-bin-win-cuda-12.4-x64.zip",
+                  "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6", _ENGINE_DL))),
+    "vulkan": ModelTier("vulkan", 0.0, "Vulkan engine", "Every GPU (NVIDIA / AMD / Intel)", (
+        ModelFile(f"llama-{LLAMA_BUILD}-bin-win-vulkan-x64.zip", 38599391,
+                  _LLAMA_DL + f"llama-{LLAMA_BUILD}-bin-win-vulkan-x64.zip",
+                  "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f", _ENGINE_DL),)),
+}
+CUDA_PACK = ENGINES["cuda"]
+
+
+def fmt_gb(n: float) -> str:
+    return f"{n / 1e9:.1f} GB"
+
+
+def tier_by_key(key: str) -> Optional[ModelTier]:
+    return next((t for t in CATALOG if t.key == key), None)
 
 
 def tier_for_vram(vram_gib: float) -> Optional[ModelTier]:
@@ -242,9 +303,14 @@ def models_dir(saved: str = "") -> str:
     return (saved or "").strip() or default_models_dir()
 
 
+def file_path(folder: str, tier: ModelTier, item: ModelFile) -> str:
+    """Where one file of a tier / engine pack lives (Clipro layout: <models>/<tier.key>/<file>)."""
+    return os.path.join(folder, item.subdir if item.subdir else tier.key, item.name)
+
+
 def tier_installed(folder: str, tier: ModelTier) -> bool:
-    return all(os.path.isfile(os.path.join(folder, tier.key, f.name))
-               and os.path.getsize(os.path.join(folder, tier.key, f.name)) == f.size for f in tier.files)
+    return all(os.path.isfile(file_path(folder, tier, f)) and os.path.getsize(file_path(folder, tier, f)) == f.size
+               for f in tier.files)
 
 
 def installed_tier(folder: str, check: Check) -> Optional[ModelTier]:
@@ -258,16 +324,25 @@ def installed_tier(folder: str, check: Check) -> Optional[ModelTier]:
     return None
 
 
+def clipro_install_dirs() -> list[str]:
+    """Clipro's installed app folder(s) (Inno Setup: {localappdata}\\Clipro) - their bin\\llama has the Vulkan build."""
+    base = os.environ.get("LOCALAPPDATA", "")
+    return [os.path.join(base, name) for name in ("Clipro", os.path.join("Programs", "Clipro"))] if base else []
+
+
 def server_exe(vendor: str, folder: str) -> Optional[str]:
-    """llama-server.exe: Clipro's CUDA engine in the models folder (NVIDIA), CMP's tools\\llama, or Clipro's
-    bin\\llama next to the models folder."""
+    """llama-server.exe: the CUDA engine in the models folder (NVIDIA), the Vulkan engine in the models folder
+    (v1.54.0 download), CMP's tools\\llama, Clipro's bin\\llama next to the models folder or in Clipro's install."""
     from app.storage.creator_store import data_dir
 
     candidates = []
     if vendor == "nvidia":
         candidates.append(os.path.join(folder, "runtime", "cuda", "llama-server.exe"))
+    candidates.append(os.path.join(folder, "runtime", "vulkan", "llama-server.exe"))
     subs = ["cuda", "vulkan"] if vendor == "nvidia" else ["vulkan"]
-    for root in (str(data_dir() / "tools" / "llama"), os.path.join(os.path.dirname(folder.rstrip("\\/")), "bin", "llama")):
+    roots = [str(data_dir() / "tools" / "llama"), os.path.join(os.path.dirname(folder.rstrip("\\/")), "bin", "llama")]
+    roots += [os.path.join(path, "bin", "llama") for path in clipro_install_dirs()]
+    for root in roots:
         for sub in subs:
             candidates += glob.glob(os.path.join(root, sub, "**", "llama-server.exe"), recursive=True)
     return next((path for path in candidates if os.path.isfile(path)), None)
@@ -281,6 +356,9 @@ class Status:
     tier: str           # model for this GPU ('' when unsupported)
     folder: str
     detail: str = ""
+    vendor: str = ""    # v1.54.0: nvidia / amd / intel / other ('' = no GPU)
+    tier_key: str = ""  # v1.54.0: CATALOG key of the model for this GPU
+    engine: str = ""    # v1.54.0: path of llama-server.exe ('' = none found)
 
     @property
     def ready(self) -> bool:
@@ -295,25 +373,432 @@ def status(saved_folder: str = "", check: Optional[Check] = None) -> Status:
     except Exception:  # noqa: BLE001
         check = Check(None, None)
     tier_name = check.tier.title if check.tier else ""
+    vendor = check.gpu.vendor if check.gpu else ""
     if not check.supported:
         return Status("unsupported", "Not supported", check.gpu_line(), "", folder,
-                      "Needs a GPU with 8 GB+ VRAM. Gemini is used instead.")
+                      "Needs a GPU with 8 GB+ VRAM. Gemini is used instead.", vendor)
+    exe = server_exe(vendor, folder) or ""
     tier = installed_tier(folder, check)
     if tier is None:
         return Status("not_installed", "Not installed", check.gpu_line(), tier_name, folder,
-                      f"No model in this folder. Needs {check.tier.title} ({check.tier.size / 1e9:.1f} GB). "
-                      "The model download is not built into CMP yet: pick a folder that already has it "
-                      "(e.g. Clipro's local_ai_models).")
-    if not server_exe(check.gpu.vendor, folder):
+                      f"No model in this folder. Download {check.tier.title} ({fmt_gb(check.tier.size)}) or "
+                      "import the model Clipro already downloaded.", vendor, check.tier.key, exe)
+    if not exe:
         return Status("runtime_missing", "Runtime missing", check.gpu_line(), tier.title, folder,
-                      "llama-server.exe (llama.cpp) was not found.")
-    return Status("ready", "Installed", check.gpu_line(), tier.title, folder, "")
+                      "llama-server.exe (llama.cpp) was not found. Get the engine below.", vendor, tier.key, exe)
+    return Status("ready", "Installed", check.gpu_line(), tier.title, folder, "", vendor, tier.key, exe)
 
 
 def available(saved_folder: str = "") -> str:
     """'' when step 4 can run, else the reason."""
     current = status(saved_folder)
     return "" if current.ready else current.text.lower()
+
+
+# ---------------------------------------------------------------- download (v1.54.0, Clipro core/local_ai.py)
+class Stopped(Exception):
+    """Pause or cancel pressed."""
+
+
+ProgressCb = Callable[[int, int, float], None]       # done, total, bytes/s
+
+
+def downloaded_bytes(folder: str, tier: ModelTier) -> int:
+    """Finished files + .part files (for the Resume label)."""
+    total = 0
+    for item in tier.files:
+        path = file_path(folder, tier, item)
+        for candidate in (path, path + ".part"):
+            if os.path.isfile(candidate):
+                total += min(os.path.getsize(candidate), item.size)
+                break
+    return total
+
+
+def used_bytes(folder: str) -> int:
+    total = 0
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                pass
+    return total
+
+
+def free_bytes(path: str) -> int:
+    probe = path
+    while probe and not os.path.exists(probe):
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    try:
+        return shutil.disk_usage(probe or ".").free
+    except OSError:
+        return 0
+
+
+def delete_tier(folder: str, tier: ModelTier) -> None:
+    shutil.rmtree(os.path.join(folder, tier.key), ignore_errors=True)
+
+
+def delete_partial(folder: str, tier: ModelTier) -> None:
+    for item in tier.files:
+        part = file_path(folder, tier, item) + ".part"
+        if os.path.isfile(part):
+            os.remove(part)
+
+
+def _sha256(path: str, stop: Callable[[], bool]) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            if stop():
+                raise Stopped()
+            block = handle.read(4 * 1024 * 1024)
+            if not block:
+                return digest.hexdigest()
+            digest.update(block)
+
+
+def download_tier(folder: str, tier: ModelTier, progress: ProgressCb, stop: Callable[[], bool], opener=None,
+                  chunk: int = 1024 * 1024) -> None:
+    """Clipro download_tier: every file of the tier into its folder, resuming .part files (HTTP Range).
+
+    Raises Stopped on pause / cancel (the .part stays for Resume; cancel deletes it via delete_partial) and ValueError
+    when a file is incomplete or its SHA-256 is wrong (the file is removed)."""
+    opener = opener or urllib.request.build_opener()
+    total = tier.size
+    done_before = 0
+    started, base = time.monotonic(), 0
+    speed = 0.0
+    for item in tier.files:
+        final = file_path(folder, tier, item)
+        os.makedirs(os.path.dirname(final), exist_ok=True)
+        if os.path.isfile(final) and os.path.getsize(final) == item.size:
+            done_before += item.size
+            progress(done_before, total, speed)
+            continue
+        part = final + ".part"
+        have = os.path.getsize(part) if os.path.isfile(part) else 0
+        if have > item.size:
+            os.remove(part)
+            have = 0
+        if have < item.size:
+            request = urllib.request.Request(item.url, headers={"User-Agent": "CreatorManagerPro"})
+            if have:
+                request.add_header("Range", f"bytes={have}-")
+            with opener.open(request, timeout=30) as response:
+                if have and getattr(response, "status", 206) != 206:     # the server ignored Range
+                    have = 0
+                with open(part, "ab" if have else "wb") as out:
+                    while True:
+                        if stop():
+                            raise Stopped()
+                        block = response.read(chunk)
+                        if not block:
+                            break
+                        out.write(block)
+                        have += len(block)
+                        now = time.monotonic()
+                        if now - started >= 0.5:
+                            speed = (have + done_before - base) / (now - started) if base else speed
+                            started, base = now, have + done_before
+                        progress(done_before + have, total, speed)
+        if os.path.getsize(part) != item.size:
+            raise ValueError(f"{item.name}: download incomplete")
+        if item.sha256 and _sha256(part, stop) != item.sha256:
+            os.remove(part)
+            raise ValueError(f"{item.name}: checksum mismatch, file removed")
+        os.replace(part, final)
+        done_before += item.size
+        progress(done_before, total, speed)
+
+
+def eta_text(done: int, total: int, speed: float) -> str:
+    if speed <= 0 or done >= total:
+        return ""
+    seconds = int((total - done) / speed)
+    if seconds >= 3600:
+        return f"{seconds // 3600} h {seconds % 3600 // 60} min left"
+    if seconds >= 60:
+        return f"{seconds // 60} min left"
+    return f"{seconds} s left"
+
+
+def progress_text(done: int, total: int, speed: float, verb: str = "Downloading") -> str:
+    parts = [f"{verb}… {fmt_gb(done)} / {fmt_gb(total)}"]
+    if speed > 0:
+        parts.append(f"{speed / 1e6:.0f} MB/s")
+        eta = eta_text(done, total, speed)
+        if eta:
+            parts.append(eta)
+    return " · ".join(parts)
+
+
+# ---------------------------------------------------------------- engine (llama.cpp) download
+def engine_dir(folder: str, kind: str) -> str:
+    return os.path.join(folder, "runtime", kind)
+
+
+def engine_installed(folder: str, kind: str) -> bool:
+    """Clipro cuda_installed: runtime/<kind>/VERSION == the pinned build and llama-server.exe is there."""
+    path = engine_dir(folder, kind)
+    try:
+        with open(os.path.join(path, "VERSION"), encoding="utf-8") as handle:
+            ok = handle.read().strip() == LLAMA_BUILD
+    except OSError:
+        return False
+    return ok and os.path.isfile(os.path.join(path, "llama-server.exe"))
+
+
+def cuda_installed(folder: str) -> bool:
+    return engine_installed(folder, "cuda")
+
+
+def install_engine(folder: str, kind: str, progress: ProgressCb, stop: Callable[[], bool], opener=None) -> None:
+    """Clipro install_cuda (and the Vulkan zip Clipro bundles): download (resumable, SHA-256) and unpack every
+    .exe / .dll into runtime/<kind>/; the zips are deleted after."""
+    pack = ENGINES[kind]
+    download_tier(folder, pack, progress, stop, opener)
+    target = engine_dir(folder, kind)
+    staging = target + ".new"
+    shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging)
+    for item in pack.files:
+        with zipfile.ZipFile(file_path(folder, pack, item)) as archive:
+            for info in archive.infolist():
+                base = info.filename.replace("\\", "/").split("/")[-1]
+                if info.is_dir() or not base or not base.lower().endswith((".exe", ".dll")):
+                    continue
+                with open(os.path.join(staging, base), "wb") as out:
+                    out.write(archive.read(info))
+    if not os.path.isfile(os.path.join(staging, "llama-server.exe")):
+        shutil.rmtree(staging, ignore_errors=True)
+        raise ValueError(f"llama-server.exe missing in the {pack.title} download")
+    with open(os.path.join(staging, "VERSION"), "w", encoding="utf-8") as handle:
+        handle.write(LLAMA_BUILD)
+    shutil.rmtree(target, ignore_errors=True)
+    for attempt in range(20):        # Windows: antivirus / indexer holds fresh files for a moment (WinError 5)
+        try:
+            os.replace(staging, target)
+            break
+        except OSError:
+            if attempt == 19:
+                raise
+            time.sleep(1.5)
+    shutil.rmtree(os.path.join(folder, "runtime", "_download"), ignore_errors=True)
+
+
+def delete_engines(folder: str) -> None:
+    shutil.rmtree(os.path.join(folder, "runtime"), ignore_errors=True)
+
+
+# ---------------------------------------------------------------- import Clipro's model folder (v1.54.0)
+def _clipro_saved_dir() -> str:
+    """Clipro's chosen models folder: QSettings('Clipro', 'Clipro') 'local_ai/models_dir' (Windows registry)."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Clipro\Clipro\local_ai") as key:
+            value, _kind = winreg.QueryValueEx(key, "models_dir")
+        return str(value or "").strip()
+    except OSError:
+        return ""
+
+
+def clipro_models_candidates() -> list[str]:
+    """Where Clipro keeps its models: its saved folder, else %APPDATA%\\Clipro\\local_ai_models (Clipro default)."""
+    out = []
+    saved = _clipro_saved_dir()
+    if saved:
+        out.append(saved)
+    appdata = os.environ.get("APPDATA", "")
+    if appdata:
+        out.append(os.path.join(appdata, "Clipro", "local_ai_models"))
+    unique = []
+    for path in out:
+        if os.path.normcase(os.path.abspath(path)) not in {os.path.normcase(os.path.abspath(p)) for p in unique}:
+            unique.append(path)
+    return unique
+
+
+@dataclass(frozen=True)
+class ImportSource:
+    folder: str
+    tiers: tuple                 # ModelTier installed there (complete, sizes match)
+    engines: tuple               # engine kinds installed there ("cuda" / "vulkan")
+
+    @property
+    def size(self) -> int:
+        return sum(t.size for t in self.tiers) + sum(_engine_bytes(self.folder, kind) for kind in self.engines)
+
+
+def _engine_bytes(folder: str, kind: str) -> int:
+    return used_bytes(engine_dir(folder, kind))
+
+
+def _same(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.abspath(a)).rstrip("\\/") == os.path.normcase(os.path.abspath(b)).rstrip("\\/")
+
+
+def scan_models(folder: str) -> Optional[ImportSource]:
+    if not folder or not os.path.isdir(folder):
+        return None
+    tiers = tuple(t for t in CATALOG if tier_installed(folder, t))
+    engines = tuple(kind for kind in ENGINES if engine_installed(folder, kind))
+    return ImportSource(folder, tiers, engines) if tiers else None
+
+
+def find_clipro_models(dest: str = "", candidates: Optional[list] = None) -> Optional[ImportSource]:
+    """The first Clipro models folder that holds a complete model (never ``dest`` itself)."""
+    for folder in clipro_models_candidates() if candidates is None else candidates:
+        if dest and _same(folder, dest):
+            continue
+        found = scan_models(folder)
+        if found is not None:
+            return found
+    return None
+
+
+def _copy_file(src: str, dst: str, size: int, progress: Callable[[int], None], stop: Callable[[], bool],
+               chunk: int = 8 * 1024 * 1024) -> str:
+    """Hard link when both are on one drive (instant, no second copy), else a chunked copy via .part.
+    Returns 'skipped' | 'linked' | 'copied'."""
+    if os.path.isfile(dst) and os.path.getsize(dst) == size:
+        progress(size)
+        return "skipped"
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.exists(dst):
+        os.remove(dst)
+    try:
+        os.link(src, dst)
+        progress(size)
+        return "linked"
+    except OSError:
+        pass
+    part = dst + ".part"
+    copied = 0
+    try:
+        with open(src, "rb") as reader, open(part, "wb") as writer:
+            while True:
+                if stop():
+                    raise Stopped()
+                block = reader.read(chunk)
+                if not block:
+                    break
+                writer.write(block)
+                copied += len(block)
+                progress(copied)
+    except BaseException:
+        if os.path.isfile(part):
+            os.remove(part)
+        raise
+    if os.path.getsize(part) != size:
+        os.remove(part)
+        raise ValueError(f"{os.path.basename(src)}: copy incomplete")
+    os.replace(part, dst)
+    return "copied"
+
+
+def import_models(source: ImportSource, dest: str, progress: ProgressCb, stop: Callable[[], bool]) -> dict:
+    """Copy Clipro's model files (each installed tier's vision files) and its llama.cpp engines into CMP's folder.
+    The source is only read. Returns {'linked': n, 'copied': n, 'skipped': n}."""
+    if _same(source.folder, dest):
+        raise ValueError("This is already the models folder")
+    jobs = []
+    for tier in source.tiers:
+        for item in tier.files:
+            jobs.append((file_path(source.folder, tier, item), file_path(dest, tier, item), item.size))
+    for kind in source.engines:
+        root = engine_dir(source.folder, kind)
+        for name in sorted(os.listdir(root)):
+            path = os.path.join(root, name)
+            if os.path.isfile(path):
+                jobs.append((path, os.path.join(engine_dir(dest, kind), name), os.path.getsize(path)))
+    total = sum(size for _src, _dst, size in jobs)
+    free = free_bytes(dest)
+    need = sum(size for _src, dst, size in jobs if not (os.path.isfile(dst) and os.path.getsize(dst) == size))
+    counts = {"linked": 0, "copied": 0, "skipped": 0}
+    done = 0
+    started = time.monotonic()
+    for src, dst, size in jobs:
+        if stop():
+            raise Stopped()
+
+        def report(n: int, base: int = done) -> None:
+            elapsed = time.monotonic() - started
+            progress(base + n, total, (base + n) / elapsed if elapsed > 0.5 else 0.0)
+
+        if counts["linked"] == 0 and counts["copied"] == 0 and free and need > free:
+            # a hard link needs no space: only refuse when the first file cannot be linked either
+            try:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                os.link(src, dst + ".linktest")
+                os.remove(dst + ".linktest")
+            except OSError:
+                raise ValueError(f"Not enough disk space: {fmt_gb(need)} needed, {fmt_gb(free)} free.") from None
+        counts[_copy_file(src, dst, size, report, stop)] += 1
+        done += size
+        progress(done, total, 0.0)
+    return counts
+
+
+# ---------------------------------------------------------------- one job (Clipro workers/local_ai_worker.py)
+JOB_KINDS = ("model", "cuda", "vulkan", "import")
+
+
+def run_job(kind: str, folder: str, tier: Optional[ModelTier] = None, progress: ProgressCb = lambda *_: None,
+            stop_reason: Callable[[], Optional[str]] = lambda: None, source: Optional[ImportSource] = None,
+            opener=None) -> tuple[str, str]:
+    """Run one Local AI job to the end on the calling thread (the UI runs it on a worker thread).
+    ``stop_reason()`` returns None, 'pause' or 'cancel'. Returns (status, message): ok / paused / cancelled / error."""
+    def stop() -> bool:
+        return stop_reason() is not None
+
+    pack = tier if kind == "model" else ENGINES.get(kind)
+    try:
+        if kind == "model":
+            if tier is None:
+                return "error", "No model for this GPU"
+            free = free_bytes(folder)
+            need = tier.size - downloaded_bytes(folder, tier)
+            if free and need > free:
+                return "error", f"Not enough disk space: {fmt_gb(need)} needed, {fmt_gb(free)} free."
+            download_tier(folder, tier, progress, stop, opener)
+            return "ok", "Installed"
+        if kind in ENGINES:
+            free = free_bytes(folder)
+            need = 2 * pack.size - downloaded_bytes(folder, pack)          # zips + unpacked
+            if free and need > free:
+                return "error", f"Not enough disk space: {fmt_gb(need)} needed."
+            install_engine(folder, kind, progress, stop, opener)
+            return "ok", "Installed"
+        if kind == "import":
+            if source is None:
+                return "error", "No Clipro model folder found"
+            counts = import_models(source, folder, progress, stop)
+            how = "linked" if counts["linked"] and not counts["copied"] else "copied"
+            return "ok", f"Imported from Clipro ({how})"
+        return "error", f"Unknown job {kind}"
+    except Stopped:
+        if kind == "model" and stop_reason() == "pause":
+            return "paused", "Paused"
+        if pack is not None:
+            delete_partial(folder, pack)
+        return "cancelled", "Cancelled"
+    except ValueError as error:
+        return "error", str(error)
+    except OSError:
+        if kind == "import":
+            return "error", "Copy failed. Check the folder and try again."
+        return "error", "Download failed. Check the internet and press Resume." if kind == "model" else \
+            "Engine download failed. Try again."
+    except Exception:  # noqa: BLE001
+        return "error", "Local AI job failed. Try again."
 
 
 # ---------------------------------------------------------------- caption (Clipro local_caption)

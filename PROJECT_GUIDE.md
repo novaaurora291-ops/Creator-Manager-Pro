@@ -62,6 +62,8 @@ app/
                             (master folder, folder structure, parallel 1-8) + "Save changes"; two columns / one
     caption_card_ui.py      v1.49.0 CaptionCard (Clipro Caption card port): pipeline steps with switches, KeyField
                             (masked key, eye, Test, balance), Gemini login row, Advanced + Local AI dropdowns
+                            (v1.54.0 LocalAIDropdown: Download / Pause / Resume / Cancel, Get CUDA / Vulkan,
+                            Import from Clipro, Delete; jobs in the app-wide LocalAIJobs)
     list_download.py        v1.48.1 ListDownloadCell: List View Download Status cell (bar / Queued / Downloaded /
                             Failed · Retry, Cancel menu) - mock_7
     profile_browser.py      ProfileBrowserPanel (v1.38.0): Creators centre-area browser card for Open Creator Page
@@ -522,7 +524,8 @@ Services (Qt-free unless noted):
   `clean_original`, legacy `call_ai`).
 - v1.49.0 `app/services/gemini_caption.py` (Gemini web caption of a video file in CMP's own Chrome profile from
   `gemini_web`, Clipro selectors / markers / reply wait; account check + avatar; logout), `app/services/local_ai.py`
-  (Clipro GPU check, model tiers, status, llama-server caption; no model download yet), `app/services/api_balance.py`
+  (Clipro GPU check, model tiers, status, llama-server caption; v1.54.0 model download with resume + SHA-256,
+  llama.cpp CUDA / Vulkan engine download into `<models>\runtime`, Clipro folder import, `run_job`), `app/services/api_balance.py`
   (DeepSeek / OpenRouter balance, DeepSeek key test; urllib).
 - `app/services/drag_files.py` - ported Clipro drag rules (`drag_targets`, `split_files`, `skip_message`).
 Page wiring: `VideosPage.enqueue_downloads / download_filtered / _download_finished / start_drag / mark_uploaded_many /

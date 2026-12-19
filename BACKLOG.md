@@ -16,8 +16,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       no-formats retry, H.264 for Facebook, URL grouping, URL-history dedupe.
 - [ ] [P2] [videos] Instagram / Facebook scroll: Clipro's per-reel caption pool / reel-page probe not ported (counts
       come from the scroll payload, then the stats pass); show `OnlineResult.note` (expired session) in the strip.
-- [ ] [P1] [captions] v1.54.0 (owner, queued): Local AI like Clipro (detection, import a Clipro local_ai_models
-      folder, inference, model download); real GPU test on the owner's RTX 4060 PC later.
+- [x] [P1] [captions] v1.54.0 Local AI like Clipro: model download (HF, SHA-256, pause / resume / cancel), llama.cpp
+      engine download (CUDA / Vulkan b12977), Import from Clipro (hard link / copy), Delete (see CHANGELOG 1.54.0).
+- [ ] [P1] [captions] Owner: test v1.54.0 on the RTX 4060 PC (Import from Clipro, engine, step 4 caption on a real
+      video) - checklist in HANDOFF "NEXT TASK" item 1. Not run by the agent (no NVIDIA GPU / model on the dev PC).
+- [ ] [P3] [captions] Local AI: Whisper speech + YAMNet music detector (Clipro's audio layer) not ported; only one
+      Local AI job at a time (Clipro lets the CUDA download run next to the model download).
 - [x] [P1] [assets] v1.50.0 Performance "Details ›" opens as a full page inside My Assets (`← Back` + breadcrumb
       "My Assets › <asset> › Performance", Back / Esc restore grid + selection + Details + scroll; no dialog, no X)
       (mockup `docs/mockups/v1.50_performance_page_B.png`, see CHANGELOG 1.50.0).
@@ -53,9 +57,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       should be ported for the Gemini login (not done).
 - [ ] [P1] [captions] Owner: add the DeepSeek key, Test it, log in to Gemini (Caption > Login, then Refresh) and check
       real AI captions after a download (only the no-key path was verified by the agent).
-- [ ] [P2] [captions] Local AI model download (Hugging Face GGUF, SHA-256, pause / resume) + CUDA engine + Whisper
-      speech are NOT ported (Clipro D:\clipro_v1.3_final core/local_ai.py download_tier / install_cuda,
-      core/local_caption.py speech_text). CMP only uses a folder that already has the model.
+- [x] [P2] [captions] Local AI model download + CUDA engine ported in v1.54.0 (Whisper speech still not ported).
 - [ ] [P2] [captions] External API key is Test + balance only (as in Clipro); ask the owner whether the pipeline
       should use it (e.g. as an OpenRouter / DeepSeek fallback for step 2).
 - [ ] [P3] [captions] Clipro's Gemini crash recovery (tab reload / browser restart / hang watchdog) and "Run at once"

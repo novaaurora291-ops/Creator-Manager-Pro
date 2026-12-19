@@ -2238,6 +2238,8 @@ QToolButton#CapIconButton { background: transparent; border: 1px solid transpare
 QToolButton#CapIconButton:hover { background: #FFFFFF; border-color: #DCDCD4; }
 QFrame#CapPopup { background: #FFFFFF; border: 1px solid #DCDCD4; border-radius: 14px; }
 QLabel#CapPopupTitle { font-size: 16px; font-weight: 700; color: #171717; }
+QProgressBar#CapLaBar { background: #ECECE6; border: none; border-radius: 3px; }
+QProgressBar#CapLaBar::chunk { background: #C6F135; border-radius: 3px; }
 
 /* splash:start - v1.43.0 startup splash (app/splash.py applies this block itself; the card is painted in code) */
 QWidget#StartupSplash { background: transparent; }
