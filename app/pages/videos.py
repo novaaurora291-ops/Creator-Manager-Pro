@@ -1914,7 +1914,7 @@ class VideosPage(QWidget):
             card.set_download_note(text)
         self.table.set_download_text(identifier, self.download_live_text(identifier))
 
-    def enqueue_downloads(self, identifiers, announce: bool = True) -> int:
+    def enqueue_downloads(self, identifiers, announce: bool = True, resolution: str = "", force: bool = False) -> int:
         """Queue real downloads (background, Settings > Downloads > parallel). Already downloaded / queued videos are
         skipped. A creator linked to several assets is asked about once (the choice is remembered).
         v1.46.0: online cards are added to the library first (they become Excel / library cards) and download into
@@ -1941,7 +1941,8 @@ class VideosPage(QWidget):
             if self.download_queue.is_active(identifier):
                 skipped += 1
                 continue
-            if video.download_status == "Downloaded" and video.local_path and Path(video.local_path).is_file():
+            if not force and video.download_status == "Downloaded" and video.local_path \
+                    and Path(video.local_path).is_file():   # v1.55.0 force = creator page "Download again"
                 skipped += 1
                 continue
             key = normalize_username(video.username)
@@ -1954,7 +1955,8 @@ class VideosPage(QWidget):
             if asset is None:            # chooser cancelled: leave this creator's videos as they are
                 continue
             folder = download_paths.creator_folder(master, asset, video.username, structure)
-            self.download_queue.enqueue(DownloadJob(identifier, video.url, str(folder), video.username, asset))
+            self.download_queue.enqueue(DownloadJob(identifier, video.url, str(folder), video.username, asset,
+                                                    resolution=resolution, force=force))
             changes[identifier] = replace(video, download_status="Downloading")
             if video.saved_id is not None:
                 saved_ids.append(video.saved_id)
@@ -1996,6 +1998,47 @@ class VideosPage(QWidget):
             if answer != QMessageBox.StandardButton.Yes:
                 return 0
         return self.enqueue_downloads(targets)
+
+    def download_urls(self, handle: str, platform: str, urls, resolution: str = "", force: bool = False) -> int:
+        """v1.55.0 Creators > Creator Details > "Download new": the creator's NEW videos (links from its page) are
+        saved in the library like "+ Add Video" / the online mix do (a URL already saved reuses its row) and queued
+        through the normal download pipeline (Settings > Download folder / resolution / caption, parallel workers).
+        v1.55.0 hover download on the creator's page: one URL, ``resolution`` from its "1080p ▾" chip ('' = the
+        setting), ``force`` = "Download again" (the file already there is fetched again). Returns how many downloads
+        were queued."""
+        from app.storage.library_store import VideoRecord
+
+        store = library_store()
+        try:
+            existing = {video_key(record.url): record.id for record in store.list_videos() if record.url}
+        except Exception:  # noqa: BLE001
+            existing = {}
+        identifiers: list[int] = []
+        added = 0
+        for url in dict.fromkeys(url for url in urls or () if url):
+            key = video_key(url)
+            record_id = existing.get(key)
+            if record_id is None:
+                try:
+                    record = store.add_video(VideoRecord(
+                        creator_username=display_username(handle), platform=platform, title=url, url=url,
+                        notes="Added from the creator's page (Creators > Download new)"))
+                except Exception:  # noqa: BLE001
+                    continue
+                record_id = record.id
+                existing[key] = record_id
+                added += 1
+            identifiers.append(SAVED_VIDEO_OFFSET + int(record_id))
+        if added:
+            try:
+                store.log_sync("Videos", f"{added} new video{'s' if added != 1 else ''} of "
+                                         f"{display_username(handle)} added from the creator's page")
+            except Exception:  # noqa: BLE001
+                pass
+        if not identifiers:
+            return 0
+        self.reload_saved_videos()
+        return self.enqueue_downloads(identifiers, resolution=resolution, force=force)
 
     def download_video(self, identifier: int) -> None:
         """Card / row / Video Details Download button: queue a real download (Failed = retry)."""

@@ -6,6 +6,17 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 
 ## Features (not built yet)
 
+- [x] [P1] [creators] v1.55.0 Video status marks on the in-app creator page (NEW / Downloaded / Uploaded / Done, count
+      bar + Hide done, Creator Details "N new videos since last check" + Download new) and one-click hover download /
+      Download again with a quality chip - YouTube, TikTok, Instagram, Facebook verified for real (CHANGELOG 1.55.0).
+- [ ] [P2] [creators] Owner check of v1.55.0 on his PC (baseline first visit, NEW on later visits, hover download).
+- [ ] [P2] [creators] Owner decision: NEW stays until downloaded / uploaded - add expiry or a "mark as seen"?
+- [ ] [P3] [creators] Videos added by Download new / hover download get the URL as their library title (read the card
+      title from the page, or update the title from yt-dlp's info after the download).
+- [ ] [P3] [creators] PRE-EXISTING: Creators page looks creators up by handle only - two saved creators with the same
+      handle on different platforms (TikTok @nasa + Instagram nasa) open / show the first one.
+- [ ] [P3] [creators] TikTok photo posts (`/photo/`) get no mark / hover download (not videos).
+
 - [x] [P1] [videos] v1.52.0 Scrape filter popover + Settings "Video Selection & Filters": Top videos / Max videos /
       Min views / Min likes are spin boxes (arrows + typing, "∞" = no limit, wheel only with focus) (CHANGELOG 1.52.0).
 - [x] [P1] [videos] v1.53.0 grid card footer Play icon removed; profile scrape "only 9-10 videos" fixed (Instagram /

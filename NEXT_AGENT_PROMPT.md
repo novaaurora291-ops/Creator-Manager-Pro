@@ -5,7 +5,82 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.54.1 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.55.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.55.0 Video status marks + hover download on the creator page (2026-12-20 PKT)
+- Owner-approved designs (lime theme): `cmp_marks_design.png` (badges / count bar / "N new videos" card) and the
+  owner addition `cmp_marks_hover_design.png` (one-click download on hover). Goal: on a creator's page in the in-app
+  browser (Creators > Open Creator Page) see which videos are NEW, already Downloaded, already Uploaded.
+- How the embedded browser works: native Qt WebView2 (`QWebView`, `QT_WEBVIEW_PLUGIN=webview2`) - **no web channel**,
+  only `runJavaScript(script, callback)` (the callback is REQUIRED: a call without one does nothing). So the overlay
+  is a script that polls: `app/widgets/video_marks.py` `VideoMarksController` (one per `ProfileBrowserPanel`, OFF
+  until `CreatorsPage.open_creator_page` calls `begin(creator_key, profile_url, platform)`; My Assets' use of the panel
+  stays without marks) runs every 1.5 s `MARKS_JS` (installs once per document) + `__cmpMarks.collect()` -> new video
+  links + `location.href` + queued hover clicks; Python maps links to keys and answers with
+  `__cmpMarks.apply({keys, marks, res})`.
+- `app/services/video_marks.py` (Qt-free): `link_key` = `clipboard_import.parse_video_link` key (YouTube
+  `/watch?v=` + `/shorts/<id>`, TikTok `/@u/video/<id>`, Instagram `/reel|/p|/tv/<code>` also under `/<user>/`,
+  Facebook `/reel/<id>`, `/<page>/videos/<id>`, `/watch/?v=`; short links vm.tiktok / fb.watch / share -> no key);
+  `library_index` (Downloaded / Uploaded / Downloading + dates from `library_store` videos, the same rows Video
+  Manager + Uploads use); `status_for` done > up > dl > new; `mark_for` -> `{s, d, b}` (date = uploaded, else
+  downloaded; b = Downloading); `on_profile`; `pending_new`; `new_card_text` / `relative_time`; `parse_collect` /
+  `download_requests`; `MARKS_JS` = the overlay: own fixed layer (pointer-events none) clipped under the platform's
+  fixed top bar, per card ring + glassy pills (orange NEW with glowing dot, green ✓ Downloaded, blue ↑ Uploaded,
+  lime "Downloading…" spinner) + dark date chip + Done frost/check for downloaded+uploaded; floating white/lime count
+  bar (N New / N Downloaded / N Uploaded / Hide done toggle, stored in the page's localStorage `cmp_hide_done`; Hide
+  done sets display:none on the card's grid item); hover: round lime download button top-right (not downloaded) or
+  "1080p ▾" quality chip (Best / 1080p / 720p, default = Settings > Download > Resolution) + lime "Download again"
+  pill + "Already downloaded <date> · download again?" tooltip; re-draws on scroll / resize / MutationObserver.
+  **No innerHTML / HTML strings** (YouTube Trusted Types): every node is built with createElement(NS).
+- NEW rule (documented choice): `app/storage/marks_store.py` (tables `creator_checks`, `creator_seen` in creators.db,
+  key `"<platform>:<handle key>"`). The FIRST time a creator page is opened is the **baseline**: every video seen is
+  stored as known, nothing is NEW. Later visits store videos not seen before as NEW (`is_new` 1, `first_seen`). Only
+  links seen while the page is the creator's own page (`on_profile`) are recorded. A NEW video stays NEW until it is
+  downloaded or uploaded (no expiry, no "mark as seen" - ask the owner if he wants one).
+- Creator Details: warm card "● N new videos since last check · <relative time of when they were found>" + lime
+  **Download new** under Recent Videos (`CreatorDetailsPanel.set_new_videos`, `downloadNewRequested`;
+  `QFrame#CreatorNewVideosCard` in theme.qss); hidden at 0. `CreatorsPage.download_new` / `download_from_page` emit
+  `downloadUrlsRequested(handle, platform, urls, resolution, force)` -> `MainWindow.download_creator_urls` ->
+  `VideosPage.download_urls` (adds library rows like the online mix, then `enqueue_downloads`: normal queue, folder,
+  caption, parallel settings). Queue jobStarted / jobFinished -> `CreatorsPage.library_changed` (marks + details live).
+- Download pipeline: `DownloadJob.resolution` ('' = setting) + `force`; `run_job` passes `resolution` to a
+  downloader that takes it (`downloader.download_video(..., resolution=)` -> `build_ydl_opts`) and for `force` renames
+  the existing file to `<file>.cmp-old` (yt-dlp has no-overwrites), deletes it after a good download, restores it on a
+  failure; `enqueue_downloads(..., resolution, force)` (force skips the "already downloaded" skip).
+- Tests: new `tests/test_v167_video_marks.py` (15: link keys per platform + non-video links, on_profile, statuses /
+  marks / counts / pending / texts, collect + requests parsing, overlay script checks, marks store baseline -> NEW,
+  controller with a fake view (baseline, NEW, other-creator page ignored, hover request, fresh document), run_job
+  resolution + download again (set aside / restore), details card, CreatorsPage signals, VideosPage.download_urls with a
+  fake downloader incl. download again). Own TemporaryDirectory, cleaned (gc + DeferredDelete first: open sqlite
+  connections lock creators.db on Windows).
+- PC test run 2026-12-20 (every module separately, offscreen, temp CMP_DATA_DIR per module, 4 parallel, test_v130 /
+  test_v131 skipped, temp runner deleted): 67 modules, 872 tests, all OK except the 2 known pre-existing fails
+  (test_v124 reel fallback, test_youtube_sync "YouTube RSS" label).
+- REAL CHECK 2026-12-20 (dev PC, visible window, temp CMP_DATA_DIR + temp download folder, owner's saved cookies copied
+  in memory into the temp settings, real mouse hover / clicks via SetCursorPos, screenshots compared with both designs
+  then deleted): **YouTube @BestHaircuts /shorts**: 46-48 cards keyed, baseline 48 known / 0 NEW; hover -> lime round
+  button; click -> "Downloading…" -> Downloaded + green ring + "Dec 20" chip, file 1080x1920; hover on it -> "1080p ▾"
+  + Download again + tooltip; quality menu -> 720p -> Download again -> same file re-downloaded at **720x1280**, no
+  .cmp-old left; 3 seen videos forgotten -> second visit: 3 NEW (orange ring + pill), bar "3 New 2 Downloaded 0
+  Uploaded", details card "3 new videos since last check · just now"; one video set Uploaded -> Done frost + both pills;
+  Hide done hid 1 card, toggle back restored it; **Download new** queued 3 -> "Downloading…" pills -> all Downloaded,
+  card gone, bar "0 New 5 Downloaded 1 Uploaded". **TikTok @nasa**: 29 keyed, hover download OK (HEVC 1080x1920), 3
+  NEW on revisit + card. **Instagram nasa /reels/**: 12 keyed, hover download OK (720x1280), 3 NEW + card.
+  **Facebook NASA /videos/**: 21 keyed (cards below the fold - scrolled), hover download OK (1080p), 2 NEW + card;
+  the count bar now sits under Facebook's fixed top bar (elementFromPoint clip fix).
+- Known limits: NEW needs the page scrolled far enough for the grid to load (only cards the page rendered are seen);
+  TikTok photo posts (`/photo/`) get no marks/hover; Facebook carousel cards ("Latest Videos") get hover only when they
+  link to a video id; library rows added by Download new / hover have the URL as their title (the card title is not
+  read); overlay sizes follow the page zoom (WebView2 zoom < 1 in CMP, so pills look smaller than in the mockup);
+  PRE-EXISTING: Creators page looks creators up by handle only, so two saved creators with the same handle on
+  different platforms (TikTok @nasa + Instagram nasa) open the first one's page (not changed).
+
+## NEXT TASK - owner check of v1.55.0 (2026-12-20 PKT)
+1. Owner: SYNC, open a creator (Creators > Open Creator Page) twice: first visit = baseline (no NEW), later
+   visits mark new uploads; try hover download / Download again (quality chip) / Hide done / Download new.
+2. Owner decisions (BACKLOG): should NEW expire or get a "mark as seen"? read the card title for library rows?
+   Creators with the same handle on two platforms (pre-existing lookup by handle).
+3. The earlier queue below (v1.53 / v1.54 owner checks, download parity) is still open.
 
 ## REAL SCRAPE TEST - v1.54.1 (2026-12-20 PKT, dev PC, owner's fresh cookies)
 Owner gave fresh IG / FB / TikTok / YouTube cookies; saved through `platform_sessions` exactly like Settings >

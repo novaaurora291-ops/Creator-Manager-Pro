@@ -49,6 +49,9 @@ from app.widgets.creator_details import CreatorDetailsPanel
 from app.widgets.pagination import DEFAULT_PAGE_SIZE, PaginationBar, page_bounds, showing_text
 from app.widgets.profile_browser import ProfileBrowserPanel
 from app.services.profile_urls import resolve_creator
+from app.services import video_marks as vm
+from app.services.clipboard_import import PLATFORM_LABELS
+from app.storage.marks_store import creator_key as marks_creator_key, marks_store
 from app.widgets.selection import RubberBandHost, band_hits, band_selection, context_targets, toggle_key
 
 
@@ -85,6 +88,9 @@ class CreatorsPage(QWidget):
     navigateRequested = Signal(str)
     filterRequested = Signal()
     quickAddFinished = Signal(dict)  # v1.17.0: summary of a finished Quick Add batch
+    # v1.55.0 Creator Details > "Download new" / hover download on the creator's page:
+    # (creator handle, platform label, video URLs, resolution '' = setting, force = download again) -> Video Manager
+    downloadUrlsRequested = Signal(str, str, list, str, bool)
 
     # v1.17.0 Quick Add uses the app-wide import queue (same flow as Add Creator > Auto Import). Tests swap it.
     queue_factory = staticmethod(iq.import_queue)
@@ -348,6 +354,9 @@ class CreatorsPage(QWidget):
         self.center_stack.addWidget(self.gallery_panel)
         self.profile_browser = ProfileBrowserPanel()
         self.profile_browser.backRequested.connect(self.close_creator_page)
+        self.profile_browser.marks.changed.connect(self.refresh_new_videos_card)   # v1.55.0 NEW videos found
+        self.profile_browser.marks.downloadRequested.connect(self.download_from_page)
+        self._downloading_new: set[str] = set()
         self.center_stack.addWidget(self.profile_browser)
         self._browser_state: CreatorsViewState | None = None
         self._restoring_view = False
@@ -397,6 +406,7 @@ class CreatorsPage(QWidget):
         self.details.openRequested.connect(self.open_creator_page)
         self.details.backRequested.connect(self.clear_selection)
         self.details.viewVideosRequested.connect(lambda username: self.navigateRequested.emit("videos"))
+        self.details.downloadNewRequested.connect(self.download_new)
         self.outer_layout.addLayout(self.body_layout, stretch=1)
 
     def _load_creators(self) -> None:
@@ -574,6 +584,72 @@ class CreatorsPage(QWidget):
             self.details.set_creator(creator, [self._recent_video(record) for record in library], len(library))
         else:
             self.details.set_creator(creator, self.video_library.get(creator.username, []))
+        self.refresh_new_videos_card()
+
+    # ----- v1.55.0 video status marks: Creator Details "N new videos since last check" + Download new
+    def marks_target(self, creator) -> tuple[str, str, str]:
+        """(marks creator key, profile URL, platform key) of a creator; ("", "", "") without a valid profile."""
+        target = resolve_creator(creator)
+        if not target.ok or not target.platform:
+            return "", "", ""
+        return marks_creator_key(target.platform, creator.username), target.url, target.platform
+
+    def pending_new_videos(self, creator) -> list[dict]:
+        """The creator's NEW videos (seen on its page after the baseline visit) not downloaded / uploaded yet."""
+        key = self.marks_target(creator)[0]
+        if not key:
+            return []
+        try:
+            new = marks_store().new_videos(key)
+            if not new:
+                return []
+            return vm.pending_new(new, vm.library_index(self.library_store().list_videos()))
+        except Exception:  # noqa: BLE001 - the Details panel must never break on a bad DB
+            return []
+
+    def refresh_new_videos_card(self) -> None:
+        creator = self._creator(self.selected_username) if self.selected_username else None
+        if creator is None:
+            return
+        pending = self.pending_new_videos(creator)
+        found = max((video.get("first_seen", "") for video in pending), default="")
+        busy = creator.username in getattr(self, "_downloading_new", set()) and bool(pending)
+        self.details.set_new_videos(len(pending), vm.new_card_text(len(pending), found), busy)
+
+    def download_new(self, username: str) -> int:
+        """"Download new": queue the creator's NEW videos in Video Manager (library rows + the normal download
+        pipeline / Settings > Download). Returns how many URLs were handed over."""
+        creator = self._creator(username)
+        if creator is None:
+            return 0
+        pending = self.pending_new_videos(creator)
+        urls = [video["url"] for video in pending if video.get("url")]
+        if not urls:
+            self.refresh_new_videos_card()
+            return 0
+        platform = self.marks_target(creator)[2]
+        self._downloading_new.add(creator.username)
+        self.downloadUrlsRequested.emit(creator.username, PLATFORM_LABELS.get(platform, platform.title()), urls, "",
+                                        False)
+        self.refresh_new_videos_card()
+        return len(urls)
+
+    def download_from_page(self, url: str, resolution: str = "", again: bool = False) -> bool:
+        """Hover download button / "Download again" on a card of the open creator page (v1.55.0)."""
+        creator = self._creator(self.profile_browser.username) if self.profile_browser.username else None
+        if creator is None or not url:
+            return False
+        platform = self.marks_target(creator)[2]
+        self.downloadUrlsRequested.emit(creator.username, PLATFORM_LABELS.get(platform, platform.title()), [url],
+                                        resolution or "", bool(again))
+        return True
+
+    def library_changed(self, active_jobs: int = 0) -> None:
+        """A download started / finished (or the library changed): re-read marks + the NEW card."""
+        if not active_jobs:
+            self._downloading_new.clear()
+        self.profile_browser.marks.invalidate_library()
+        self.refresh_details()                    # Recent Videos rows + the NEW card follow the library
 
     def creator_library_videos(self, creator: Creator) -> list:
         """The creator's videos saved in the Video Manager library (handle match, case / @ insensitive), newest
@@ -1381,6 +1457,9 @@ class CreatorsPage(QWidget):
             self._browser_state = self.capture_view_state()
             self.center_stack.setCurrentWidget(self.profile_browser)
         self.profile_browser.open(resolve_creator(creator), creator.username)
+        key, url, platform = self.marks_target(creator)
+        if key:                                    # v1.55.0 NEW / Downloaded / Uploaded marks on the page
+            self.profile_browser.marks.begin(key, url, platform)
 
     def close_creator_page(self) -> None:
         """Back to Creators: the gallery comes back exactly as it was (mode, search, filters, page, scroll, selection)."""

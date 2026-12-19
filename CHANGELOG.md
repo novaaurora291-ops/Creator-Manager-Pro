@@ -5,6 +5,25 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.55.0] - 2026-12-20 - Video status marks + one-click download on the creator page
+### Added
+- **Creators > Open Creator Page now marks every video on the creator's page** (YouTube, TikTok, Instagram,
+  Facebook): orange **NEW** (appeared since you last checked and not downloaded yet), green **✓ Downloaded**, blue
+  **↑ Uploaded**, and a frosted **Done** card when a video is both downloaded and uploaded, with a coloured ring and
+  the download / upload date. Marks follow your Video Manager library, so they update live.
+- **Floating count bar** on the page: N New · N Downloaded · N Uploaded and a **Hide done** switch that hides the
+  videos you already downloaded and uploaded.
+- **Creator Details: "● N new videos since last check"** card with **Download new**, which downloads those videos
+  with your normal download settings (folder, resolution, caption).
+- **One-click download on hover**: hover a video and press the round lime download button. A video you already
+  downloaded shows **Download again** with a quality chip (**1080p ▾**: Best / 1080p / 720p, default = Settings >
+  Download > Resolution) and "Already downloaded <date> · download again?". The card shows "Downloading…" and then
+  Downloaded.
+### Notes
+- The first time you open a creator's page CMP only remembers the videos already there (nothing is marked NEW); from
+  the next visit on, videos that were not there before are NEW until you download (or upload) them.
+- Videos appear on the page as you scroll, so CMP sees (and marks) the videos the page has loaded.
+
 ## [1.54.1] - 2026-12-20 - Real scrape test fixes: Facebook pages without a Reels tab, stuck Facebook downloads
 ### Fixed
 - **Facebook pages without a Reels tab (e.g. NASA) showed only the first screen** (21 videos for Top 30, never more

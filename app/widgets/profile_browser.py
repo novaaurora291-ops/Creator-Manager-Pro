@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
 from app.resources.icons import ICON_SCALES, icon, pixmap, render_svg
 from app.services.profile_urls import ProfileTarget, display_domain, is_web_url, login_required_url
 from app.webview2_mobile import apply_user_agent, desktop_user_agent
+from app.widgets.video_marks import VideoMarksController
 
 IDLE, LOADING, READY, LOGIN, ERROR = "idle", "loading", "ready", "login", "error"
 LOAD_REVEAL_MS = 12000      # show the page even when WebView2 has not reported "succeeded" yet
@@ -378,6 +379,8 @@ class ProfileBrowserPanel(QFrame):
         self.url_poll.setInterval(URL_POLL_MS)
         self.url_poll.timeout.connect(self._poll_url)
         self.url_poll.start()
+        # v1.55.0 NEW / Downloaded / Uploaded marks on the creator's page (off until the Creators page begins them)
+        self.marks = VideoMarksController(self)
         self._set_state(IDLE)
 
     def _action(self, name: str, tooltip: str, slot, object_name: str = "ProfileBrowserAction") -> QToolButton:
@@ -398,6 +401,7 @@ class ProfileBrowserPanel(QFrame):
 
     def open(self, target: ProfileTarget, username: str = "") -> None:
         """Load the creator's page (or show the error card when ``target`` is not valid)."""
+        self.marks.end()                           # v1.55.0: the Creators page begins marks for its creator
         self.target = target
         self.username = username
         self._active = True
@@ -415,6 +419,7 @@ class ProfileBrowserPanel(QFrame):
 
     def stop(self) -> None:
         """Back to Creators: stop the page (audio / video) and park the native surface."""
+        self.marks.end()
         self._active = False
         self._generation += 1
         self._warming = None
@@ -429,6 +434,11 @@ class ProfileBrowserPanel(QFrame):
         self._reset_history()
         self._set_state(IDLE)
         self.sync_geometry()
+
+    def page_ready(self) -> bool:
+        """v1.55.0: a page is on screen and can run scripts (marks overlay polling)."""
+        return (self._active and not self._closing and self.view is not None and self._warming is None
+                and self.state == READY)
 
     def current_url(self) -> str:
         """The page on screen (after in-page navigation), else the creator's profile URL."""
@@ -813,5 +823,6 @@ class ProfileBrowserPanel(QFrame):
         self._closing = True
         self.geometry_timer.stop()
         self.url_poll.stop()
+        self.marks.end()
         super().closeEvent(event)
 

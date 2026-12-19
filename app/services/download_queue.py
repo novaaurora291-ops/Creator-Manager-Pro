@@ -20,6 +20,8 @@ all workers, 3 attempts on a network error, offline wait not counted).
 
 from __future__ import annotations
 
+import functools
+import os
 import threading
 from dataclasses import dataclass
 
@@ -35,6 +37,8 @@ class DownloadJob:
     out_dir: str
     handle: str = ""
     asset: str = ""               # asset name ('' = _Unassigned)
+    resolution: str = ""          # v1.55.0 hover quality chip: best | 1080 | 720 ('' = Settings > Download)
+    force: bool = False           # v1.55.0 "Download again": fetch it again even when the file is already there
 
 
 @dataclass(frozen=True)
@@ -57,14 +61,19 @@ def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = No
     from app.services import captions, downloader
 
     fn = download_fn or downloader.download_video
+    if job.resolution and _takes(fn, "resolution"):      # v1.55.0 per-download quality (hover "1080p ▾" chip)
+        fn = functools.partial(fn, resolution=job.resolution)
+    backup = _set_aside(job) if job.force else ""
     try:
         if robust:
             result = download_robust.download_with_retries(job.url, job.out_dir, fn, progress=progress, cancel=cancel,
-                                                           status=status, pacer=pacer)
+                                                           status=status, pacer=pacer, skip_existing=not job.force)
         else:
             result = fn(job.url, job.out_dir, progress=progress, cancel=cancel)
     except Exception as error:  # noqa: BLE001 - a broken downloader must not kill the worker
+        _restore(backup, False)
         return JobResult(False, error=f"download failed ({type(error).__name__})", asset=job.asset)
+    _restore(backup, result.ok)
     if not result.ok:
         return JobResult(False, error=result.error or "download failed", asset=job.asset)
     if getattr(result, "already", False):     # v1.48.0: file already in the folder - keep its caption sidecar
@@ -96,6 +105,43 @@ def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = No
         sidecar = ""
     return JobResult(True, result.path, caption.text, caption.source, caption.note, result.original_caption, sidecar,
                      asset=job.asset)
+
+
+def _set_aside(job: DownloadJob) -> str:
+    """v1.55.0 "Download again": the file already in the folder is renamed to ``<file>.cmp-old`` so yt-dlp (no
+    overwrites) fetches the video again; ``_restore`` deletes it after a good download, else puts it back."""
+    old = download_robust.existing_download(job.url, job.out_dir)
+    if not old:
+        return ""
+    backup = old + ".cmp-old"
+    try:
+        os.replace(old, backup)
+    except OSError:
+        return ""
+    return backup
+
+
+def _restore(backup: str, ok: bool) -> None:
+    if not backup:
+        return
+    original = backup[: -len(".cmp-old")]
+    try:
+        if ok or os.path.exists(original):
+            os.remove(backup)
+        else:
+            os.replace(backup, original)
+    except OSError:
+        pass
+
+
+def _takes(function, name: str) -> bool:
+    import inspect
+
+    try:
+        parameters = inspect.signature(function).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in parameters or any(p.kind == p.VAR_KEYWORD for p in parameters.values())
 
 
 def _takes_video(function) -> bool:

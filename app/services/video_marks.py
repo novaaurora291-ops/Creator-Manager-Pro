@@ -1,0 +1,599 @@
+"""Video status marks (v1.55.0): NEW / Downloaded / Uploaded badges on a creator's own page in the in-app browser.
+
+The owner downloads a creator's videos, uploads them to his pages, and later opens the creator again: which videos are
+new, which are already downloaded, which are already posted? This module answers that, Qt-free:
+
+* ``link_key(href)`` - the video id key of a link on the page (``clipboard_import.parse_video_link``: YouTube
+  ``/watch?v=`` + ``/shorts/<id>``, TikTok ``/@user/video/<id>``, Instagram ``/reel/`` + ``/p/`` + ``/tv/`` shortcode,
+  Facebook ``/reel/<id>``, ``/<page>/videos/<id>``, ``/watch/?v=<id>``) - the same key the library dedupe uses.
+* ``library_index(records)`` - Downloaded / Uploaded (+ dates) per video key, from the Video Manager library rows
+  (``library_store`` videos: ``download_status`` / ``upload_status`` / ``downloaded_at`` / ``uploaded_at``).
+* ``status_for`` - ``done`` (downloaded + uploaded) > ``up`` > ``dl`` > ``new`` > ``""``.
+* NEW = first seen on the creator's own page AFTER the baseline visit (``marks_store``): the first time a creator is
+  opened every video on it is recorded as known (nothing is marked NEW), so only videos that appear later are NEW.
+  A NEW video stays NEW until it is downloaded or uploaded (then it shows that mark instead).
+* Hover download (owner addition): every video card gets a round lime download button (top-right) on hover; a
+  downloaded card gets a "1080p ▾" quality chip + lime "Download again" pill + "Already downloaded <date> · download
+  again?" tooltip. A click is queued in the page (``__cmpMarks.requests``) and picked up by the next ``collect()``;
+  CMP downloads it through the normal Video Manager pipeline (``download_requests``), the badge shows
+  "Downloading…" (``b``) and then Downloaded.
+* ``MARKS_JS`` - the overlay injected into the page (``runJavaScript`` only; the Qt WebView2 plugin has no web
+  channel): ``window.__cmpMarks.collect()`` returns the video links not reported yet, ``apply(payload)`` hands back
+  each link's key + status; the overlay draws the badges / ring / date chip / Done frost in its own fixed layer
+  (pointer-events: none, the platform's DOM is never restyled except ``display: none`` for "Hide done"), the
+  floating count bar, and re-draws on scroll / resize / DOM changes (MutationObserver) because grids lazy-load.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.parse
+from datetime import datetime
+
+from app.services.clipboard_import import VideoLinkError, parse_video_link
+
+NEW, DOWNLOADED, UPLOADED, DONE = "new", "dl", "up", "done"
+QUALITIES = ("best", "1080", "720")      # the hover "1080p ▾" chip = Settings > Download > Resolution values
+MAX_LINKS_PER_POLL = 400
+
+
+def link_key(href: str) -> str:
+    """Video key (``"youtube:<id>"`` ...) of a link on a platform page; "" when the link is not a video."""
+    try:
+        key = parse_video_link(href or "").key
+    except VideoLinkError:
+        return ""
+    # short-link forms (vm.tiktok.com, fb.watch, /share/) carry no video id: they never match a library row
+    platform, _, ident = key.partition(":")
+    return key if ident and "/" not in ident else ""
+
+
+def canonical_url(href: str) -> str:
+    """The clean video URL that is saved / downloaded (``https://www.youtube.com/shorts/<id>`` ...)."""
+    try:
+        return parse_video_link(href or "").url
+    except VideoLinkError:
+        return href or ""
+
+
+def _parse_dt(text: str) -> datetime | None:
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        value = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return value.replace(tzinfo=None) if value.tzinfo is None else value.astimezone().replace(tzinfo=None)
+
+
+def short_date(text: str) -> str:
+    """``2026-12-14T10:00:00`` -> ``Dec 14`` ("" when it can't be read)."""
+    value = _parse_dt(text)
+    return f"{value.strftime('%b')} {value.day}" if value else ""
+
+
+def relative_time(text: str, now: datetime | None = None) -> str:
+    """``just now`` / ``5 min ago`` / ``3 h ago`` / ``yesterday`` / ``4 days ago`` / ``Dec 14``."""
+    value = _parse_dt(text)
+    if value is None:
+        return ""
+    seconds = max(0, int(((now or datetime.now()) - value).total_seconds()))
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{seconds // 60} min ago"
+    if seconds < 86400:
+        return f"{seconds // 3600} h ago"
+    days = seconds // 86400
+    if days == 1:
+        return "yesterday"
+    if days < 30:
+        return f"{days} days ago"
+    return short_date(text)
+
+
+def library_index(records) -> dict[str, dict]:
+    """``{video_key: {downloaded, uploaded, downloaded_at, uploaded_at}}`` from library ``VideoRecord`` rows."""
+    index: dict[str, dict] = {}
+    for record in records or ():
+        key = link_key(getattr(record, "url", "") or "")
+        if not key:
+            continue
+        entry = index.setdefault(key, {"downloaded": False, "uploaded": False, "downloaded_at": "", "uploaded_at": "",
+                                       "downloading": False})
+        if (getattr(record, "download_status", "") or "").strip().lower() == "downloading":
+            entry["downloading"] = True
+        if (getattr(record, "download_status", "") or "").strip().lower() == "downloaded":
+            entry["downloaded"] = True
+            entry["downloaded_at"] = max(entry["downloaded_at"], getattr(record, "downloaded_at", "") or "")
+        if (getattr(record, "upload_status", "") or "").strip().lower() == "uploaded":
+            entry["uploaded"] = True
+            entry["uploaded_at"] = max(entry["uploaded_at"], getattr(record, "uploaded_at", "") or "")
+    return index
+
+
+def status_for(key: str, library: dict[str, dict], new_keys) -> str:
+    entry = library.get(key) or {}
+    downloaded, uploaded = bool(entry.get("downloaded")), bool(entry.get("uploaded"))
+    if downloaded and uploaded:
+        return DONE
+    if uploaded:
+        return UPLOADED
+    if downloaded:
+        return DOWNLOADED
+    if key in (new_keys or ()):
+        return NEW
+    return ""
+
+
+def mark_for(key: str, library: dict[str, dict], new_keys) -> dict:
+    """``{"s": status, "d": "Dec 14", "b": 0|1}`` for the overlay (date = uploaded date, else downloaded date;
+    ``b`` = queued / downloading in Video Manager right now)."""
+    status = status_for(key, library, new_keys)
+    entry = library.get(key) or {}
+    date = ""
+    if status in (DONE, UPLOADED):
+        date = short_date(entry.get("uploaded_at", "")) or short_date(entry.get("downloaded_at", ""))
+    elif status == DOWNLOADED:
+        date = short_date(entry.get("downloaded_at", ""))
+    return {"s": status, "d": date, "b": 1 if entry.get("downloading") else 0}
+
+
+def counts(statuses) -> dict[str, int]:
+    """Count chips: New / Downloaded / Uploaded (a Done video counts as Downloaded AND Uploaded)."""
+    result = {"new": 0, "downloaded": 0, "uploaded": 0, "done": 0}
+    for status in statuses:
+        if status == NEW:
+            result["new"] += 1
+        elif status == DOWNLOADED:
+            result["downloaded"] += 1
+        elif status == UPLOADED:
+            result["uploaded"] += 1
+        elif status == DONE:
+            result["downloaded"] += 1
+            result["uploaded"] += 1
+            result["done"] += 1
+    return result
+
+
+def pending_new(new_videos: list[dict], library: dict[str, dict]) -> list[dict]:
+    """The NEW videos still to handle (not downloaded and not uploaded yet), newest first."""
+    return [video for video in new_videos if status_for(video.get("key", ""), library, {video.get("key", "")}) == NEW]
+
+
+def new_card_text(count: int, found_at: str, now: datetime | None = None) -> str:
+    """Creator Details card: ``3 new videos since last check · 2 days ago``."""
+    words = f"{count} new video{'s' if count != 1 else ''} since last check"
+    when = relative_time(found_at, now)
+    return f"{words} · {when}" if when else words
+
+
+def _segments(url: str) -> tuple[str, list[str], dict]:
+    parts = urllib.parse.urlparse((url or "").strip())
+    host = (parts.hostname or "").lower()
+    for prefix in ("www.", "m.", "web.", "mobile.", "mbasic."):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+            break
+    return host, [p for p in (parts.path or "").split("/") if p], urllib.parse.parse_qs(parts.query)
+
+
+def on_profile(page_url: str, profile_url: str) -> bool:
+    """True when ``page_url`` is the creator's own page (any tab of it): same site and the same first path part
+    (``/@BestHaircuts/shorts`` vs ``/@BestHaircuts``), or the same ``profile.php?id``. Only videos seen there are
+    recorded as known / NEW, never videos of other creators the user browsed to."""
+    page_host, page_path, page_query = _segments(page_url)
+    home_host, home_path, home_query = _segments(profile_url)
+    if not page_host or page_host != home_host or not home_path:
+        return False
+    if home_path[0].lower() == "profile.php":
+        return bool(page_path) and page_path[0].lower() == "profile.php" \
+            and page_query.get("id") == home_query.get("id")
+    if home_path[0].lower() in ("channel", "c", "user") and len(home_path) > 1:
+        return len(page_path) > 1 and [p.lower() for p in page_path[:2]] == [p.lower() for p in home_path[:2]]
+    return bool(page_path) and page_path[0].lower() == home_path[0].lower()
+
+
+def parse_collect(result) -> dict:
+    """``collect()`` result (JSON text, possibly JSON-quoted twice by the plugin) -> ``{"href", "links", "fresh"}``
+    (``fresh`` = the overlay was just installed in a new document, so every mark must be sent again)."""
+    data = result
+    for _ in range(2):
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except ValueError:
+                return {"href": "", "links": [], "fresh": False, "requests": []}
+    if not isinstance(data, dict):
+        return {"href": "", "links": [], "fresh": False, "requests": []}
+    links = [str(link) for link in data.get("links") or [] if isinstance(link, str)]
+    return {"href": str(data.get("href") or ""), "links": links[:MAX_LINKS_PER_POLL], "fresh": bool(data.get("fresh")),
+            "requests": download_requests(data.get("requests"))}
+
+
+def download_requests(items) -> list[dict]:
+    """Hover download clicks queued by the overlay -> ``[{"key", "resolution", "again"}]`` (bad entries dropped;
+    an unknown quality falls back to "" = the Settings > Download resolution)."""
+    result = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("k") or "")
+        if not key or ":" not in key:
+            continue
+        resolution = str(item.get("res") or "").lower()
+        result.append({"key": key, "resolution": resolution if resolution in QUALITIES else "",
+                       "again": bool(item.get("again"))})
+    return result
+
+
+def apply_js(keys: dict[str, str], marks: dict[str, dict], resolution: str = "") -> str:
+    """The ``__cmpMarks.apply(...)`` call for ``runJavaScript`` (``resolution`` = the hover quality default)."""
+    data = {"keys": keys, "marks": marks}
+    if resolution:
+        data["res"] = resolution
+    payload = json.dumps(data, ensure_ascii=True)
+    return f"window.__cmpMarks && window.__cmpMarks.apply({payload});"
+
+
+COLLECT_JS = "(window.__cmpMarks ? window.__cmpMarks.collect() : '')"
+REMOVE_JS = "window.__cmpMarks && window.__cmpMarks.remove();"
+
+# Injected once per document (installs itself again after a full reload). Styles live in a <style> owned by the
+# overlay; the page's own elements only get display:none (data-cmp-hidden) while "Hide done" is on.
+MARKS_JS = r"""
+(() => {
+  if (window.__cmpMarks) { return 'ok'; }
+  const VIDEO_RE = /\/(watch\/?\?v=|shorts\/|video\/|reels?\/|p\/|tv\/|videos\/)/i;
+  const C = { new: '#F97316', dl: '#22C55E', up: '#3B82F6', done: '#A3A3A3' };
+  const NS = 'http://www.w3.org/2000/svg';
+  // no HTML strings anywhere: YouTube enforces Trusted Types, so every node is built with createElement(NS)
+  const ICON = {
+    check: [13, '2.6', '#circle', 'm8 12.5 2.6 2.6L16 9.6'],
+    up: [13, '2.6', 'M12 19V6', 'm6 11 6-6 6 6', 'M5 20h14'],
+    done: [22, '2.6', 'm6.5 12.5 3.8 3.8L17.5 8.8'],
+    dl: [17, '2.5', 'M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14'],
+    dls: [14, '2.5', 'M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14']
+  };
+  const QLABEL = { best: 'Best', '1080': '1080p', '720': '720p' };
+  const QUALITIES = ['best', '1080', '720'];
+  const svg = (name, color) => {
+    const [size, width, ...paths] = ICON[name];
+    const root = document.createElementNS(NS, 'svg');
+    for (const [k, v] of [['viewBox', '0 0 24 24'], ['width', size], ['height', size], ['fill', 'none'],
+      ['stroke', color || 'currentColor'], ['stroke-width', width], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) {
+      root.setAttribute(k, String(v));
+    }
+    for (const d of paths) {
+      const node = d === '#circle' ? document.createElementNS(NS, 'circle') : document.createElementNS(NS, 'path');
+      if (d === '#circle') { node.setAttribute('cx', '12'); node.setAttribute('cy', '12'); node.setAttribute('r', '9.5'); }
+      else { node.setAttribute('d', d); }
+      root.appendChild(node);
+    }
+    return root;
+  };
+  const node = (tag, cls, ...kids) => {
+    const el = document.createElement(tag);
+    if (cls) { el.className = cls; }
+    for (const kid of kids) { el.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid); }
+    return el;
+  };
+  const M = window.__cmpMarks = {
+    sent: new Set(), keyOf: {}, marks: {}, els: {}, raf: 0, scanTimer: 0, fresh: true,
+    hover: '', menu: '', quality: {}, requests: [], res: '1080', px: -1, py: -1, rects: {},
+    hide: (() => { try { return localStorage.getItem('cmp_hide_done') === '1'; } catch (e) { return false; } })()
+  };
+  const css = `
+  #cmp-marks-layer{position:fixed;left:0;right:0;bottom:0;top:0;pointer-events:none;z-index:2147482000;overflow:hidden}
+  .cmp-mk{position:absolute;border-radius:12px;box-sizing:border-box;pointer-events:none}
+  .cmp-mk .cmp-ring{position:absolute;inset:0;border-radius:12px;border:2.5px solid var(--c);box-shadow:0 0 0 1px rgba(255,255,255,.35) inset,0 0 14px -2px var(--c)}
+  .cmp-mk .cmp-badges{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+  .cmp-pill{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px;border-radius:999px;font:600 12px/1 "Segoe UI",system-ui,sans-serif;letter-spacing:.1px;white-space:nowrap;backdrop-filter:blur(8px) saturate(1.4);-webkit-backdrop-filter:blur(8px) saturate(1.4);box-shadow:0 2px 8px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.45)}
+  .cmp-pill.new{background:linear-gradient(180deg,rgba(251,146,60,.95),rgba(234,88,12,.92));color:#fff;border:1px solid rgba(255,255,255,.35)}
+  .cmp-pill.new i{width:8px;height:8px;border-radius:50%;background:#FFF7D6;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 0 10px 3px #FFD27A;display:inline-block}
+  .cmp-pill.dl{background:rgba(220,252,231,.88);color:#15803D;border:1px solid rgba(34,197,94,.55)}
+  .cmp-pill.up{background:rgba(219,234,254,.88);color:#1D4ED8;border:1px solid rgba(59,130,246,.55)}
+  .cmp-date{position:absolute;left:8px;bottom:8px;height:20px;padding:0 8px;border-radius:7px;background:rgba(17,17,17,.72);color:#fff;font:600 11px/20px "Segoe UI",system-ui,sans-serif;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .cmp-frost{position:absolute;inset:0;border-radius:12px;background:rgba(245,245,240,.38);backdrop-filter:blur(2.5px) saturate(.55) brightness(1.04);-webkit-backdrop-filter:blur(2.5px) saturate(.55) brightness(1.04);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+  .cmp-frost b{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+  .cmp-frost span{color:#fff;font:700 13px/1 "Segoe UI",system-ui,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.55)}
+  #cmp-marks-bar{position:fixed;left:50%;transform:translateX(-50%);z-index:2147483000;display:none;align-items:center;gap:14px;padding:8px 10px 8px 12px;background:#fff;border:2px solid #D7FF59;border-radius:14px;box-shadow:0 10px 28px rgba(23,23,23,.16),0 2px 6px rgba(23,23,23,.08);font:500 13px/1 "Segoe UI",system-ui,sans-serif;color:#171717;pointer-events:auto;user-select:none}
+  #cmp-marks-bar .cmp-c{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+  #cmp-marks-bar .cmp-c em{font-style:normal;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+  #cmp-marks-bar .cmp-c.new em{background:#F97316;color:#fff}
+  #cmp-marks-bar .cmp-c.dl em{background:#BBF7D0;color:#166534}
+  #cmp-marks-bar .cmp-c.up em{background:#3B82F6;color:#fff}
+  #cmp-marks-bar button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 14px;border-radius:9px;background:#171717;color:#fff;font:600 13px/1 "Segoe UI",system-ui,sans-serif;white-space:nowrap}
+  #cmp-marks-bar button[data-on="1"]{background:#D7FF59;color:#171717}
+  #cmp-marks-bar button i{font-style:normal;font-weight:700}
+  .cmp-pill.busy{background:rgba(215,255,89,.95);color:#171717;border:1px solid rgba(23,23,23,.12)}
+  .cmp-pill.busy i{width:10px;height:10px;border-radius:50%;border:2px solid #171717;border-right-color:transparent;display:inline-block;animation:cmpspin .8s linear infinite}
+  @keyframes cmpspin{to{transform:rotate(360deg)}}
+  .cmp-hov{display:none !important}
+  .cmp-mk.hov .cmp-hov{display:flex !important}
+  .cmp-mk.hov.has-again .cmp-date{display:none}
+  :where(.cmp-mk button){all:unset;box-sizing:border-box}
+  .cmp-mk button{cursor:pointer;pointer-events:auto}
+  .cmp-dlbtn{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;background:#D7FF59;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.6)}
+  .cmp-dlbtn:hover{background:#C9F348;transform:scale(1.06)}
+  .cmp-again{position:absolute;left:8px;right:8px;bottom:8px;flex-direction:column;align-items:center;gap:7px;pointer-events:none}
+  .cmp-q{align-self:flex-end;display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:7px;background:rgba(17,17,17,.78);color:#fff;font:600 12px/24px "Segoe UI",system-ui,sans-serif;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .cmp-again-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:999px;background:#D7FF59;color:#171717;font:700 13px/32px "Segoe UI",system-ui,sans-serif;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+  .cmp-again-btn:hover{background:#C9F348}
+  .cmp-menu{position:absolute;right:8px;bottom:74px;display:flex;flex-direction:column;padding:4px;border-radius:9px;background:rgba(17,17,17,.92);box-shadow:0 6px 18px rgba(0,0,0,.3);pointer-events:auto}
+  .cmp-menu button{color:#fff;font:600 12px/26px "Segoe UI",system-ui,sans-serif;padding:0 12px;border-radius:6px}
+  .cmp-menu button:hover,.cmp-menu button[data-on="1"]{background:rgba(215,255,89,.25)}
+  .cmp-tip{position:absolute;left:4px;top:-44px;flex-direction:column;align-items:center;padding:5px 9px;border-radius:7px;background:rgba(255,255,255,.97);color:#171717;font:500 11px/14px "Segoe UI",system-ui,sans-serif;font-style:italic;white-space:nowrap;box-shadow:0 3px 12px rgba(0,0,0,.22)}
+  .cmp-mk.tipdown .cmp-tip{top:40px}
+  `;
+  M.install = () => {
+    if (!document.body) { return false; }
+    if (!document.getElementById('cmp-marks-style')) {
+      const style = document.createElement('style');
+      style.id = 'cmp-marks-style';
+      style.textContent = css;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    if (!document.getElementById('cmp-marks-layer')) {
+      M.layer = document.createElement('div');
+      M.layer.id = 'cmp-marks-layer';
+      document.body.appendChild(M.layer);
+      M.els = {};
+    }
+    if (!document.getElementById('cmp-marks-bar')) {
+      M.bar = document.createElement('div');
+      M.bar.id = 'cmp-marks-bar';
+      const chip = (cls, label) => node('span', 'cmp-c ' + cls, node('em', '', '0'), label);
+      M.bar.append(chip('new', 'New'), chip('dl', 'Downloaded'), chip('up', 'Uploaded'));
+      const toggle = node('button', '', node('i', '', '\u2014'), 'Hide done');
+      toggle.type = 'button';
+      toggle.title = 'Hide videos that are downloaded and uploaded';
+      M.bar.appendChild(toggle);
+      M.bar.querySelector('button').addEventListener('click', (event) => {
+        event.preventDefault(); event.stopPropagation();
+        M.hide = !M.hide;
+        try { localStorage.setItem('cmp_hide_done', M.hide ? '1' : '0'); } catch (e) {}
+        M.schedule();
+      }, true);
+      document.body.appendChild(M.bar);
+    }
+    M.layer = document.getElementById('cmp-marks-layer');
+    M.bar = document.getElementById('cmp-marks-bar');
+    return true;
+  };
+  M.collect = () => {
+    M.install();
+    const out = [];
+    const anchors = document.querySelectorAll('a[href]');
+    for (const a of anchors) {
+      const h = a.href;
+      if (!h || M.sent.has(h) || !VIDEO_RE.test(h)) { continue; }
+      if (out.length >= 400) { break; }
+      M.sent.add(h);
+      out.push(h);
+    }
+    const fresh = M.fresh;
+    M.fresh = false;
+    const requests = M.requests.splice(0);
+    return JSON.stringify({ href: location.href, links: out, fresh: fresh, requests: requests });
+  };
+  M.apply = (payload) => {
+    if (!payload) { return; }
+    Object.assign(M.keyOf, payload.keys || {});
+    Object.assign(M.marks, payload.marks || {});
+    if (payload.res) { M.res = payload.res; }
+    M.schedule();
+  };
+  M.schedule = () => { if (!M.raf) { M.raf = requestAnimationFrame(M.render); } };
+  const topClip = () => {
+    let bottom = 0;
+    for (const el of document.querySelectorAll('#masthead-container, [role="banner"], header, [data-e2e="top-bar"]')) {
+      const style = getComputedStyle(el);
+      if (style.position !== 'fixed' && style.position !== 'sticky') { continue; }
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.height < 160 && r.top <= 1 && r.width > innerWidth * 0.5) { bottom = Math.max(bottom, r.bottom); }
+    }
+    // a fixed top bar without a known selector (Facebook): the fixed / sticky ancestor of what sits at the very top
+    for (const x of [innerWidth * 0.5, innerWidth * 0.3]) {
+      let el = document.elementFromPoint(x, 2);
+      while (el && el !== document.body && el !== document.documentElement) {
+        const pos = getComputedStyle(el).position;
+        if (pos === 'fixed' || pos === 'sticky') {
+          const r = el.getBoundingClientRect();
+          if (r.top <= 1 && r.height > 0 && r.height < 160) { bottom = Math.max(bottom, r.bottom); }
+          break;
+        }
+        el = el.parentElement;
+      }
+    }
+    return bottom;
+  };
+  const thumbRect = (a) => {
+    const r = a.getBoundingClientRect();
+    let best = null, area = 0;
+    for (const el of a.querySelectorAll('img, video, picture, yt-image, canvas')) {
+      const q = el.getBoundingClientRect();
+      const s = q.width * q.height;
+      if (s > area) { area = s; best = q; }
+    }
+    return best && area > r.width * r.height * 0.3 ? best : r;
+  };
+  const container = (a) => {
+    const known = a.closest('ytd-rich-item-renderer, ytd-grid-video-renderer, ytd-reel-item-renderer, ytd-video-renderer, ytm-shorts-lockup-view-model-v2, ytm-shorts-lockup-view-model, [class*="DivItemContainer"], [data-e2e="user-post-item"]');
+    if (known) { return known; }
+    let el = a;
+    for (let i = 0; i < 3; i++) {
+      const p = el.parentElement;
+      if (!p || p.childElementCount !== 1 || p === document.body) { break; }
+      el = p;
+    }
+    return el;
+  };
+  const tap = (el, fn) => {
+    el.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); fn(); }, true);
+    for (const name of ['mousedown', 'pointerdown', 'mouseup', 'pointerup', 'dblclick']) {
+      el.addEventListener(name, (event) => { event.stopPropagation(); }, true);
+    }
+    return el;
+  };
+  const request = (k, res, again) => {
+    M.requests.push({ k: k, res: res, again: again });
+    M.marks[k] = Object.assign({}, M.marks[k], { b: 1 });
+    M.menu = '';
+    M.schedule();
+  };
+  const build = (el, k, mark) => {
+    const status = mark.s, date = mark.d;
+    while (el.firstChild) { el.removeChild(el.firstChild); }
+    el.classList.remove('has-again');
+    if (status === 'done') { el.appendChild(node('div', 'cmp-frost', node('b', '', svg('done', '#171717')), node('span', '', 'Done'))); }
+    if (status) { el.appendChild(node('div', 'cmp-ring')); }
+    const badges = node('div', 'cmp-badges');
+    if (status === 'new') { badges.appendChild(node('span', 'cmp-pill new', node('i'), 'NEW')); }
+    if (status === 'dl' || status === 'done') { badges.appendChild(node('span', 'cmp-pill dl', svg('check'), 'Downloaded')); }
+    if (status === 'up' || status === 'done') { badges.appendChild(node('span', 'cmp-pill up', svg('up'), 'Uploaded')); }
+    if (mark.b) { badges.appendChild(node('span', 'cmp-pill busy', node('i'), 'Downloading\u2026')); }
+    el.appendChild(badges);
+    if (date) { el.appendChild(node('div', 'cmp-date', date)); }
+    if (mark.b) { return; }
+    if (status === 'dl' || status === 'done') {
+      // hover on a downloaded card: "1080p \u25BE" quality chip + lime "Download again" pill + tooltip
+      const q = M.quality[k] || M.res;
+      el.classList.add('has-again');
+      const chip = tap(node('button', 'cmp-q', (QLABEL[q] || q) + ' \u25BE'), () => { M.menu = M.menu === k ? '' : k; M.schedule(); });
+      chip.title = 'Quality for this download';
+      const again = tap(node('button', 'cmp-again-btn', svg('dls'), 'Download again'), () => request(k, q, true));
+      again.title = 'Already downloaded' + (date ? ' ' + date : '') + ' \u00b7 download again?';
+      el.appendChild(node('div', 'cmp-hov cmp-again', chip, again));
+      if (M.menu === k) {
+        const menu = node('div', 'cmp-hov cmp-menu');
+        for (const value of QUALITIES) {
+          const item = tap(node('button', '', QLABEL[value]), () => { M.quality[k] = value; M.menu = ''; M.schedule(); });
+          item.dataset.on = value === q ? '1' : '0';
+          menu.appendChild(item);
+        }
+        el.appendChild(menu);
+      }
+      el.appendChild(node('div', 'cmp-hov cmp-tip', node('span', '', 'Already downloaded'),
+        node('span', '', (date ? date + ' \u00b7 ' : '') + 'download again?')));
+    } else {
+      const button = tap(node('button', 'cmp-hov cmp-dlbtn', svg('dl', '#171717')), () => request(k, M.res, false));
+      button.title = 'Download with CMP';
+      el.appendChild(button);
+    }
+  };
+  const hit = () => {
+    if (M.px < 0) { return ''; }
+    for (const k of Object.keys(M.rects)) {
+      const r = M.rects[k];
+      if (M.px >= r.left && M.px <= r.right && M.py >= r.top && M.py <= r.bottom) { return k; }
+    }
+    return '';
+  };
+  M.render = () => {
+    M.raf = 0;
+    if (!M.install()) { return; }
+    const best = {};
+    const all = {};
+    for (const a of document.querySelectorAll('a[href]')) {
+      const k = M.keyOf[a.href];
+      if (!k) { continue; }
+      if (!M.marks[k]) { continue; }
+      (all[k] = all[k] || []).push(a);
+    }
+    const n = { new: 0, dl: 0, up: 0 };
+    M.rects = {};
+    for (const k of Object.keys(all)) {
+      const s = M.marks[k].s || '';
+      if (s === 'new') { n.new++; }
+      if (s === 'dl' || s === 'done') { n.dl++; }
+      if (s === 'up' || s === 'done') { n.up++; }
+      const hideIt = M.hide && s === 'done';
+      for (const a of all[k]) {
+        const c = container(a);
+        if (hideIt) {
+          if (c.dataset.cmpHidden !== '1') { c.dataset.cmpHidden = '1'; c.style.setProperty('display', 'none', 'important'); }
+        } else if (c.dataset.cmpHidden === '1') {
+          delete c.dataset.cmpHidden; c.style.removeProperty('display');
+        }
+      }
+      if (hideIt) { continue; }
+      let pick = null, area = 0;
+      for (const a of all[k]) {
+        const r = thumbRect(a);
+        const s2 = r.width * r.height;
+        if (s2 > area) { area = s2; pick = r; }
+      }
+      if (pick && pick.width >= 60 && pick.height >= 60) { best[k] = pick; }
+    }
+    for (const el of document.querySelectorAll('[data-cmp-hidden="1"]')) {
+      if (!M.hide) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }
+    }
+    const clip = topClip();
+    M.layer.style.top = clip + 'px';
+    for (const k of Object.keys(M.els)) {
+      if (!best[k]) { M.els[k].remove(); delete M.els[k]; }
+    }
+    for (const k of Object.keys(best)) {
+      const r = best[k];
+      if (r.bottom < clip || r.top > innerHeight || r.right < 0 || r.left > innerWidth) {
+        if (M.els[k]) { M.els[k].style.display = 'none'; }
+        continue;
+      }
+      const mark = M.marks[k];
+      let el = M.els[k];
+      const sig = [mark.s, mark.d || '', mark.b ? 1 : 0, M.quality[k] || M.res, M.menu === k ? 1 : 0].join('|');
+      if (!el) { el = M.els[k] = document.createElement('div'); el.className = 'cmp-mk'; M.layer.appendChild(el); }
+      if (el.dataset.sig !== sig) { el.dataset.sig = sig; build(el, k, mark); el.style.setProperty('--c', C[mark.s] || '#A3A3A3'); }
+      M.rects[k] = { left: r.left, right: r.right, top: Math.max(r.top, clip), bottom: r.bottom };
+      el.classList.toggle('tipdown', r.top - clip < 46);
+      el.style.display = 'block';
+      el.style.left = r.left + 'px'; el.style.top = (r.top - clip) + 'px';
+      el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
+    }
+    const over = hit();
+    if (over !== M.hover) { M.hover = over; if (M.menu && M.menu !== over) { M.menu = ''; M.schedule(); } }
+    for (const k of Object.keys(M.els)) { M.els[k].classList.toggle('hov', k === M.hover); }
+    const total = Object.keys(all).filter((k) => M.marks[k].s).length;
+    M.bar.style.display = total ? 'flex' : 'none';
+    M.bar.style.top = (clip + 10) + 'px';
+    const em = M.bar.querySelectorAll('em');
+    const put = (el, text) => { if (el.textContent !== String(text)) { el.textContent = String(text); } };
+    put(em[0], n.new); put(em[1], n.dl); put(em[2], n.up);
+    const button = M.bar.querySelector('button');
+    button.dataset.on = M.hide ? '1' : '0';
+    put(button.querySelector('i'), M.hide ? '\u2713' : '\u2014');
+    M.counts = n;
+  };
+  M.remove = () => {
+    for (const el of document.querySelectorAll('[data-cmp-hidden="1"]')) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }
+    for (const id of ['cmp-marks-layer', 'cmp-marks-bar', 'cmp-marks-style']) { const el = document.getElementById(id); if (el) { el.remove(); } }
+    if (M.observer) { M.observer.disconnect(); }
+    removeEventListener('scroll', M.schedule, true);
+    removeEventListener('resize', M.schedule);
+    removeEventListener('mousemove', M.move, true);
+    document.documentElement.removeEventListener('mouseleave', M.leave);
+    delete window.__cmpMarks;
+  };
+  addEventListener('scroll', M.schedule, { capture: true, passive: true });
+  M.move = (event) => {
+    M.px = event.clientX; M.py = event.clientY;
+    const k = hit();
+    if (k !== M.hover) { M.schedule(); }
+  };
+  M.leave = () => { M.px = -1; M.py = -1; M.schedule(); };
+  addEventListener('mousemove', M.move, { capture: true, passive: true });
+  document.documentElement.addEventListener('mouseleave', M.leave);
+  addEventListener('resize', M.schedule, { passive: true });
+  const ours = (record) => (M.layer && M.layer.contains(record.target)) || (M.bar && M.bar.contains(record.target));
+  M.observer = new MutationObserver((records) => {
+    if (M.scanTimer || records.every(ours)) { return; }
+    M.scanTimer = setTimeout(() => { M.scanTimer = 0; M.schedule(); }, 250);
+  });
+  M.observer.observe(document.documentElement, { childList: true, subtree: true });
+  M.install();
+  M.schedule();
+  return 'installed';
+})()
+"""

@@ -236,8 +236,9 @@ def public_facebook_caption(url: str, ydl_class=None) -> str:
 
 
 def download_video(url: str, out_dir: str, progress=None, cancel: threading.Event | None = None,
-                   ydl_class=None, cookies=None) -> DownloadResult:
-    """Download one video into ``out_dir``. ``progress(percent:int)`` is called from this thread. Never raises."""
+                   ydl_class=None, cookies=None, resolution: str | None = None) -> DownloadResult:
+    """Download one video into ``out_dir``. ``progress(percent:int)`` is called from this thread. Never raises.
+    ``resolution`` (v1.55.0): best | 1080 | 720 for this download only; None = Settings > Download > Resolution."""
     from app.services.captions import original_caption
 
     url = (url or "").strip()
@@ -271,7 +272,7 @@ def download_video(url: str, out_dir: str, progress=None, cancel: threading.Even
                 last["pct"] = pct
                 progress(pct)
 
-    opts = build_ydl_opts(platform, out_dir, hook, _QuietLogger())
+    opts = build_ydl_opts(platform, out_dir, hook, _QuietLogger(), resolution=resolution or None)
     jar = video_media.platform_cookies(platform) if cookies is None else cookies
     try:
         with ydl_class(opts) as ydl:

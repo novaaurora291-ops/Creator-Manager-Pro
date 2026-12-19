@@ -87,6 +87,7 @@ class CreatorDetailsPanel(QFrame):
     openRequested = Signal(str)
     backRequested = Signal()
     viewVideosRequested = Signal(str)
+    downloadNewRequested = Signal(str)   # v1.55.0 "N new videos since last check" card > Download new
 
     GAP_MIN = 10            # design px: smallest gap between the main sections
     HEADER_AVATAR = 80      # design px: profile header DP circle
@@ -468,6 +469,32 @@ class CreatorDetailsPanel(QFrame):
         layout.addLayout(recent_header)
         layout.addSpacing(8)
 
+        # v1.55.0 (owner-approved marks design): warm card "● N new videos since last check · 2 days ago" + lime
+        # "Download new" (the creator's NEW videos from the in-app browser, through the normal download pipeline)
+        self.new_videos_card = QFrame()
+        self.new_videos_card.setObjectName("CreatorNewVideosCard")
+        new_layout = QVBoxLayout(self.new_videos_card)
+        new_layout.setContentsMargins(12, 10, 12, 10)
+        new_layout.setSpacing(8)
+        self.new_videos_label = QLabel()
+        self.new_videos_label.setObjectName("CreatorNewVideosText")
+        self.new_videos_label.setTextFormat(Qt.TextFormat.RichText)
+        self.new_videos_label.setWordWrap(True)
+        new_layout.addWidget(self.new_videos_label)
+        self.download_new_button = QPushButton("Download new")
+        self.download_new_button.setObjectName("OpenCreatorButton")
+        self.download_new_button.setProperty("newVideos", True)
+        self.download_new_button.setFixedHeight(34)
+        self.download_new_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.download_new_button.clicked.connect(lambda: self._emit(self.downloadNewRequested))
+        new_layout.addWidget(self.download_new_button)
+        self.new_videos_card.setVisible(False)
+        layout.addWidget(self.new_videos_card)
+        self.new_videos_gap = QWidget()
+        self.new_videos_gap.setFixedHeight(8)
+        self.new_videos_gap.setVisible(False)
+        layout.addWidget(self.new_videos_gap)
+
         self.videos_empty = QFrame()
         self.videos_empty.setObjectName("CreatorVideosEmpty")
         empty_layout = QHBoxLayout(self.videos_empty)
@@ -582,6 +609,19 @@ class CreatorDetailsPanel(QFrame):
         self._set_recent_videos(creator, videos)
         self.balance()
         self.schedule_balance()
+
+    def set_new_videos(self, count: int, text: str = "", busy: bool = False) -> None:
+        """v1.55.0: show / hide the "N new videos since last check" card (``count`` = 0 hides it)."""
+        shown = count > 0 or busy
+        if shown:
+            self.new_videos_label.setText(
+                f'<span style="color:#F97316;font-size:14px;">●</span>&nbsp; <span style="color:#3A2A12;">{text}</span>')
+            self.download_new_button.setEnabled(not busy and count > 0)
+            self.download_new_button.setText("Downloading…" if busy else "Download new")
+        if self.new_videos_card.isHidden() == shown:
+            self.new_videos_card.setVisible(shown)
+            self.new_videos_gap.setVisible(shown)
+            self.schedule_balance()
 
     def visible_video_rows(self) -> list[QWidget]:
         return [row for row in self.video_row_widgets if not row.isHidden()]

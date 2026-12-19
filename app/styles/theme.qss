@@ -2252,3 +2252,12 @@ QLabel#SplashVersion { color: #9A9A92; font-size: 12px; }
 QProgressBar#SplashProgress { background: #ECECE6; border: none; border-radius: 4px; }
 QProgressBar#SplashProgress::chunk { background: #C6F135; border-radius: 4px; }
 /* splash:end */
+/* v1.55.0 Creator Details "N new videos since last check" card (video status marks) */
+QFrame#CreatorNewVideosCard {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #FFF7E3, stop:1 #FFE7B8);
+    border: 1px solid #F4C77C;
+    border-radius: 12px;
+}
+QLabel#CreatorNewVideosText { background: transparent; font-size: 13px; font-weight: 600; }
+QPushButton#OpenCreatorButton[newVideos="true"] { border-radius: 9px; padding: 0 10px; font-weight: 700; }
+QPushButton#OpenCreatorButton[newVideos="true"]:disabled { background: #EAF5C7; color: #6F6F68; }

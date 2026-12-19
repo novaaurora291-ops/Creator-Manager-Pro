@@ -471,6 +471,12 @@ class MainWindow(QMainWindow):
             self.assets_page.openCreatorRequested.connect(self.open_creator_profile)
             # v1.47.0 Quick Link added a creator: Creators lists it at once
             self.assets_page.creatorAdded.connect(lambda _handle: self.creators_page.reload_creators())
+        # v1.55.0 Creators > "Download new" -> Video Manager download queue; download progress refreshes the marks
+        if getattr(self, "creators_page", None) is not None and getattr(self, "videos_page", None) is not None:
+            self.creators_page.downloadUrlsRequested.connect(self.download_creator_urls)
+            queue = self.videos_page.download_queue
+            queue.jobStarted.connect(lambda *_args: self.creators_page.library_changed(len(queue.jobs)))
+            queue.jobFinished.connect(lambda *_args: self.creators_page.library_changed(len(queue.jobs)))
         outer.addLayout(body, stretch=1)
         self.sidebar.navigationRequested.connect(self.navigate)
 
@@ -575,6 +581,16 @@ class MainWindow(QMainWindow):
             return False
         self.navigate("creators")
         return page.show_creator_page(handle)
+
+    def download_creator_urls(self, handle: str, platform: str, urls: list, resolution: str = "",
+                              force: bool = False) -> int:
+        """v1.55.0 Creator Details "Download new" / hover download on the creator page -> Video Manager queue."""
+        page = getattr(self, "videos_page", None)
+        if page is None:
+            return 0
+        count = page.download_urls(handle, platform, urls, resolution, force)
+        self.creators_page.library_changed(len(page.download_queue.jobs))
+        return count
 
     def open_video(self, saved_id: int) -> bool:
         """Switch to Video Manager and show the saved video there (selected, details open, playing in-app)."""

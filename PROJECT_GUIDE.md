@@ -68,6 +68,8 @@ app/
                             Failed · Retry, Cancel menu) - mock_7
     profile_browser.py      ProfileBrowserPanel (v1.38.0): Creators centre-area browser card for Open Creator Page
                             (native WebView2 QWebView, lazy + never-hidden surface; Loading / Login / Error states)
+    video_marks.py          v1.55.0 VideoMarksController: polls the creator page (runJavaScript) for the NEW /
+                            Downloaded / Uploaded overlay + hover download requests (app/services/video_marks.py)
     video_preview.py        FocusVideoPreview: phone-frame Instagram reel player on WebView2 (v1.24.0: fallback only);
                             (VideoPreview poster no longer used since v1.25.0: PlayerPoster replaced it)
     video_player.py         InlineVideoPlayer (v1.24.0): Video Details in-panel QMediaPlayer (local file or resolved
@@ -113,6 +115,7 @@ app/
     asset_import.py         Add Asset Auto Import: per-line link parsing + duplicates, AssetFetchJob (fetch -> avatar -> Gemini
                             niche/country), AssetImportRunner (shared QThreadPool), AssetRecord <-> Asset bridge, save_ready_rows
   storage/
+    marks_store.py          v1.55.0 creator_checks + creator_seen (videos seen on a creator page: baseline / NEW)
     library_store.py        Videos / assets / sync_history + creator_extras (YT Status, Notes) + deleted_demo_assets (v1.11.0);
                             video_snapshots + asset_metrics (YouTube sync, v1.12.0);
                             assets has page columns since
@@ -497,6 +500,10 @@ After every milestone: just double-click `SYNC_FROM_GITHUB.bat`.
   platform, else built from confirmed platform + username, else error). Back -> `close_creator_page` restores the
   `CreatorsViewState` snapshot (mode, search, chip, favorites, filters, page, page size, scroll, selection).
 - WebView2: same plugin / profile as the Video Manager preview; saved Platform Accounts cookies are set in memory.
+- v1.55.0 video status marks: `open_creator_page` -> `profile_browser.marks.begin(...)`; overlay script + rules in
+  `app/services/video_marks.py` (Qt-free), seen videos in `app/storage/marks_store.py`, Downloaded / Uploaded from the
+  library; Creator Details "N new videos" card + Download new and the hover download go `CreatorsPage
+  .downloadUrlsRequested` -> `MainWindow.download_creator_urls` -> `VideosPage.download_urls` (normal queue).
 
 ## Real downloads, captions, drag-out (v1.44.0)
 Services (Qt-free unless noted):
