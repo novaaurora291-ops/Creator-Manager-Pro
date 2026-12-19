@@ -60,7 +60,24 @@ class DownloadResult:
 
 # ---------------------------------------------------------------- environment
 def ffmpeg_path() -> str:
-    return shutil.which("ffmpeg") or ""
+    """ffmpeg on PATH, else (v1.56.1, fresh installs had none) the same fallbacks as the caption pipeline: the
+    imageio-ffmpeg binary, ``<data dir>/tools/ffmpeg.exe``, Clipro's ``%LOCALAPPDATA%\\Clipro\\bin\\ffmpeg.exe``."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        from app.services.gemini_caption import ffmpeg_exe
+
+        return ffmpeg_exe()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def ffmpeg_location(ffmpeg: str) -> str:
+    """yt-dlp ``ffmpeg_location``: the folder for a normal ``ffmpeg.exe``, the file itself for a binary with another
+    name (imageio-ffmpeg's ``ffmpeg-win-x86_64-v7.1.exe``; yt-dlp accepts the path of the binary)."""
+    name = os.path.basename(ffmpeg).lower()
+    return os.path.dirname(ffmpeg) if name in ("ffmpeg", "ffmpeg.exe") else ffmpeg
 
 
 def curl_cffi_available() -> bool:
@@ -173,7 +190,7 @@ def build_ydl_opts(platform: str, out_dir: str, progress_hook=None, logger=None,
         opts["logger"] = logger
     if ffmpeg:
         opts["merge_output_format"] = "mp4"
-        opts["ffmpeg_location"] = os.path.dirname(ffmpeg)
+        opts["ffmpeg_location"] = ffmpeg_location(ffmpeg)
     if platform == "youtube":
         opts["format_sort"] = ["res", "fps", "+codec:avc:m4a"]
         opts["format_sort_force"] = True

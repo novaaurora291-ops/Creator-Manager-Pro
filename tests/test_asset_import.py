@@ -5,6 +5,10 @@ library_store + refreshing the My Assets page. Manual Add saves through the same
 No network and no Gemini: every fetch / analysis is a fake. Data goes to a CMP_DATA_DIR temp folder.
 """
 
+import os as _cmp_os  # v1.56.1: cmp_* temp folders of this module are removed when the tests end
+import sys as _cmp_sys
+_cmp_sys.path.insert(0, _cmp_os.path.dirname(_cmp_os.path.abspath(__file__)))
+import _temp_cleanup  # noqa: E402,F401
 import os
 
 os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data

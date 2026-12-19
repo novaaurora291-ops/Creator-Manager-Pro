@@ -1,6 +1,10 @@
 """v1.34.0 "Auto (fits window)": the UI factor follows the window width AND height, and every reference page
 (Dashboard, My Assets, Excel Sync, Reports, Settings) fits a maximized window without a page scrollbar."""
 
+import os as _cmp_os  # v1.56.1: cmp_* temp folders of this module are removed when the tests end
+import sys as _cmp_sys
+_cmp_sys.path.insert(0, _cmp_os.path.dirname(_cmp_os.path.abspath(__file__)))
+import _temp_cleanup  # noqa: E402,F401
 import os
 
 os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data

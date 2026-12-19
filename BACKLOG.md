@@ -9,6 +9,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P1] [creators] v1.55.0 Video status marks on the in-app creator page (NEW / Downloaded / Uploaded / Done, count
       bar + Hide done, Creator Details "N new videos since last check" + Download new) and one-click hover download /
       Download again with a quality chip - YouTube, TikTok, Instagram, Facebook verified for real (CHANGELOG 1.55.0).
+- [x] [P1] [ai] v1.56.1 Local AI fixes (CHANGELOG 1.56.1): imageio-ffmpeg + ffmpeg fallback chain, Local AI caption
+      emoji repair (DeepSeek / External API, else ✨), NVIDIA VRAM-busy warning, tests clean their cmp_* temp folders.
 - [ ] [P2] [creators] Owner check of v1.55.0 on his PC (baseline first visit, NEW on later visits, hover download).
 - [ ] [P2] [creators] Owner decision: NEW stays until downloaded / uploaded - add expiry or a "mark as seen"?
 - [ ] [P3] [creators] Videos added by Download new / hover download get the URL as their library title (read the card

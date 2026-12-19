@@ -4,6 +4,10 @@ Never touches the owner's real database: every test uses its own temporary datab
 and CMP_DATA_DIR is pointed at a temp folder before any app import.
 """
 
+import os as _cmp_os  # v1.56.1: cmp_* temp folders of this module are removed when the tests end
+import sys as _cmp_sys
+_cmp_sys.path.insert(0, _cmp_os.path.dirname(_cmp_os.path.abspath(__file__)))
+import _temp_cleanup  # noqa: E402,F401
 import os
 
 os.environ.setdefault("CMP_DEMO_DATA", "1")  # v1.46.2: these tests use the built-in sample data

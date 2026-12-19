@@ -7,8 +7,36 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.56.0
+**Version:** 1.56.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.56.1 Local AI fixes: ffmpeg fallback, emoji repair, VRAM-busy warning, test temp cleanup (2026-12-20 PKT)
+- From the v1.54 Local AI test on the owner's RTX 4060 PC (rtx-pc, test-only clone): CMP had no ffmpeg; good Local
+  AI captions were rejected only for "no emoji"; a busy GPU made starts slow with no hint.
+- `requirements.txt`: `imageio-ffmpeg>=0.5`. `gemini_caption.ffmpeg_candidates()` / `ffmpeg_exe()` = PATH ->
+  imageio_ffmpeg.get_ffmpeg_exe() -> `data_dir()/tools/ffmpeg.exe` -> `%LOCALAPPDATA%\Clipro\bin\ffmpeg.exe` (first
+  existing file). `downloader.ffmpeg_path()` falls back to it; new `downloader.ffmpeg_location()` passes the binary
+  path itself to yt-dlp when its name is not ffmpeg.exe (imageio's `ffmpeg-win-x86_64-v7.1.exe`).
+- `captions.make_caption` Local AI step: on an unusable answer it now calls `_repair_with_deepseek` (DeepSeek /
+  External API, same as the Gemini step); if that gives nothing and the reason is "no emoji", `with_safe_emoji()`
+  rebuilds the line with ✨ after the title and re-checks it with `rules.fit_model_answer` (still strict: no title /
+  too few hashtags -> still rejected). Labels: "Local AI (format fixed by DeepSeek / External API)" / "Local AI
+  (emoji added)".
+- `local_ai.vram_warning(tier, vendor)` (nvidia-smi memory.free vs model size + 768 MB) runs before LlamaServer starts
+  in `caption_raw`; non-blocking: logged to `cmp.local_ai` and returned via `take_warning()` into the caption notes.
+- `tests/_temp_cleanup.py` (imported at the top of every test module) wraps tempfile.mkdtemp / mkstemp, removes the
+  `cmp*` paths under %TEMP% at exit (a hidden delayed `rd` for folders Windows still locks).
+- Tests: new `tests/test_v169_local_ai_fixes.py`. Full suite (69 modules, 906 tests, 4 in parallel, skip v130/v131):
+  only the known test_v124 + test_youtube_sync fails (test_smoke compile check can fail ONLY when modules run in
+  parallel - compileall force-writes the same .pyc; it passes alone). After the run no `cmp*` temp folders were left.
+- Not checked for real here (dev PC has an AMD RX 580, no CUDA): the owner should run a Local AI caption on the RTX
+  4060 PC after SYNC (pip install -r requirements.txt for imageio-ffmpeg).
+
+## NEXT TASK - owner queue (2026-12-20 PKT)
+1. Owner: SYNC (+ `pip install -r requirements.txt`) and check v1.56.0 (a /shorts and a /reels/ link with Top 30 +
+   Min views; TikTok photo posts; Facebook 1080p -> H.264) and v1.56.1 (Local AI caption on the RTX 4060 PC).
+2. In progress: v1.56.2 creator page marks - no grid overlays over an opened / playing video + one control for the
+   opened video; v1.57.0 drag a downloaded video file out of CMP.
 
 ## LAST CHANGE - v1.56.0 Clipro parity scraping (2026-12-20 PKT)
 - Owner (repeated many times): copy Clipro's scraping logic EXACTLY for YouTube, TikTok, Instagram, Facebook. Clipro
@@ -70,14 +98,6 @@
   (wheel 3000 + scrollBy 1500, stop after 8 rounds without new + 4 without growth) + count fill, plus the Max N stop
   Clipro has only on YouTube / TikTok. Not ported (unchanged): Clipro's caption pool / per-reel caption reads (titles),
   Facebook GPU transcode queue, the full facebook_capture record parser (CMP uses FacebookEdgeStore + the probe).
-
-## NEXT TASK - owner queue (2026-12-20 PKT)
-1. Owner: SYNC and check v1.56.0 (a /shorts and a /reels/ link with Top 30 + Min views; TikTok profile with photo
-   posts; Facebook 1080p download becomes H.264).
-2. In progress in this session (separate versions): v1.56.1 Local AI fixes (ffmpeg fallback + imageio-ffmpeg,
-   Local AI caption emoji repair, VRAM-busy warning, tests that leave cmp_* temp folders), v1.56.2 creator page
-   marks: no grid overlays over an opened / playing video + one control for the opened video, v1.57.0 drag a
-   downloaded video file out of CMP.
 
 ## LAST CHANGE - v1.55.0 Video status marks + hover download on the creator page (2026-12-20 PKT)
 - Owner-approved designs (lime theme): `cmp_marks_design.png` (badges / count bar / "N new videos" card) and the

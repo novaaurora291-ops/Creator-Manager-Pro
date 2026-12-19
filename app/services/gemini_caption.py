@@ -165,14 +165,36 @@ def parse_account_label(label: str) -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------- ffmpeg upload copy (Clipro compress_video)
-def ffmpeg_exe() -> str:
+def ffmpeg_candidates() -> list[str]:
+    """v1.56.1 (fresh install had no ffmpeg): ffmpeg on PATH, the imageio-ffmpeg binary (requirements), CMP's own
+    ``<data dir>/tools/ffmpeg.exe``, then Clipro's ``%LOCALAPPDATA%\\Clipro\\bin\\ffmpeg.exe``."""
+    found: list[str] = []
+    on_path = shutil.which("ffmpeg")
+    if on_path:
+        found.append(on_path)
     try:
         import imageio_ffmpeg  # type: ignore
 
-        return imageio_ffmpeg.get_ffmpeg_exe()
+        found.append(imageio_ffmpeg.get_ffmpeg_exe())
+    except Exception:  # noqa: BLE001 - not installed / no binary for this platform
+        pass
+    try:
+        from app.storage.creator_store import data_dir
+
+        found.append(str(data_dir() / "tools" / "ffmpeg.exe"))
     except Exception:  # noqa: BLE001
         pass
-    return shutil.which("ffmpeg") or ""
+    local = os.environ.get("LOCALAPPDATA", "")
+    if local:
+        found.append(os.path.join(local, "Clipro", "bin", "ffmpeg.exe"))
+    return found
+
+
+def ffmpeg_exe() -> str:
+    for path in ffmpeg_candidates():
+        if path and os.path.isfile(path):
+            return path
+    return ""
 
 
 def scale_filter(height: int) -> str:

@@ -4,3 +4,4 @@ openpyxl>=3.1
 yt-dlp>=2025.1
 curl_cffi>=0.10          # v1.44.0: TikTok browser impersonation for downloads (yt-dlp --impersonate)
 yt-dlp-ejs              # v1.44.0: YouTube JS challenge solver used by yt-dlp downloads
+imageio-ffmpeg>=0.5     # v1.56.1: ffmpeg binary for fresh installs (downloads merge, captions, Local AI frames)

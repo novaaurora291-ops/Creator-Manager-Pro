@@ -3,6 +3,10 @@ Manager grid cards, per-download Cancel, List View live text, and the Clipro dow
 already there, TikTok / Instagram pacing, 3 attempts on a network error, offline wait not counted).
 Temp CMP_DATA_DIR + temp master folder; fake downloaders only, no network."""
 
+import os as _cmp_os  # v1.56.1: cmp_* temp folders of this module are removed when the tests end
+import sys as _cmp_sys
+_cmp_sys.path.insert(0, _cmp_os.path.dirname(_cmp_os.path.abspath(__file__)))
+import _temp_cleanup  # noqa: E402,F401
 import os
 
 os.environ.setdefault("CMP_DEMO_DATA", "1")

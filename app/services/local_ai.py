@@ -801,6 +801,47 @@ def run_job(kind: str, folder: str, tier: Optional[ModelTier] = None, progress: 
         return "error", "Local AI job failed. Try again."
 
 
+# ---------------------------------------------------------------- v1.56.1 VRAM-busy warning
+VRAM_OVERHEAD = 768 * 1024 * 1024        # context + compute buffers on top of the model files (Q4 8B, ctx 4096)
+LAST_WARNING = threading.local()
+
+
+def vram_needed(tier: ModelTier) -> int:
+    return int(tier.size) + VRAM_OVERHEAD
+
+
+def nvidia_free_bytes(run=None) -> int | None:
+    """Free VRAM of the first NVIDIA GPU (nvidia-smi), None when it cannot be read."""
+    try:
+        text = (run or _run)(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"])
+        values = [int(line.strip()) for line in str(text or "").splitlines() if line.strip().isdigit()]
+    except Exception:  # noqa: BLE001
+        return None
+    return values[0] * 1024 * 1024 if values else None
+
+
+def vram_warning(tier: ModelTier | None, vendor: str, run=None) -> str:
+    """v1.56.1 (RTX 4060 test): before llama-server starts, a GPU already busy with another job (a game, another AI
+    model, a render) makes the start slow or fall back to the CPU. Non-blocking: the text is logged and shown in
+    the caption note; the server still starts. '' = enough free VRAM / not an NVIDIA GPU / unknown."""
+    if tier is None or vendor != "nvidia":
+        return ""
+    free = nvidia_free_bytes(run)
+    need = vram_needed(tier)
+    if free is None or free >= need:
+        return ""
+    gib = 1024 ** 3
+    return ("GPU memory is busy: %.1f GB free, the Local AI model needs about %.1f GB - close other GPU apps "
+            "(games, other AI tools) or captions will be slow" % (free / gib, need / gib))
+
+
+def take_warning() -> str:
+    """The VRAM warning of this thread's last caption_raw ('' = none); cleared when read."""
+    text = getattr(LAST_WARNING, "text", "")
+    LAST_WARNING.text = ""
+    return text
+
+
 # ---------------------------------------------------------------- caption (Clipro local_caption)
 def _ffmpeg() -> str:
     from app.services.gemini_caption import ffmpeg_exe
@@ -964,6 +1005,12 @@ def caption_raw(saved_folder: str, video: str, prompt: str, cancel: Callable[[],
 
                 logs = data_dir() / "logs"
                 logs.mkdir(parents=True, exist_ok=True)
+                warning = vram_warning(tier, check.gpu.vendor)
+                LAST_WARNING.text = warning
+                if warning:
+                    import logging
+
+                    logging.getLogger("cmp.local_ai").warning(warning)
                 server = LlamaServer(exe, main, mmproj, str(logs / "llama_server.log"))
                 server.start(stop=cancel)
                 _SHARED["srv"], _SHARED["key"] = server, key

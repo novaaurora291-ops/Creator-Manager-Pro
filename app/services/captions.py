@@ -322,6 +322,21 @@ def _repair_with_deepseek(raw_answer: str, raw: str, settings, limit: int, ai, e
     return caption
 
 
+SAFE_EMOJI = "\u2728"        # ✨ - neutral, never a call-to-action emoji
+
+
+def with_safe_emoji(answer: str, raw: str, limit: int) -> str:
+    """v1.56.1 a model line that is right except for the emoji -> the same line with one neutral emoji after the
+    title ('' when it still does not pass the strict format, e.g. no title / too few hashtags)."""
+    if not answer or rules.is_service_error(answer):
+        return ""
+    title, emojis, tags, _followed = rules.parse_model_line(rules.strip_markers(answer))
+    if not title or emojis:
+        return ""
+    caption, _why = rules.fit_model_answer(f"{title} {SAFE_EMOJI} | {' '.join(tags)}", raw, limit)
+    return caption
+
+
 def _local_prompt(raw: str) -> str:
     from app.services.local_ai import LOCAL_PROMPT
 
@@ -468,9 +483,22 @@ def make_caption(raw: str, settings, ai=None, video: str = "", cancel=None, gemi
                 except Exception as error:  # noqa: BLE001
                     notes.append(f"Local AI: {str(error)[:80] or type(error).__name__}")
                     break
+                finally:
+                    warning = _local_warning()
+                    if warning and warning not in notes:
+                        notes.append(warning)     # v1.56.1 VRAM-busy warning (non-blocking)
                 caption, why = rules.fit_model_answer(answer, raw, limit)
                 if caption:
                     return done(caption, "ai", "local_ai", "Local AI")
+                # v1.56.1 (RTX 4060 test): a good Local AI caption was dropped only because it had no emoji. Repair
+                # it like the Gemini step (DeepSeek / External API), else add one safe emoji when that is all it lacks.
+                fixed = _repair_with_deepseek(answer, raw, settings, limit, ds_caller, ext_caller)
+                if fixed:
+                    return done(fixed, "ai", "local_ai", "Local AI (format fixed by DeepSeek / External API)")
+                if why == "no emoji" or "no emoji" in str(why):
+                    fixed = with_safe_emoji(answer, raw, limit)
+                    if fixed:
+                        return done(fixed, "ai", "local_ai", "Local AI (emoji added)")
                 if attempt == 1:
                     notes.append(f"Local AI answer not usable ({why[:60]})")
     note = " · ".join(notes) or "no step made a valid caption"
@@ -491,6 +519,15 @@ def _local_default(video: str, prompt: str, settings, cancel) -> str:
     from app.services import local_ai
 
     return local_ai.caption_raw(_setting(settings, "local_ai_dir", ""), video, prompt, cancel)["raw"]
+
+
+def _local_warning() -> str:
+    try:
+        from app.services import local_ai
+
+        return local_ai.take_warning()
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def rules_limit() -> int:

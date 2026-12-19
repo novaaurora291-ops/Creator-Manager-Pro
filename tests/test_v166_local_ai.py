@@ -12,6 +12,10 @@
 Temp folders and a temp CMP_DATA_DIR only; no network (fake opener), no GPU, no model download.
 """
 
+import os as _cmp_os  # v1.56.1: cmp_* temp folders of this module are removed when the tests end
+import sys as _cmp_sys
+_cmp_sys.path.insert(0, _cmp_os.path.dirname(_cmp_os.path.abspath(__file__)))
+import _temp_cleanup  # noqa: E402,F401
 import hashlib
 import io
 import os

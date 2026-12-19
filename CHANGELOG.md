@@ -5,6 +5,18 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.56.1] - 2026-12-20 - Local AI fixes: ffmpeg fallback, emoji repair, VRAM-busy warning, test temp cleanup
+### Fixed
+- **ffmpeg on a fresh install**: `imageio-ffmpeg` is now in requirements; downloads, captions and Local AI find ffmpeg
+  on PATH, else the imageio-ffmpeg binary, else `<data dir>/tools/ffmpeg.exe`, else Clipro's
+  `%LOCALAPPDATA%\Clipro\bin\ffmpeg.exe` (found on the RTX 4060 test: no ffmpeg for CMP).
+- **Local AI captions without an emoji are no longer thrown away**: they are repaired by DeepSeek / External API like
+  Gemini answers; with no key, one neutral emoji (✨) is added when the emoji is the only thing missing.
+- Tests no longer leave hundreds of `cmp_*` folders in %TEMP%.
+### Added
+- Warning (non-blocking) when the NVIDIA GPU has too little free memory for the Local AI model before llama-server
+  starts (shown in the caption note and the log).
+
 ## [1.56.0] - 2026-12-20 - Clipro parity scraping
 ### Changed
 - **Scraping now follows Clipro exactly** on YouTube, TikTok, Instagram and Facebook.
