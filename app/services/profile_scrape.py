@@ -521,8 +521,177 @@ def facebook_video_id(href: str) -> str:
     return ""
 
 
-def _fb_collect(page, ordered: list, links: dict) -> None:
-    """Clipro capture.scan_dom: video / reel links in page order."""
+_FB_BARE_COUNT = re.compile(r"^[\u25b6\u25ba\u25b8]?\s*(\d[\d.,]*\s*[KMB]?)\s*$", re.I)
+_FB_TEXT_COUNTS = {   # Clipro facebook_capture COUNT_TEXT_RES
+    "likes": re.compile(r"([\d][\d.,]*\s*[KMB]?)\s*(?:likes?|reactions?)\b", re.I),
+    "views": re.compile(r"([\d][\d.,]*\s*[KMB]?)\s*(?:views?|plays?)\b", re.I),
+    "comments": re.compile(r"([\d][\d.,]*\s*[KMB]?)\s*comments?\b", re.I),
+}
+_FB_HTML_COUNTS = {   # Clipro facebook_capture HTML_COUNT_RES
+    "views": (re.compile(r'"(?:video_view_count|play_count|play_count_reduced|view_count)"\s*:\s*(\d+)', re.I),),
+    "likes": (re.compile(r'"(?:reaction_count|ig_reaction_count|aggregated_reaction_count|like_count|'
+                         r'total_reaction_count)"\s*:\s*(\d+)', re.I),
+              re.compile(r'"(?:reaction_count|ig_reaction_count|aggregated_reaction_count|like_count|'
+                         r'total_reaction_count)"\s*:\s*\{\s*"count"\s*:\s*(\d+)', re.I)),
+    "comments": (re.compile(r'"(?:comment_count|comments_count|total_comment_count|aggregated_comment_count)"'
+                            r'\s*:\s*(\d+)', re.I),),
+}
+FB_PROBE_WAIT_MS = 1800     # Clipro PROBE_WAIT_MS
+_FB_TILE_JS = """el => {
+    let out = el.getAttribute('aria-label') || '';
+    let n = el;
+    for (let i = 0; i < 6 && n; i++) { n = n.parentElement; if (n) { out += '\\n' + (n.innerText || '').slice(0, 600); } }
+    return out;
+}"""
+
+
+def fb_bare_count(text: str):
+    """Clipro bare_count: a grid tile line that is only a number ('1.2M', '▶ 3,456')."""
+    match = _FB_BARE_COUNT.match((text or "").strip())
+    return parse_compact(match.group(1)) if match else None
+
+
+def fb_probe_counts(page_html: str, body_text: str) -> dict:
+    """Clipro probe_video_page fallbacks for one opened reel page: the first count key in the page HTML, then the
+    visible text ('12K likes', '1.2M views', '45 comments')."""
+    found: dict = {}
+    for category, patterns in _FB_HTML_COUNTS.items():
+        for pattern in patterns:
+            match = pattern.search(page_html or "")
+            if match:
+                found[category] = int(match.group(1))
+                break
+    for category, pattern in _FB_TEXT_COUNTS.items():
+        if category not in found:
+            match = pattern.search(body_text or "")
+            value = parse_compact(match.group(1)) if match else None
+            if value is not None:
+                found[category] = value
+    return found
+
+
+_FB_RAIL_JS = """() => {
+    const rx = /^\\s*\\d+(?:[.,]\\d+)?\\s*[KMB]?\\s*$/i;
+    const out = [];
+    for (const el of document.querySelectorAll('span, div')) {
+        const text = (el.innerText || '').trim();
+        if (!rx.test(text)) continue;
+        let childRepeats = false;
+        for (const child of el.children || []) {
+            if (((child.innerText || '').trim()) === text) { childRepeats = true; break; }
+        }
+        if (childRepeats) continue;
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        if (r.width <= 0 || r.height <= 0 || r.bottom < 0 || r.right < 0 || r.top > innerHeight ||
+            r.left > innerWidth || style.visibility === 'hidden' || style.display === 'none') continue;
+        out.push({text, x: r.left + r.width / 2, y: r.top + r.height / 2});
+    }
+    return out;
+}"""
+_FB_LIKE_JS = """el => {
+    let n = el; let parts = [];
+    for (let i = 0; i < 5 && n; i++, n = n.parentElement) {
+        const t = (n.innerText || '').trim();
+        if (t) parts.push(t);
+    }
+    return parts.join('\\n');
+}"""
+
+
+def fb_display_matches(actual, displayed, raw_text: str) -> bool:
+    """Clipro _display_count_matches: '7.3K' shown for 7258 (rounded display) counts as the same number."""
+    if actual is None or displayed is None:
+        return False
+    text = (raw_text or "").strip().upper().replace(",", "")
+    if not text:
+        return False
+    if text[-1:] not in ("K", "M", "B"):
+        return actual == displayed
+    numeric = text[:-1].strip()
+    decimals = len(numeric.split(".", 1)[1]) if "." in numeric else 0
+    step = {"K": 1_000, "M": 1_000_000, "B": 1_000_000_000}[text[-1]] / (10 ** decimals)
+    return abs(actual - displayed) <= max(1, int(step / 2))
+
+
+def fb_likes_from_rail(items: list, known_comments) -> int | None:
+    """Clipro likes_from_dom, part 2: in the reel's action rail the count right ABOVE the comment count is Likes."""
+    if known_comments is None:
+        return None
+    parsed = [(item, parse_compact(str(item.get("text") or ""))) for item in items or []]
+    parsed = [(item, value) for item, value in parsed if value is not None]
+    for comment, _value in [(i, v) for i, v in parsed if fb_display_matches(known_comments, v, str(i.get("text")))]:
+        above = []
+        for item, value in parsed:
+            dy = float(comment.get("y", 0)) - float(item.get("y", 0))
+            dx = abs(float(comment.get("x", 0)) - float(item.get("x", 0)))
+            if 15 <= dy <= 150 and dx <= 45:
+                above.append((dy, value))
+        if above:
+            return sorted(above)[0][1]
+    return None
+
+
+def fb_likes_from_dom(page, known_comments=None) -> int | None:
+    """Clipro likes_from_dom: the Like control's own number, else the count above the comment count in the rail."""
+    try:
+        candidates = page.locator('[aria-label*="like" i], [role="button"][aria-label*="like" i]')
+        for index in range(min(candidates.count(), 20)):
+            try:
+                text = candidates.nth(index).evaluate(_FB_LIKE_JS) or ""
+            except Exception:  # noqa: BLE001
+                continue
+            for line in str(text).splitlines():
+                line = line.strip()
+                if re.fullmatch(r"\d+(?:[.,]\d+)?\s*[KMB]?", line, re.I):
+                    value = parse_compact(line)
+                    if value is not None:
+                        return value
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        items = page.evaluate(_FB_RAIL_JS) or []
+    except Exception:  # noqa: BLE001
+        items = []
+    return fb_likes_from_rail(items, known_comments)
+
+
+def fb_probe(page, video_id: str, edges, wait_ms: int = FB_PROBE_WAIT_MS) -> dict:
+    """v1.56.0 Clipro Phase 2 (``probe_video_page``): open the reel whose views / likes did not come with the grid
+    payload. GraphQL of the reel page (the response handler keeps feeding ``edges``) and its HTML win; the HTML /
+    visible-text counts fill what is still missing. Never raises; {} when the page cannot be opened."""
+    for url in (f"https://www.facebook.com/reel/{video_id}/", f"https://m.facebook.com/reel/{video_id}/"):
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(wait_ms)
+            break
+        except Exception:  # noqa: BLE001 - Clipro retries another host
+            continue
+    else:
+        return {}
+    try:
+        html = page.content() or ""
+    except Exception:  # noqa: BLE001
+        html = ""
+    try:
+        body = page.inner_text("body") or ""
+    except Exception:  # noqa: BLE001
+        body = ""
+    edges.ingest(html)
+    found = fb_probe_counts(html, body)
+    for category in ("views", "likes", "comments"):
+        value = edges.get(video_id, category)
+        if value is not None:
+            found[category] = value
+    if found.get("likes") is None:
+        likes = fb_likes_from_dom(page, found.get("comments"))
+        if likes is not None:
+            found["likes"] = likes
+    return found
+
+
+def _fb_collect(page, ordered: list, links: dict, dom_views: dict | None = None) -> None:
+    """Clipro capture.scan_dom: video / reel links in page order (+ the tile's view count, Clipro dom_views)."""
     try:
         anchors = page.query_selector_all('a[href*="/videos/"], a[href*="/watch"], a[href*="/reel/"], '
                                           'a[href*="/reels/"]')
@@ -536,6 +705,21 @@ def _fb_collect(page, ordered: list, links: dict) -> None:
         video_id = facebook_video_id(href)
         if not video_id:
             continue
+        if dom_views is not None and video_id not in dom_views:
+            try:
+                for line in (anchor.inner_text() or "").split("\n"):
+                    count = fb_bare_count(line)
+                    if count is not None:
+                        dom_views[video_id] = count
+                        break
+                if video_id not in dom_views:      # Clipro: '1.2M views' in the tile's parents
+                    text = anchor.evaluate(_FB_TILE_JS) or ""
+                    match = _FB_TEXT_COUNTS["views"].search(text)
+                    value = parse_compact(match.group(1)) if match else None
+                    if value is not None:
+                        dom_views[video_id] = value
+            except Exception:  # noqa: BLE001 - a test anchor without inner_text / evaluate
+                pass
         if video_id not in links:
             ordered.append(video_id)
             if href.startswith("/"):
@@ -556,7 +740,7 @@ def _cancelled(cancel) -> bool:
 
 
 def scroll_collect(page, collect, count, cap: int, cancel=None, progress=None, wait_ms: int = 2200,
-                   max_rounds: int = SCROLL_LIMIT, after_scroll=None) -> bool:
+                   max_rounds: int = SCROLL_LIMIT, after_scroll=None, enough=None) -> bool:
     """Clipro's scroll loop: collect, stop at ``cap``; scroll (wheel 3000 + scrollBy 1500), wait; end after
     ``NO_NEW_ROUNDS`` rounds without new items AND ``NO_GROWTH_ROUNDS`` without page growth. Returns True when the
     feed ended (complete), False when the cap / cancel / round limit stopped it."""
@@ -574,6 +758,8 @@ def scroll_collect(page, collect, count, cap: int, cancel=None, progress=None, w
                 pass
         if count() >= cap:
             return False
+        if enough is not None and _enough(enough):
+            return False       # v1.56.0 All + filter + Max N: enough matching videos found (Clipro YouTube / TikTok)
         no_new = no_new + 1 if count() == before else 0
         try:
             page.mouse.wheel(0, 3000)
@@ -596,6 +782,34 @@ def scroll_collect(page, collect, count, cap: int, cancel=None, progress=None, w
             collect()
             return True
     return False
+
+
+def _enough(enough) -> bool:
+    try:
+        return bool(enough())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def match_counter(items_counts, match_cap: int, passes):
+    """v1.56.0 ``enough`` for ``scroll_collect``: True once ``match_cap`` videos whose counts are KNOWN pass the filter
+    (``items_counts()`` -> [(views, likes)] in page order). Unknown counts never count here (they are judged after the
+    scroll, Clipro), so an early stop never drops a video the filter would keep in front of the matches."""
+    if not match_cap or passes is None:
+        return None
+
+    def enough() -> bool:
+        known = 0
+        for views, likes in items_counts():
+            if views is None and likes is None:
+                continue
+            if passes(views, likes):
+                known += 1
+                if known >= match_cap:
+                    return True
+        return False
+
+    return enough
 
 
 def _playwright_cookies(cookies, domain: str) -> list[dict]:
@@ -670,9 +884,110 @@ def has_session(platform: str, cookies) -> bool:
 
 
 # ---------------------------------------------------------------- Instagram
-def run_instagram(page, url: str, cap: int, cancel=None, progress=None, wait_ms: int = 2200) -> tuple[list[dict], bool]:
-    """The Clipro Instagram scroll on an open page. Returns (items in grid order, complete)."""
+SHORTCODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+# Clipro modules/instagram JS_FETCH_COUNTS (media/info for shortcodes, the page's own signed headers, 200 ms apart,
+# stops at feedback_required). Clipro uses it to fill what the scroll payload lacked; CMP uses it for views / likes.
+JS_FETCH_COUNTS = """
+async (args) => {
+  const pks = args[0];
+  const given = args[1] || {};
+  const hdrs = Object.keys(given).length ? given : {'X-IG-App-ID': '936619743392459'};
+  const out = {};
+  let blocked = false;
+  for (const pk of pks) {
+    if (blocked) { out[pk] = null; continue; }
+    try {
+      const resp = await fetch('https://www.instagram.com/api/v1/media/' + pk + '/info/',
+                               {headers: hdrs, credentials: 'include'});
+      const text = await resp.text();
+      if (text.indexOf('feedback_required') !== -1) { blocked = true; out[pk] = null; continue; }
+      if (!resp.ok) { out[pk] = null; continue; }
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) { out[pk] = null; continue; }
+      const item = (data.items && data.items[0]) || null;
+      if (!item) { out[pk] = null; continue; }
+      let views = null;
+      if (typeof item.play_count === 'number') views = item.play_count;
+      else if (typeof item.view_count === 'number') views = item.view_count;
+      else if (typeof item.ig_play_count === 'number') views = item.ig_play_count;
+      const likes = (typeof item.like_count === 'number') ? item.like_count : null;
+      const comments = (typeof item.comment_count === 'number') ? item.comment_count : null;
+      const isVideo = !!(item.video_versions && item.video_versions.length) || item.media_type === 2;
+      out[pk] = {views: views, likes: likes, comments: comments, is_video: isVideo};
+    } catch (e) { out[pk] = null; }
+    await new Promise(r => setTimeout(r, 200));
+  }
+  return {results: out, blocked: blocked};
+}
+"""
+
+
+def shortcode_to_media_id(shortcode: str) -> int:
+    """Clipro: decode an Instagram shortcode into the numeric media id."""
+    media_id = 0
+    for char in shortcode:
+        media_id = media_id * 64 + SHORTCODE_ALPHABET.index(char)
+    return media_id
+
+
+def ig_fill_counts(page, codes: list[str], counts: dict, headers: dict | None = None, cancel=None) -> int:
+    """v1.56.0 Clipro ``fetch_counts_for``: media/info for shortcodes whose views / likes the scroll payload did not
+    carry, in batches of 10; Instagram's temporary limit (feedback_required) stops further reads. Existing values
+    stay. Returns how many records were read."""
+    pairs = []
+    for code in codes:
+        try:
+            pairs.append((code, str(shortcode_to_media_id(code))))
+        except ValueError:
+            continue
+    read = 0
+    for start in range(0, len(pairs), 10):
+        if _cancelled(cancel):
+            break
+        chunk = pairs[start:start + 10]
+        try:
+            payload = page.evaluate(JS_FETCH_COUNTS, [[pk for _code, pk in chunk], dict(headers or {})]) or {}
+        except Exception:  # noqa: BLE001
+            break
+        raw = payload.get("results") or {}
+        for code, pk in chunk:
+            entry = raw.get(pk)
+            if not isinstance(entry, dict):
+                continue
+            read += 1
+            old = counts.setdefault(code, {})
+            for key in ("views", "likes", "comments", "is_video"):
+                if old.get(key) is None and entry.get(key) is not None:
+                    old[key] = entry[key]
+        if payload.get("blocked"):
+            break
+    return read
+
+
+def run_instagram(page, url: str, cap: int, cancel=None, progress=None, wait_ms: int = 2200, match_cap: int = 0,
+                  passes=None) -> tuple[list[dict], bool]:
+    """The Clipro Instagram scroll on an open page. Returns (items in grid order, complete).
+
+    v1.56.0: ``match_cap`` + ``passes`` (All + Min views / likes + Max N) stop the scroll once that many videos with
+    known counts match; reels whose views / likes never came with the scroll payload are read from media/info
+    (Clipro ``fetch_counts_for``) so every row carries both counts."""
     counts: dict[str, dict] = {}
+    api_headers: dict = {}
+
+    def grab_headers(request) -> None:   # Clipro: reuse the page's own signed /api/v1/ headers for media/info
+        try:
+            if api_headers or "/api/v1/" not in (request.url or ""):
+                return
+            for name, value in request.headers.items():
+                if name.lower().startswith("x-") or name.lower() == "accept":
+                    api_headers[name] = value
+        except Exception:  # noqa: BLE001
+            pass
+
+    try:
+        page.on("request", grab_headers)
+    except Exception:  # noqa: BLE001 - a test page without request events
+        pass
     page.on("response", lambda response: _ig_response(response, counts))
     page.goto(url, wait_until="domcontentloaded", timeout=45000)
     page.wait_for_timeout(4000)
@@ -686,20 +1001,28 @@ def run_instagram(page, url: str, cap: int, cancel=None, progress=None, wait_ms:
     _ig_html_blobs(page, counts)
     ordered: list[tuple[str, str]] = []
     seen: set[str] = set()
+    enough = match_counter(lambda: [((counts.get(code) or {}).get("views"), (counts.get(code) or {}).get("likes"))
+                                    for code, _kind in ordered], match_cap, passes)
     complete = scroll_collect(page, lambda: _ig_collect(page, ordered, seen), lambda: len(ordered), cap, cancel,
-                              progress, wait_ms, after_scroll=lambda: _ig_html_blobs(page, counts))
+                              progress, wait_ms, after_scroll=lambda: _ig_html_blobs(page, counts), enough=enough)
     _ig_html_blobs(page, counts)
+    missing = [code for code, _kind in ordered[:cap]
+               if (counts.get(code) or {}).get("views") is None or (counts.get(code) or {}).get("likes") is None]
+    if missing and not _cancelled(cancel):
+        ig_fill_counts(page, missing, counts, api_headers, cancel)
     items = []
     for code, kind in ordered[:cap]:
         data = counts.get(code) or {}
         link = f"https://www.instagram.com/{'reel' if kind == 'reel' else 'p'}/{code}/"
         items.append({"id": code, "url": link, "views": data.get("views"), "likes": data.get("likes"),
+                      "comments": data.get("comments"),
                       "caption": data.get("caption") or "", "thumbnail": data.get("thumbnail") or "",
                       "is_video": True if kind == "reel" else data.get("is_video")})
     return items, complete
 
 
-def scrape_instagram(url: str, cap: int, cookies, cancel=None, progress=None) -> tuple[list[dict], bool]:
+def scrape_instagram(url: str, cap: int, cookies, cancel=None, progress=None, match_cap: int = 0,
+                     passes=None) -> tuple[list[dict], bool]:
     """Instagram reels tab of ``url`` (profile_tab_url) with the saved session. Raises ScrapeBlocked."""
     if not has_session("instagram", cookies):
         raise ScrapeBlocked("Instagram needs your session to scroll a profile - save the Instagram cookies in "
@@ -707,7 +1030,8 @@ def scrape_instagram(url: str, cap: int, cookies, cancel=None, progress=None) ->
     manager, browser, _context, page = open_browser(cookies, ".instagram.com")
     try:
         verify_session(page, "instagram")
-        return run_instagram(page, profile_tab_url("instagram", url), cap, cancel, progress)
+        extra = {"match_cap": match_cap, "passes": passes} if match_cap and passes is not None else {}
+        return run_instagram(page, profile_tab_url("instagram", url), cap, cancel, progress, **extra)
     finally:
         _close(manager, browser)
 
@@ -737,7 +1061,8 @@ def _fb_video_nodes(text: str, url: str, rows: dict) -> None:
         pass
 
 
-def run_facebook(page, url: str, cap: int, cancel=None, progress=None, wait_ms: int = 1800) -> tuple[list[dict], bool]:
+def run_facebook(page, url: str, cap: int, cancel=None, progress=None, wait_ms: int = 1800, match_cap: int = 0,
+                 passes=None, probe: bool = True) -> tuple[list[dict], bool]:
     """The Clipro Facebook scroll on an open page. Returns (items in page order, complete).
 
     v1.54.1: on a /videos/ tab (pages without a Reels tab, e.g. NASA) the counts come from the video nodes of the page
@@ -769,28 +1094,65 @@ def run_facebook(page, url: str, cap: int, cancel=None, progress=None, wait_ms: 
         pass
     ordered: list[str] = []
     links: dict[str, str] = {}
-    complete = scroll_collect(page, lambda: _fb_collect(page, ordered, links), lambda: len(ordered), cap, cancel,
-                              progress, wait_ms)
+    dom_views: dict[str, int] = {}
+    probed: dict[str, dict] = {}
+
+    def count_of(video_id: str, key: str):
+        """Clipro order: profile-list edges, the /videos/ nodes, a probed reel page, the grid tile (views only)."""
+        value = edges.get(video_id, key)
+        if value is None:
+            value = getattr(nodes.get(video_id), key, None)
+        if value is None:
+            value = (probed.get(video_id) or {}).get(key)
+        if value is None and key == "views":
+            value = dom_views.get(video_id)
+        return value
+
+    def known_counts():
+        return [(count_of(video_id, "views"), count_of(video_id, "likes")) for video_id in ordered]
+
+    complete = scroll_collect(page, lambda: _fb_collect(page, ordered, links, dom_views), lambda: len(ordered), cap,
+                              cancel, progress, wait_ms, enough=match_counter(known_counts, match_cap, passes))
     if videos_tab:
         try:
             _fb_video_nodes(page.content(), url, nodes)
         except Exception:  # noqa: BLE001
             pass
+    if probe and not videos_tab:
+        # v1.56.0 Clipro Phase 2: reels whose views / likes never came with the grid payload get their page opened.
+        for video_id in ordered[:cap]:
+            if _cancelled(cancel):
+                break
+            if count_of(video_id, "views") is None or count_of(video_id, "likes") is None:
+                probed[video_id] = fb_probe(page, video_id, edges)
     items = []
     for video_id in ordered[:cap]:
         node = nodes.get(video_id)
-        views = edges.get(video_id, "views")
-        likes = edges.get(video_id, "likes")
         items.append({"id": video_id, "url": links.get(video_id) or f"https://www.facebook.com/reel/{video_id}/",
-                      "views": views if views is not None else getattr(node, "views", None),
-                      "likes": likes if likes is not None else getattr(node, "likes", None),
-                      "comments": edges.get(video_id, "comments"),
+                      "views": count_of(video_id, "views"), "likes": count_of(video_id, "likes"),
+                      "comments": count_of(video_id, "comments"),
                       "caption": edges.get(video_id, "caption") or getattr(node, "title", "") or "",
                       "thumbnail": getattr(node, "thumbnail_url", "") or "", "published": getattr(node, "published", "")})
     return items, complete
 
 
-def scrape_facebook(url: str, cap: int, cookies, cancel=None, progress=None) -> tuple[list[dict], bool]:
+def facebook_url_tab(url: str) -> str:
+    """v1.56.0 the tab a Facebook profile URL names: reels | videos | '' (page home / other)."""
+    text = clean_url(url)
+    if "sk=reels_tab" in text:
+        return "reels"
+    if "sk=videos" in text:
+        return "videos"
+    segments = [s for s in urlsplit(text).path.lower().split("/") if s]
+    if len(segments) >= 2 and segments[-1] in ("reels", "reels_tab"):
+        return "reels"
+    if len(segments) >= 2 and segments[-1] in ("videos", "videos_by"):
+        return "videos"
+    return ""
+
+
+def scrape_facebook(url: str, cap: int, cookies, cancel=None, progress=None, match_cap: int = 0,
+                    passes=None) -> tuple[list[dict], bool]:
     """Facebook reels tab of ``url`` (profile_tab_url) with the saved session (Clipro needs c_user + xs; logged out
     Facebook shows only the first screen, which the HTTP route already reads). Raises ScrapeBlocked."""
     if not has_session("facebook", cookies):
@@ -800,11 +1162,16 @@ def scrape_facebook(url: str, cap: int, cookies, cancel=None, progress=None) -> 
     try:
         verify_session(page, "facebook")
         tab = profile_tab_url("facebook", url)
-        items, complete = run_facebook(page, tab, cap, cancel, progress)
-        if not items and not _cancelled(cancel):
+        named = facebook_url_tab(url)
+        extra = {"match_cap": match_cap, "passes": passes} if match_cap and passes is not None else {}
+        if named == "videos":     # v1.56.0 Clipro opens the tab the URL names
+            return run_facebook(page, facebook_videos_tab_url(tab), cap, cancel, progress, **extra)
+        items, complete = run_facebook(page, tab, cap, cancel, progress, **extra)
+        if not items and not _cancelled(cancel) and named != "reels":
+            # v1.56.0 (owner): a /reels/ URL returns ONLY reels - no Videos-tab fallback for it.
             # v1.54.1 (real test, NASA): a page without a Reels tab shows an empty /reels/ grid - scroll its /videos/
             # tab instead of falling back to the HTTP route's first screen (21 videos for Top 30).
-            items, complete = run_facebook(page, facebook_videos_tab_url(tab), cap, cancel, progress)
+            items, complete = run_facebook(page, facebook_videos_tab_url(tab), cap, cancel, progress, **extra)
         return items, complete
     finally:
         _close(manager, browser)

@@ -23,16 +23,18 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       Facebook reels tab scrolled like Clipro with the saved session, URL formats per platform) (CHANGELOG 1.53.0).
 - [x] [P1] [videos] Real scrape test with the owner's fresh cookies, all 4 platforms (2026-12-20, HANDOFF "REAL SCRAPE
       TEST"): fixed in v1.54.1 - Facebook pages without a Reels tab (NASA) scroll the Videos tab; HTTP 416 stuck .part.
-- [ ] [P2] [videos] Owner decision: a YouTube `/@x/shorts` (or `/videos`) URL still walks Videos -> Shorts -> Live
-      (v1.49 Type removed), so a Shorts URL lists long videos first. Read only that tab when the URL names one?
-- [ ] [P2] [videos] Owner decision: "All + Min views/likes + Max N" on Instagram / Facebook scrolls up to 500 posts
-      before keeping the first N matches (IG nasa 173 s for 15). Stop the scroll once N matches have counts?
-- [ ] [P2] [download] Owner decision: TikTok photo / slideshow posts download as audio-only `.m4a` and count as OK
-      (Clipro same) - skip them, or mark "photo post"? TikTok video comes as HEVC (may need the HEVC codec to play).
-- [ ] [P2] [download] Facebook: when 1080p exists only as AV1, the avc1-first format (Clipro) picks 720p H.264 -
-      ties to the open "H.264 for Facebook" parity item (download AV1 1080p + re-encode?).
-- [ ] [P3] [videos] Comments count stays empty: YouTube (yt-dlp gives none), and TikTok / IG / FB rows skip the
-      stats pass because the listing already has views + likes (v1.51 rule). Owner: read comments too?
+- [x] [P1] [videos] v1.56.0 Clipro parity scraping (CHANGELOG 1.56.0): YouTube tab URL = only that tab (/shorts =
+      Shorts only); TikTok photo posts skipped in the listing + refused by the downloader (skipped, not OK); IG / FB
+      stop at Max N matches (IG All >=5M max 15: 21 s, was 173 s); IG media/info count fill; FB reel-page probe +
+      grid-tile views + rail likes (Clipro Phase 2); Clipro format strings for TT / IG / FB; Facebook ensure_h264;
+      TikTok / FB comments kept. Real check of all 4 platforms in HANDOFF "LAST CHANGE - v1.56.0".
+- [ ] [P2] [download] Facebook ensure_h264 (Clipro) re-encodes on the CPU in the download thread: a 26-min 1080p AV1
+      "reel" (MrBeast6000) took 493 s. Clipro has a GPU (hw_accel) queue for it - port if the owner wants it faster.
+- [ ] [P3] [download] Clipro's `height<=1080` format strings (TT / IG / FB) skip vertical video-only formats taller
+      than 1080 (e.g. 1080x1920) and fall to `best`; same result as Clipro, kept on purpose (owner: Clipro wins).
+- [ ] [P3] [videos] YouTube comments: yt-dlp gives a comment count only for some videos (6 of 30 @NASA Shorts);
+      Instagram comments come only when media/info is read. TikTok / Facebook comments are complete.
+- [ ] [P3] [videos] Facebook probe likes are the rounded rail number ("7.3K" -> 7300), like Clipro.
 - [ ] [P1] [download] Download parity with Clipro still open (owner 2026-12-19 item 3): aria2c > 20 MB, Facebook
       no-formats retry, H.264 for Facebook, URL grouping, URL-history dedupe.
 - [ ] [P2] [videos] Instagram / Facebook scroll: Clipro's per-reel caption pool / reel-page probe not ported (counts

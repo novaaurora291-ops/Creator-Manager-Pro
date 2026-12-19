@@ -55,6 +55,7 @@ class DownloadResult:
     info: dict = field(default_factory=dict)   # small metadata subset (id, title, description, uploader, duration)
     raw_error: str = ""           # v1.48.0: yt-dlp's own text (network-error detection for retries; never shown)
     already: bool = False         # v1.48.0: the file was already in the folder (no download, sidecar kept)
+    skipped: bool = False         # v1.56.0: a photo / slideshow post (no video) - not downloaded, not a success
 
 
 # ---------------------------------------------------------------- environment
@@ -95,6 +96,33 @@ def impersonate_value():
 
 
 # ---------------------------------------------------------------- options (Clipro get_ydl_opts, ported)
+# v1.56.0 Clipro's per-resolution format strings (modules/tiktok|instagram|facebook get_ydl_opts), used exactly for
+# those platforms; YouTube keeps Clipro's ``bv*+ba/b`` + format_sort res:N (Clipro modules/youtube).
+CLIPRO_FORMATS = {
+    ("tiktok", "1080"): "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best",
+    ("tiktok", "720"): "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best",
+    ("tiktok", "best"): "bestvideo+bestaudio/best",
+    ("instagram", "1080"): ("bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/"
+                            "bestvideo[height<=1080]+bestaudio/best"),
+    ("instagram", "720"): "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best",
+    ("instagram", "best"): "best[ext=mp4]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best",
+    ("facebook", "1080"): ("bestvideo[height<=1080][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/"
+                           "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best"),
+    ("facebook", "720"): ("bestvideo[height<=720][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/"
+                          "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best"),
+    ("facebook", "best"): ("bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/"
+                           "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"),
+}
+AUDIO_EXTENSIONS = (".m4a", ".mp3", ".aac", ".opus", ".ogg", ".wav", ".flac", ".weba")
+PHOTO_POST_ERROR = "photo / slideshow post (no video) - skipped"
+
+
+def clipro_format(platform: str, resolution: str) -> str:
+    """v1.56.0 Clipro's format string for TikTok / Instagram / Facebook at this resolution ('' = other platform)."""
+    key = str(resolution or "1080")
+    return CLIPRO_FORMATS.get((platform, key if key in ("1080", "720") else "best"), "")
+
+
 def _formats(platform: str, can_merge: bool) -> str:
     if not can_merge:   # no ffmpeg: a single file that already has video + audio
         return "best[ext=mp4][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/best"
@@ -163,7 +191,10 @@ def build_ydl_opts(platform: str, out_dir: str, progress_hook=None, logger=None,
             opts["impersonate"] = target
     elif platform in ("facebook", "instagram"):
         opts["http_headers"] = dict(DESKTOP_HEADERS)
-    if resolution in ("1080", "720"):              # v1.49.0
+    clipro = clipro_format(platform, resolution) if ffmpeg else ""
+    if clipro:
+        opts["format"] = clipro                    # v1.56.0 Clipro: format string only, no format_sort
+    elif resolution in ("1080", "720"):            # v1.49.0
         sort = [item for item in opts.get("format_sort", []) if not str(item).startswith("res")]
         opts["format_sort"] = [f"res:{resolution}", *sort]
     if progress_hook is not None:
@@ -215,6 +246,67 @@ def _final_path(info: dict, ydl) -> str:
     return ""
 
 
+def _remove_quietly(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def is_audio_only(path: str, info: dict | None = None) -> bool:
+    """v1.56.0 the downloaded file has no video stream (an audio-only extension, or yt-dlp reports vcodec none for
+    every requested format)."""
+    if str(path or "").lower().endswith(AUDIO_EXTENSIONS):
+        return True
+    info = info or {}
+    formats = [item for item in info.get("requested_formats") or [] if isinstance(item, dict)]
+    if formats:
+        return all(str(item.get("vcodec") or "") == "none" for item in formats)
+    return str(info.get("vcodec") or "") == "none" and bool(info.get("acodec"))
+
+
+def video_codec(path: str, ffmpeg: str | None = None) -> str:
+    """The first video stream's codec name from ``ffmpeg -i`` ('' = unknown). Clipro reads it with ffprobe; CMP ships
+    no ffprobe, so ffmpeg's stream summary ("Stream #0:0...: Video: av1 ...") is read instead. Never raises."""
+    import subprocess
+
+    ffmpeg = ffmpeg or ffmpeg_path()
+    if not ffmpeg or not os.path.isfile(path):
+        return ""
+    try:
+        done = subprocess.run([ffmpeg, "-hide_banner", "-i", path], capture_output=True, text=True, timeout=30,
+                              errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:  # noqa: BLE001
+        return ""
+    match = re.search(r"Stream #\d+:\d+.*?: Video: ([A-Za-z0-9_]+)", done.stderr or "")
+    return match.group(1).lower() if match else ""
+
+
+def ensure_h264(path: str, ffmpeg: str | None = None, run=None) -> str:
+    """Clipro ``modules/facebook.ensure_h264``: a Facebook video that is not H.264 (e.g. the AV1 1080p Clipro's format
+    string picks) is re-encoded in place with ``libx264 -crf 23 -preset fast``, AAC audio, ``+faststart``. A failed
+    re-encode keeps the original file. Returns the path."""
+    import subprocess
+
+    ffmpeg = ffmpeg or ffmpeg_path()
+    codec = video_codec(path, ffmpeg)
+    if not ffmpeg or not codec or codec in ("h264", "avc1", "avc"):
+        return path
+    temp = path + ".h264_tmp.mp4"
+    try:
+        (run or subprocess.run)([ffmpeg, "-y", "-i", path, "-c:v", "libx264", "-crf", "23", "-preset", "fast",
+                                 "-c:a", "aac", "-movflags", "+faststart", temp],
+                                capture_output=True, timeout=3600,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if os.path.isfile(temp) and os.path.getsize(temp) > 0:
+            os.replace(temp, path)
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        _remove_quietly(temp) if os.path.isfile(temp) else None
+    return path
+
+
 def public_facebook_caption(url: str, ydl_class=None) -> str:
     """Clipro ``fetch_public_caption``: with cookies Facebook often returns title "Facebook" and no description;
     the public (cookie-less) page still has the caption. Metadata only, never raises."""
@@ -247,6 +339,8 @@ def download_video(url: str, out_dir: str, progress=None, cancel: threading.Even
     if video_media.is_demo_url(url):
         return DownloadResult(False, error="this is a demo row without a real video")
     platform = video_media.platform_for_url(url)
+    if platform == "tiktok" and re.search(r"tiktok\.com/@[^/]+/photo/", url, re.I):
+        return DownloadResult(False, error=PHOTO_POST_ERROR, skipped=True)   # v1.56.0 owner: no photo posts
     try:
         os.makedirs(out_dir, exist_ok=True)
     except OSError as error:
@@ -291,6 +385,13 @@ def download_video(url: str, out_dir: str, progress=None, cancel: threading.Even
         return DownloadResult(False, error=friendly_error(str(error)), raw_error=str(error)[:500])
     if not path:
         return DownloadResult(False, error="the download finished but no video file was found")
+    if is_audio_only(path, info):
+        # v1.56.0 (owner): a TikTok / Instagram / Facebook photo or slideshow post downloads as audio only (.m4a) -
+        # it is not a video: the file is removed and the job is reported as skipped, never as a success.
+        _remove_quietly(path)
+        return DownloadResult(False, error=PHOTO_POST_ERROR, skipped=True)
+    if platform == "facebook":
+        path = ensure_h264(path)                   # v1.56.0 Clipro modules/facebook.ensure_h264
     caption = original_caption(info, platform)
     if not caption and platform == "facebook":
         caption = public_facebook_caption(url)

@@ -5,6 +5,23 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.56.0] - 2026-12-20 - Clipro parity scraping
+### Changed
+- **Scraping now follows Clipro exactly** on YouTube, TikTok, Instagram and Facebook.
+- **A Shorts / Reels link gives only Shorts / Reels**: a YouTube `/@channel/shorts` link lists only the Shorts tab
+  (no long videos or lives first); `/videos` and `/streams` likewise. A Facebook `/reels/` link gives only reels.
+- **No photo / slideshow posts**: TikTok photo posts are skipped while listing (they no longer take a place in your
+  Top 30) and a photo post is never downloaded as an audio-only file - it is reported as skipped, not as a success.
+- **"All + Min views / likes + Max N" stops as soon as N matching videos are found** on Instagram and Facebook too
+  (Instagram nasa, 15 videos with 5M+ views: 21 s instead of 173 s).
+- **Download quality like Clipro**: TikTok / Instagram / Facebook use Clipro's resolution formats; Facebook videos
+  that are not H.264 (e.g. 1080p AV1) are converted to H.264 after the download, like Clipro does.
+### Fixed
+- Instagram reels whose views / likes did not come with the profile page are read one by one (Clipro media/info).
+- Facebook reels without counts in the page data get their reel page opened (Clipro): views from the grid, likes
+  from the reel's action rail, comments from the page - every row has views and likes.
+- TikTok and Facebook comments counts are kept.
+
 ## [1.55.0] - 2026-12-20 - Video status marks + one-click download on the creator page
 ### Added
 - **Creators > Open Creator Page now marks every video on the creator's page** (YouTube, TikTok, Instagram,

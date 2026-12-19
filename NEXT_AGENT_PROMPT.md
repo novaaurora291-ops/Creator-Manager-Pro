@@ -5,7 +5,76 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.55.0 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.56.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.56.0 Clipro parity scraping (2026-12-20 PKT)
+- Owner (repeated many times): copy Clipro's scraping logic EXACTLY for YouTube, TikTok, Instagram, Facebook. Clipro
+  read-only sources diffed side by side: `E:\ToolProjects\Downloading Tester - Creator Manager Pro\clipro` (ec6107c)
+  and `D:\clipro_v1.3_final` on the dev PC (extract_worker / instagram / facebook / facebook_edges are byte-identical
+  to ec6107c; only youtube.py + config.py are newer). Owner decisions (final): a Shorts / Reels URL returns ONLY
+  shorts / reels; NO photo / slideshow posts on TikTok / FB / IG (skipped, never counted).
+- YouTube (`online_videos.youtube_scrape_urls` + new `youtube_url_tab`): Clipro reads the URL as given, so a tab URL
+  (`/@x/shorts`, `/videos`, `/streams`, `/live` -> streams) lists ONLY that tab; a bare channel URL keeps the Videos ->
+  Shorts -> Live walk (= Clipro's channel home order). Shorts listing has no counts (Clipro shows "—"); CMP's v1.51
+  stats pass fills views + likes.
+- TikTok: `online_videos.is_tiktok_photo_entry` - a photo / slideshow item in yt-dlp's flat listing has thumbnails
+  `cover` + `originCover` but never `dynamicCover` (real videos always have it; checked on 236 posts of @nasa /
+  @khaby.lame / @bellapoarch with yt-dlp's own `imagePost` flag: 0 misses). `entry_to_video` returns None for them
+  (and for `/photo/` URLs), so Top N counts videos only. Comments now carried from the listing (`comment_count`,
+  Clipro emits them). Downloader: `/photo/` URLs are refused and an audio-only result (`.m4a` etc. or vcodec none)
+  is deleted and returned as `DownloadResult(skipped=True, error=PHOTO_POST_ERROR)`; `JobResult.skipped` passes it
+  on (never a success).
+- Instagram (`profile_scrape.run_instagram`): Clipro's `fetch_counts_for` ported (`JS_FETCH_COUNTS`,
+  `shortcode_to_media_id`, `ig_fill_counts`, the page's own signed `/api/v1/` headers captured from requests) - reels
+  whose views / likes did not come with the scroll payload are read from media/info (batches of 10, stop at
+  feedback_required). Comments carried. NOTE: on the dev PC with the owner's session the scroll payload already had
+  views + likes for 30/30 (nasa, behindthechair_com, khaby00); missing IG views on the owner's PC most likely came
+  from the no-session fallback route (`list_instagram`, first 12 posts, views only) - the strip note tells when.
+- Facebook (`profile_scrape.run_facebook`): Clipro Phase 2 ported - `fb_probe` opens each reel whose views / likes are
+  missing after the scroll (`www` then `m.` host, 1800 ms), Clipro HTML_COUNT_RES / COUNT_TEXT_RES regexes,
+  `fb_likes_from_dom` (Like control number, else the count above the comment count in the action rail,
+  `fb_display_matches` for rounded "7.3K"), and the grid tile view count (`_fb_collect` dom_views: bare count line or
+  "1.2M views" in the tile's parents) = Clipro's `dom_views`. Order: edges > /videos/ nodes > probe > tile.
+  `facebook_url_tab`: a `/reels/` URL never falls back to the Videos tab (owner: reels only); a `/videos/` URL opens
+  the Videos tab (Clipro opens the URL as given); a bare page URL keeps v1.54.1 (reels, then videos when empty).
+  Comments carried into OnlineVideo (`_scrolled_videos`).
+- Max N stop (owner: "where Clipro stops once enough matches are found, do the same"): Clipro stops YouTube / TikTok
+  at the match cap, Instagram / Facebook kept scrolling (its rows were just dropped). CMP now stops IG / FB too:
+  `scroll_collect(enough=)` + `match_counter` (only videos whose counts are KNOWN and pass count; unknown counts never
+  trigger the stop). `scroll_profile` / `scrape_instagram` / `scrape_facebook` take `match_cap` + `passes`
+  (`scrape_creator` passes them for All + Min views/likes + Max N).
+- Download quality (`downloader.CLIPRO_FORMATS` / `clipro_format`): TikTok / Instagram / Facebook use Clipro's exact
+  per-resolution format strings (1080 / 720 / best, `height<=N`, Facebook avc1 first) and no format_sort; YouTube
+  unchanged (`bv*+ba/b` + `res:N` = Clipro youtube.py). Without ffmpeg the single-file format stays. Facebook:
+  Clipro `ensure_h264` ported (`downloader.ensure_h264` / `video_codec` via `ffmpeg -i`, no ffprobe needed):
+  non-H.264 (AV1 1080p) is re-encoded in place, libx264 crf 23 preset fast, AAC, +faststart.
+- Tests: new `tests/test_v168_clipro_parity.py` (25), `test_v165` FB edge test runs with `probe=False`, `test_v160`
+  format test updated for the Clipro strings (ffmpeg mocked). Own TemporaryDirectory, removed in tearDownModule.
+- PC test run 2026-12-20 (each module in its own process, temp CMP_DATA_DIR in a TemporaryDirectory, 4 parallel,
+  test_v130 / test_v131 skipped): 68 modules, 896+ tests, all OK except the 2 known pre-existing fails (test_v124 reel
+  fallback, test_youtube_sync "YouTube RSS" label).
+- REAL CHECK 2026-12-20 (dev PC, owner's saved cookies copied into a temp CMP_DATA_DIR, deleted after):
+
+  | Platform | URL + filter | Scrape | Views / likes / comments | Shorts-only | Photo posts | Download (ffmpeg -i) |
+  |---|---|---|---|---|---|---|
+  | YouTube | @NASA/shorts, Top 30, >=10K | 30 in 2.3 s (only /shorts asked) | listing 0/0 -> stats pass 30/30 views + likes (73 s, 3 parallel), comments 6 | 30/30 /shorts/ | n/a | 2x 1080x1920 h264 + aac, ~15 s each |
+  | TikTok | @nasa, Top 30, >=100K | 30 in 9.8 s | 30/30/30 from the listing | 30/30 /video/ | skipped (e.g. 7720374260904037646); a photo URL download -> skipped, no file | 1080x1920 hevc, 720x1280 hevc (max available) |
+  | Instagram | nasa/reels, Top 30, >=1M | 30 in 18.7 s | 30/30 views + likes from the scroll | 30/30 /reel/ | none (reels tab) | 2x 720x1280 h264 (IG max) |
+  | Instagram | nasa/reels, All >=5M max 15 | 15 kept, 40 read, **21 s** (was 173 s / 500 posts) | 15/15 | yes | - | - |
+  | Facebook | MrBeast6000/reels, Top 30, >=100K | 30 found in 19.5-22.7 s, 28 kept | 28/28/28; with every 3rd reel's edge counts hidden on purpose: 30/30 via probe + tile (100.8 s) | 30/30 /reel/ | none | AV1 1920x1080 -> re-encoded h264 1080p (26-min "reel", 493 s); 720p h264 (avc1 picked first) |
+- Clipro behaviour compared: YouTube = Clipro's flat listing (Clipro shows "—" views for Shorts; CMP adds the stats
+  pass); TikTok = Clipro's yt-dlp listing + 3 tries (+ photo skip, owner); Instagram / Facebook = Clipro's scroll
+  (wheel 3000 + scrollBy 1500, stop after 8 rounds without new + 4 without growth) + count fill, plus the Max N stop
+  Clipro has only on YouTube / TikTok. Not ported (unchanged): Clipro's caption pool / per-reel caption reads (titles),
+  Facebook GPU transcode queue, the full facebook_capture record parser (CMP uses FacebookEdgeStore + the probe).
+
+## NEXT TASK - owner queue (2026-12-20 PKT)
+1. Owner: SYNC and check v1.56.0 (a /shorts and a /reels/ link with Top 30 + Min views; TikTok profile with photo
+   posts; Facebook 1080p download becomes H.264).
+2. In progress in this session (separate versions): v1.56.1 Local AI fixes (ffmpeg fallback + imageio-ffmpeg,
+   Local AI caption emoji repair, VRAM-busy warning, tests that leave cmp_* temp folders), v1.56.2 creator page
+   marks: no grid overlays over an opened / playing video + one control for the opened video, v1.57.0 drag a
+   downloaded video file out of CMP.
 
 ## LAST CHANGE - v1.55.0 Video status marks + hover download on the creator page (2026-12-20 PKT)
 - Owner-approved designs (lime theme): `cmp_marks_design.png` (badges / count bar / "N new videos" card) and the

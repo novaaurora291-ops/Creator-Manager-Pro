@@ -116,7 +116,13 @@ class DownloadSettingsTests(Fresh):
         self.assertEqual(opts["format_sort"][0], "res:1080")
         self.assertIn("fps", opts["format_sort"])
         ds.set_resolution("720")
-        self.assertEqual(downloader.build_ydl_opts("tiktok", tempfile.gettempdir())["format_sort"], ["res:720"])
+        # v1.56.0: with ffmpeg TikTok / Instagram / Facebook use Clipro's format strings (test_v168); without ffmpeg
+        # (no merge) the single-file format keeps the res:N sort
+        with mock.patch.object(downloader, "ffmpeg_path", return_value=""):
+            self.assertEqual(downloader.build_ydl_opts("tiktok", tempfile.gettempdir())["format_sort"], ["res:720"])
+        with mock.patch.object(downloader, "ffmpeg_path", return_value="ffmpeg.exe"):
+            self.assertEqual(downloader.build_ydl_opts("tiktok", tempfile.gettempdir())["format"],
+                             downloader.CLIPRO_FORMATS[("tiktok", "720")])
         ds.set_resolution("best")
         self.assertNotIn("format_sort", downloader.build_ydl_opts("tiktok", tempfile.gettempdir()))
         self.assertEqual(downloader.build_ydl_opts("youtube", tempfile.gettempdir())["format_sort"][0], "res")

@@ -440,12 +440,13 @@ def _scrolled_videos(platform: str, items: list[dict]) -> list[OnlineVideo]:
             continue                                     # a photo post (only on a profile grid, not the reels tab)
         videos.append(OnlineVideo(platform, str(item["id"]), item["url"], " ".join(str(item.get("caption") or "").split())[:300],
                                   item.get("thumbnail") or "", _count(item.get("views")), _count(item.get("likes")),
-                                  published=str(item.get("published") or ""), kind="reel"))
+                                  published=str(item.get("published") or ""), kind="reel",
+                                  comments=_count(item.get("comments"))))   # v1.56.0 Clipro: Facebook comments
     return videos
 
 
-def scroll_profile(platform: str, profile_url: str, limit: int, cookies=None, cancel=None, progress=None
-                   ) -> tuple[list[OnlineVideo] | None, bool, str]:
+def scroll_profile(platform: str, profile_url: str, limit: int, cookies=None, cancel=None, progress=None,
+                   match_cap: int = 0, passes=None) -> tuple[list[OnlineVideo] | None, bool, str]:
     """v1.53.0 Clipro route: scroll the creator's reels tab in the browser with the saved session
     (``profile_scrape``). Returns (videos or None when the route is not available, complete, note)."""
     from app.services import platform_sessions, profile_scrape
@@ -457,7 +458,11 @@ def scroll_profile(platform: str, profile_url: str, limit: int, cookies=None, ca
         return None, False, ""
     scrape = profile_scrape.scrape_instagram if platform == "instagram" else profile_scrape.scrape_facebook
     try:
-        items, complete = scrape(profile_url, max(1, int(limit)), jar, cancel, progress)
+        if match_cap and passes is not None:   # v1.56.0 stop once Max N matching videos are found
+            items, complete = scrape(profile_url, max(1, int(limit)), jar, cancel, progress, match_cap=match_cap,
+                                     passes=passes)
+        else:
+            items, complete = scrape(profile_url, max(1, int(limit)), jar, cancel, progress)
     except profile_scrape.ScrapeBlocked as exc:
         return None, False, str(exc)
     except Exception as exc:  # noqa: BLE001 - the old route still answers
@@ -553,11 +558,25 @@ def youtube_scrape_urls(profile_url: str, kind: str) -> list[str]:
     next one is opened only while the cap is not reached (a channel home would make yt-dlp resolve every tab in full
     first - about 2 minutes for a big channel such as @NASA)."""
     base = youtube_base_url(profile_url)
+    tab = youtube_url_tab(profile_url)
+    if tab:
+        # v1.56.0 (owner, Clipro reads the URL as given): a tab URL lists ONLY that tab - /shorts gives Shorts only,
+        # never Videos / Live first. A bare channel URL keeps the Videos -> Shorts -> Live walk (Clipro's channel home).
+        return [f"{base}/{tab}"]
     if kind == "shorts":
         return [f"{base}/shorts"]
     if kind == "videos":
         return [f"{base}/videos"]
     return [f"{base}/videos", f"{base}/shorts", f"{base}/streams"]
+
+
+def youtube_url_tab(profile_url: str) -> str:
+    """v1.56.0 the listing tab a channel URL names: shorts | videos | streams ('' = channel home / other)."""
+    parts = str(profile_url or "").split("?")[0].split("#")[0].rstrip("/").split("/")
+    last = parts[-1].lower() if parts else ""
+    if last in ("shorts", "videos", "streams"):
+        return last
+    return "streams" if last == "live" and len(parts) > 4 else ""
 
 
 def _tab_kind(text) -> str:
@@ -601,6 +620,17 @@ def _youtube_walk(ydl, info: dict, tab: str = "", depth: int = 0):
             yield tab, entry
 
 
+def is_tiktok_photo_entry(entry: dict) -> bool:
+    """v1.56.0 a TikTok photo / slideshow post in the flat profile listing. yt-dlp builds the entry's thumbnails from
+    the item's ``video`` covers; a real video always has a ``dynamicCover`` (animated preview), a photo post (its
+    ``video`` holds only the cover image, duration 0) never does - checked on 236 posts of 3 profiles, 0 misses.
+    No thumbnails at all = unknown = kept (the download step still refuses an audio-only result)."""
+    thumbs = [item for item in (entry.get("thumbnails") or []) if isinstance(item, dict)]
+    if not thumbs or not any(item.get("id") for item in thumbs):
+        return False
+    return not any(item.get("id") == "dynamicCover" for item in thumbs)
+
+
 def entry_to_video(entry: dict, platform: str, handle: str, tab: str = "") -> OnlineVideo | None:
     """One flat-listing entry -> OnlineVideo (None = not a video, e.g. a channel / tab row)."""
     if not isinstance(entry, dict):
@@ -617,6 +647,8 @@ def entry_to_video(entry: dict, platform: str, handle: str, tab: str = "") -> On
             url = f"https://www.youtube.com/watch?v={video_id}"
     elif platform == "tiktok":
         url = url.split("?")[0]
+        if is_tiktok_photo_entry(entry) or "/photo/" in url:
+            return None                    # v1.56.0 (owner): photo / slideshow posts are skipped, never counted
     if not video_id or not url:
         return None
     title = " ".join(str(entry.get("title") or entry.get("description") or "").split())
@@ -628,7 +660,8 @@ def entry_to_video(entry: dict, platform: str, handle: str, tab: str = "") -> On
     if platform == "youtube":
         kind = tab or ("short" if "/shorts/" in url else "video")
     return OnlineVideo(platform, video_id, url, title[:300], _thumb(entry), _count(entry.get("view_count")),
-                       _count(entry.get("like_count")), duration, _date(entry), kind)
+                       _count(entry.get("like_count")), duration, _date(entry), kind,
+                       comments=_count(entry.get("comment_count")))   # v1.56.0 Clipro passes TikTok comments
 
 
 def _scan(entries, platform: str, handle: str, flt, stats: _Stats, progress=None, cancel=None, lookup=None
@@ -931,8 +964,10 @@ def scrape_creator(target: OnlineTarget, flt=None, *, full: bool = False, force:
             report = None
             if progress is not None:
                 report = lambda n: progress(n, 0, n, 0 if limit >= 500 else limit)  # noqa: E731
+            match_cap = scan.match_cap() if scan.filtering else 0
             listed, scrolled_complete, note = scroll_profile(target.platform, target.url, limit, cancel=cancel,
-                                                             progress=report)
+                                                             progress=report, match_cap=match_cap,
+                                                             passes=scan.passes if match_cap else None)
             if listed is not None:
                 error = ""
                 stats.complete = scrolled_complete

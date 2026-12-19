@@ -241,7 +241,8 @@ class ScrollTests(unittest.TestCase):
                  "feedback": {"likers": {"count": 21}}}
         html = json.dumps({"aggregated_fb_shorts": {"edges": [{"profile_reel_node": {"node": story}}]}})
         page = FakePage(hrefs, per_scroll=8, html=html)
-        items, complete = ps.run_facebook(page, "https://www.facebook.com/NASA/reels/", 30, wait_ms=0)
+        # v1.56.0: probe=False - the reel-page probe (Clipro Phase 2) is tested in test_v168
+        items, complete = ps.run_facebook(page, "https://www.facebook.com/NASA/reels/", 30, wait_ms=0, probe=False)
         self.assertEqual(len(items), 30)
         self.assertFalse(complete)
         self.assertEqual(items[0]["url"], "https://www.facebook.com/reel/1000/")

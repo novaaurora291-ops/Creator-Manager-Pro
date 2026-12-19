@@ -52,6 +52,7 @@ class JobResult:
     sidecar: str = ""
     error: str = ""
     asset: str = ""
+    skipped: bool = False         # v1.56.0 a photo / slideshow post: nothing downloaded, never counted as a success
 
 
 def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = None, download_fn=None,
@@ -75,7 +76,8 @@ def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = No
         return JobResult(False, error=f"download failed ({type(error).__name__})", asset=job.asset)
     _restore(backup, result.ok)
     if not result.ok:
-        return JobResult(False, error=result.error or "download failed", asset=job.asset)
+        return JobResult(False, error=result.error or "download failed", asset=job.asset,
+                         skipped=bool(getattr(result, "skipped", False)))
     if getattr(result, "already", False):     # v1.48.0: file already in the folder - keep its caption sidecar
         kept = download_paths.read_sidecar(result.path)
         if kept:
