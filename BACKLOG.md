@@ -13,6 +13,12 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       emoji repair (DeepSeek / External API, else ✨), NVIDIA VRAM-busy warning, tests clean their cmp_* temp folders.
 - [x] [P1] [videos] v1.56.2 opened video on the creator page (CHANGELOG 1.56.2): grid overlays hidden while a video is
       open, one control (status + download / Download again + quality) at the player; real check on all 4 platforms.
+- [x] [P1] [creators] v1.57.0 drag a downloaded video out of the creator page (lime grip on Downloaded grid cards and
+      in the opened-video control -> real file drag to browsers / Explorer / chats; missing-file message) (CHANGELOG 1.57.0).
+- [ ] [P2] [creators] OWNER CHOICE (v1.57.0): a drag from the creator page does NOT mark the video Uploaded (a Video
+      Manager card drag does). Mark it Uploaded too when the drop is accepted? (`VideoMarksController.fileDragged`.)
+- [ ] [P2] [creators] Owner check of v1.57.0 drag-out on his PC (grid card grip + opened video, browser upload box,
+      Explorer, WhatsApp / Telegram).
 - [ ] [P2] [creators] Owner check of v1.55.0 on his PC (baseline first visit, NEW on later visits, hover download).
 - [ ] [P2] [creators] Owner decision: NEW stays until downloaded / uploaded - add expiry or a "mark as seen"?
 - [ ] [P3] [creators] Videos added by Download new / hover download get the URL as their library title (read the card

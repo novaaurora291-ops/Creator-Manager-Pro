@@ -7,8 +7,47 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.56.2
+**Version:** 1.57.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
+
+## LAST CHANGE - v1.57.0 Drag a downloaded video out of the creator page (2026-12-20 PKT)
+- Owner: drag a downloaded video file straight from the in-app creator page (grid card or the opened video's control)
+  into a browser upload box, Explorer, WhatsApp / Telegram - the way Video Manager cards already drag (v1.44.0).
+- Problem: the creator page is a native WebView2 surface (another process), so a press on the page never reaches Qt
+  and Qt cannot start a real file drag (CF_HDROP) from inside the page.
+- `app/services/video_marks.py`: `library_index` entries now carry `path` (the `local_path` of the newest Downloaded
+  row of that video). MARKS_JS: a lime round grip (`.cmp-grip`, "move" icon) at the bottom-right of a hovered
+  Downloaded / Done grid card and beside the Downloaded pill in the opened-video control (`#cmp-open`);
+  `M.grip()` returns the grip's CSS rect + its card / player rect + innerWidth; `M.holdGrip(k)` keeps that card
+  hovered while the mouse sits on CMP's native window (page `mouseleave` ignored while held); `M.note(text)` shows a
+  short `#cmp-note` toast inside the page for 3.5 s (Qt widgets would be hidden under the native surface).
+  Python helpers: `GRIP_JS`, `hold_js(key)`, `parse_grip(result)` (None = no grip on screen), `note_js(text)`,
+  `DRAG_PROBLEMS` + `drag_problem_text(reason)` (one text per `drag_files.file_problem` reason: missing / not_done /
+  partial / empty).
+- `app/widgets/video_marks.py`: `VideoMarksController.drag_timer` (80 ms, runs ONLY while a Downloaded / Done mark was
+  sent to the page) polls `GRIP_JS`; `to_global()` maps the grip's CSS px to global Qt px (`panel.container` width /
+  innerWidth); `DragGrip` = a tiny frameless, always-on-top, non-activating Tool window painted with alpha 1 (invisible
+  but takes the mouse) placed exactly over the lime grip. Press + move past startDragDistance -> `start_drag(key)`:
+  `drag_path()` reads the library path + `file_problem()`; a problem -> in-page message (e.g. "Video file not found -
+  it was moved, renamed or deleted. Download it again."), no drag; else `download_ui.start_file_drag` (same COPY drag
+  as Video Manager) with `drag_preview()` = the card / player grabbed from the screen + the file name in lime.
+  A plain click on the grip shows "Drag this onto a browser upload box, a folder or a chat to use the video file".
+  New signal `fileDragged(key, accepted)` (nothing connected to it yet - see BACKLOG owner choice).
+- Tests: new `tests/test_v171_drag_out.py` (13 tests: parse_grip shapes / no grip, hold_js / note_js escaping,
+  drag_problem_text for every drag_files reason, library_index newest path, overlay JS parts, drag_preview, controller
+  with a fake view + fake container: CSS px -> global rect, grip window shown / hidden + hold released, drag timer only
+  with Downloaded marks, drag_path + missing-file message without a drag, real-file drag through a patched
+  start_file_drag -> fileDragged(key, True/False)); temp files live in the module's own `cmp_tests_v171_*` folder,
+  removed after. `tests/test_v167_video_marks.py` passes unchanged with `path` in the index.
+  Full suite (71 modules, 925 tests, serial, skip v130/v131): only the 2 known fails (test_v124, test_youtube_sync).
+- REAL CHECK 2026-12-20 (dev PC, visible ProfileBrowserPanel + controller in a temp CMP_DATA_DIR, real mouse):
+  drag from a Downloaded card's grip and from the opened-video control into Windows Explorer and onto a Chrome page's
+  drop zone / `<input type=file>` -> the real file arrived (accepted=True). Missing file: YouTube @BestHaircuts /shorts,
+  the downloaded Short's file renamed, real mouse drag from its grip -> no drag started, page toast "Video file not
+  found - it was moved, renamed or deleted. Download it again." (screenshot looked at, then deleted); file restored.
+  All test files, the temp data dir and the test Chrome profile were deleted afterwards.
+- Limits: a drag from the creator page does NOT mark the video Uploaded (Video Manager's drag does) - owner choice
+  open in BACKLOG. The grip follows the page every 80 ms, so after a very fast scroll it can lag one tick.
 
 ## LAST CHANGE - v1.56.2 Opened video: one clean control, no grid overlays over the player (2026-12-20 PKT)
 - Owner: marks from v1.55.0 leaked over the player when a video was opened (IG reel modal, TikTok video modal, YouTube
@@ -31,7 +70,8 @@
   its mark to the marks sent, sends `open` only when it changed (`sent_open`, reset on a fresh document / end).
 - Tests: new `tests/test_v170_opened_video.py` (opened_key per platform + grid pages, JS regex agrees, payload,
   controller with a fake view: opened reel mark + key, request -> downloadRequested, downloaded post, back to grid,
-  other platform ignored). Full suite in `runall` (see below).
+  other platform ignored). Full suite (70 modules, 912 tests, serial, skip v130/v131): only the 2 known fails
+  (test_v124, test_youtube_sync).
 - REAL CHECK 2026-12-20 (dev PC, visible ProfileBrowserPanel + VideoMarksController in a temp CMP_DATA_DIR with the
   owner's saved sessions copied, real mouse via SetCursorPos/mouse_event, downloads with `downloader.download_video`
   into a temp folder; screenshots looked at, then deleted): **YouTube @BestHaircuts /shorts** -> click a Short: grid
@@ -48,9 +88,12 @@
 
 ## NEXT TASK - owner queue (2026-12-20 PKT)
 1. Owner: SYNC (+ `pip install -r requirements.txt`) and check v1.56.0 / v1.56.1 (Local AI caption on the RTX 4060
-   PC) / v1.56.2 (open a video on a creator page on each platform: one control at the player, no grid marks over it).
-2. In progress: v1.57.0 drag a downloaded video file out of CMP (creator page card / opened-video control / Video
-   Manager) into browsers, Explorer, WhatsApp / Telegram.
+   PC) / v1.56.2 (opened video control) / v1.57.0 (on a creator page hover a Downloaded card -> lime grip at its
+   bottom-right, or open a downloaded video -> grip beside "Downloaded"; drag it into a browser upload box, Explorer,
+   WhatsApp / Telegram).
+2. Owner choice (BACKLOG): should a drag from the creator page also mark the video Uploaded like Video Manager's drag?
+   If yes: connect `VideoMarksController.fileDragged(key, accepted)` in CreatorsPage to the same mark-uploaded path
+   Video Manager uses (only when accepted=True), then `invalidate_library()`.
 
 ## LAST CHANGE - v1.56.1 Local AI fixes: ffmpeg fallback, emoji repair, VRAM-busy warning, test temp cleanup (2026-12-20 PKT)
 - From the v1.54 Local AI test on the owner's RTX 4060 PC (rtx-pc, test-only clone): CMP had no ffmpeg; good Local

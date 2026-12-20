@@ -5,6 +5,15 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.57.0] - 2026-12-20 - Drag a downloaded video out of the creator page
+### Added
+- **Drag a downloaded video file straight from the creator page**: hover a Downloaded card (or open a downloaded
+  video) and a lime grip appears at the card's bottom-right (beside "Downloaded" on an opened video). Drag the grip
+  onto a browser upload box, a folder in Explorer, or a chat (WhatsApp / Telegram) - the real video file is copied,
+  the same as dragging a card in Video Manager. The drag shows the video's picture and file name.
+- If the file was moved, renamed or deleted, nothing is dragged and the page says "Video file not found - it was
+  moved, renamed or deleted. Download it again." A plain click on the grip explains how to use it.
+
 ## [1.56.2] - 2026-12-20 - Opened video: one clean control, no grid overlays over the player
 ### Fixed
 - **No more creator-page marks over a playing video**: when a video is opened on the creator page (Instagram reel

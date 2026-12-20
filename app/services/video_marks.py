@@ -106,7 +106,10 @@ def library_index(records) -> dict[str, dict]:
             entry["downloading"] = True
         if (getattr(record, "download_status", "") or "").strip().lower() == "downloaded":
             entry["downloaded"] = True
-            entry["downloaded_at"] = max(entry["downloaded_at"], getattr(record, "downloaded_at", "") or "")
+            when = getattr(record, "downloaded_at", "") or ""
+            if when >= entry["downloaded_at"] or not entry.get("path"):
+                entry["path"] = getattr(record, "local_path", "") or ""   # v1.57.0 the file a drag carries (newest)
+            entry["downloaded_at"] = max(entry["downloaded_at"], when)
         if (getattr(record, "upload_status", "") or "").strip().lower() == "uploaded":
             entry["uploaded"] = True
             entry["uploaded_at"] = max(entry["uploaded_at"], getattr(record, "uploaded_at", "") or "")
@@ -228,6 +231,57 @@ def download_requests(items) -> list[dict]:
     return result
 
 
+# ---------------------------------------------------------------- v1.57.0 drag a downloaded video out of the page
+GRIP_JS = "(window.__cmpMarks && window.__cmpMarks.grip ? window.__cmpMarks.grip() : '')"
+# app.services.drag_files.file_problem reasons -> the message shown inside the page
+DRAG_PROBLEMS = {
+    "missing": "Video file not found - it was moved, renamed or deleted. Download it again.",
+    "not_done": "This video is not downloaded yet",
+    "partial": "This video is still downloading",
+    "empty": "The video file is empty - download it again",
+}
+
+
+def hold_js(key: str) -> str:
+    """Keep the card ``key`` hovered while the mouse is on CMP's native drag grip ('' = release)."""
+    return f"window.__cmpMarks && window.__cmpMarks.holdGrip && window.__cmpMarks.holdGrip({json.dumps(key)});"
+
+
+def parse_grip(result) -> dict | None:
+    """``grip()`` result -> ``{"key", "l", "t", "w", "h", "cl", "ct", "cw", "ch", "iw"}`` (CSS px of the lime drag
+    grip and of its card / player, the page width) or None when no grip is on screen."""
+    data = result
+    for _ in range(2):
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except ValueError:
+                return None
+    if not isinstance(data, dict):
+        return None
+    key = str(data.get("k") or "")
+    if ":" not in key:
+        return None
+    out = {"key": key}
+    for name in ("l", "t", "w", "h", "cl", "ct", "cw", "ch", "iw"):
+        try:
+            out[name] = float(data.get(name) or 0)
+        except (TypeError, ValueError):
+            out[name] = 0.0
+    if out["w"] <= 0 or out["h"] <= 0 or out["iw"] <= 0:
+        return None
+    return out
+
+
+def drag_problem_text(problem: str) -> str:
+    return DRAG_PROBLEMS.get(problem, "This video can't be dragged")
+
+
+def note_js(text: str) -> str:
+    """A short message shown inside the page (Qt widgets sit under the native browser surface)."""
+    return f"window.__cmpMarks && window.__cmpMarks.note({json.dumps(str(text), ensure_ascii=True)});"
+
+
 def opened_key(page_url: str) -> str:
     """v1.56.2 the video OPENED in the browser (its own page or a modal that changed the URL: YouTube
     ``/watch?v=`` + ``/shorts/<id>``, TikTok ``/@u/video/<id>``, Instagram ``/reel/`` ``/p/`` ``/tv/`` (also under
@@ -288,7 +342,8 @@ MARKS_JS = r"""
     up: [13, '2.6', 'M12 19V6', 'm6 11 6-6 6 6', 'M5 20h14'],
     done: [22, '2.6', 'm6.5 12.5 3.8 3.8L17.5 8.8'],
     dl: [17, '2.5', 'M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14'],
-    dls: [14, '2.5', 'M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14']
+    dls: [14, '2.5', 'M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14'],
+    move: [15, '2.4', 'M12 3v18', 'm9 6 3-3 3 3', 'm9 18 3 3 3-3', 'M3 12h18', 'm6 9-3 3 3 3', 'm18 9 3 3-3 3']
   };
   const QLABEL = { best: 'Best', '1080': '1080p', '720': '720p' };
   const QUALITIES = ['best', '1080', '720'];
@@ -368,6 +423,9 @@ MARKS_JS = r"""
   #cmp-open .cmp-dlbtn{position:static;display:flex}
   #cmp-open .cmp-q,#cmp-open .cmp-again-btn{display:inline-flex}
   #cmp-open .cmp-q{border:1px solid rgba(255,255,255,.6);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  .cmp-grip{position:absolute;right:8px;bottom:8px;width:30px;height:30px;border-radius:50%;background:#D7FF59;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.6)}
+  #cmp-open .cmp-grip{position:static;display:flex;width:28px;height:28px}
+  #cmp-note{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483001;display:none;padding:9px 16px;border-radius:10px;background:rgba(23,23,23,.92);color:#fff;font:600 13px/18px "Segoe UI",system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3);pointer-events:none}
   #cmp-open .cmp-menu{position:static;display:flex}
   #cmp-open .cmp-tip{position:static;display:none;flex-direction:column;align-items:flex-end}
   #cmp-open .cmp-row:hover + .cmp-tip,#cmp-open .cmp-row:hover ~ .cmp-tip{display:flex}
@@ -432,6 +490,37 @@ MARKS_JS = r"""
     M.schedule();
   };
   M.viewing = () => VIEWER_RE.test(location.href);
+  // v1.57.0 drag a downloaded video out: the lime grip (hovered Downloaded card, or the opened video's control) is
+  // covered by a tiny native CMP window that starts a real file drag; grip() tells CMP where the grip is
+  M.hold = '';
+  M.grip = () => {
+    let g = null, k = '', box = null;
+    if (M.viewing()) {
+      const b = document.getElementById('cmp-open');
+      g = b && b.style.display !== 'none' ? b.querySelector('.cmp-grip') : null;
+      k = g ? M.openKey : '';
+      box = g ? player(topClip()) : null;
+    } else if (M.hover && M.els[M.hover]) {
+      g = M.els[M.hover].querySelector('.cmp-grip');
+      k = M.hover;
+      box = M.els[M.hover].getBoundingClientRect();
+    }
+    if (!g || !k) { return ''; }
+    const r = g.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) { return ''; }
+    const c = box || r;
+    return JSON.stringify({ k: k, l: r.left, t: r.top, w: r.width, h: r.height, cl: c.left, ct: c.top, cw: c.width,
+      ch: c.height, iw: innerWidth });
+  };
+  M.holdGrip = (k) => { M.hold = k || ''; if (!M.hold) { M.schedule(); } };
+  M.note = (text) => {
+    let el = document.getElementById('cmp-note');
+    if (!el) { el = document.createElement('div'); el.id = 'cmp-note'; document.body.appendChild(el); }
+    el.textContent = text;
+    el.style.display = 'block';
+    clearTimeout(M.noteTimer);
+    M.noteTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+  };
   M.schedule = () => { if (!M.raf) { M.raf = requestAnimationFrame(M.render); } };
   const topClip = () => {
     let bottom = 0;
@@ -513,6 +602,7 @@ MARKS_JS = r"""
       const again = tap(node('button', 'cmp-again-btn', svg('dls'), 'Download again'), () => request(k, q, true));
       again.title = 'Already downloaded' + (date ? ' ' + date : '') + ' \u00b7 download again?';
       el.appendChild(node('div', 'cmp-hov cmp-again', chip, again));
+      el.appendChild(node('span', 'cmp-hov cmp-grip', svg('move', '#171717')));   // v1.57.0 drag the file out
       if (M.menu === k) {
         const menu = node('div', 'cmp-hov cmp-menu');
         for (const value of QUALITIES) {
@@ -573,6 +663,7 @@ MARKS_JS = r"""
     if (status === 'dl' || status === 'done') {
       const q = M.quality[k] || M.res;
       row.appendChild(node('span', 'cmp-pill dl', svg('check'), 'Downloaded'));
+      row.appendChild(node('span', 'cmp-grip', svg('move', '#171717')));   // v1.57.0 drag the file out
       const chip = tap(node('button', 'cmp-q', (QLABEL[q] || q) + ' \u25BE'), () => { M.menu = M.menu === k ? '' : k; M.schedule(); });
       chip.title = 'Quality for this download';
       const again = tap(node('button', 'cmp-again-btn', svg('dls'), 'Download again'), () => request(k, q, true));
@@ -727,7 +818,7 @@ MARKS_JS = r"""
       el.style.left = r.left + 'px'; el.style.top = (r.top - clip) + 'px';
       el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
     }
-    const over = hit();
+    const over = M.hold && M.els[M.hold] ? M.hold : hit();   // v1.57.0 the mouse is on CMP's drag grip
     if (over !== M.hover) { M.hover = over; if (M.menu && M.menu !== over) { M.menu = ''; M.schedule(); } }
     for (const k of Object.keys(M.els)) { M.els[k].classList.toggle('hov', k === M.hover); }
     const total = Object.keys(all).filter((k) => M.marks[k].s).length;
@@ -743,7 +834,7 @@ MARKS_JS = r"""
   };
   M.remove = () => {
     for (const el of document.querySelectorAll('[data-cmp-hidden="1"]')) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }
-    for (const id of ['cmp-marks-layer', 'cmp-marks-bar', 'cmp-marks-style', 'cmp-open']) { const el = document.getElementById(id); if (el) { el.remove(); } }
+    for (const id of ['cmp-marks-layer', 'cmp-marks-bar', 'cmp-marks-style', 'cmp-open', 'cmp-note']) { const el = document.getElementById(id); if (el) { el.remove(); } }
     removeEventListener('popstate', M.schedule);
     if (M.observer) { M.observer.disconnect(); }
     removeEventListener('scroll', M.schedule, true);
@@ -758,7 +849,7 @@ MARKS_JS = r"""
     const k = hit();
     if (k !== M.hover) { M.schedule(); }
   };
-  M.leave = () => { M.px = -1; M.py = -1; M.schedule(); };
+  M.leave = () => { if (M.hold) { return; } M.px = -1; M.py = -1; M.schedule(); };
   addEventListener('mousemove', M.move, { capture: true, passive: true });
   document.documentElement.addEventListener('mouseleave', M.leave);
   addEventListener('resize', M.schedule, { passive: true });

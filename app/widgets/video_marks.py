@@ -14,13 +14,17 @@ While on, it polls the page every ``POLL_MS`` (the Qt WebView2 plugin has no web
 
 from __future__ import annotations
 
+import os
 import time
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPixmap
+from PySide6.QtWidgets import QApplication, QWidget
 
 from app.services import video_marks as vm
 
 POLL_MS = 1500
+DRAG_POLL_MS = 80          # v1.57.0 where the lime drag grip is (only while a Downloaded card / video is shown)
 LIBRARY_TTL_S = 3.0
 
 
@@ -46,10 +50,43 @@ def _ignore(_result) -> None:
     return None
 
 
+def drag_preview(thumb: QPixmap | None, name: str) -> QPixmap:
+    """v1.57.0 drag picture: the card's thumbnail (what was under the mouse) above the file name."""
+    width = 150
+    shot = None
+    if thumb is not None and not thumb.isNull():
+        shot = thumb.scaled(width - 12, 170, Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation)
+    font = QFont("Segoe UI", 9)
+    font.setWeight(QFont.Weight.DemiBold)
+    metrics = QFontMetrics(font)
+    text = metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, width - 16)
+    shot_h = shot.height() if shot is not None else 0
+    height = 6 + shot_h + (6 if shot_h else 0) + metrics.height() + 8
+    pixmap = QPixmap(width, height)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(0, 0, width, height), 10, 10)
+    painter.fillPath(path, QColor(23, 23, 23, 225))
+    y = 6
+    if shot is not None:
+        painter.drawPixmap((width - shot.width()) // 2, y, shot)
+        y += shot_h + 6
+    painter.setFont(font)
+    painter.setPen(QColor(215, 255, 89))
+    painter.drawText(QRect(8, y, width - 16, metrics.height()), Qt.AlignmentFlag.AlignCenter, text)
+    painter.end()
+    return pixmap
+
+
 class VideoMarksController(QObject):
     changed = Signal()
     # v1.55.0 hover download: (video URL, resolution "" = setting | best | 1080 | 720, again = download it again)
     downloadRequested = Signal(str, str, bool)
+    # v1.57.0 a downloaded video's file was dragged out of the page: (video key, drop accepted)
+    fileDragged = Signal(str, bool)
 
     def __init__(self, panel):
         super().__init__(panel)
@@ -71,6 +108,12 @@ class VideoMarksController(QObject):
         self.timer = QTimer(self)
         self.timer.setInterval(POLL_MS)
         self.timer.timeout.connect(self.poll)
+        self.drag_timer = QTimer(self)               # v1.57.0 fast check for a drag on a Downloaded card
+        self.drag_timer.setInterval(DRAG_POLL_MS)
+        self.drag_timer.timeout.connect(self.poll_drag)
+        self._drag_busy = False
+        self.dragging = False
+        self._grip: DragGrip | None = None
 
     # ----- session
     def begin(self, creator_key: str, profile_url: str, platform: str = "") -> None:
@@ -92,6 +135,8 @@ class VideoMarksController(QObject):
 
     def end(self) -> None:
         self.timer.stop()
+        self.drag_timer.stop()
+        self.hide_grip()
         self.enabled = False
         self.keys, self.urls, self.page_keys, self.sent = {}, {}, set(), {}
         self.sent_open = None
@@ -173,6 +218,7 @@ class VideoMarksController(QObject):
             return ""
         self.sent.update(marks)
         self.sent_open = opened
+        self._update_drag_timer()
         script = vm.apply_js(new_map, marks, _setting_resolution(), opened if send_open else None)
         try:
             self.panel.view.runJavaScript(script, _ignore)   # the Qt WebView2 plugin needs a callback
@@ -181,3 +227,177 @@ class VideoMarksController(QObject):
                 self.sent.pop(key, None)
             self.sent_open = None
         return script
+
+    # ----- v1.57.0 drag a downloaded video out of the page
+    def _update_drag_timer(self) -> None:
+        """The fast grip check runs only while the page shows a Downloaded card or a downloaded opened video."""
+        wanted = self.enabled and any(mark.get("s") in (vm.DOWNLOADED, vm.DONE) for mark in self.sent.values())
+        if wanted and not self.drag_timer.isActive():
+            self.drag_timer.start()
+        elif not wanted:
+            self.drag_timer.stop()
+            self.hide_grip()
+
+    def poll_drag(self) -> None:
+        panel = self.panel
+        if not self.enabled or self._drag_busy or self.dragging:
+            return
+        if not panel.page_ready() or not panel.isVisible():
+            self.hide_grip()
+            return
+        self._drag_busy = True
+        try:
+            panel.view.runJavaScript(vm.GRIP_JS, self._grip_found)
+        except (RuntimeError, TypeError, AttributeError):
+            self._drag_busy = False
+
+    def _grip_found(self, result) -> None:
+        self._drag_busy = False
+        if not self.enabled or self.dragging:
+            return
+        data = vm.parse_grip(result)
+        handle = self.handle_widget()
+        if data is None:
+            if handle.isVisible() and handle.underMouse():
+                return                              # the mouse is on the grip: keep it until it leaves
+            self.hide_grip()
+            return
+        rect = self.to_global(data["l"], data["t"], data["w"], data["h"], data["iw"])
+        if rect is None:
+            self.hide_grip()
+            return
+        handle.key, handle.card = data["key"], data
+        if handle.geometry() != rect:
+            handle.setGeometry(rect)
+        if not handle.isVisible():
+            handle.show()
+            handle.raise_()
+
+    def to_global(self, left: float, top: float, width: float, height: float, inner_width: float) -> QRect | None:
+        """CSS px of the page -> global Qt px (the native browser surface's container on screen)."""
+        container = getattr(self.panel, "container", None)
+        if container is None or container.width() <= 10 or inner_width <= 0:
+            return None
+        scale = container.width() / inner_width
+        origin = container.mapToGlobal(QPoint(0, 0))
+        return QRect(int(origin.x() + left * scale), int(origin.y() + top * scale),
+                     max(1, int(round(width * scale))), max(1, int(round(height * scale))))
+
+    def handle_widget(self) -> "DragGrip":
+        if self._grip is None:
+            self._grip = DragGrip(self)
+        return self._grip
+
+    def hide_grip(self) -> None:
+        if self._grip is not None and self._grip.isVisible():
+            self._grip.hide()
+            self.hold("")
+
+    def hold(self, key: str) -> None:
+        try:
+            self.panel.view.runJavaScript(vm.hold_js(key), _ignore)
+        except (RuntimeError, TypeError, AttributeError):
+            pass
+
+    def drag_path(self, key: str) -> tuple[str, str]:
+        """(file path, problem) of a video key; problem '' = the file can be dragged."""
+        from app.services.drag_files import file_problem
+
+        entry = self.library().get(key) or {}
+        path = str(entry.get("path") or "")
+        return path, file_problem(path, bool(entry.get("downloaded")))
+
+    def note(self, text: str) -> None:
+        try:
+            self.panel.view.runJavaScript(vm.note_js(text), _ignore)
+        except (RuntimeError, TypeError, AttributeError):
+            pass
+
+    def card_shot(self, card: dict | None) -> QPixmap | None:
+        """The card / player of the grip, grabbed from the screen for the drag picture."""
+        if not card:
+            return None
+        rect = self.to_global(card.get("cl", 0), card.get("ct", 0), card.get("cw", 0), card.get("ch", 0),
+                              card.get("iw", 0))
+        if rect is None or rect.width() < 20 or rect.height() < 20:
+            return None
+        try:
+            screen = QGuiApplication.screenAt(rect.center()) or QGuiApplication.primaryScreen()
+            geo = screen.geometry()
+            rect = rect.intersected(geo)
+            return screen.grabWindow(0, rect.x() - geo.x(), rect.y() - geo.y(), rect.width(), rect.height())
+        except Exception:  # noqa: BLE001
+            return None
+
+    def start_drag(self, key: str, source=None, card: dict | None = None):
+        """Drag the real local file of ``key`` (COPY: Explorer, browser upload boxes, chat apps)."""
+        from app.widgets.download_ui import start_file_drag
+
+        path, problem = self.drag_path(key)
+        if problem:
+            self.note(vm.drag_problem_text(problem))
+            return None
+        pixmap = drag_preview(self.card_shot(card), os.path.basename(path))
+        self.dragging = True
+        try:
+            action = start_file_drag(source or self.panel, [os.path.normpath(path)], pixmap)
+        finally:
+            self.dragging = False
+        accepted = action in (Qt.DropAction.CopyAction, Qt.DropAction.MoveAction, Qt.DropAction.LinkAction)
+        self.fileDragged.emit(key, accepted)
+        self.hide_grip()
+        return action
+
+
+class DragGrip(QWidget):
+    """v1.57.0 a tiny native window exactly over the page's lime grip: the press lands in CMP (not in the browser
+    process), so Qt can start a real file drag (CF_HDROP) the way Video Manager does."""
+
+    def __init__(self, controller: VideoMarksController):
+        super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
+                         Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.controller = controller
+        self.key = ""
+        self.card: dict | None = None
+        self._press: QPoint | None = None
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setToolTip("Drag the video file out - browser upload box, a folder, WhatsApp / Telegram")
+        controller.destroyed.connect(self.deleteLater)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(0, 0, 0, 1))   # alpha 1: Windows sends clicks to it, it stays invisible
+        painter.end()
+
+    def enterEvent(self, event) -> None:
+        if self.key:
+            self.controller.hold(self.key)                   # the card under the grip stays hovered
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        if not self.controller.dragging:
+            self.controller.hold("")
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press = event.position().toPoint()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        event.accept()
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._press is not None and event.buttons() & Qt.MouseButton.LeftButton and \
+                (event.position().toPoint() - self._press).manhattanLength() >= QApplication.startDragDistance():
+            self._press = None
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            self.controller.start_drag(self.key, self, self.card)
+        event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._press is not None:                        # a click, not a drag: say how it works
+            self.controller.note("Drag this onto a browser upload box, a folder or a chat to use the video file")
+        self._press = None
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        event.accept()
