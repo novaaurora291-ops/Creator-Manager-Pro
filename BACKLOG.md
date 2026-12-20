@@ -20,8 +20,10 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] [P1] [settings] v1.58.0 Settings redesign finished 2026-12-20 (session 2): full suite, visible check 100 % / 125 % /
       narrow, Creator Browser toggles + drag-out real check, Clean temp & cache real check (see HANDOFF).
 - [ ] [P2] [settings] Local AI tab check on the RTX 4060 PC (free-VRAM ring, Ready / Busy chip).
-- [ ] [P2] [assets] IDEA (owner 2026-12-20): CMP's own analytics overlay inside the in-app browser (like a YouTube
-      analytics extension) - mockups shown, waiting for the owner's choice; no code yet.
+- [x] [P2] [assets] v1.59.0 CMP Channel Insights on YouTube channel pages (card, thumbnail outliers, Details report).
+- [ ] [P2] [assets] Owner check of v1.59.0 on his PC (several channels, My Assets + Creators, Export CSV).
+- [ ] [P3] [assets] Channel insights for TikTok / Instagram / Facebook pages; daily views growth from snapshots
+      (ask the owner first).
 - [ ] [P3] [settings] Mockup items NOT built (no backend): Download "Convert AV1 to H.264" toggle; General "Up to date"
       update check. Ask the owner before adding a backend for them.
 - [ ] [P2] [creators] Owner check of v1.57.0 drag-out on his PC (grid card grip + opened video, browser upload box,

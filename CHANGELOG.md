@@ -5,6 +5,15 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.59.0] - 2026-12-20 - CMP Channel Insights
+### Added
+- YouTube channel pages in the in-app browser (Creators and My Assets) show a "CMP Channel Insights" card (views of new
+  uploads, subscribers, average per Short / video, uploads per week, engagement, best day), an outlier score and a
+  views/day + likes strip on every video thumbnail, and a Details report (7d / 30d / 90d, charts, video table, Refresh,
+  Export CSV). Data from CMP's own reads, cached in channel_insights.db.
+- Settings > Creator Browser: "Show channel insights" (default on).
+- Tests: tests/test_v173_channel_insights.py.
+
 ## [1.58.0] - 2026-12-20 - Settings redesign
 ### Changed
 - Settings has exactly five working tabs in a pill bar (General, Platform Accounts, Download, Creator Browser,

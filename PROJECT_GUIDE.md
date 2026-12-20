@@ -604,3 +604,20 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
   `two_column_minimum()`; `minimumSizeHint()` = one-column minimum (so the scroll area can narrow it).
 - Drag-out -> Uploaded: `CreatorsPage.file_dragged_from_page` -> `markUploadedRequested` -> `VideosPage.mark_uploaded_by_key`.
 - Tests: `tests/test_v172_settings_redesign.py` (+ updated test_smoke, test_v134, test_v159, test_v160, test_v164, test_v166).
+
+## CMP Channel Insights (v1.59.0)
+- `app/services/channel_insights.py` (Qt-free): `channel_base(url)` (a YouTube channel page, any tab -> base URL,
+  "" otherwise), `channel_key`, `InsightVideo`, `ChannelData`, `InsightsStore` / `insights_store()`
+  (`<data dir>/channel_insights.db`: channels, channel_videos, channel_snapshots), `list_channel` (yt-dlp flat,
+  newest 30 Videos + 30 Shorts), `video_details` (one video: views / likes / comments / date), `channel_followers` +
+  `followers_from_label` (channel page header), `gather` (listing + details, keeps earlier reads), `compute`
+  (payload: per video `o` outlier, `vpd` views/day, `lp` likes %; `ranges` 7 / 30 / 90 with KPIs, `series`, `weeks`),
+  `csv_rows`, `followers_text`, `parse_followers`, `follower_change`.
+- `app/services/channel_insights_js.py`: `INSIGHTS_JS` (`window.__cmpInsights`: apply / collect / remove; card after
+  `yt-page-header-renderer`, badges inside each thumbnail link, `#cmp-ins-modal` report; no innerHTML - Trusted
+  Types), `apply_js`, `COLLECT_JS`, `REMOVE_JS`, `parse_collect` (`href`, `req` refresh / export:<days>, `subs`).
+- `app/widgets/channel_insights.py`: `InsightsController` (poll 2.5 s, cache -> page at once, background `gather`
+  when missing / older than 30 min, no retry loop after a failed read, Export CSV via `save_path`), created by
+  `ProfileBrowserPanel` as `self.insights` (start on `open`, stop on `stop` / close).
+- Setting: `browser_settings` `show_insights` (Settings > Creator Browser > Channel insights).
+- Tests: `tests/test_v173_channel_insights.py`.

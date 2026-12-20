@@ -381,6 +381,10 @@ class ProfileBrowserPanel(QFrame):
         self.url_poll.start()
         # v1.55.0 NEW / Downloaded / Uploaded marks on the creator's page (off until the Creators page begins them)
         self.marks = VideoMarksController(self)
+        # v1.59.0 CMP Channel Insights on YouTube channel pages (both the Creators page and the asset page)
+        from app.widgets.channel_insights import InsightsController
+
+        self.insights = InsightsController(self)
         self._set_state(IDLE)
 
     def _action(self, name: str, tooltip: str, slot, object_name: str = "ProfileBrowserAction") -> QToolButton:
@@ -402,6 +406,7 @@ class ProfileBrowserPanel(QFrame):
     def open(self, target: ProfileTarget, username: str = "") -> None:
         """Load the creator's page (or show the error card when ``target`` is not valid)."""
         self.marks.end()                           # v1.55.0: the Creators page begins marks for its creator
+        self.insights.start()
         self.target = target
         self.username = username
         self._active = True
@@ -420,6 +425,7 @@ class ProfileBrowserPanel(QFrame):
     def stop(self) -> None:
         """Back to Creators: stop the page (audio / video) and park the native surface."""
         self.marks.end()
+        self.insights.stop()
         self._active = False
         self._generation += 1
         self._warming = None
@@ -824,5 +830,6 @@ class ProfileBrowserPanel(QFrame):
         self.geometry_timer.stop()
         self.url_poll.stop()
         self.marks.end()
+        self.insights.stop()
         super().closeEvent(event)
 

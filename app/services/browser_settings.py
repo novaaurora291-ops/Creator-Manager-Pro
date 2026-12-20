@@ -29,6 +29,7 @@ DEFAULTS = {
     "again_quality": "1080",
     "drag_uploaded": True,
     "drag_ask": False,
+    "show_insights": True,        # v1.59.0 CMP Channel Insights on YouTube channel pages
 }
 _cache: dict = {}
 

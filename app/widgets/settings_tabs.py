@@ -527,14 +527,22 @@ class CreatorBrowserPanel(QWidget):
         rows_with_dividers(drag_rows, [self.drag_uploaded, self.drag_ask])
         drag_row.addLayout(drag_rows, stretch=1)
         self.drag_card.body.addLayout(drag_row)
+        # v1.59.0 Channel insights
+        self.insights_card = SetCard("Channel insights", "CMP's own analytics on YouTube channel pages: an insights "
+                                                         "card under the channel header, an outlier score on every "
+                                                         "video and a Details report.")
+        self.show_insights = ToggleRow("Show channel insights", saved["show_insights"],
+                                       "YouTube channels opened in Creators or My Assets", badge="NEW")
+        rows_with_dividers(self.insights_card.body, [self.show_insights])
         self.toggles = {"show_marks": self.show_marks, "hide_done": self.hide_done,
                         "hover_download": self.hover_download, "open_control": self.open_control,
-                        "drag_uploaded": self.drag_uploaded, "drag_ask": self.drag_ask}
+                        "drag_uploaded": self.drag_uploaded, "drag_ask": self.drag_ask,
+                        "show_insights": self.show_insights}
         for row in self.toggles.values():
             row.toggle.toggled.connect(lambda _on: self.changed.emit())
         self.quality_combo.currentIndexChanged.connect(lambda _i: self.changed.emit())
-        self.columns = _Columns({1: [[self.marks_card, self.hover_card, self.drag_card]],
-                                 2: [[self.marks_card, self.drag_card], [self.hover_card]]}, {1080: 2}, {2: (8, 5)})
+        self.columns = _Columns({1: [[self.marks_card, self.hover_card, self.insights_card, self.drag_card]],
+                                 2: [[self.marks_card, self.drag_card], [self.hover_card, self.insights_card]]}, {1080: 2}, {2: (8, 5)})
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.columns)

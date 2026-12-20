@@ -109,7 +109,7 @@ class BrowserSettingsTests(unittest.TestCase):
 
         self.assertEqual(bs.values(), {"show_marks": True, "hide_done": False, "hover_download": True,
                                        "open_control": True, "again_quality": "1080", "drag_uploaded": True,
-                                       "drag_ask": False})
+                                       "drag_ask": False, "show_insights": True})
         self.assertNotIn("first_visit_seen", bs.DEFAULTS)          # owner: NEW detection has no setting
         self.assertEqual(bs.overlay_options(), {"marks": 1, "hideDone": 0, "hover": 1, "ctl": 1, "again": "1080"})
 

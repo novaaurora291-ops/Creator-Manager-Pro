@@ -5,9 +5,36 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.58.0 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.59.0 · **Branch:** `main`
 
-## LAST CHANGE - v1.58.0 Settings redesign - COMPLETE (2026-12-20 PKT; session 1 partial, session 2 finished it)
+## LAST CHANGE - v1.59.0 CMP Channel Insights in the in-app browser (2026-12-20 PKT)
+Owner request (voice note + nexlev screenshot, 2026-12-20): CMP's OWN analytics on a YouTube channel page, like a
+YouTube analytics extension. Mockups mock_f1 (card + thumbnail scores) / mock_f2 (Details report) in
+C:\Users\Public\cmp_v149_mockups\; owner said "done karde".
+- On any YouTube CHANNEL page opened in the in-app browser (Creators page and My Assets asset page - both use
+  `ProfileBrowserPanel`): a "CMP Channel Insights" card under the channel header (Views of new uploads 7d + % vs the
+  7 days before, Subscribers + % change once CMP has a reading >= 7 days old, Avg / Short (or / video) 30d,
+  Uploads / week, Engagement 30d ((likes + comments) / views, change in points), Best day (median views by weekday,
+  90d, >= 5 videos)); Details (lime), Refresh and collapse buttons.
+- Every listed video thumbnail: outlier badge (views / median views of the channel's listed videos of the same kind;
+  lime dot >= 1.0x) + "Views/day N · Likes N%" strip.
+- Details: in-page report (7d / 30d / 90d), KPI tiles, "Views by upload day" area chart, "Uploads per week" bars, video
+  table (title, published, views, views/day, likes %, outlier, open), Refresh, Export CSV (Save dialog).
+- Data (CMP's own reads, no extension / third party): yt-dlp flat listing of the newest 30 Videos + 30 Shorts, then a
+  per-video read (date, views, likes, comments) of the newest 15 per kind (30 when the channel has one kind), 4 in
+  parallel, already-read videos re-read after 24 h; subscribers from the channel page (`accessibilityLabel` of the
+  2026 header, "1.35 million subscribers"). Saved in `<data dir>/channel_insights.db` (+ one subscriber snapshot per
+  day); shown at once from the cache, re-read in the background after 30 min. Estimated revenue / RPM NOT shown (no
+  reliable source).
+- Settings > Creator Browser: new "Channel insights" card, "Show channel insights" (default on).
+- Real check on the dev PC (visible panel, @Think_With_Yash/shorts): read in ~20 s, card + 30 badges + strips,
+  Details 30d = 12 videos, screen grabs looked at.
+- Files: app/services/channel_insights.py, app/services/channel_insights_js.py, app/widgets/channel_insights.py,
+  profile_browser.py (`self.insights`), browser_settings.py (`show_insights`), settings_tabs.py; tests
+  tests/test_v173_channel_insights.py (+ test_v172 defaults).
+- Next ideas (not built, ask the owner): TikTok / Instagram channels; daily views growth from snapshots.
+
+## PREVIOUS CHANGE - v1.58.0 Settings redesign - COMPLETE (2026-12-20 PKT; session 1 partial, session 2 finished it)
 Status: committed + pushed as a WORKING state (app starts, Settings opens, all 5 tabs work offscreen; relevant test
 modules pass - see "Tests"). NOT yet done: real visible-app check on the dev PC, 125 % / narrow-window screenshot pass,
 side-by-side polish against the mockups, real creator-browser toggle checks. Continue from "REMAINING" below.
