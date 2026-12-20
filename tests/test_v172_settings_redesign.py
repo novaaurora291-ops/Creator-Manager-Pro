@@ -229,12 +229,16 @@ class DragMarksUploadedTests(unittest.TestCase):
         self.assertFalse(page.file_dragged_from_page("youtube:abcdefghijk", True))
         self.assertEqual(got, [])
         bs.save({"drag_uploaded": True, "drag_ask": True})
-        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as asked:
+        with mock.patch.object(page, "ask_mark_uploaded", return_value=(False, False)) as asked:
             self.assertFalse(page.file_dragged_from_page("youtube:abcdefghijk", True))
         asked.assert_called_once()
-        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+        with mock.patch.object(page, "ask_mark_uploaded", return_value=(True, False)):
             self.assertTrue(page.file_dragged_from_page("youtube:abcdefghijk", True))
         self.assertEqual(got, ["youtube:abcdefghijk"])
+        self.assertTrue(bs.value("drag_ask"))
+        with mock.patch.object(page, "ask_mark_uploaded", return_value=(True, True)):   # v1.59.1 Don't ask again
+            self.assertTrue(page.file_dragged_from_page("youtube:abcdefghijk", True))
+        self.assertFalse(bs.value("drag_ask"))
 
 
 # ====================================================================== Settings page

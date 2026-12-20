@@ -2351,3 +2351,28 @@ QFrame#GeminiBar[card="true"] QPushButton#GeminiBarButton {
 }
 QFrame#GeminiBar[card="true"] QPushButton#GeminiBarButton:hover { background: #FFFFFF; }
 QFrame#GeminiBar[card="true"] QLabel#GeminiFieldLabel { font-size: 15px; font-weight: 500; }
+
+/* v1.59.1 Mark as Uploaded? dialog (drag out of the creator page) */
+QDialog#MarkUpDialog { background: transparent; }
+QFrame#MarkUpCard { background: #FFFFFF; border: 1px solid #E8E7E0; border-radius: 20px; }
+QLabel#MarkUpBadge { background: #D4F94E; border-radius: 23px; }
+QLabel#MarkUpTitle { background: transparent; font-size: 18px; font-weight: 700; color: #111111; }
+QLabel#MarkUpText { background: transparent; font-size: 13px; color: #55554F; }
+QToolButton#MarkUpClose { background: transparent; border: none; border-radius: 15px; }
+QToolButton#MarkUpClose:hover { background: #F2F1EB; }
+QFrame#MarkUpVideo { background: #F7F6F1; border: 1px solid #EDECE5; border-radius: 14px; }
+QLabel#MarkUpName { background: transparent; font-size: 13px; font-weight: 600; color: #171717; }
+QLabel#MarkUpChip { background: transparent; font-size: 12px; font-weight: 600; color: #2E7D0E; }
+QLabel#MarkUpChipIcon { background: transparent; }
+QLabel#MarkUpDontAsk { background: transparent; font-size: 13px; color: #55554F; }
+QPushButton#MarkUpNo {
+    background: #FFFFFF; border: 1px solid #DDDCD4; border-radius: 12px; padding: 0 16px;
+    font-size: 13px; font-weight: 600; color: #171717;
+}
+QPushButton#MarkUpNo:hover { background: #F4F3EE; }
+QPushButton#MarkUpYes {
+    background: #D4F94E; border: 1px solid #C2E83C; border-radius: 12px; padding: 0 18px;
+    font-size: 13px; font-weight: 700; color: #171717;
+}
+QPushButton#MarkUpYes:hover { background: #C9F03A; }
+QPushButton#MarkUpYes:pressed { background: #B9DE2E; }

@@ -5,6 +5,14 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.59.1] - 2026-12-21 - Drag-out polish, own taskbar icon
+### Changed
+- "Mark as Uploaded?" after a drag out of the creator page is a CMP-styled dialog (thumbnail, file name, Caption
+  copied, Don't ask again).
+- A drag out of the creator page copies the video's caption to the clipboard.
+- File drags carry only the files (like Explorer) and their data stays alive after the drop (Facebook upload box).
+- CMP has its own taskbar entry and lime crown icon instead of Python's.
+
 ## [1.59.0] - 2026-12-20 - CMP Channel Insights
 ### Added
 - YouTube channel pages in the in-app browser (Creators and My Assets) show a "CMP Channel Insights" card (views of new

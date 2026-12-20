@@ -124,6 +124,7 @@ class VideoMarksController(QObject):
         self.drag_timer.timeout.connect(self.poll_drag)
         self._drag_busy = False
         self.dragging = False
+        self.last_drag: dict = {}            # v1.59.1 the video of the last drag (for the Mark as Uploaded dialog)
         self._grip: DragGrip | None = None
 
     # ----- session
@@ -347,15 +348,36 @@ class VideoMarksController(QObject):
         except Exception:  # noqa: BLE001
             return None
 
+    def drag_caption(self, key: str, path: str = "") -> str:
+        """v1.59.1 (owner): the caption copied when a video is dragged out - the saved final caption, else the
+        caption .txt next to the file, else the video title (same order as Video Manager's drag)."""
+        entry = self.library().get(key) or {}
+        caption = str(entry.get("caption") or "")
+        if not caption and path:
+            try:
+                from app.services import download_paths
+
+                caption = download_paths.read_sidecar(path)
+            except Exception:  # noqa: BLE001
+                caption = ""
+        return caption or str(entry.get("title") or "")
+
     def start_drag(self, key: str, source=None, card: dict | None = None):
-        """Drag the real local file of ``key`` (COPY: Explorer, browser upload boxes, chat apps)."""
+        """Drag the real local file of ``key`` (COPY: Explorer, browser upload boxes, chat apps). The video's
+        caption goes to the clipboard first (v1.59.1), like Video Manager's drag."""
         from app.widgets.download_ui import start_file_drag
 
         path, problem = self.drag_path(key)
         if problem:
             self.note(vm.drag_problem_text(problem))
             return None
-        pixmap = drag_preview(self.card_shot(card), os.path.basename(path))
+        shot = self.card_shot(card)
+        pixmap = drag_preview(shot, os.path.basename(path))
+        caption = self.drag_caption(key, path)
+        if caption:
+            QGuiApplication.clipboard().setText(caption)
+            self.note("Caption copied")
+        self.last_drag = {"key": key, "path": path, "thumb": shot, "caption": caption}
         self.dragging = True
         try:
             action = start_file_drag(source or self.panel, [os.path.normpath(path)], pixmap)

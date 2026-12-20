@@ -7,10 +7,30 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.59.0
+**Version:** 1.59.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.59.0 CMP Channel Insights in the in-app browser (2026-12-20 PKT)
+## LAST CHANGE - v1.59.1 Drag-out polish + CMP taskbar icon (2026-12-21 PKT)
+Owner voice notes + screenshots (2026-12-21):
+- "Mark as Uploaded?" after a drag out of the creator page was a plain Windows message box. Now
+  `app/widgets/drag_confirm.py` `MarkUploadedDialog` (frameless rounded card, shadow, lime upload badge, the video's
+  thumbnail + file name, "Caption copied" chip, "Don't ask again" switch (turns Settings > Creator Browser "Ask before
+  marking" off), Not now / Mark as Uploaded; Enter = Mark, Esc = Not now). `CreatorsPage.ask_mark_uploaded` (tests
+  patch it). Styles: theme.qss `MarkUp*`.
+- Drag out of the creator page now copies the video's caption to the clipboard first (saved final caption -> caption
+  .txt next to the file -> title), page note "Caption copied"; `VideoMarksController.drag_caption`, `last_drag`;
+  `video_marks.library_index` keeps `caption` / `title`.
+- "Notification comes but Facebook shows no upload": `start_file_drag` now carries ONLY the files (no text/plain copy
+  of the paths - Explorer-like) and keeps the drag data alive 60 s after the drop (`_LIVE_DRAGS`). NOT verified on
+  Facebook (needs the owner: drop on the composer's dashed "Add photos or videos" box). Video Manager uses the same
+  function.
+- Taskbar showed Python's icon: `app/app_identity.py` - `set_windows_app_id()` (AppUserModelID
+  NovaAurora.CreatorManagerPro, before any window) + `app_icon()` (lime tile + black crown, 16-256 px), used in
+  main.py. Real check: a test window got the lime crown tile on the taskbar.
+- Tests: test_v171 (+caption, files-only drag, dialog), test_v172 (dialog answers + Don't ask again),
+  tests/test_v174_app_identity.py.
+
+## PREVIOUS CHANGE - v1.59.0 CMP Channel Insights in the in-app browser (2026-12-20 PKT)
 Owner request (voice note + nexlev screenshot, 2026-12-20): CMP's OWN analytics on a YouTube channel page, like a
 YouTube analytics extension. Mockups mock_f1 (card + thumbnail scores) / mock_f2 (Details report) in
 C:\Users\Public\cmp_v149_mockups\; owner said "done karde".

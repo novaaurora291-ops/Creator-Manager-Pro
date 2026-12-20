@@ -21,6 +21,8 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       narrow, Creator Browser toggles + drag-out real check, Clean temp & cache real check (see HANDOFF).
 - [ ] [P2] [settings] Local AI tab check on the RTX 4060 PC (free-VRAM ring, Ready / Busy chip).
 - [x] [P2] [assets] v1.59.0 CMP Channel Insights on YouTube channel pages (card, thumbnail outliers, Details report).
+- [ ] [P1] [assets] Owner check v1.59.1: drag a downloaded video from the creator page onto Facebook's "Add photos or
+      videos" box - does it upload now? (files-only drag data; not verifiable without the owner)
 - [ ] [P2] [assets] Owner check of v1.59.0 on his PC (several channels, My Assets + Creators, Export CSV).
 - [ ] [P3] [assets] Channel insights for TikTok / Instagram / Facebook pages; daily views growth from snapshots
       (ask the owner first).

@@ -621,3 +621,10 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
   `ProfileBrowserPanel` as `self.insights` (start on `open`, stop on `stop` / close).
 - Setting: `browser_settings` `show_insights` (Settings > Creator Browser > Channel insights).
 - Tests: `tests/test_v173_channel_insights.py`.
+
+## Drag-out polish + app identity (v1.59.1)
+- `app/widgets/drag_confirm.py`: `MarkUploadedDialog`, `ask_mark_uploaded(parent, file, thumb, caption_copied)` ->
+  (mark, dont_ask), `rounded_thumb`.
+- `app/widgets/download_ui.py` `start_file_drag`: files only (no text/plain), drag kept in `_LIVE_DRAGS` 60 s.
+- `VideoMarksController.drag_caption(key, path)` + clipboard copy in `start_drag`; `last_drag` for the dialog.
+- `app/app_identity.py`: `set_windows_app_id()`, `app_icon()`, `icon_pixmap(size)`; main.py calls both first.

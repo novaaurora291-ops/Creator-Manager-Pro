@@ -348,5 +348,115 @@ class ControllerDragTests(unittest.TestCase):
         self.assertEqual(dragged[-1], ("youtube:good", False))   # dropped nowhere
 
 
+# ====================================================================== v1.59.1 caption copy, Explorer-like data, dialog
+class CaptionIndexTests(unittest.TestCase):
+    def test_library_index_keeps_caption_and_title(self):
+        from app.services import video_marks as vm
+
+        rec = _Rec("https://www.youtube.com/shorts/abcdefghijk", "Downloaded", "", "2026-12-20T10:00:00", "",
+                   "C:/x/a.mp4")
+        rec.caption_text = "Final caption #shorts"
+        rec.title = "Title"
+        entry = vm.library_index([rec])["youtube:abcdefghijk"]
+        self.assertEqual((entry["caption"], entry["title"]), ("Final caption #shorts", "Title"))
+
+
+@requires_qt
+class CaptionCopyTests(unittest.TestCase):
+    _controller = ControllerDragTests._controller
+    FakePanel = ControllerDragTests.FakePanel
+    def test_drag_copies_caption_first(self):
+        import app.widgets.download_ui as download_ui
+        from PySide6.QtGui import QGuiApplication
+
+        folder = _scratch(self)
+        good = os.path.join(folder, "clip.mp4")
+        with open(good, "wb") as handle:
+            handle.write(b"\0" * 64)
+        with open(os.path.join(folder, "clip.txt"), "w", encoding="utf-8") as handle:
+            handle.write("Sidecar caption")
+        library = {"youtube:cap": {"downloaded": True, "path": good, "caption": "Saved caption", "title": "T"},
+                   "youtube:side": {"downloaded": True, "path": good, "caption": "", "title": "T"},
+                   "youtube:title": {"downloaded": True, "path": os.path.join(folder, "none.mp4"), "caption": "",
+                                     "title": "Only title"}}
+        panel, controller = self._controller(library)
+        self.assertEqual(controller.drag_caption("youtube:cap", good), "Saved caption")
+        self.assertEqual(controller.drag_caption("youtube:side", good), "Sidecar caption")
+        self.assertEqual(controller.drag_caption("youtube:title", os.path.join(folder, "none.mp4")), "Only title")
+        seen = []
+        original = download_ui.start_file_drag
+        download_ui.start_file_drag = lambda *a, **k: seen.append(QGuiApplication.clipboard().text()) or \
+            Qt.DropAction.CopyAction
+        self.addCleanup(setattr, download_ui, "start_file_drag", original)
+        QGuiApplication.clipboard().setText("old")
+        controller.start_drag("youtube:cap")
+        self.assertEqual(seen, ["Saved caption"])                 # on the clipboard before the drop
+        self.assertEqual(controller.last_drag["caption"], "Saved caption")
+        self.assertIn(vm_note("Caption copied"), panel.view.scripts)
+
+
+def vm_note(text):
+    from app.services import video_marks as vm
+
+    return vm.note_js(text)
+
+
+@requires_qt
+class ExplorerLikeDragTests(unittest.TestCase):
+    def test_files_only_and_kept_alive(self):
+        _app()
+        from unittest import mock
+
+        from PySide6.QtGui import QDrag
+
+        import app.widgets.download_ui as download_ui
+
+        source = QWidget()
+        self.addCleanup(source.deleteLater)
+        before = len(download_ui._LIVE_DRAGS)
+        with mock.patch.object(QDrag, "exec", return_value=Qt.DropAction.CopyAction):
+            action = download_ui.start_file_drag(source, [r"C:\\x\\clip.mp4"])
+        self.assertEqual(action, Qt.DropAction.CopyAction)
+        self.assertEqual(len(download_ui._LIVE_DRAGS), before + 1)
+        _drag, mime = download_ui._LIVE_DRAGS[-1]
+        self.assertTrue(mime.hasUrls())
+        self.assertNotIn("text/plain", mime.formats())         # files only, like Explorer
+        download_ui._LIVE_DRAGS.clear()
+
+
+@requires_qt
+class MarkUploadedDialogTests(unittest.TestCase):
+    def test_dialog_parts_and_answers(self):
+        _app()
+        from PySide6.QtCore import QTimer
+
+        from app.widgets.drag_confirm import MarkUploadedDialog, ask_mark_uploaded
+
+        dialog = MarkUploadedDialog(None, r"C:\\v\\My video.mp4", QPixmap(40, 70), True)
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.windowTitle(), "Mark as Uploaded? - Creator Manager Pro")
+        self.assertFalse(dialog.caption_chip.isHidden())
+        self.assertIn("My video", dialog.name_label.toolTip())
+        self.assertTrue(dialog.yes_button.isDefault())
+        self.assertFalse(dialog.dont_ask)
+        no_caption = MarkUploadedDialog(None, "", None, False)
+        self.addCleanup(no_caption.deleteLater)
+        self.assertTrue(no_caption.caption_chip.isHidden())
+
+        def answer(yes, dont):
+            def run():
+                for widget in QApplication.topLevelWidgets():
+                    if isinstance(widget, MarkUploadedDialog) and widget.isVisible():
+                        if dont:
+                            widget.dont_ask_box.setChecked(True)
+                        (widget.yes_button if yes else widget.no_button).click()
+            QTimer.singleShot(150, run)
+
+        answer(True, True)
+        self.assertEqual(ask_mark_uploaded(None, "a.mp4"), (True, True))
+        answer(False, False)
+        self.assertEqual(ask_mark_uploaded(None, "a.mp4"), (False, False))
+
+
 if __name__ == "__main__":
     unittest.main()

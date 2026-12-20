@@ -123,15 +123,26 @@ class ActionToast(QFrame):
             callback()
 
 
+_LIVE_DRAGS: list = []          # v1.59.1 finished drags kept alive a while (see start_file_drag)
+DRAG_KEEP_MS = 60_000
+
+
 def start_file_drag(source: QWidget, paths: list[str], pixmap: QPixmap | None = None) -> Qt.DropAction:
-    """Drag local files out of CMP (browser upload box, Explorer ...). COPY only - the file stays where it is."""
+    """Drag local files out of CMP (browser upload box, Explorer ...). COPY only - the file stays where it is.
+
+    v1.59.1 (owner: a drop on Facebook's upload box showed nothing): the drag carries ONLY the files, exactly like an
+    Explorer drag (no extra plain-text copy of the paths, which a web page could take instead of the files), and the
+    drag data stays alive for a minute after the drop - a browser may read the dropped data after the drop call
+    returned."""
     mime = QMimeData()
     mime.setUrls([QUrl.fromLocalFile(path) for path in paths])
-    mime.setText("\n".join(paths))
     drag = QDrag(source)
     drag.setMimeData(mime)
     if pixmap is not None and not pixmap.isNull():
         drag.setPixmap(pixmap)
         size = pixmap.deviceIndependentSize()
         drag.setHotSpot(QPoint(int(size.width()) // 2, int(size.height()) // 2))
-    return drag.exec(Qt.DropAction.CopyAction, Qt.DropAction.CopyAction)
+    action = drag.exec(Qt.DropAction.CopyAction, Qt.DropAction.CopyAction)
+    _LIVE_DRAGS.append((drag, mime))
+    QTimer.singleShot(DRAG_KEEP_MS, lambda item=(drag, mime): item in _LIVE_DRAGS and _LIVE_DRAGS.remove(item))
+    return action

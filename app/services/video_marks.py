@@ -109,6 +109,9 @@ def library_index(records) -> dict[str, dict]:
             when = getattr(record, "downloaded_at", "") or ""
             if when >= entry["downloaded_at"] or not entry.get("path"):
                 entry["path"] = getattr(record, "local_path", "") or ""   # v1.57.0 the file a drag carries (newest)
+                # v1.59.1 (owner): the caption a drag copies to the clipboard (final caption, else the title)
+                entry["caption"] = (getattr(record, "caption_text", "") or "").strip()
+                entry["title"] = (getattr(record, "title", "") or "").strip()
             entry["downloaded_at"] = max(entry["downloaded_at"], when)
         if (getattr(record, "upload_status", "") or "").strip().lower() == "uploaded":
             entry["uploaded"] = True

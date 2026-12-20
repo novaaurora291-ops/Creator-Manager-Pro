@@ -93,6 +93,13 @@ class CreatorsPage(QWidget):
     downloadUrlsRequested = Signal(str, str, list, str, bool)
     markUploadedRequested = Signal(str)        # v1.58.0 video key dragged out of the creator page -> Uploaded
 
+    @staticmethod
+    def ask_mark_uploaded(parent, file_name="", thumb=None, caption_copied=False):
+        """v1.59.1 the "Mark as Uploaded?" dialog -> (mark, don't ask again); tests replace it."""
+        from app.widgets.drag_confirm import ask_mark_uploaded
+
+        return ask_mark_uploaded(parent, file_name, thumb, caption_copied)
+
     # v1.17.0 Quick Add uses the app-wide import queue (same flow as Add Creator > Auto Import). Tests swap it.
     queue_factory = staticmethod(iq.import_queue)
     QUICK_HIDE_MS = 6000
@@ -655,11 +662,15 @@ class CreatorsPage(QWidget):
         if not accepted or not key or not browser_settings.value("drag_uploaded"):
             return False
         if browser_settings.value("drag_ask"):
-            answer = QMessageBox.question(self, "Mark as Uploaded?",
-                                          "You dragged this video out of the creator page.\nMark it as Uploaded?",
-                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                                          QMessageBox.StandardButton.Yes)
-            if answer != QMessageBox.StandardButton.Yes:
+            # v1.59.1 (owner): CMP-styled dialog (thumbnail, file name, "Caption copied", Don't ask again)
+            drag = getattr(self.profile_browser.marks, "last_drag", None) or {}
+            if drag.get("key") != key:
+                drag = {}
+            accepted, dont_ask = self.ask_mark_uploaded(self, drag.get("path", ""), drag.get("thumb"),
+                                                        bool(drag.get("caption")))
+            if dont_ask:
+                browser_settings.set_value("drag_ask", False)
+            if not accepted:
                 return False
         self.markUploadedRequested.emit(key)
         self.profile_browser.marks.invalidate_library()      # the page shows Uploaded at the next poll

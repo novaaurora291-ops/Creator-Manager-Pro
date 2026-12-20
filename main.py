@@ -16,6 +16,9 @@ from app.webview2_mobile import configure_mobile_emulation
 
 
 def main() -> int:
+    # v1.59.1: CMP's own taskbar entry + icon (not python.exe's) - must run before the first window
+    from app.app_identity import set_windows_app_id
+    set_windows_app_id()
     # v1.30.0: honour Windows display scaling exactly (125 % / 150 % / 175 %), see app/ui_scale.py.
     # Escape hatch: CMP_DPI_ROUNDING=floor restores the old RoundPreferFloor behaviour.
     if os.environ.get("CMP_DPI_ROUNDING", "").lower() == "floor":
@@ -34,14 +37,14 @@ def main() -> int:
     app.setApplicationVersion(APP_VERSION)
     app.setStyle("Fusion")
     app.setFont(QFont("Segoe UI", 10))
+    from app.app_identity import app_icon
+    app.setWindowIcon(app_icon())               # v1.59.1 lime crown tile at every taskbar / title size
     # v1.43.0: splash first (before the heavy page imports and MainWindow construction); skipped by CMP_NO_SPLASH=1,
     # offscreen and tests. Progress follows the real startup stages below.
     splash = start_splash()
     splash.step(10, "Starting…")
 
-    from app.resources.icons import icon
     from app.widgets import popup_position
-    app.setWindowIcon(icon("crown", size=32))
 
     splash.step(20, "Checking WebView2…")
     available, message = find_native_webview2_plugin()
