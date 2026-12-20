@@ -32,6 +32,8 @@ C:\Users\Public\cmp_v149_mockups\; owner said "done karde".
 - Files: app/services/channel_insights.py, app/services/channel_insights_js.py, app/widgets/channel_insights.py,
   profile_browser.py (`self.insights`), browser_settings.py (`show_insights`), settings_tabs.py; tests
   tests/test_v173_channel_insights.py (+ test_v172 defaults).
+- Tests: full suite (each module alone, offscreen, skip test_v130 / test_v131) 73 modules, 959 tests; only the known
+  test_v124 reel fallback fails (test_youtube_sync passed this run).
 - Next ideas (not built, ask the owner): TikTok / Instagram channels; daily views growth from snapshots.
 
 ## PREVIOUS CHANGE - v1.58.0 Settings redesign - COMPLETE (2026-12-20 PKT; session 1 partial, session 2 finished it)
