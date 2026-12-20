@@ -48,6 +48,7 @@ from app.widgets.creator_cards import CreatorCard, PendingCreatorCard
 from app.widgets.creator_details import CreatorDetailsPanel
 from app.widgets.pagination import DEFAULT_PAGE_SIZE, PaginationBar, page_bounds, showing_text
 from app.widgets.profile_browser import ProfileBrowserPanel
+from app.services.asset_folders import linked_asset_names
 from app.services.profile_urls import resolve_creator
 from app.services import video_marks as vm
 from app.services.clipboard_import import PLATFORM_LABELS
@@ -92,6 +93,7 @@ class CreatorsPage(QWidget):
     # (creator handle, platform label, video URLs, resolution '' = setting, force = download again) -> Video Manager
     downloadUrlsRequested = Signal(str, str, list, str, bool)
     markUploadedRequested = Signal(str)        # v1.58.0 video key dragged out of the creator page -> Uploaded
+    markAssetsUploadedRequested = Signal(str, list)   # v1.60.0 key + the assets ticked (creator in 2+ assets)
     # v1.59.2 (handle, platform label, url, on): mark Uploaded WITHOUT a download (main window -> Video Manager)
     markOnlyRequested = Signal(str, str, str, bool)
 
@@ -668,6 +670,12 @@ class CreatorsPage(QWidget):
         self.refresh_details()
         return True
 
+    @staticmethod
+    def ask_assets(parent, file_name, thumb, assets, dragged, caption_copied):
+        from app.widgets.drag_confirm import ask_asset_uploads
+
+        return ask_asset_uploads(parent, file_name, thumb, assets, dragged, caption_copied)
+
     def file_dragged_from_page(self, key: str, accepted: bool) -> bool:
         """v1.58.0 (owner): a downloaded video dragged out of the creator page and dropped somewhere is marked
         Uploaded, like Video Manager's drag - Settings > Creator Browser "Mark as Uploaded when dragged out" (default
@@ -676,6 +684,20 @@ class CreatorsPage(QWidget):
 
         if not accepted or not key or not browser_settings.value("drag_uploaded"):
             return False
+        creator = self._creator(self.selected_username) if self.selected_username else None
+        names = linked_asset_names(creator.username) if creator is not None else []
+        if len(names) >= 2:                        # v1.60.0 (owner, mock_h1 B): which assets did you upload it to?
+            drag = getattr(self.profile_browser.marks, "last_drag", None) or {}
+            if drag.get("key") != key:
+                drag = {}
+            chosen = self.ask_assets(self, drag.get("path", ""), drag.get("thumb"), [(n, True) for n in names],
+                                     True, bool(drag.get("caption")))
+            if chosen is None:
+                return False
+            self.markAssetsUploadedRequested.emit(key, list(chosen))
+            self.profile_browser.marks.invalidate_library()
+            self.refresh_details()
+            return True
         if browser_settings.value("drag_ask"):
             # v1.59.1 (owner): CMP-styled dialog (thumbnail, file name, "Caption copied", Don't ask again)
             drag = getattr(self.profile_browser.marks, "last_drag", None) or {}

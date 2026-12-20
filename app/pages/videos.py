@@ -193,6 +193,7 @@ class VideosPage(QWidget):
         self._batch = {"ok": 0, "failed": 0}
         self.last_undo = None
         self.choose_asset = lambda handle, names: AssetChooserDialog.ask(self, handle, names)
+        self.ask_assets = lambda *args: __import__("app.widgets.drag_confirm", fromlist=["x"]).ask_asset_uploads(*args)
         self.drag_files = start_file_drag
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
@@ -536,6 +537,7 @@ class VideosPage(QWidget):
         self.grid.dragRequested.connect(self.start_drag)            # v1.44.0
         self.grid.selectToggled.connect(self.toggle_card_selected)  # v1.44.0
         self.grid.cancelRequested.connect(self.cancel_download)     # v1.48.0 ring -> Cancel download
+        self.grid.uploadsRequested.connect(self.ask_asset_uploads)  # v1.60.0 "Uploaded 1/2" chip
         self.table.download_text_for = self.download_live_text       # v1.48.0 List View: % / Queued in the column
         self.table.download_state_for = self.download_state_for     # v1.48.1 List View mock_7 (bar / chip / ring)
         self.table.cancelRequested.connect(self.cancel_download)     # v1.48.1 List View Cancel download
@@ -605,6 +607,10 @@ class VideosPage(QWidget):
         except Exception:  # noqa: BLE001
             return []
         videos = []
+        try:
+            asset_files = library_store().all_asset_files()      # v1.60.0 one video in several assets
+        except Exception:  # noqa: BLE001
+            asset_files = {}
         by_handle = {normalize_username(creator.username): creator for creator in creators}
         for record in records:
             username = display_username(record.creator_username) or "@unknown"
@@ -642,6 +648,9 @@ class VideosPage(QWidget):
                 thumbnail_path=record.thumbnail_path,
                 niche_slug=niche_links.get(record.id) if record.niche else None,
             ))
+        if asset_files:
+            videos = [replace(video, asset_uploads=self._asset_count(asset_files.get(video.saved_id or -1, {})))
+                      if video.saved_id in asset_files else video for video in videos]
         return videos
 
     def _creator_usernames(self) -> list[str]:
@@ -2192,11 +2201,17 @@ class VideosPage(QWidget):
             pixmap = card.grab().scaledToWidth(110, Qt.TransformationMode.SmoothTransformation)
         action = self.drag_files(card or self, [f["path"] for f in files], pixmap)
         if action in (Qt.DropAction.CopyAction, Qt.DropAction.MoveAction, Qt.DropAction.LinkAction):
-            self.mark_uploaded_many([f["id"] for f in files], move_now=False)
+            ids = [f["id"] for f in files]
+            multi = [i for i in ids if self.asset_upload_state(i)]    # v1.60.0: in several assets -> which ones?
+            single = [i for i in ids if i not in multi]
+            if single:
+                self.mark_uploaded_many(single, move_now=False)
+            for i in multi:
+                self.ask_asset_uploads(i, dragged=True, caption_copied=bool(caption))
         return action
 
     # ------------------------------------------------------------------ upload tracking
-    def mark_uploaded_by_key(self, key: str) -> list:
+    def mark_uploaded_by_key(self, key: str, assets=None) -> list:
         """v1.58.0 a downloaded video dragged out of the in-app creator page (drop accepted, Settings > Creator
         Browser "Mark as Uploaded when dragged out" on): the library row of that video key is marked Uploaded the
         same way a Video Manager drag does (status + time + asset, the file moves to Uploaded\\ after the delay)."""
@@ -2210,6 +2225,11 @@ class VideosPage(QWidget):
         if not ids:
             self.reload_saved_videos()               # downloaded from the creator page after this page last loaded
             ids = matches()
+        if ids and assets is not None:                # v1.60.0 ticks from the creator page drag dialog
+            for identifier in ids:
+                done = {name for name, up in self.asset_upload_state(identifier) if up and name not in assets}
+                self.set_asset_uploads(identifier, set(assets) | done, move_now=False)
+            return ids
         return self.mark_uploaded_many(ids, move_now=False) if ids else []
 
     MARK_ONLY_NOTE = "Marked uploaded without a download (creator page)"
@@ -2365,6 +2385,91 @@ class VideosPage(QWidget):
             return library_store().asset_files(video.saved_id)
         except Exception:  # noqa: BLE001
             return {}
+
+    @staticmethod
+    def _asset_count(files: dict) -> str:
+        """"done/total" for a video kept in 2+ assets' folders ("" otherwise)."""
+        if len(files) < 2:
+            return ""
+        return f"{sum(1 for info in files.values() if info.get('uploaded_at'))}/{len(files)}"
+
+    def asset_upload_state(self, identifier: int) -> list[tuple[str, bool]]:
+        """[(asset, uploaded)] of a video kept in several assets' folders ([] = one asset)."""
+        video = self._video(identifier)
+        files = self._asset_files(video) if video is not None else {}
+        if len(files) < 2:
+            return []
+        uploaded = video.upload_status == "Uploaded"
+        return [(name, uploaded or bool(info.get("uploaded_at"))) for name, info in files.items()]
+
+    def set_asset_uploads(self, identifier: int, ticked, move_now: bool = True) -> str:
+        """v1.60.0 (owner, mock_h1): which of the creator's assets this video is uploaded to. When every asset is
+        ticked the video becomes Uploaded and every asset's file moves to its Uploaded\\ (once free); with some
+        assets left it stays Pending and the card shows "Uploaded 1/2". Returns the "done/total" text."""
+        video = self._video(identifier)
+        if video is None or video.saved_id is None:
+            return ""
+        files = self._asset_files(video)
+        if len(files) < 2:
+            if ticked:
+                self.mark_uploaded_many([identifier], move_now=move_now)
+            return ""
+        ticked = {name for name in ticked if name in files}
+        stamp = datetime.now().isoformat(timespec="seconds")
+        store = library_store()
+        for name, info in files.items():
+            when = (info.get("uploaded_at") or stamp) if name in ticked else ""
+            store.set_asset_file(video.saved_id, name, uploaded_at=when)
+        done = f"{len(ticked)}/{len(files)}"
+        if len(ticked) == len(files):
+            if video.upload_status != "Uploaded":
+                self.mark_uploaded_many([identifier], move_now=move_now)
+            return done
+        if video.upload_status == "Uploaded":         # un-ticked an asset: back to Pending, files out of Uploaded\\
+            self._pending_moves.pop(identifier, None)
+            path = video.local_path
+            for name, info in self._asset_files(video).items():
+                current = info.get("path", "")
+                if current and Path(current).is_file() and download_paths.is_in_uploaded(current):
+                    try:
+                        back = str(download_paths._move(Path(current), Path(current).parent.parent / Path(current).name))
+                        side = download_paths.sidecar_path(current)
+                        if side.is_file():
+                            download_paths._move(side, download_paths.sidecar_path(back))
+                    except OSError:
+                        continue
+                    store.set_asset_file(video.saved_id, name, path=back)
+                    if os.path.normcase(current) == os.path.normcase(video.local_path or ""):
+                        path = back
+            if path == video.local_path and video.local_path and download_paths.is_in_uploaded(video.local_path):
+                try:
+                    path = str(download_paths._move(Path(video.local_path),
+                                                    Path(video.local_path).parent.parent / Path(video.local_path).name))
+                except OSError:
+                    path = video.local_path
+            store.update_video(video.saved_id, upload_status="Pending", uploaded_at="", local_path=path)
+            video = replace(video, upload_status="Pending", local_path=path)
+        self._set_videos_state({identifier: replace(video, asset_uploads=done)})
+        self.refresh_all()
+        names = ", ".join(sorted(ticked)) or "no asset"
+        self.show_toast(f"Uploaded to {names} ({done})")
+        return done
+
+    def ask_asset_uploads(self, identifier: int, dragged: bool = False, caption_copied: bool = False) -> bool:
+        """The "Uploaded to" ticks for a video in several assets (card chip click / after a drag). True = saved."""
+        state = self.asset_upload_state(identifier)
+        if not state:
+            return False
+        video = self._video(identifier)
+        card = self.grid.card_for(identifier)
+        thumb = card.thumb.grab() if card is not None and hasattr(card, "thumb") else None
+        if dragged:                                   # mock_h1 B: a drag ticks every asset by default
+            state = [(name, True) for name, _done in state]
+        chosen = self.ask_assets(self, video.local_path if video else "", thumb, state, dragged, caption_copied)
+        if chosen is None:
+            return False
+        self.set_asset_uploads(identifier, chosen, move_now=not dragged)
+        return True
 
     def _upload_files(self, video: Video) -> list[str]:
         """The video file plus its hard links in the other linked assets' folders (that exist on disk)."""

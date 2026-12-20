@@ -274,6 +274,54 @@ class PageDownloadTests(unittest.TestCase):
         self.assertTrue((MASTER / "Multi B" / "@multi.v152" / name).is_file())
         download_settings.remember_asset("@multi.v152", "")
 
+    def test_per_asset_uploaded_ticks(self):
+        """v1.60.0 mock_h1: one video in two assets - Uploaded 1/2, then both, then one un-ticked."""
+        page = self._page()
+        page.download_queue.download_fn = self._fake()
+        multi = self._video(page, "multi")
+        if multi.download_status != "Downloaded":
+            page.download_video(multi.identifier)
+            page.flush_downloads()
+        multi = self._video(page, "multi")
+        if multi.upload_status == "Uploaded":
+            page.set_asset_uploads(multi.identifier, set())
+        state = page.asset_upload_state(multi.identifier)
+        self.assertEqual(sorted(name for name, _up in state), ["Multi A", "Multi B"])
+        self.assertEqual(page.set_asset_uploads(multi.identifier, {"Multi B"}), "1/2")
+        page.reload_saved_videos()
+        multi = self._video(page, "multi")
+        self.assertEqual((multi.upload_status, multi.asset_uploads), ("Pending", "1/2"))
+        name = Path(multi.local_path).name
+        self.assertTrue((MASTER / "Multi B" / "@multi.v152" / name).is_file())        # not moved until all done
+        page.set_view_mode("grid")
+        page.refresh_all()
+        card = page.grid.card_for(multi.identifier)
+        if card is not None:
+            self.assertEqual(card.upload_pill.full_text, "Uploaded 1/2")
+        page.ask_assets = lambda *args: ["Multi A", "Multi B"]
+        self.assertTrue(page.ask_asset_uploads(multi.identifier))
+        page.move_due_uploads(force=True)
+        multi = self._video(page, "multi")
+        self.assertEqual(multi.upload_status, "Uploaded")
+        self.assertTrue((MASTER / "Multi A" / "@multi.v152" / "Uploaded" / name).is_file())
+        self.assertTrue((MASTER / "Multi B" / "@multi.v152" / "Uploaded" / name).is_file())
+        page.set_asset_uploads(multi.identifier, {"Multi A"})                         # un-tick B -> Pending again
+        multi = self._video(page, "multi")
+        self.assertEqual(multi.upload_status, "Pending")
+        self.assertTrue((MASTER / "Multi B" / "@multi.v152" / name).is_file())
+        page.set_asset_uploads(multi.identifier, set())
+
+    def test_asset_ticks_dialog(self):
+        from app.widgets.drag_confirm import MarkUploadedDialog
+
+        dialog = MarkUploadedDialog(None, "a.mp4", None, True, assets=[("Diva", True), ("Hair", False)])
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.chosen(), ["Diva"])
+        self.assertEqual(dialog.yes_button.text(), "Mark uploaded (1)")
+        dialog.asset_boxes[1].setChecked(True)
+        self.assertEqual(dialog.chosen(), ["Diva", "Hair"])
+        self.assertTrue(dialog.dont_ask_box.isHidden())
+
     def test_mark_uploaded_moves_and_undo(self):
         from app.storage.library_store import library_store
 

@@ -1110,6 +1110,15 @@ class ReelThumbnail(QWidget):
 
 
 class StatusPill(QLabel):
+    clicked = Signal()               # v1.60.0 "Uploaded 1/2" chip -> the "Uploaded to" asset ticks
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt name
+        if event.button() == Qt.MouseButton.LeftButton and self.property("clickable"):
+            self.clicked.emit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
     def __init__(self, kind: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.kind = kind
@@ -1191,6 +1200,7 @@ class ReelCard(QFrame):
     dragRequested = Signal(int)          # v1.44.0: drag a downloaded video file out of CMP
     selectToggled = Signal(int)          # v1.44.0: Ctrl+click selects the card (shared with the table's ticks)
     cancelRequested = Signal(int)        # v1.48.0: ring of a queued / downloading card -> "Cancel download"
+    uploadsRequested = Signal(int)       # v1.60.0: "Uploaded 1/2" chip -> asset ticks
 
     ACTIONS = ("download", "favorite", "more")      # v1.53.0: "play" removed (owner)
 
@@ -1213,6 +1223,7 @@ class ReelCard(QFrame):
         layout.setSpacing(6)
         self.download_pill = StatusPill("Download")
         self.upload_pill = StatusPill("Upload")
+        self.upload_pill.clicked.connect(lambda: self.uploadsRequested.emit(self.video.identifier))
         layout.addWidget(self.download_pill)
         layout.addWidget(self.upload_pill)
         layout.addStretch()
@@ -1348,6 +1359,14 @@ class ReelCard(QFrame):
                 # v1.48.0 (mock_6): the percent is on the ring, the pill says what is happening
                 self.download_pill.set_label("Queued" if self.progress_value is None else "Downloading")
             self.upload_pill.set_status(self.video.upload_status, self._compact or muted, muted)
+            multi = getattr(self.video, "asset_uploads", "")     # v1.60.0 "done/total" for 2+ linked assets
+            if multi and self.video.upload_status != "Uploaded" and not multi.startswith("0/"):
+                self.upload_pill.set_custom(f"Uploaded {multi}", ("#E5ECFF", "#2F55B5"),
+                                            "Uploaded to some of this creator's assets - click to tick the rest")
+            self.upload_pill.setProperty("clickable", bool(multi))
+            self.upload_pill.setCursor(Qt.CursorShape.PointingHandCursor if multi else Qt.CursorShape.ArrowCursor)
+            if multi and (self.video.upload_status == "Uploaded" or multi.startswith("0/")):
+                self.upload_pill.setToolTip(f"Uploaded to {multi} assets - click to change")
             self.upload_pill.show()
         favorite = self.video.favorite
         self.buttons["favorite"].setIcon(_qicon(
@@ -1508,6 +1527,7 @@ class ReelsGridView(QScrollArea):
     dragRequested = Signal(int)          # v1.44.0
     selectToggled = Signal(int)          # v1.44.0
     cancelRequested = Signal(int)        # v1.48.0: ring -> Cancel download
+    uploadsRequested = Signal(int)       # v1.60.0
 
     def __init__(self, parent: QWidget | None = None, provider: ReelThumbnailProvider | None = None):
         super().__init__(parent)
@@ -1557,6 +1577,7 @@ class ReelsGridView(QScrollArea):
             card.dragRequested.connect(self.dragRequested)
             card.selectToggled.connect(self.selectToggled)
             card.cancelRequested.connect(self.cancelRequested)
+            card.uploadsRequested.connect(self.uploadsRequested)
             self.cards.append(card)
         for card, video in zip(self.cards, self.videos):
             card.set_video(video, CreatorInfo(video, index))

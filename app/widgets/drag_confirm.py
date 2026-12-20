@@ -51,8 +51,10 @@ class MarkUploadedDialog(QDialog):
     """Returns ``Accepted`` = mark Uploaded. ``dont_ask`` = the "Don't ask again" box was ticked."""
 
     def __init__(self, parent: QWidget | None = None, file_name: str = "", thumb: QPixmap | None = None,
-                 caption_copied: bool = False):
+                 caption_copied: bool = False, assets=None, dragged: bool = True):
         super().__init__(parent)
+        self.assets = list(assets or [])           # v1.60.0 [(asset name, ticked)] - "which assets did you upload to?"
+        self.asset_boxes: list = []
         self.setObjectName("MarkUpDialog")
         self.setWindowTitle("Mark as Uploaded? - Creator Manager Pro")
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
@@ -87,7 +89,11 @@ class MarkUploadedDialog(QDialog):
         title = QLabel("Mark as Uploaded?")
         title.setObjectName("MarkUpTitle")
         texts.addWidget(title)
-        body = QLabel("You dragged this video out of the creator page. Mark it as Uploaded in your library?")
+        if self.assets:
+            body = QLabel(("You dragged this video out. " if dragged else "") +
+                          "Which assets did you upload it to?")
+        else:
+            body = QLabel("You dragged this video out of the creator page. Mark it as Uploaded in your library?")
         body.setObjectName("MarkUpText")
         body.setWordWrap(True)
         texts.addWidget(body)
@@ -138,6 +144,23 @@ class MarkUploadedDialog(QDialog):
         row.addLayout(info, stretch=1)
         root.addWidget(video)
 
+        if self.assets:                               # v1.60.0 mock_h1 B: one tick per linked asset
+            from PySide6.QtWidgets import QCheckBox
+
+            for name, ticked in self.assets:
+                box = QCheckBox(name)
+                box.setObjectName("MarkUpAsset")
+                box.setChecked(bool(ticked))
+                box.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+                box.setFixedHeight(46)
+                box.toggled.connect(self._count)
+                root.addWidget(box)
+                self.asset_boxes.append(box)
+            hint = QLabel("All ticked = this video is done; it then moves to Uploaded\\ once no upload is using it")
+            hint.setObjectName("MarkUpHint")
+            hint.setWordWrap(True)
+            root.addWidget(hint)
+
         foot = QHBoxLayout()
         foot.setSpacing(10)
         from app.widgets.caption_card_ui import SmallToggle
@@ -169,6 +192,17 @@ class MarkUploadedDialog(QDialog):
         self.no_button.clicked.connect(self.reject)
         self.yes_button.clicked.connect(self.accept)
         root.addLayout(foot)
+        if self.assets:                               # no "Don't ask again" for the per-asset question
+            self.dont_ask_box.hide()
+            dont_label.hide()
+            self._count()
+
+    def chosen(self) -> list[str]:
+        return [box.text() for box in self.asset_boxes if box.isChecked()]
+
+    def _count(self, *_args) -> None:
+        count = len(self.chosen())
+        self.yes_button.setText(f"Mark uploaded ({count})" if count else "Save")
 
     @property
     def dont_ask(self) -> bool:
@@ -198,3 +232,12 @@ def ask_mark_uploaded(parent: QWidget | None, file_name: str = "", thumb: QPixma
     dialog = MarkUploadedDialog(parent, file_name, thumb, caption_copied)
     accepted = dialog.exec() == QDialog.DialogCode.Accepted
     return accepted, dialog.dont_ask
+
+
+def ask_asset_uploads(parent: QWidget | None, file_name: str = "", thumb: QPixmap | None = None, assets=None,
+                      dragged: bool = False, caption_copied: bool = False):
+    """v1.60.0 "Uploaded to" ticks for a video kept in several assets -> the ticked asset names, None = Not now."""
+    dialog = MarkUploadedDialog(parent, file_name, thumb, caption_copied, assets=assets, dragged=dragged)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialog.chosen()

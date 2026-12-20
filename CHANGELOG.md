@@ -5,6 +5,11 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.60.1] - 2026-12-21 - Uploaded per asset
+### Added
+- "Uploaded 1/2" on Video Manager cards for creators in several assets; click to tick the assets.
+- After a drag, "Which assets did you upload it to?" with one tick per asset.
+
 ## [1.60.0] - 2026-12-21 - One video, several assets
 ### Added
 - A creator linked to several assets: one download, hard-linked into every asset's folder (no extra disk space).

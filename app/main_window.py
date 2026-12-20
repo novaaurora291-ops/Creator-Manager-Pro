@@ -475,6 +475,8 @@ class MainWindow(QMainWindow):
         if getattr(self, "creators_page", None) is not None and getattr(self, "videos_page", None) is not None:
             self.creators_page.downloadUrlsRequested.connect(self.download_creator_urls)
             self.creators_page.markUploadedRequested.connect(self.videos_page.mark_uploaded_by_key)   # v1.58.0
+            self.creators_page.markAssetsUploadedRequested.connect(                                   # v1.60.0
+                lambda key, assets: self.videos_page.mark_uploaded_by_key(key, assets))
             self.creators_page.markOnlyRequested.connect(                                             # v1.59.2
                 lambda handle, platform, url, on: self.videos_page.mark_uploaded_online(url, handle, platform, on))
             queue = self.videos_page.download_queue

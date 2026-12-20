@@ -7,10 +7,21 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.60.0
+**Version:** 1.60.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.60.0 One video, several assets (hard links) + safe Uploaded move + Recent Videos thumbnails (2026-12-21 PKT)
+## LAST CHANGE - v1.60.1 Per-asset Uploaded UI (mock_h1) (2026-12-21 PKT)
+- `VideosPage.asset_upload_state / set_asset_uploads / ask_asset_uploads`: ticks per linked asset
+  (`video_asset_files.uploaded_at`). All ticked -> Uploaded + every asset's file moves (once free); some ticked ->
+  stays Pending, `Video.asset_uploads` "1/2" -> card pill "Uploaded 1/2" (blue, clickable -> ticks dialog,
+  `StatusPill.clicked`, `ReelCard/ReelsGrid.uploadsRequested`); un-tick after Uploaded -> Pending, files back.
+- Drag: Video Manager drag of a multi-asset video and the creator page drag (`CreatorsPage.file_dragged_from_page`,
+  new signal `markAssetsUploadedRequested(key, assets)` -> `mark_uploaded_by_key(key, assets)`) ask "Which assets
+  did you upload it to?" (`drag_confirm.MarkUploadedDialog(assets=...)`, `ask_asset_uploads`, QSS `MarkUpAsset`).
+- Tests: test_v152 `test_per_asset_uploaded_ticks`, `test_asset_ticks_dialog`.
+- Not done: creator page overlay chip "Uploaded 1/2" (mock_h1 C) - the page still shows Uploaded only when all done.
+
+## PREVIOUS CHANGE - v1.60.0 One video, several assets (hard links) + safe Uploaded move + Recent Videos thumbnails (2026-12-21 PKT)
 Owner voice notes 2026-12-21 (plan approved):
 - A creator linked to 2+ assets is no longer asked "which asset": the video downloads once into the primary asset
   (remembered choice, else the first linked) and `download_paths.place_link` hard-links it (NTFS, no extra disk;

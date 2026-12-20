@@ -2418,3 +2418,13 @@ QPushButton#CmpMsgDanger {
 }
 QPushButton#CmpMsgDanger:hover { background: #B23F3F; border-color: #B23F3F; }
 QPushButton#CmpMsgDanger:pressed { background: #9E3535; }
+
+/* v1.60.0 "Uploaded to" asset ticks (drag dialog / Uploaded 1/2 chip) */
+QCheckBox#MarkUpAsset {
+    background: #F4FBE6; border: 1px solid #CDE99A; border-radius: 12px; padding: 0 14px;
+    font-size: 13px; font-weight: 600; color: #171717; spacing: 12px;
+}
+QCheckBox#MarkUpAsset:!checked { background: #F7F6F1; border: 1px solid #E6E5DE; }
+QCheckBox#MarkUpAsset::indicator { width: 20px; height: 20px; border-radius: 5px; border: 2px solid #171717; background: #FFFFFF; }
+QCheckBox#MarkUpAsset::indicator:checked { background: #D4F94E; border: 2px solid #171717; }
+QLabel#MarkUpHint { font-size: 11px; color: #77776F; }
