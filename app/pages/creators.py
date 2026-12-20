@@ -92,6 +92,8 @@ class CreatorsPage(QWidget):
     # (creator handle, platform label, video URLs, resolution '' = setting, force = download again) -> Video Manager
     downloadUrlsRequested = Signal(str, str, list, str, bool)
     markUploadedRequested = Signal(str)        # v1.58.0 video key dragged out of the creator page -> Uploaded
+    # v1.59.2 (handle, platform label, url, on): mark Uploaded WITHOUT a download (main window -> Video Manager)
+    markOnlyRequested = Signal(str, str, str, bool)
 
     @staticmethod
     def ask_mark_uploaded(parent, file_name="", thumb=None, caption_copied=False):
@@ -365,6 +367,7 @@ class CreatorsPage(QWidget):
         self.profile_browser.marks.changed.connect(self.refresh_new_videos_card)   # v1.55.0 NEW videos found
         self.profile_browser.marks.downloadRequested.connect(self.download_from_page)
         self.profile_browser.marks.fileDragged.connect(self.file_dragged_from_page)          # v1.58.0
+        self.profile_browser.marks.markOnlyRequested.connect(self.mark_only_from_page)        # v1.59.2
         self._downloading_new: set[str] = set()
         self.center_stack.addWidget(self.profile_browser)
         self._browser_state: CreatorsViewState | None = None
@@ -651,6 +654,18 @@ class CreatorsPage(QWidget):
         platform = self.marks_target(creator)[2]
         self.downloadUrlsRequested.emit(creator.username, PLATFORM_LABELS.get(platform, platform.title()), [url],
                                         resolution or "", bool(again))
+        return True
+
+    def mark_only_from_page(self, url: str, key: str, on: bool) -> bool:
+        """v1.59.2 (owner): "Mark uploaded" on a video CMP has not downloaded (uploaded before CMP) - or its undo."""
+        creator = self._creator(self.profile_browser.username) if self.profile_browser.username else None
+        if creator is None or not url:
+            return False
+        platform = self.marks_target(creator)[2]
+        self.markOnlyRequested.emit(creator.username, PLATFORM_LABELS.get(platform, platform.title()), url, bool(on))
+        self.profile_browser.marks.invalidate_library()
+        self.profile_browser.marks.note("Marked Uploaded" if on else "Uploaded mark removed")
+        self.refresh_details()
         return True
 
     def file_dragged_from_page(self, key: str, accepted: bool) -> bool:

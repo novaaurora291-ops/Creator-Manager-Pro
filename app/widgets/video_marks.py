@@ -97,6 +97,10 @@ class VideoMarksController(QObject):
     downloadRequested = Signal(str, str, bool)
     # v1.57.0 a downloaded video's file was dragged out of the page: (video key, drop accepted)
     fileDragged = Signal(str, bool)
+    # v1.59.2 (video URL, key, on): mark Uploaded WITHOUT a download from the hover / opened-video control (on=False:
+    # undo); captionReady (key, caption) comes back from the caption worker thread
+    markOnlyRequested = Signal(str, str, bool)
+    captionReady = Signal(str, str)
 
     def __init__(self, panel):
         super().__init__(panel)
@@ -125,6 +129,8 @@ class VideoMarksController(QObject):
         self._drag_busy = False
         self.dragging = False
         self.last_drag: dict = {}            # v1.59.1 the video of the last drag (for the Mark as Uploaded dialog)
+        self._caption_jobs: set[str] = set()  # v1.59.2 keys whose caption is being made in the background
+        self.captionReady.connect(self._caption_done)
         self._grip: DragGrip | None = None
 
     # ----- session
@@ -214,6 +220,8 @@ class VideoMarksController(QObject):
             if added:
                 self.new_keys.update(added)
                 self.changed.emit()
+        for action in data.get("actions", []):
+            self.handle_action(action["key"], action["act"])
         for request in data.get("requests", []):
             url = self.urls.get(request["key"])
             if not url:
@@ -325,6 +333,61 @@ class VideoMarksController(QObject):
         entry = self.library().get(key) or {}
         path = str(entry.get("path") or "")
         return path, file_problem(path, bool(entry.get("downloaded")))
+
+    # ------------------------------------------------------------------ v1.59.2 mark-only / copy caption
+    def handle_action(self, key: str, act: str) -> None:
+        url = self.urls.get(key, "")
+        if act in ("up", "unup"):
+            if url:
+                self.sent.pop(key, None)
+                self.markOnlyRequested.emit(url, key, act == "up")
+            return
+        if act == "cap":
+            self.copy_caption(key)
+
+    def copy_caption(self, key: str) -> str:
+        """Copy the video's caption: the saved one (downloaded / made before) at once, else the caption pipeline runs
+        on the platform's caption in the background (no download) and copies when ready. -> the text copied now."""
+        entry = self.library().get(key) or {}
+        text = str(entry.get("caption") or "").strip()
+        if not text and entry.get("path"):
+            text = self.drag_caption(key, str(entry.get("path")))
+        url = self.urls.get(key, "")
+        if not text and url:
+            from app.services import online_caption
+
+            text = online_caption.cached(url)
+            if not text:
+                if key in self._caption_jobs:
+                    return ""
+                self._caption_jobs.add(key)
+                self.note("Making caption\u2026")
+                import threading
+
+                def work(k=key, u=url):
+                    try:
+                        made, _source = online_caption.caption_for_url(u)
+                    except Exception:  # noqa: BLE001
+                        made = ""
+                    self.captionReady.emit(k, made)
+
+                threading.Thread(target=work, name="cmp-caption", daemon=True).start()
+                return ""
+        self._copy(text)
+        return text
+
+    def _caption_done(self, key: str, text: str) -> None:
+        self._caption_jobs.discard(key)
+        self._copy(text)
+
+    def _copy(self, text: str) -> None:
+        if text:
+            from PySide6.QtGui import QGuiApplication
+
+            QGuiApplication.clipboard().setText(text)
+            self.note("Caption copied")
+        else:
+            self.note("No caption found for this video")
 
     def note(self, text: str) -> None:
         try:

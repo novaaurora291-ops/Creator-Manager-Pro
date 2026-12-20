@@ -628,3 +628,8 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
 - `app/widgets/download_ui.py` `start_file_drag`: files only (no text/plain), drag kept in `_LIVE_DRAGS` 60 s.
 - `VideoMarksController.drag_caption(key, path)` + clipboard copy in `start_drag`; `last_drag` for the dialog.
 - `app/app_identity.py`: `set_windows_app_id()`, `app_icon()`, `icon_pixmap(size)`; main.py calls both first.
+
+## Message boxes + mark-only (v1.59.2)
+- `app/widgets/cmp_message.py`: `CmpMessageDialog`, `install()` / `uninstall()` (patches QMessageBox statics).
+- `VideosPage.mark_uploaded_online`, `CreatorsPage.mark_only_from_page`, `VideoMarksController.handle_action /
+  copy_caption`, `app/services/online_caption.py`, `downloader.fetch_original_caption`.

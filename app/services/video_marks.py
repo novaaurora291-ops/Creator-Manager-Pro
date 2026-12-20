@@ -210,12 +210,27 @@ def parse_collect(result) -> dict:
             try:
                 data = json.loads(data)
             except ValueError:
-                return {"href": "", "links": [], "fresh": False, "requests": []}
+                return {"href": "", "links": [], "fresh": False, "requests": [], "actions": []}
     if not isinstance(data, dict):
-        return {"href": "", "links": [], "fresh": False, "requests": []}
+        return {"href": "", "links": [], "fresh": False, "requests": [], "actions": []}
     links = [str(link) for link in data.get("links") or [] if isinstance(link, str)]
     return {"href": str(data.get("href") or ""), "links": links[:MAX_LINKS_PER_POLL], "fresh": bool(data.get("fresh")),
-            "requests": download_requests(data.get("requests"))}
+            "requests": download_requests(data.get("requests")), "actions": action_requests(data.get("requests"))}
+
+
+ACTIONS = ("up", "unup", "cap")
+
+
+def action_requests(items) -> list[dict]:
+    """v1.59.2 overlay clicks that are not downloads -> ``[{"key", "act"}]``: ``up`` mark Uploaded without a download,
+    ``unup`` undo that, ``cap`` copy the pipeline caption."""
+    result = []
+    for item in items or []:
+        if isinstance(item, dict) and str(item.get("act") or "") in ACTIONS:
+            key = str(item.get("k") or "")
+            if key and ":" in key:
+                result.append({"key": key, "act": str(item["act"])})
+    return result
 
 
 def download_requests(items) -> list[dict]:
@@ -223,7 +238,7 @@ def download_requests(items) -> list[dict]:
     an unknown quality falls back to "" = the Settings > Download resolution)."""
     result = []
     for item in items or []:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or item.get("act"):
             continue
         key = str(item.get("k") or "")
         if not key or ":" not in key:
@@ -350,6 +365,8 @@ MARKS_JS = r"""
     done: [22, '2.6', 'm6.5 12.5 3.8 3.8L17.5 8.8'],
     dl: [17, '2.5', 'M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14'],
     dls: [14, '2.5', 'M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14'],
+    upl: [14, '2.5', 'M12 19V7', 'm7 11 5-5 5 5', 'M5 4h14'],
+    cap: [15, '2.2', 'M9 4h9a2 2 0 0 1 2 2v11', 'M6 8h9a2 2 0 0 1 2 2v9a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z'],
     move: [15, '2.4', 'M12 3v18', 'm9 6 3-3 3 3', 'm9 18 3 3 3-3', 'M3 12h18', 'm6 9-3 3 3 3', 'm18 9 3 3-3 3']
   };
   const QLABEL = { best: 'Best', '1080': '1080p', '720': '720p' };
@@ -418,6 +435,12 @@ MARKS_JS = r"""
   .cmp-mk button{cursor:pointer;pointer-events:auto}
   .cmp-dlbtn{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;background:#D7FF59;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.6)}
   .cmp-dlbtn:hover{background:#C9F348;transform:scale(1.06)}
+  .cmp-upbtn{position:absolute;right:8px;top:48px;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;background:#fff;color:#171717;border:1px solid rgba(23,23,23,.12);font:700 12px/28px "Segoe UI",system-ui,sans-serif;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+  .cmp-upbtn:hover{background:#F4F3EE}
+  .cmp-upbtn.on{background:#E6EEFF;color:#2850C8;border-color:#AABEF5}
+  .cmp-capbtn{position:absolute;right:8px;top:84px;width:30px;height:30px;border-radius:50%;background:#fff;align-items:center;justify-content:center;border:1px solid rgba(23,23,23,.12);box-shadow:0 3px 10px rgba(0,0,0,.25)}
+  .cmp-capbtn:hover{background:#F4F3EE}
+  .cmp-undo{display:inline-flex;align-items:center;height:28px;padding:0 11px;border-radius:999px;background:#fff;color:#171717;border:1px solid rgba(23,23,23,.12);font:700 12px/28px "Segoe UI",system-ui,sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.25)}
   .cmp-again{position:absolute;left:8px;right:8px;bottom:8px;flex-direction:column;align-items:center;gap:7px;pointer-events:none}
   .cmp-q{align-self:flex-end;display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:7px;background:rgba(17,17,17,.78);color:#fff;font:600 12px/24px "Segoe UI",system-ui,sans-serif;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
   .cmp-again-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:999px;background:#D7FF59;color:#171717;font:700 13px/32px "Segoe UI",system-ui,sans-serif;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.25)}
@@ -432,6 +455,7 @@ MARKS_JS = r"""
   :where(#cmp-open button){all:unset;box-sizing:border-box}
   #cmp-open button{cursor:pointer;pointer-events:auto}
   #cmp-open .cmp-dlbtn{position:static;display:flex}
+  #cmp-open .cmp-upbtn,#cmp-open .cmp-capbtn{position:static;display:inline-flex}
   #cmp-open .cmp-q,#cmp-open .cmp-again-btn{display:inline-flex}
   #cmp-open .cmp-q{border:1px solid rgba(255,255,255,.6);box-shadow:0 2px 8px rgba(0,0,0,.3)}
   .cmp-grip{position:absolute;right:8px;bottom:8px;width:30px;height:30px;border-radius:50%;background:#D7FF59;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.6)}
@@ -594,6 +618,24 @@ MARKS_JS = r"""
     M.menu = '';
     M.schedule();
   };
+  // v1.59.2 mark Uploaded without a download / undo it / copy the pipeline caption (handled by CMP)
+  const act = (k, a) => {
+    M.requests.push({ k: k, act: a });
+    M.menu = '';
+    M.schedule();
+  };
+  const upButton = (k, status, cls) => {
+    const on = status === 'up';
+    const b = tap(node('button', cls + ' cmp-upbtn' + (on ? ' on' : ''), svg('upl', on ? '#2850C8' : '#171717'),
+      on ? 'Uploaded' : 'Mark uploaded'), () => act(k, on ? 'unup' : 'up'));
+    b.title = on ? 'Marked uploaded without a download \u00b7 click to undo' : 'Already uploaded? Mark it Uploaded (no download)';
+    return b;
+  };
+  const capButton = (k, cls) => {
+    const b = tap(node('button', cls + ' cmp-capbtn', svg('cap', '#171717')), () => act(k, 'cap'));
+    b.title = 'Copy caption (made by your caption pipeline)';
+    return b;
+  };
   const build = (el, k, mark) => {
     const status = mark.s, date = mark.d;
     while (el.firstChild) { el.removeChild(el.firstChild); }
@@ -637,6 +679,8 @@ MARKS_JS = r"""
       const button = tap(node('button', 'cmp-hov cmp-dlbtn', svg('dl', '#171717')), () => request(k, M.res, false));
       button.title = 'Download with CMP';
       el.appendChild(button);
+      el.appendChild(upButton(k, status, 'cmp-hov'));
+      el.appendChild(capButton(k, 'cmp-hov'));
     }
   };
   const hit = () => {
@@ -703,6 +747,8 @@ MARKS_JS = r"""
     }
     const button = tap(node('button', 'cmp-dlbtn', svg('dl', '#171717')), () => request(k, M.res, false));
     button.title = 'Download this video with CMP';
+    row.appendChild(capButton(k, ''));
+    row.appendChild(upButton(k, mark.s, ''));
     row.appendChild(button);
     box.appendChild(row);
   };

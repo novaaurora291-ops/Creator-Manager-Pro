@@ -416,3 +416,38 @@ def download_video(url: str, out_dir: str, progress=None, cancel: threading.Even
         progress(100)
     keep = {key: info.get(key) for key in ("id", "title", "description", "uploader", "duration", "webpage_url")}
     return DownloadResult(True, path, str(info.get("id") or ""), str(info.get("title") or ""), caption, "", keep)
+
+
+def fetch_original_caption(url: str, ydl_class=None, cookies=None) -> tuple[str, str]:
+    """v1.59.2 the platform's own caption of one video WITHOUT downloading it -> ``(caption, title)``; ("", "") on
+    any error. Same options / cookies / Facebook public fallback as ``download_video``. Never raises."""
+    from app.services.captions import original_caption
+
+    url = (url or "").strip()
+    if not url.lower().startswith(("http://", "https://")) or video_media.is_demo_url(url):
+        return "", ""
+    platform = video_media.platform_for_url(url)
+    try:
+        if ydl_class is None:
+            from app.services import ytdlp_exe
+
+            ydl_class = ytdlp_exe.youtube_dl_class()
+        import tempfile
+
+        opts = build_ydl_opts(platform, tempfile.gettempdir(), None, _QuietLogger(), resolution="best")
+        opts.update({"skip_download": True, "socket_timeout": 20, "retries": 2, "extractor_retries": 2})
+        opts.pop("postprocessors", None)
+        jar = video_media.platform_cookies(platform) if cookies is None else cookies
+        with ydl_class(opts) as ydl:
+            for cookie in jar:
+                ydl.cookiejar.set_cookie(cookie)
+            info = ydl.extract_info(url, download=False) or {}
+        if info.get("entries"):
+            entries = [entry for entry in info["entries"] if isinstance(entry, dict)]
+            info = entries[0] if entries else {}
+    except Exception:  # noqa: BLE001
+        info = {}
+    caption = original_caption(info, platform)
+    if not caption and platform == "facebook":
+        caption = public_facebook_caption(url)
+    return caption, str(info.get("title") or "")

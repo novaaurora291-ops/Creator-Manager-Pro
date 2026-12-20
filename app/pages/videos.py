@@ -2198,6 +2198,50 @@ class VideosPage(QWidget):
             ids = matches()
         return self.mark_uploaded_many(ids, move_now=False) if ids else []
 
+    MARK_ONLY_NOTE = "Marked uploaded without a download (creator page)"
+
+    def mark_uploaded_online(self, url: str, handle: str, platform: str, on: bool = True) -> str | None:
+        """v1.59.2 (owner): a video uploaded before CMP (downloaded with Clipro) is marked Uploaded from the creator
+        page WITHOUT a download. ``on`` False = undo. The library row keeps its download status (a later Download
+        still works); a row created only for this mark is removed again by the undo. -> "" or the asset name
+        ("Unassigned") on success, None when nothing changed / the asset chooser was cancelled."""
+        from app.services.video_marks import link_key
+        from app.storage.library_store import VideoRecord
+
+        key = link_key(url)
+        if not key:
+            return None
+        store = library_store()
+        try:
+            records = [record for record in store.list_videos() if record.url and link_key(record.url) == key]
+        except Exception:  # noqa: BLE001
+            return None
+        stamp = datetime.now().isoformat(timespec="seconds")
+        if on:
+            asset = resolve_asset(handle, self.choose_asset)
+            if asset is None:
+                return None
+            if records:
+                for record in records:
+                    store.update_video(record.id, upload_status="Uploaded", uploaded_at=stamp,
+                                       asset_name=record.asset_name or asset)
+            else:
+                store.add_video(VideoRecord(creator_username=handle, platform=platform, url=url, title="",
+                                            upload_status="Uploaded", download_status="Pending", created_at=stamp,
+                                            uploaded_at=stamp, asset_name=asset, notes=self.MARK_ONLY_NOTE))
+            result = asset or "Unassigned"
+        else:
+            if not records:
+                return None
+            for record in records:
+                if record.notes == self.MARK_ONLY_NOTE and not record.is_downloaded and not record.local_path:
+                    store.delete_video(record.id)
+                else:
+                    store.update_video(record.id, upload_status="Pending", uploaded_at="")
+            result = "removed"
+        self.reload_saved_videos()
+        return result
+
     def mark_uploaded(self, identifier: int) -> None:
         self.mark_uploaded_many([identifier])
 

@@ -5,6 +5,13 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.59.2] - 2026-12-21 - CMP popups, mark Uploaded without download, copy caption
+### Changed
+- Every message box (delete, warning, info, ~50) is a CMP-styled card; "Choose asset folder" too.
+### Added
+- Creator page: "Mark uploaded" on videos CMP has not downloaded (undo by clicking "Uploaded"); Download still works.
+- Creator page: copy-caption button - the caption pipeline runs on the platform caption without a download.
+
 ## [1.59.1] - 2026-12-21 - Drag-out polish, own taskbar icon
 ### Changed
 - "Mark as Uploaded?" after a drag out of the creator page is a CMP-styled dialog (thumbnail, file name, Caption

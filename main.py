@@ -39,6 +39,8 @@ def main() -> int:
     app.setFont(QFont("Segoe UI", 10))
     from app.app_identity import app_icon
     app.setWindowIcon(app_icon())               # v1.59.1 lime crown tile at every taskbar / title size
+    from app.widgets import cmp_message
+    cmp_message.install()                       # v1.59.2 every QMessageBox helper shows the CMP-styled dialog
     # v1.43.0: splash first (before the heavy page imports and MainWindow construction); skipped by CMP_NO_SPLASH=1,
     # offscreen and tests. Progress follows the real startup stages below.
     splash = start_splash()

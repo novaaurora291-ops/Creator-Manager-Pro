@@ -7,10 +7,32 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.59.1
+**Version:** 1.59.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.59.1 Drag-out polish + CMP taskbar icon (2026-12-21 PKT)
+## LAST CHANGE - v1.59.2 CMP popups everywhere, mark Uploaded without a download, copy caption (2026-12-21 PKT)
+Owner voice notes 2026-12-21 (liked the v1.59.1 dialog; approved mockup mock_g1):
+- Every `QMessageBox.question / information / warning / critical` in CMP (~50 calls) now shows
+  `app/widgets/cmp_message.py` `CmpMessageDialog` (same card as MarkUploadedDialog; badge per kind, confirm button
+  named from the title - "Delete" / "Reset" / "Download" -, destructive = red, Enter = default (No for deletes),
+  Esc = No/Cancel). `cmp_message.install()` in main.py patches the four statics, so call sites and tests are
+  unchanged. "Choose asset folder" (AssetChooserDialog) restyled the same way. Styles: theme.qss `CmpMsg*`.
+- Creator page: on a video CMP has NOT downloaded, hover (and the opened-video control) shows "Mark uploaded"
+  (white pill; blue "Uploaded" = click to undo) and a copy-caption button. Overlay sends `{k, act}` requests
+  (`video_marks.action_requests`: up / unup / cap) -> `VideoMarksController.handle_action` ->
+  `markOnlyRequested(url, key, on)` -> `CreatorsPage.mark_only_from_page` -> main window ->
+  `VideosPage.mark_uploaded_online(url, handle, platform, on)`: existing row = upload_status Uploaded (download
+  untouched), else a new row (download Pending, notes MARK_ONLY_NOTE); undo deletes a mark-only row or clears the
+  upload. Asset = `resolve_asset` (one link / remembered / chooser once). Download later still works (same row).
+- Copy caption: saved caption (or the file's .txt) at once, else `app/services/online_caption.py`
+  `caption_for_url` = `downloader.fetch_original_caption` (yt-dlp metadata, no download) -> `captions.make_caption`
+  (Original rules -> DeepSeek -> External; video steps skipped), session cache, background thread; page notes
+  "Making caption..." / "Caption copied".
+- File drags: path normalised (Clipro `build_mime`); files only since v1.59.1.
+- Tests: tests/test_v175_cmp_message.py, tests/test_v176_mark_only.py, test_v167 (parse_collect has "actions").
+- NOT verified on the real screen: overlay button placement; Facebook drop (owner to test).
+
+## PREVIOUS CHANGE - v1.59.1 Drag-out polish + CMP taskbar icon (2026-12-21 PKT)
 Owner voice notes + screenshots (2026-12-21):
 - "Mark as Uploaded?" after a drag out of the creator page was a plain Windows message box. Now
   `app/widgets/drag_confirm.py` `MarkUploadedDialog` (frameless rounded card, shadow, lime upload badge, the video's

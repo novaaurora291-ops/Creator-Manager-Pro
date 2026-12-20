@@ -5,6 +5,8 @@ All styling lives in ``app/styles/theme.qss`` (block "Downloads, captions, drag-
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QMimeData, QPoint, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDrag, QPixmap
 from PySide6.QtWidgets import (
@@ -23,47 +25,100 @@ TOAST_ACTION_MS = 7000
 
 
 class AssetChooserDialog(QDialog):
-    """"Which asset?" for a creator linked to several assets. The choice is remembered per creator."""
+    """"Which asset?" for a creator linked to several assets. The choice is remembered per creator.
+    v1.59.2 (owner: no basic popups): the CMP card style of ``cmp_message`` - frameless rounded card, lime folder
+    badge, each asset a selectable tile, Cancel / Save here."""
 
     def __init__(self, handle: str, names: list[str], parent: QWidget | None = None):
+        from PySide6.QtGui import QColor, QCursor
+        from PySide6.QtWidgets import QGraphicsDropShadowEffect, QToolButton
+
+        from app.resources.icons import icon, pixmap
+
         super().__init__(parent)
         self.setObjectName("AssetChooserDialog")
-        self.setWindowTitle("Choose asset folder")
+        self.setWindowTitle("Choose asset folder - Creator Manager Pro")
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setModal(True)
         self.names = list(names)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 20, 22, 18)
-        layout.setSpacing(10)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(26, 22, 26, 30)
+        card = QFrame()
+        card.setObjectName("CmpMsgCard")
+        card.setFixedWidth(440)
+        shadow = QGraphicsDropShadowEffect(card)
+        shadow.setBlurRadius(42)
+        shadow.setOffset(0, 10)
+        shadow.setColor(QColor(0, 0, 0, 60))
+        card.setGraphicsEffect(shadow)
+        outer.addWidget(card)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(14)
+        head = QHBoxLayout()
+        head.setSpacing(14)
+        badge = QLabel()
+        badge.setObjectName("CmpMsgBadge")
+        badge.setProperty("tone", "lime")
+        badge.setFixedSize(46, 46)
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge.setPixmap(pixmap("folder", "#171717", 22))
+        head.addWidget(badge, alignment=Qt.AlignmentFlag.AlignTop)
+        texts = QVBoxLayout()
+        texts.setSpacing(5)
         title = QLabel("Save downloads under which asset?")
         title.setObjectName("AssetChooserTitle")
-        layout.addWidget(title)
+        title.setWordWrap(True)
+        texts.addWidget(title)
         hint = QLabel(f"{handle} is linked to {len(names)} assets. CMP remembers your choice for this creator.")
         hint.setObjectName("AssetChooserHint")
         hint.setWordWrap(True)
-        layout.addWidget(hint)
+        texts.addWidget(hint)
+        head.addLayout(texts, stretch=1)
+        close = QToolButton()
+        close.setObjectName("CmpMsgClose")
+        close.setIcon(icon("close", "#6B6B63", 16))
+        close.setFixedSize(30, 30)
+        close.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        close.clicked.connect(self.reject)
+        head.addWidget(close, alignment=Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(head)
         self.group = QButtonGroup(self)
         self.options: list[QRadioButton] = []
         for index, name in enumerate(self.names):
             option = QRadioButton(name)
             option.setObjectName("AssetChooserOption")
+            option.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             option.setChecked(index == 0)
             self.group.addButton(option, index)
             self.options.append(option)
             layout.addWidget(option)
         buttons = QHBoxLayout()
+        buttons.setSpacing(10)
         buttons.addStretch(1)
         cancel = QPushButton("Cancel")
-        cancel.setObjectName("SecondaryButton")
+        cancel.setObjectName("CmpMsgSecondary")
         cancel.clicked.connect(self.reject)
         self.ok_button = QPushButton("Save here")
-        self.ok_button.setObjectName("PrimaryButton")
+        self.ok_button.setObjectName("CmpMsgPrimary")
         self.ok_button.setDefault(True)
         self.ok_button.clicked.connect(self.accept)
-        buttons.addWidget(cancel)
-        buttons.addWidget(self.ok_button)
-        layout.addSpacing(4)
+        for button in (cancel, self.ok_button):
+            button.setFixedHeight(40)
+            button.setMinimumWidth(96)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            buttons.addWidget(button)
+        layout.addSpacing(2)
         layout.addLayout(buttons)
-        self.setMinimumWidth(380)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt name
+        super().showEvent(event)
+        self.adjustSize()
+        host = self.parentWidget().window() if self.parentWidget() is not None else None
+        if host is not None and host.isVisible():
+            area = host.frameGeometry()
+            self.move(area.center().x() - self.width() // 2, area.center().y() - self.height() // 2)
 
     def choice(self) -> str:
         index = self.group.checkedId()
@@ -135,7 +190,7 @@ def start_file_drag(source: QWidget, paths: list[str], pixmap: QPixmap | None = 
     drag data stays alive for a minute after the drop - a browser may read the dropped data after the drop call
     returned."""
     mime = QMimeData()
-    mime.setUrls([QUrl.fromLocalFile(path) for path in paths])
+    mime.setUrls([QUrl.fromLocalFile(os.path.normpath(path)) for path in paths])   # Clipro build_mime
     drag = QDrag(source)
     drag.setMimeData(mime)
     if pixmap is not None and not pixmap.isNull():

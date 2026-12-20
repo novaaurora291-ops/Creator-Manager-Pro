@@ -1875,11 +1875,19 @@ QPushButton#ActionToastButton {
     font-weight: 700;
 }
 QPushButton#ActionToastButton:hover { background: #C7F23F; }
-QDialog#AssetChooserDialog { background: #FFFFFF; }
-QLabel#AssetChooserTitle { font-size: 16px; font-weight: 700; color: #171717; }
-QLabel#AssetChooserHint { font-size: 12px; color: #66665E; }
-QRadioButton#AssetChooserOption { font-size: 13px; spacing: 8px; padding: 4px 2px; }
-QRadioButton#AssetChooserOption::indicator { width: 16px; height: 16px; }
+QDialog#AssetChooserDialog { background: transparent; }
+QLabel#AssetChooserTitle { background: transparent; font-size: 18px; font-weight: 700; color: #111111; }
+QLabel#AssetChooserHint { background: transparent; font-size: 13px; color: #55554F; }
+QRadioButton#AssetChooserOption {
+    background: #F7F6F1; border: 1px solid #EDECE5; border-radius: 12px; padding: 11px 14px;
+    font-size: 14px; font-weight: 600; color: #171717; spacing: 12px;
+}
+QRadioButton#AssetChooserOption:hover { background: #F1F0E9; }
+QRadioButton#AssetChooserOption:checked { background: #F6FDDD; border: 1px solid #C2E83C; }
+QRadioButton#AssetChooserOption::indicator {
+    width: 14px; height: 14px; border-radius: 9px; border: 2px solid #C9C8C0; background: #FFFFFF;
+}
+QRadioButton#AssetChooserOption::indicator:checked { border: 5px solid #171717; background: #D4F94E; width: 8px; height: 8px; }
 QLabel#DownloadSettingsLabel { font-size: 12px; font-weight: 600; color: #3A3A35; }
 QLabel#DownloadSettingsHint { font-size: 11px; color: #66665E; }
 QLineEdit#SettingsField, QPlainTextEdit#SettingsPrompt {
@@ -2376,3 +2384,33 @@ QPushButton#MarkUpYes {
 }
 QPushButton#MarkUpYes:hover { background: #C9F03A; }
 QPushButton#MarkUpYes:pressed { background: #B9DE2E; }
+
+/* v1.59.2 CMP message boxes (every QMessageBox.question / information / warning / critical) */
+QDialog#CmpMsgDialog { background: transparent; }
+QFrame#CmpMsgCard { background: #FFFFFF; border: 1px solid #E8E7E0; border-radius: 20px; }
+QLabel#CmpMsgBadge { background: #D4F94E; border-radius: 23px; }
+QLabel#CmpMsgBadge[tone="warn"] { background: #FFF1CC; }
+QLabel#CmpMsgBadge[tone="danger"] { background: #FDECEA; }
+QLabel#CmpMsgTitle { background: transparent; font-size: 18px; font-weight: 700; color: #111111; }
+QLabel#CmpMsgText { background: transparent; font-size: 13px; color: #55554F; }
+QScrollArea#CmpMsgScroll { background: transparent; border: none; }
+QScrollArea#CmpMsgScroll > QWidget > QWidget { background: transparent; }
+QToolButton#CmpMsgClose { background: transparent; border: none; border-radius: 15px; }
+QToolButton#CmpMsgClose:hover { background: #F2F1EB; }
+QPushButton#CmpMsgSecondary {
+    background: #FFFFFF; border: 1px solid #DDDCD4; border-radius: 12px; padding: 0 16px;
+    font-size: 13px; font-weight: 600; color: #171717;
+}
+QPushButton#CmpMsgSecondary:hover { background: #F4F3EE; }
+QPushButton#CmpMsgPrimary {
+    background: #D4F94E; border: 1px solid #C2E83C; border-radius: 12px; padding: 0 18px;
+    font-size: 13px; font-weight: 700; color: #171717;
+}
+QPushButton#CmpMsgPrimary:hover { background: #C9F03A; }
+QPushButton#CmpMsgPrimary:pressed { background: #B9DE2E; }
+QPushButton#CmpMsgDanger {
+    background: #C64D4D; border: 1px solid #C64D4D; border-radius: 12px; padding: 0 18px;
+    font-size: 13px; font-weight: 700; color: #FFFFFF;
+}
+QPushButton#CmpMsgDanger:hover { background: #B23F3F; border-color: #B23F3F; }
+QPushButton#CmpMsgDanger:pressed { background: #9E3535; }

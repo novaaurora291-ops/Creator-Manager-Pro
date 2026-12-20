@@ -177,7 +177,7 @@ class StatusTests(unittest.TestCase):
         self.assertTrue(data["fresh"])
         self.assertEqual(data["requests"], [{"key": "youtube:aaaaaaaaaaa", "resolution": "720", "again": True},
                                             {"key": "youtube:bbbbbbbbbbb", "resolution": "", "again": False}])
-        self.assertEqual(vm.parse_collect("not json"), {"href": "", "links": [], "fresh": False, "requests": []})
+        self.assertEqual(vm.parse_collect("not json"), {"href": "", "links": [], "fresh": False, "requests": [], "actions": []})
         script = vm.apply_js({"h": "youtube:x"}, {"youtube:x": {"s": "new", "d": "", "b": 0}}, "1080")
         payload = json.loads(script[script.index("apply(") + 6: script.rindex(")")])
         self.assertEqual(payload["res"], "1080")
