@@ -5,9 +5,25 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.59.2 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.59.3 · **Branch:** `main`
 
-## LAST CHANGE - v1.59.2 CMP popups everywhere, mark Uploaded without a download, copy caption (2026-12-21 PKT)
+## LAST CHANGE - v1.59.3 File & caption (Clipro General Download Settings) + asset chooser path (2026-12-21 PKT)
+Owner voice notes + Clipro screenshots 2026-12-21 (plan approved "hn"):
+- Settings > Download: new card "File & caption" (`download_settings_ui.FileCaptionCard`, left column under Quality):
+  File format (Video ID + .txt [default, old behaviour] / Only Title + Hashtags (rename video, no .txt) / Video ID
+  Only (no caption, pipeline skipped)), Caption length (60/80/100/120/150 = `captions/limit`, shared with the AI
+  caption limit), Limit hashtags (0 = all; AI captions use 1-3, else 3 -> `caption_rules.N_TAGS`), Remove @mention.
+- Logic copied from Clipro core/config.py into `app/services/caption_format.py` (fit_caption_length,
+  process_caption_text, build_caption_title, caption_filename_stem, rename_to_caption_title + helpers). Keys:
+  captions/file_format, captions/limit_hashtags, captions/remove_mention.
+- `download_queue.run_job`: mode 2 returns before the pipeline; otherwise `finish_caption` (original caption ->
+  build_caption_title, then process_caption_text) -> .txt (mode 0) or rename (mode 1, "2.<name>" on duplicates).
+  Note: a renamed file is not found by skip-existing (same as Clipro).
+- Asset chooser ("Save downloads under which asset?") shows "Saves to: <Master>\<Asset>\<@creator>\" for the
+  picked asset (owner asked where the download goes).
+- Tests: tests/test_v177_file_caption.py; test_v160 (captions card one-column row 4).
+
+## PREVIOUS CHANGE - v1.59.2 CMP popups everywhere, mark Uploaded without a download, copy caption (2026-12-21 PKT)
 Owner voice notes 2026-12-21 (liked the v1.59.1 dialog; approved mockup mock_g1):
 - Every `QMessageBox.question / information / warning / critical` in CMP (~50 calls) now shows
   `app/widgets/cmp_message.py` `CmpMessageDialog` (same card as MarkUploadedDialog; badge per kind, confirm button

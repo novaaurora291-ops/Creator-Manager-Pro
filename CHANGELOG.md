@@ -5,6 +5,12 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.59.3] - 2026-12-21 - File & caption settings (Clipro)
+### Added
+- Settings > Download > File & caption: File format (Video ID + .txt / Title + Hashtags rename / Video ID only),
+  Caption length, Limit hashtags, Remove @mention - Clipro's logic.
+- "Save downloads under which asset?" shows the folder the download goes to.
+
 ## [1.59.2] - 2026-12-21 - CMP popups, mark Uploaded without download, copy caption
 ### Changed
 - Every message box (delete, warning, info, ~50) is a CMP-styled card; "Choose asset folder" too.

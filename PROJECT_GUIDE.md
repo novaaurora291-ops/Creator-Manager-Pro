@@ -633,3 +633,7 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
 - `app/widgets/cmp_message.py`: `CmpMessageDialog`, `install()` / `uninstall()` (patches QMessageBox statics).
 - `VideosPage.mark_uploaded_online`, `CreatorsPage.mark_only_from_page`, `VideoMarksController.handle_action /
   copy_caption`, `app/services/online_caption.py`, `downloader.fetch_original_caption`.
+
+## File & caption (v1.59.3)
+- `app/services/caption_format.py` (Clipro caption/file-name rules + settings), `download_queue.finish_caption`,
+  `download_settings_ui.FileCaptionCard`, `AssetChooserDialog.target_folder()`.

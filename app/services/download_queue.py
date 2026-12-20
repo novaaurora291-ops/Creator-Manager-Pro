@@ -83,6 +83,12 @@ def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = No
         if kept:
             return JobResult(True, result.path, kept, "original", "already downloaded", "",
                              str(download_paths.sidecar_path(result.path)), asset=job.asset)
+    from app.services import caption_format
+
+    mode = caption_format.get_caption_mode()          # v1.59.3 Clipro File Format (0 .txt / 1 rename / 2 ID only)
+    if mode == 2:
+        return JobResult(True, result.path, "", "none", "File Format: Video ID Only", result.original_caption, "",
+                         asset=job.asset)
     if settings is None:
         try:
             from app.services.download_settings import caption_settings
@@ -90,6 +96,12 @@ def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = No
             settings = caption_settings()
         except Exception:  # noqa: BLE001
             settings = None
+    try:
+        from app.services import caption_rules
+
+        caption_rules.N_TAGS = caption_format.ai_hashtag_count()     # Clipro: AI hashtags follow Limit Hashtags
+    except Exception:  # noqa: BLE001
+        pass
     try:
         function = caption_fn or captions.make_caption
         if _takes_video(function):     # v1.49.0: Gemini / Local AI watch the downloaded file
@@ -100,13 +112,34 @@ def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = No
     except Exception:  # noqa: BLE001
         caption = captions.CaptionResult(captions.clean_original(result.original_caption), "original",
                                          result.original_caption, "caption pipeline failed")
-    sidecar = ""
-    try:
-        sidecar = download_paths.write_sidecar(result.path, caption.text)
-    except OSError:
-        sidecar = ""
-    return JobResult(True, result.path, caption.text, caption.source, caption.note, result.original_caption, sidecar,
+    text = finish_caption(caption.text, caption.source, result.original_caption)
+    path, sidecar = result.path, ""
+    if mode == 1:                                     # Only Title + Hashtags: the video is renamed, no .txt
+        try:
+            path = caption_format.rename_to_caption_title(result.path, text) or result.path
+        except OSError:
+            path = result.path
+    else:
+        try:
+            sidecar = download_paths.write_sidecar(result.path, text)
+        except OSError:
+            sidecar = ""
+    return JobResult(True, path, text, caption.source, caption.note, result.original_caption, sidecar,
                      asset=job.asset)
+
+
+def finish_caption(text: str, source: str, raw: str) -> str:
+    """v1.59.3 Clipro's last step on every caption: an original (non-AI) caption becomes title + hashtags
+    (``build_caption_title``), then Remove @mention, Limit Hashtags and Caption Length (``process_caption_text``)."""
+    from app.services import caption_format
+
+    text = (text or "").strip()
+    try:
+        if source in ("original", "none") and raw:
+            text = caption_format.build_caption_title(raw) or text
+        return caption_format.process_caption_text(text) if text else text
+    except Exception:  # noqa: BLE001 - a rule bug must not lose the caption
+        return text
 
 
 def _set_aside(job: DownloadJob) -> str:

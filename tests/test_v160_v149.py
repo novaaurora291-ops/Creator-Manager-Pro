@@ -473,7 +473,7 @@ class DownloadTabTests(Fresh):
         panel.resize(800, 1100)                  # v1.58.0: two columns from 860 design px
         _pump()
         self.assertEqual(panel._columns, 1)
-        self.assertEqual(panel.grid.getItemPosition(panel.grid.indexOf(panel.captions_card))[:2], (3, 0))
+        self.assertEqual(panel.grid.getItemPosition(panel.grid.indexOf(panel.captions_card))[:2], (4, 0))   # v1.59.3 File & caption card before it
         labels = [w.text() for w in panel.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QLabel)]
         for gone in ("Max views", "Type", "yt-dlp engine", "Per-asset override"):
             self.assertNotIn(gone, labels)

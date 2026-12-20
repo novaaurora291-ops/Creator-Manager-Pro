@@ -392,6 +392,82 @@ class DownloadsSettingsCard(DlCard):
         self._structure_hint()
 
 
+class FileCaptionCard(DlCard):
+    """v1.59.3 (owner: Clipro's "General Download Settings"): File Format, Caption Length, Limit Hashtags, Remove
+    @mention - ``app.services.caption_format`` (logic copied from Clipro). Saved at once."""
+
+    def __init__(self, parent: QWidget | None = None):
+        from app.services import caption_format as cf
+        from app.widgets.settings_ui import Toggle
+
+        super().__init__("file", "File & caption", "How the video file and its caption are saved", parent)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
+        grid.addWidget(_icon_label("file", "File format"), 0, 0)
+        self.format_combo = QComboBox()
+        self.format_combo.setObjectName("DlCombo")
+        self.format_combo.setFixedHeight(38)
+        for value, text in cf.FILE_FORMATS:
+            self.format_combo.addItem(text, value)
+        self.format_combo.setToolTip("Where the caption goes: a .txt next to the video, the video's file name, or "
+                                     "nowhere (Video ID Only skips the caption pipeline)")
+        self.format_combo.currentIndexChanged.connect(
+            lambda _i: cf.set_caption_mode(int(self.format_combo.currentData())))
+        grid.addWidget(self.format_combo, 0, 1, 1, 3)
+        grid.addWidget(_icon_label("expand", "Caption length"), 1, 0)
+        self.length_combo = QComboBox()
+        self.length_combo.setObjectName("DlCombo")
+        self.length_combo.setFixedHeight(38)
+        self.length_combo.setToolTip("Used by AI captions and the original caption (.txt / file name); a word or "
+                                     "hashtag is never cut in half")
+        self.length_combo.currentIndexChanged.connect(self._save_length)
+        grid.addWidget(self.length_combo, 1, 1)
+        grid.addWidget(_icon_label("hash", "Limit hashtags"), 1, 2)
+        self.hashtag_spin = CountSpinBox(0, cf.MAX_HASHTAGS, 1, 0)
+        self.hashtag_spin.setObjectName("DlSpin")
+        self.hashtag_spin.setFixedHeight(38)
+        self.hashtag_spin.setFixedWidth(96)
+        self.hashtag_spin.setSpecialValueText("All")
+        self.hashtag_spin.setToolTip("0 = keep all hashtags. AI captions use 1-3 (3 when 0 or more than 3)")
+        self.hashtag_spin.valueChanged.connect(lambda value: cf.set_hashtag_limit(int(value)))
+        grid.addWidget(self.hashtag_spin, 1, 3)
+        grid.addWidget(_icon_label("at-sign", "Remove @mention"), 2, 0)
+        self.mention_toggle = Toggle(False)
+        self.mention_toggle.setToolTip("Removes @names from the caption")
+        self.mention_toggle.toggled.connect(cf.set_remove_mention)
+        grid.addWidget(self.mention_toggle, 2, 1, alignment=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        grid.setColumnMinimumWidth(0, 170)
+        grid.setColumnStretch(1, 1)
+        self.body.addLayout(grid)
+        arrows = spin_arrow_style("DlSpin")
+        if arrows:
+            self.setStyleSheet(arrows)
+        self.reload()
+
+    def _save_length(self, _index: int) -> None:
+        value = self.length_combo.currentData()
+        if value:
+            ds.set_caption_value("limit", int(value))
+
+    def reload(self) -> None:
+        from app.services import caption_format as cf
+
+        widgets = (self.format_combo, self.length_combo, self.hashtag_spin, self.mention_toggle)
+        for widget in widgets:
+            widget.blockSignals(True)
+        self.format_combo.setCurrentIndex(max(0, self.format_combo.findData(cf.get_caption_mode())))
+        current = cf.get_caption_length()
+        self.length_combo.clear()
+        for value in sorted(set(cf.LENGTHS) | {current}):
+            self.length_combo.addItem(f"{value} characters", value)
+        self.length_combo.setCurrentIndex(max(0, self.length_combo.findData(current)))
+        self.hashtag_spin.setValue(cf.get_hashtag_limit())
+        self.mention_toggle.setChecked(cf.is_remove_mention_enabled())
+        for widget in widgets:
+            widget.blockSignals(False)
+
+
 class DownloadTabPanel(QWidget):
     """Settings > Download. v1.58.0 redesign: two columns when wide (Video selection + Quality | Downloads + Caption
     pipeline), one column when narrow. The filter is saved by the page's sticky "Save changes" bar (``save()``); the
@@ -408,6 +484,7 @@ class DownloadTabPanel(QWidget):
         self.filter_card = VideoSelectionCard()
         self.quality_card = QualityCard(self.filter_card.resolution_combo)
         self.downloads_card = DownloadsSettingsCard()
+        self.file_card = FileCaptionCard()                # v1.59.3 Clipro File Format / length / hashtags / @
         self.captions_card = CaptionCard()
         self.footer = QWidget()
         footer = QHBoxLayout(self.footer)
@@ -439,13 +516,13 @@ class DownloadTabPanel(QWidget):
         self._place(2)
 
     def cards(self) -> list[QWidget]:
-        return [self.filter_card, self.quality_card, self.downloads_card, self.captions_card]
+        return [self.filter_card, self.quality_card, self.downloads_card, self.file_card, self.captions_card]
 
     def _min(self, widget: QWidget) -> int:
         return max(widget.minimumSizeHint().width(), widget.minimumWidth())
 
     def two_column_minimum(self) -> int:
-        left = max(self._min(self.filter_card), self._min(self.quality_card))
+        left = max(self._min(self.filter_card), self._min(self.quality_card), self._min(self.file_card))
         right = max(self._min(self.downloads_card), self._min(self.captions_card))
         return left + right + self.grid.horizontalSpacing()
 
@@ -463,16 +540,17 @@ class DownloadTabPanel(QWidget):
         self._columns = columns
         for widget in (*self.cards(), self.footer):
             self.grid.removeWidget(widget)
-        for row in range(5):
+        for row in range(7):
             self.grid.setRowStretch(row, 0)
         top = Qt.AlignmentFlag.AlignTop
         if columns == 2:
             self.grid.addWidget(self.filter_card, 0, 0, alignment=top)
             self.grid.addWidget(self.quality_card, 1, 0, alignment=top)
+            self.grid.addWidget(self.file_card, 2, 0, alignment=top)
             self.grid.addWidget(self.downloads_card, 0, 1, alignment=top)
-            self.grid.addWidget(self.captions_card, 1, 1, 2, 1, alignment=top)
-            self.grid.addWidget(self.footer, 3, 1)
-            self.grid.setRowStretch(2, 1)
+            self.grid.addWidget(self.captions_card, 1, 1, 3, 1, alignment=top)
+            self.grid.addWidget(self.footer, 4, 1)
+            self.grid.setRowStretch(3, 1)
             self.grid.setColumnStretch(0, 1)
             self.grid.setColumnStretch(1, 1)
         else:
@@ -506,4 +584,5 @@ class DownloadTabPanel(QWidget):
         self.filter_card.reload()
         self.quality_card.reload()
         self.downloads_card.reload()
+        self.file_card.reload()
         self.captions_card.reload()

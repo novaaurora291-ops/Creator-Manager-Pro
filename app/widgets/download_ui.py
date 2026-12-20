@@ -94,6 +94,15 @@ class AssetChooserDialog(QDialog):
             self.group.addButton(option, index)
             self.options.append(option)
             layout.addWidget(option)
+        # v1.59.3 (owner): show where the download goes - <Master>\<Asset>\<Creator>\ for the picked asset
+        self.handle = handle
+        self.path_label = QLabel("")
+        self.path_label.setObjectName("AssetChooserPath")
+        self.path_label.setWordWrap(True)
+        self.path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self.path_label)
+        self.group.idToggled.connect(lambda _id, on: self._show_path() if on else None)
+        self._show_path()
         buttons = QHBoxLayout()
         buttons.setSpacing(10)
         buttons.addStretch(1)
@@ -119,6 +128,19 @@ class AssetChooserDialog(QDialog):
         if host is not None and host.isVisible():
             area = host.frameGeometry()
             self.move(area.center().x() - self.width() // 2, area.center().y() - self.height() // 2)
+
+    def target_folder(self) -> str:
+        from app.services import download_paths, download_settings
+
+        try:
+            return str(download_paths.creator_folder(download_settings.master_folder(), self.choice(), self.handle,
+                                                     download_settings.folder_structure()))
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _show_path(self) -> None:
+        folder = self.target_folder()
+        self.path_label.setText(f"Saves to:  {folder}\\" if folder else "")
 
     def choice(self) -> str:
         index = self.group.checkedId()

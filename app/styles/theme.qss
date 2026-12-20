@@ -1883,6 +1883,10 @@ QRadioButton#AssetChooserOption {
     font-size: 14px; font-weight: 600; color: #171717; spacing: 12px;
 }
 QRadioButton#AssetChooserOption:hover { background: #F1F0E9; }
+QLabel#AssetChooserPath {
+    background: #F7F6F1; border: 1px dashed #DDDCD4; border-radius: 10px; padding: 8px 12px;
+    font-size: 12px; color: #55554F;
+}
 QRadioButton#AssetChooserOption:checked { background: #F6FDDD; border: 1px solid #C2E83C; }
 QRadioButton#AssetChooserOption::indicator {
     width: 14px; height: 14px; border-radius: 9px; border: 2px solid #C9C8C0; background: #FFFFFF;
