@@ -5,6 +5,12 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.60.0] - 2026-12-21 - One video, several assets
+### Added
+- A creator linked to several assets: one download, hard-linked into every asset's folder (no extra disk space).
+- Mark Uploaded moves a file only when no program is using it (a running browser upload is never broken).
+- Creator Details > Recent Videos shows the real thumbnail with the platform icon.
+
 ## [1.59.3] - 2026-12-21 - File & caption settings (Clipro)
 ### Added
 - Settings > Download > File & caption: File format (Video ID + .txt / Title + Hashtags rename / Video ID only),

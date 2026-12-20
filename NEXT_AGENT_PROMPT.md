@@ -5,9 +5,27 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.59.3 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.60.0 · **Branch:** `main`
 
-## LAST CHANGE - v1.59.3 File & caption (Clipro General Download Settings) + asset chooser path (2026-12-21 PKT)
+## LAST CHANGE - v1.60.0 One video, several assets (hard links) + safe Uploaded move + Recent Videos thumbnails (2026-12-21 PKT)
+Owner voice notes 2026-12-21 (plan approved):
+- A creator linked to 2+ assets is no longer asked "which asset": the video downloads once into the primary asset
+  (remembered choice, else the first linked) and `download_paths.place_link` hard-links it (NTFS, no extra disk;
+  copy fallback) into every other linked asset's `<Master>\<Asset>\<@creator>\`, .txt caption copied.
+  `DownloadJob.link_dirs`, `JobResult.links`, `run_job` wraps `_run_job`. Records: new table `video_asset_files`
+  (video_id, asset_name, path, uploaded_at) - `LibraryStore.asset_files / all_asset_files / set_asset_file`.
+- Mark Uploaded moves every asset's copy into its own Uploaded\ (`VideosPage._move_links`, Undo `_unmove_links`).
+- Safe move (owner: moving a file a browser is still uploading breaks the upload): `download_paths.note_drag`
+  (called by `start_file_drag`), `recently_dragged` (30 min), `is_file_busy` (Windows CreateFileW share 0 ->
+  sharing violation). Mark Uploaded moves at once only when not dragged lately and not busy; otherwise the move
+  waits >= 60 s and needs the file free on 3 checks in a row (timer every 15 s). Leftover moves at start too.
+- Creator Details > Recent Videos: real thumbnails via `reel_thumbnail_provider` + platform badge
+  (`creator_details.recent_thumb`, 44x58 portrait).
+- NOT YET (stage 2, approved mock_h1): per-asset Uploaded UI (Uploaded 1/2 chip + ticks popup in Video Manager,
+  ticks in the drag "Mark as Uploaded?" dialog, creator page chip). Today one mark = all assets.
+- Tests: tests/test_v178_asset_links.py; test_v152 multi-asset test updated (no chooser, links + Uploaded moves).
+
+## PREVIOUS CHANGE - v1.59.3 File & caption (Clipro General Download Settings) + asset chooser path (2026-12-21 PKT)
 Owner voice notes + Clipro screenshots 2026-12-21 (plan approved "hn"):
 - Settings > Download: new card "File & caption" (`download_settings_ui.FileCaptionCard`, left column under Quality):
   File format (Video ID + .txt [default, old behaviour] / Only Title + Hashtags (rename video, no .txt) / Video ID

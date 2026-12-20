@@ -721,6 +721,11 @@ class CreatorsPage(QWidget):
             "status": record.download_status or "Pending",
             "thumbnail": (creator.avatar if creator else 0) + (record.id or 0),
             "thumbnail_path": record.thumbnail_path or "",
+            # v1.60.0 (owner): the real video thumbnail + its platform icon in Creator Details > Recent Videos
+            "url": record.url or "",
+            "local_path": record.local_path or "",
+            "thumbnail_url": record.thumbnail_url or "",
+            "platform": record.platform or "",
         }
 
     def refresh_all(self) -> None:

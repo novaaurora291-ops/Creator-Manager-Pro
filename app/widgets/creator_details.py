@@ -626,6 +626,38 @@ class CreatorDetailsPanel(QFrame):
     def visible_video_rows(self) -> list[QWidget]:
         return [row for row in self.video_row_widgets if not row.isHidden()]
 
+    RECENT_THUMB = (44, 58)      # v1.60.0: portrait like the reels themselves
+
+    def _request_recent_thumb(self, video: dict, label: QLabel) -> None:
+        """v1.60.0 (owner): the real thumbnail (downloaded file frame / platform picture), the same provider the Video
+        Manager cards use; demo rows keep their artwork."""
+        if not video.get("url") and not video.get("local_path"):
+            return
+        try:
+            from app.widgets.reels_grid import reel_thumbnail_provider
+
+            provider = reel_thumbnail_provider()
+            if not getattr(self, "_thumb_hooked", False):
+                provider.ready.connect(self._recent_thumb_ready)
+                self._thumb_hooked = True
+            key = provider.request(video.get("url", ""), video.get("local_path", ""), video.get("thumbnail_url", ""),
+                                   video.get("thumbnail_path", ""))
+        except Exception:  # noqa: BLE001 - a thumbnail must never break the Details panel
+            return
+        if key:
+            label.setProperty("thumbKey", key)
+
+    def _recent_thumb_ready(self, key: str, image) -> None:
+        if not key or image is None or image.isNull():
+            return
+        for row in list(self.video_row_widgets):
+            try:
+                label = row.findChild(QLabel, "CreatorRecentThumb")
+            except RuntimeError:
+                continue
+            if label is not None and label.property("thumbKey") == key:
+                label.setPixmap(recent_thumb(QPixmap.fromImage(image), label.property("platform") or ""))
+
     def _set_recent_videos(self, creator: Creator, videos: list[dict] | None = None) -> None:
         while self.video_rows.count():
             item = self.video_rows.takeAt(0)
@@ -653,15 +685,15 @@ class CreatorDetailsPanel(QFrame):
             layout.setSpacing(9)
             thumbnail = QLabel()
             thumbnail.setObjectName("CreatorRecentThumb")
+            platform = video.get("platform") or getattr(creator, "platform", "") or ""
+            thumbnail.setProperty("platform", platform)
             picture = QPixmap(video.get("thumbnail_path") or "") if video.get("thumbnail_path") else QPixmap()
             if picture.isNull():
-                picture = video_thumbnail(int(video.get("thumbnail", 0) or 0), 62, 40)
-            else:
-                picture = picture.scaled(62, 40, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                         Qt.TransformationMode.SmoothTransformation)
-            thumbnail.setPixmap(picture)
-            thumbnail.setFixedSize(64, 42)
+                picture = video_thumbnail(int(video.get("thumbnail", 0) or 0), *self.RECENT_THUMB)
+            thumbnail.setPixmap(recent_thumb(picture, platform))
+            thumbnail.setFixedSize(*self.RECENT_THUMB)
             layout.addWidget(thumbnail)
+            self._request_recent_thumb(video, thumbnail)
             text = QVBoxLayout()
             text.setSpacing(2)
             caption = ElidedLabel(video.get("caption") or "Untitled video")
@@ -675,6 +707,40 @@ class CreatorDetailsPanel(QFrame):
             layout.addWidget(Pill(status, *colors.get(status, colors["Pending"])), alignment=Qt.AlignmentFlag.AlignVCenter)
             self.video_rows.addWidget(row)
             self.video_row_widgets.append(row)
+
+
+def recent_thumb(picture: QPixmap, platform: str = "", size: tuple[int, int] = (44, 58)) -> QPixmap:
+    """v1.60.0 Recent Videos thumbnail: the picture cropped to a rounded portrait tile, the platform icon at the
+    bottom-right (Instagram / TikTok / YouTube / Facebook badge)."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QPainter, QPainterPath
+
+    from app.resources.artwork import platform_badge
+
+    width, height = size
+    ratio = 2.0
+    out = QPixmap(int(width * ratio), int(height * ratio))
+    out.setDevicePixelRatio(ratio)
+    out.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(out)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    clip = QPainterPath()
+    clip.addRoundedRect(QRectF(0, 0, width, height), 7, 7)
+    painter.setClipPath(clip)
+    if not picture.isNull():
+        scaled = picture.scaled(int(width * ratio), int(height * ratio), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                Qt.TransformationMode.SmoothTransformation)
+        scaled.setDevicePixelRatio(ratio)
+        painter.drawPixmap(int((width - scaled.width() / ratio) / 2), int((height - scaled.height() / ratio) / 2),
+                           scaled)
+    painter.setClipping(False)
+    if platform:
+        badge = platform_badge(platform, 16)
+        if not badge.isNull():
+            painter.drawPixmap(QRectF(width - 18, height - 18, 16, 16), badge, QRectF(badge.rect()))
+    painter.end()
+    return out
 
 
 class _QuickActionsFooter(QWidget):

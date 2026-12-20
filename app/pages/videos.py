@@ -97,7 +97,9 @@ TOAST_MS = 3200
 
 VIDEO_PAGE_SIZES = (25, 50, 100, 200, 500)   # v1.48.1 (owner): up to 500 / page
 VIDEO_DEFAULT_PAGE_SIZE = 100                 # v1.48.1: default 100 for both Grid and List View
-DROP_MOVE_DELAY_S = 600       # v1.44.0: a file dropped into a browser moves to Uploaded\\ after 10 min (upload done)
+DROP_MOVE_DELAY_S = 60        # v1.60.0: a dropped file waits at least 1 min, then moves once it is FREE (see below)
+MOVE_CHECK_S = 15             # v1.60.0: how often a waiting "Uploaded" move checks whether its file is free
+MOVE_FREE_CHECKS = 3          # v1.60.0: free on 3 checks in a row (~30-45 s) = the browser finished reading it
 ONLINE_ID_BASE = 50_000_000   # v1.46.0 Online mix: identifiers of online cards (never clash with demo / saved / imports)
 SKELETON_ID_BASE = -900_000   # v1.46.0: skeleton cards of creators still loading (grid only, not counted)
 MAX_SKELETONS = 3
@@ -187,6 +189,7 @@ class VideosPage(QWidget):
         self.download_queue.jobStatus.connect(self._download_note)       # v1.48.0 retry / offline note
         self.captions: dict[int, str] = {}
         self._pending_moves: dict[int, float] = {}     # identifier -> monotonic time its dropped file may move
+        self._free_checks: dict[int, int] = {}         # v1.60.0 identifier -> checks in a row its files were free
         self._batch = {"ok": 0, "failed": 0}
         self.last_undo = None
         self.choose_asset = lambda handle, names: AssetChooserDialog.ask(self, handle, names)
@@ -196,7 +199,7 @@ class VideosPage(QWidget):
         self._refresh_timer.setInterval(250)
         self._refresh_timer.timeout.connect(self.refresh_all)
         self._move_timer = QTimer(self)
-        self._move_timer.setInterval(60_000)
+        self._move_timer.setInterval(MOVE_CHECK_S * 1000)
         self._move_timer.timeout.connect(self.move_due_uploads)
         self._move_timer.start()
 
@@ -1950,13 +1953,19 @@ class VideosPage(QWidget):
                 asset = asset_for[identifier]   # v1.46.0: picked from the asset's online mix -> that asset's folder
             else:
                 if key not in assets:
-                    assets[key] = resolve_asset(video.username, self.choose_asset)
+                    # v1.60.0 (owner): a creator linked to several assets is no longer asked about - the video goes
+                    # into EVERY linked asset's folder (one download, hard links: no extra disk space)
+                    assets[key] = resolve_asset(video.username, None)
                 asset = assets[key]
-            if asset is None:            # chooser cancelled: leave this creator's videos as they are
+            if asset is None:
                 continue
             folder = download_paths.creator_folder(master, asset, video.username, structure)
+            others = [name for name in linked_asset_names(video.username) if name != asset] if asset else []
+            link_dirs = tuple((name, str(download_paths.creator_folder(master, name, video.username, structure)))
+                              for name in others)
+            link_dirs = tuple(item for item in link_dirs if os.path.normcase(item[1]) != os.path.normcase(str(folder)))
             self.download_queue.enqueue(DownloadJob(identifier, video.url, str(folder), video.username, asset,
-                                                    resolution=resolution, force=force))
+                                                    resolution=resolution, force=force, link_dirs=link_dirs))
             changes[identifier] = replace(video, download_status="Downloading")
             if video.saved_id is not None:
                 saved_ids.append(video.saved_id)
@@ -2083,6 +2092,11 @@ class VideosPage(QWidget):
         if video.saved_id is not None:
             try:
                 library_store().update_video(video.saved_id, **fields)
+                if result.ok and result.links:          # v1.60.0 the same file in every linked asset's folder
+                    store = library_store()
+                    store.set_asset_file(video.saved_id, result.asset or "", path=result.path)
+                    for asset_name, path in result.links:
+                        store.set_asset_file(video.saved_id, asset_name, path=path)
             except Exception:  # noqa: BLE001
                 pass
         card = self.grid.card_for(identifier)
@@ -2269,14 +2283,22 @@ class VideosPage(QWidget):
             assets.append(asset or "Unassigned")
             path, move = video.local_path, None
             if video.local_path and Path(video.local_path).is_file() and self._in_master(video.local_path):
-                if move_now:
+                files = self._upload_files(video)
+                # v1.60.0 (owner: moving a file a browser is still uploading breaks the upload): move at once only
+                # when no file was dragged out lately and none is open in another program; otherwise wait until free
+                safe = move_now and not any(download_paths.recently_dragged(f) or download_paths.is_file_busy(f)
+                                            for f in files)
+                if safe:
                     move = download_paths.move_to_uploaded(video.local_path)
                     if move.ok:
                         path = move.video_path
+                        self._move_links(video)
                     else:
                         errors.append(move.error)
-                elif not download_paths.is_in_uploaded(video.local_path):
-                    self._pending_moves[identifier] = time.monotonic() + DROP_MOVE_DELAY_S
+                elif not download_paths.is_in_uploaded(video.local_path) or self._links_waiting(video):
+                    recent = any(download_paths.recently_dragged(f) for f in files) or not move_now
+                    self._pending_moves[identifier] = time.monotonic() + (DROP_MOVE_DELAY_S if recent else 0)
+                    self._free_checks[identifier] = 0
             changes[identifier] = replace(video, download_status="Downloaded", upload_status="Uploaded",
                                           local_path=path)
             undo.append((video, move))
@@ -2318,6 +2340,8 @@ class VideosPage(QWidget):
                 if back.ok:
                     path = back.video_path
             self._pending_moves.pop(previous.identifier, None)
+            self._free_checks.pop(previous.identifier, None)
+            self._unmove_links(current)
             changes[previous.identifier] = replace(current, download_status=previous.download_status,
                                                    upload_status=previous.upload_status, local_path=path)
             if previous.saved_id is not None:
@@ -2333,8 +2357,70 @@ class VideosPage(QWidget):
         self.refresh_all()
         self.show_toast("Upload undone - the file is back in its folder.")
 
+    # ------------------------------------------------ v1.60.0 files of one video in several assets' folders
+    def _asset_files(self, video: Video) -> dict:
+        if video.saved_id is None:
+            return {}
+        try:
+            return library_store().asset_files(video.saved_id)
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _upload_files(self, video: Video) -> list[str]:
+        """The video file plus its hard links in the other linked assets' folders (that exist on disk)."""
+        files = [video.local_path] if video.local_path else []
+        for info in self._asset_files(video).values():
+            path = info.get("path", "")
+            if path and Path(path).is_file() and os.path.normcase(path) != os.path.normcase(video.local_path or ""):
+                files.append(path)
+        return files
+
+    def _links_waiting(self, video: Video) -> bool:
+        return any(info.get("path") and Path(info["path"]).is_file() and not download_paths.is_in_uploaded(info["path"])
+                   for info in self._asset_files(video).values())
+
+    def _move_links(self, video: Video) -> None:
+        """Every asset's copy of the video goes into its own Uploaded\\ folder (paths saved)."""
+        if video.saved_id is None:
+            return
+        stamp = datetime.now().isoformat(timespec="seconds")
+        for asset_name, info in self._asset_files(video).items():
+            path = info.get("path", "")
+            moved = path
+            if path and Path(path).is_file() and not download_paths.is_in_uploaded(path):
+                result = download_paths.move_to_uploaded(path)
+                if result.ok:
+                    moved = result.video_path
+            try:
+                library_store().set_asset_file(video.saved_id, asset_name, path=moved,
+                                               uploaded_at=info.get("uploaded_at") or stamp)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _unmove_links(self, video: Video) -> None:
+        """Undo: every asset's copy comes back out of its Uploaded\\ folder, its upload time cleared."""
+        if video.saved_id is None:
+            return
+        for asset_name, info in self._asset_files(video).items():
+            path = info.get("path", "")
+            back = path
+            if path and Path(path).is_file() and download_paths.is_in_uploaded(path):
+                try:
+                    back = str(download_paths._move(Path(path), Path(path).parent.parent / Path(path).name))
+                    side = download_paths.sidecar_path(path)
+                    if side.is_file():
+                        download_paths._move(side, download_paths.sidecar_path(back))
+                except OSError:
+                    back = path
+            try:
+                library_store().set_asset_file(video.saved_id, asset_name, path=back, uploaded_at="")
+            except Exception:  # noqa: BLE001
+                pass
+
     def move_due_uploads(self, force: bool = False) -> int:
-        """Move dropped (Uploaded) files into Uploaded\\ once their delay is over (``force`` = now)."""
+        """Move Uploaded files into Uploaded\\ once they are free (``force`` = now). v1.60.0: after the first wait a file
+        must be free (not open in a browser / another program) on ``MOVE_FREE_CHECKS`` checks in a row, so an upload
+        that is still reading the file is never broken; a busy file waits and is checked again."""
         now = time.monotonic()
         moved = 0
         changes: dict[int, Video] = {}
@@ -2342,13 +2428,26 @@ class VideosPage(QWidget):
             if not force and due > now:
                 continue
             video = self._video(identifier)
-            self._pending_moves.pop(identifier, None)
             if video is None or video.upload_status != "Uploaded" or not video.local_path:
+                self._pending_moves.pop(identifier, None)
+                self._free_checks.pop(identifier, None)
                 continue
+            if not force:
+                if any(download_paths.is_file_busy(f) for f in self._upload_files(video)):
+                    self._free_checks[identifier] = 0
+                    self._pending_moves[identifier] = now + MOVE_CHECK_S
+                    continue
+                self._free_checks[identifier] = self._free_checks.get(identifier, 0) + 1
+                if self._free_checks[identifier] < MOVE_FREE_CHECKS:
+                    self._pending_moves[identifier] = now + MOVE_CHECK_S
+                    continue
+            self._pending_moves.pop(identifier, None)
+            self._free_checks.pop(identifier, None)
             result = download_paths.move_to_uploaded(video.local_path)
             if not result.ok:
                 self._pending_moves[identifier] = now + 60    # e.g. still locked by the browser: try again later
                 continue
+            self._move_links(video)
             changes[identifier] = replace(video, local_path=result.video_path)
             if video.saved_id is not None:
                 try:
@@ -2365,8 +2464,8 @@ class VideosPage(QWidget):
         """At start: videos dropped in an earlier session (Uploaded, file not in Uploaded\\ yet) move now."""
         for video in self.videos:
             if video.saved_id is not None and video.upload_status == "Uploaded" and video.local_path and \
-                    Path(video.local_path).is_file() and not download_paths.is_in_uploaded(video.local_path) and \
-                    self._in_master(video.local_path):
+                    Path(video.local_path).is_file() and self._in_master(video.local_path) and \
+                    (not download_paths.is_in_uploaded(video.local_path) or self._links_waiting(video)):
                 self._pending_moves[video.identifier] = 0.0
         if self._pending_moves:
             self.move_due_uploads()

@@ -23,7 +23,7 @@ from __future__ import annotations
 import functools
 import os
 import threading
-from dataclasses import dataclass
+from dataclasses import replace, dataclass
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
@@ -39,6 +39,7 @@ class DownloadJob:
     asset: str = ""               # asset name ('' = _Unassigned)
     resolution: str = ""          # v1.55.0 hover quality chip: best | 1080 | 720 ('' = Settings > Download)
     force: bool = False           # v1.55.0 "Download again": fetch it again even when the file is already there
+    link_dirs: tuple = ()         # v1.60.0 ((asset, creator folder), ...) of the creator's OTHER linked assets
 
 
 @dataclass(frozen=True)
@@ -53,9 +54,24 @@ class JobResult:
     error: str = ""
     asset: str = ""
     skipped: bool = False         # v1.56.0 a photo / slideshow post: nothing downloaded, never counted as a success
+    links: tuple = ()             # v1.60.0 ((asset, path), ...) hard links in the other linked assets' folders
 
 
-def run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = None, download_fn=None,
+def run_job(job: DownloadJob, *args, **kwargs) -> JobResult:
+    """Download + caption + sidecar for one job, then (v1.60.0) the same file hard-linked into every other asset the
+    creator is linked to. Never raises."""
+    out = _run_job(job, *args, **kwargs)
+    if not out.ok or not out.path or not job.link_dirs:
+        return out
+    links = []
+    for asset, folder in job.link_dirs:
+        placed = download_paths.place_link(out.path, folder)
+        if placed:
+            links.append((asset, placed))
+    return replace(out, links=tuple(links))
+
+
+def _run_job(job: DownloadJob, progress=None, cancel: threading.Event | None = None, download_fn=None,
             caption_fn=None, settings=None, pacer: download_robust.Pacer | None = None, status=None,
             robust: bool = True) -> JobResult:
     """Download + caption + sidecar for one job. Never raises."""

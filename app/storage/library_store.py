@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS videos (
     asset_id         INTEGER,
     created_at       TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS video_asset_files (
+    video_id     INTEGER NOT NULL,
+    asset_name   TEXT NOT NULL,
+    path         TEXT NOT NULL DEFAULT '',
+    uploaded_at  TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (video_id, asset_name)
+);
 CREATE TABLE IF NOT EXISTS assets (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     name                TEXT NOT NULL DEFAULT '',
@@ -303,9 +310,37 @@ class LibraryStore:
             return db.execute("UPDATE videos SET download_status = 'Pending' WHERE download_status = 'Downloading'"
                               ).rowcount
 
+    # ------------------------------------------------ v1.60.0 one video, several assets (hard links + per-asset upload)
+    def asset_files(self, video_id: int) -> dict[str, dict]:
+        """asset name -> {"path", "uploaded_at"} for a video downloaded for a creator linked to several assets."""
+        rows = self._rows("SELECT asset_name, path, uploaded_at FROM video_asset_files WHERE video_id = ?",
+                          (int(video_id),))
+        return {row["asset_name"]: {"path": row["path"], "uploaded_at": row["uploaded_at"]} for row in rows}
+
+    def all_asset_files(self) -> dict[int, dict[str, dict]]:
+        out: dict[int, dict[str, dict]] = {}
+        for row in self._rows("SELECT video_id, asset_name, path, uploaded_at FROM video_asset_files"):
+            out.setdefault(int(row["video_id"]), {})[row["asset_name"]] = {"path": row["path"],
+                                                                           "uploaded_at": row["uploaded_at"]}
+        return out
+
+    def set_asset_file(self, video_id: int, asset_name: str, path: str | None = None,
+                       uploaded_at: str | None = None) -> None:
+        """Insert / update one asset's copy of a video (``None`` = keep that field)."""
+        with self._connect() as db:
+            db.execute("INSERT OR IGNORE INTO video_asset_files (video_id, asset_name) VALUES (?, ?)",
+                       (int(video_id), str(asset_name)))
+            if path is not None:
+                db.execute("UPDATE video_asset_files SET path = ? WHERE video_id = ? AND asset_name = ?",
+                           (str(path), int(video_id), str(asset_name)))
+            if uploaded_at is not None:
+                db.execute("UPDATE video_asset_files SET uploaded_at = ? WHERE video_id = ? AND asset_name = ?",
+                           (str(uploaded_at), int(video_id), str(asset_name)))
+
     def delete_video(self, video_id: int) -> None:
         with self._connect() as db:
             db.execute("DELETE FROM videos WHERE id = ?", (video_id,))
+            db.execute("DELETE FROM video_asset_files WHERE video_id = ?", (video_id,))
 
     # ------------------------------------------------------------------ assets
     @staticmethod

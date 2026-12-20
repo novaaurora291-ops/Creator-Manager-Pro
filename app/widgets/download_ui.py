@@ -211,6 +211,9 @@ def start_file_drag(source: QWidget, paths: list[str], pixmap: QPixmap | None = 
     Explorer drag (no extra plain-text copy of the paths, which a web page could take instead of the files), and the
     drag data stays alive for a minute after the drop - a browser may read the dropped data after the drop call
     returned."""
+    from app.services import download_paths
+
+    download_paths.note_drag(paths)       # v1.60.0: a dropped file is not moved to Uploaded\\ while still uploading
     mime = QMimeData()
     mime.setUrls([QUrl.fromLocalFile(os.path.normpath(path)) for path in paths])   # Clipro build_mime
     drag = QDrag(source)

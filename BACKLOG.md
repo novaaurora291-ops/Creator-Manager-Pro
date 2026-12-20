@@ -1,5 +1,6 @@
 
 
+- P1 (approved mock_h1, v1.60.0 stage 2): per-asset Uploaded UI - Uploaded 1/2 chip + ticks popup (Video Manager), ticks in the drag "Mark as Uploaded?" dialog, creator page chip. Data is ready (`video_asset_files`).
 # BACKLOG.md — Pending Bugs & Improvements
 
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.

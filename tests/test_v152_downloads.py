@@ -249,7 +249,7 @@ class PageDownloadTests(unittest.TestCase):
         self.assertEqual(record.asset_name, "Asset One")
         self.assertIn("Downloaded (", page.status_buttons["Downloaded"].text())
 
-    def test_unassigned_and_multi_asset_chooser_once(self):
+    def test_unassigned_and_multi_asset_links(self):
         page = self._page()
         page.download_queue.download_fn = self._fake()
         asked = []
@@ -261,7 +261,17 @@ class PageDownloadTests(unittest.TestCase):
         none_folder = MASTER / "_Unassigned" / "@nobody.v152"   # (Uploaded\ when the drag test ran first)
         self.assertIn(Path(self._video(page, "none").local_path).parent, (none_folder, none_folder / "Uploaded"))
         self.assertEqual(Path(self._video(page, "multi").local_path).parent, MASTER / "Multi A" / "@multi.v152")
-        self.assertEqual(asked, ["@multi.v152"])
+        # v1.60.0 (owner): no question any more - the same file is hard-linked into the other linked asset's folder
+        self.assertEqual(asked, [])
+        name = Path(self._video(page, "multi").local_path).name
+        self.assertTrue((MASTER / "Multi B" / "@multi.v152" / name).is_file())
+        multi = self._video(page, "multi")
+        page.mark_uploaded(multi.identifier)        # not dragged, not busy -> every asset's copy moves now
+        page.move_due_uploads(force=True)
+        self.assertTrue((MASTER / "Multi A" / "@multi.v152" / "Uploaded" / name).is_file())
+        self.assertTrue((MASTER / "Multi B" / "@multi.v152" / "Uploaded" / name).is_file())
+        page.undo_upload()
+        self.assertTrue((MASTER / "Multi B" / "@multi.v152" / name).is_file())
         download_settings.remember_asset("@multi.v152", "")
 
     def test_mark_uploaded_moves_and_undo(self):

@@ -187,3 +187,80 @@ def open_in_explorer(path: str | Path) -> bool:
         return True
     except OSError:
         return False
+
+
+# ---------------------------------------------------------------- v1.60.0 safe "Uploaded" move + hard links
+import time as _time
+
+_RECENT_DRAGS: dict[str, float] = {}     # normcase(path) -> time.time() of its last drag out of CMP
+DRAG_SAFETY_S = 30 * 60                  # a file dragged in the last 30 min may still be uploading
+
+
+def _key(path) -> str:
+    return os.path.normcase(os.path.normpath(str(path or "")))
+
+
+def note_drag(paths) -> None:
+    """A file was dragged out of CMP (browser upload box ...): remember when, so it is not moved too soon."""
+    now = _time.time()
+    for path in paths or ():
+        if path:
+            _RECENT_DRAGS[_key(path)] = now
+
+
+def recently_dragged(path, within: float = DRAG_SAFETY_S) -> bool:
+    when = _RECENT_DRAGS.get(_key(path))
+    return when is not None and _time.time() - when < within
+
+
+def is_file_busy(path) -> bool:
+    """True while another program (a browser uploading it ...) has the file open. Windows: opening it with no
+    sharing fails with ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33). Elsewhere: never busy."""
+    import sys
+
+    if sys.platform != "win32" or not path or not os.path.isfile(str(path)):
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = kernel.CreateFileW
+        create.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                           wintypes.DWORD, wintypes.HANDLE)
+        create.restype = wintypes.HANDLE
+        generic_read, open_existing, attrs = 0x80000000, 3, 0x80
+        handle = create(str(path), generic_read, 0, None, open_existing, attrs, None)
+        if handle in (None, wintypes.HANDLE(-1).value):
+            return ctypes.get_last_error() in (32, 33)
+        kernel.CloseHandle(handle)
+        return False
+    except Exception:  # noqa: BLE001 - when in doubt, not busy (the move itself still fails safely if locked)
+        return False
+
+
+def place_link(source: str | Path, folder: str | Path) -> str:
+    """Put ``source`` (a downloaded video) into another asset's creator folder as an NTFS hard link: the same file
+    twice, no extra disk space (falls back to a copy across drives / on FAT). Its .txt caption is copied. Returns the
+    new path ("" on failure). An existing file with the same name is kept and reused."""
+    source = Path(source)
+    if not source.is_file():
+        return ""
+    folder = Path(folder)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / source.name
+        if target.exists():
+            if target.is_file() and target.stat().st_size == source.stat().st_size:
+                return str(target)
+            target = unique_path(target)
+        try:
+            os.link(source, target)
+        except OSError:
+            shutil.copy2(source, target)
+        side = sidecar_path(source)
+        if side.is_file() and not sidecar_path(target).exists():
+            shutil.copy2(side, sidecar_path(target))
+        return str(target)
+    except OSError:
+        return ""

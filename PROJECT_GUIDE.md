@@ -637,3 +637,7 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
 ## File & caption (v1.59.3)
 - `app/services/caption_format.py` (Clipro caption/file-name rules + settings), `download_queue.finish_caption`,
   `download_settings_ui.FileCaptionCard`, `AssetChooserDialog.target_folder()`.
+
+## Several assets per creator (v1.60.0)
+- One download + hard links (`download_paths.place_link`), records in `video_asset_files`; safe Uploaded move
+  (`note_drag`, `recently_dragged`, `is_file_busy`, `VideosPage.move_due_uploads`).
