@@ -46,6 +46,16 @@ def _setting_resolution() -> str:
         return "1080"
 
 
+def _overlay_options() -> dict:
+    """v1.58.0 Settings > Creator Browser (read on every poll, so a saved change shows on the open page)."""
+    try:
+        from app.services import browser_settings
+
+        return browser_settings.overlay_options()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _ignore(_result) -> None:
     return None
 
@@ -102,6 +112,7 @@ class VideoMarksController(QObject):
         self.new_keys: set[str] = set()
         self.sent: dict[str, dict] = {}          # key -> mark last handed to the overlay
         self.sent_open: dict | None = None       # v1.56.2 the opened video last handed to the overlay
+        self.sent_opts: dict | None = None       # v1.58.0 Settings > Creator Browser options last handed over
         self._library: dict[str, dict] = {}
         self._library_at = 0.0
         self._busy = False
@@ -140,6 +151,7 @@ class VideoMarksController(QObject):
         self.enabled = False
         self.keys, self.urls, self.page_keys, self.sent = {}, {}, set(), {}
         self.sent_open = None
+        self.sent_opts = None
         self._busy = False
 
     def invalidate_library(self) -> None:
@@ -174,6 +186,7 @@ class VideoMarksController(QObject):
         if data.get("fresh"):
             self.sent = {}                       # a new document: its overlay starts empty
             self.sent_open = None
+            self.sent_opts = None
         page_href = data.get("href", "")
         open_key = vm.opened_key(page_href)           # v1.56.2 the video opened in the browser ("" on a grid)
         if open_key and open_key.partition(":")[0] != self.platform:
@@ -214,18 +227,23 @@ class VideoMarksController(QObject):
                 marks[key] = mark
         opened = {"k": open_key, "h": page_href if open_key else ""}
         send_open = opened != self.sent_open
-        if not new_map and not marks and not send_open:
+        options = _overlay_options()
+        send_opts = options != self.sent_opts
+        if not new_map and not marks and not send_open and not send_opts:
             return ""
         self.sent.update(marks)
         self.sent_open = opened
+        self.sent_opts = options
         self._update_drag_timer()
-        script = vm.apply_js(new_map, marks, _setting_resolution(), opened if send_open else None)
+        script = vm.apply_js(new_map, marks, _setting_resolution(), opened if send_open else None,
+                             options if send_opts else None)
         try:
             self.panel.view.runJavaScript(script, _ignore)   # the Qt WebView2 plugin needs a callback
         except (RuntimeError, TypeError, AttributeError):
             for key in marks:                     # not delivered: send again next poll
                 self.sent.pop(key, None)
             self.sent_open = None
+            self.sent_opts = None
         return script
 
     # ----- v1.57.0 drag a downloaded video out of the page

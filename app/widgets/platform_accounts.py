@@ -307,6 +307,7 @@ class PlatformAccountCard(QFrame):
     expandedChanged = Signal(bool)   # kept for compatibility; Credential Setup is always visible now
     testStarted = Signal(str)
     testFinished = Signal(str, object)
+    pillChanged = Signal(str, str, str)   # v1.58.0 (text, background, foreground) for the compact platform tile
 
     MAX_FILE_BYTES = 2 * 1024 * 1024
 
@@ -459,6 +460,8 @@ class PlatformAccountCard(QFrame):
     def _set_pill(self, status: str) -> None:
         text, background, foreground = STATUS_STYLES.get(status, STATUS_STYLES[platform_sessions.NOT_CONNECTED])
         self.status.setText(PILL_DOT + text)
+        self.pill_style = (text, background, foreground)
+        self.pillChanged.emit(text, background, foreground)
         self.status.setStyleSheet(
             f"background:{background};color:{foreground};border-radius:12px;padding:4px 12px;"
             "font-size:12px;font-weight:600;"

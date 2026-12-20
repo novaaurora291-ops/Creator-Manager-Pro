@@ -583,3 +583,24 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
 - Quick Link: `app/services/quick_link.py` (`parse_clipboard`, `ensure_creator`, `quick_link`),
   `AssetsPage.quick_link`, `widgets/assets.py` `QuickLinkButton` / `QuickLinkToast`, `AssetsPage.creatorAdded`.
 - Tests: `tests/test_v157_scrape_quicklink.py`.
+
+## Settings redesign (v1.58.0)
+- `app/pages/settings.py`: `TABS` / `ACTIVE_TABS` (General, Platform Accounts, Download, Creator Browser, Local AI),
+  `SettingsTabBar`, `SettingsPage` (`general_panel`, `platform_panel` + `platform_section` tiles + `gemini_bar`,
+  `download_panel`, `browser_panel`, `local_ai_panel`, `show_settings_tab()`, staged `has_changes / save_changes /
+  reset_defaults`), `SettingsPageContainer` (scroll area + sticky `SettingsBottomBar` Reset / Save).
+- `app/widgets/settings_ui.py`: shared pieces - `Toggle`, `SetCard`, `ToggleRow`, `rows_with_dividers`, `Segmented`,
+  `StatusChip`, `GaugeRing`, `ghost_button`, `primary_button`, `shadow`.
+- `app/widgets/settings_tabs.py`: `GeneralPanel` (data folder, `StorageBar` + `LegendDot`, Clean temp & cache, About),
+  `CreatorBrowserPanel` (+ `MarksPreview`, `DragTile`; preview under the toggles below 760 design px), `LocalAIPanel`
+  (GPU, Model, Engine, Caption quality; jobs via `caption_card_ui.local_ai_jobs()`).
+- `app/services/browser_settings.py`: QSettings `browser/*` (show_marks, hide_done, hover_download, open_control,
+  again_quality, drag_uploaded, drag_ask), `values / set_value / save / reload / overlay_options()` (handed to the
+  page overlay by `video_marks.apply_js(..., options)`).
+- `app/services/data_storage.py`: `usage(folder)` (database / thumbnails / cache / other / total) and SAFE
+  `clean_cache(folder)` (only cache folders inside `<data>/WebView2` and `<data>/gemini_chrome_profile`, plus
+  `%TEMP%\cmp_lai_*` / `cmp_ytdlp_*` older than 1 h; never DB, thumbnails, cookies / Login Data, models, downloads).
+- `app/widgets/download_settings_ui.py` `DownloadTabPanel`: 2 columns only when design width >= 860 and width >=
+  `two_column_minimum()`; `minimumSizeHint()` = one-column minimum (so the scroll area can narrow it).
+- Drag-out -> Uploaded: `CreatorsPage.file_dragged_from_page` -> `markUploadedRequested` -> `VideosPage.mark_uploaded_by_key`.
+- Tests: `tests/test_v172_settings_redesign.py` (+ updated test_smoke, test_v134, test_v159, test_v160, test_v164, test_v166).

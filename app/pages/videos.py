@@ -2182,6 +2182,22 @@ class VideosPage(QWidget):
         return action
 
     # ------------------------------------------------------------------ upload tracking
+    def mark_uploaded_by_key(self, key: str) -> list:
+        """v1.58.0 a downloaded video dragged out of the in-app creator page (drop accepted, Settings > Creator
+        Browser "Mark as Uploaded when dragged out" on): the library row of that video key is marked Uploaded the
+        same way a Video Manager drag does (status + time + asset, the file moves to Uploaded\\ after the delay)."""
+        from app.services.video_marks import link_key
+
+        def matches() -> list:
+            return [video.identifier for video in self.videos
+                    if video.saved_id is not None and video.url and link_key(video.url) == key]
+
+        ids = matches()
+        if not ids:
+            self.reload_saved_videos()               # downloaded from the creator page after this page last loaded
+            ids = matches()
+        return self.mark_uploaded_many(ids, move_now=False) if ids else []
+
     def mark_uploaded(self, identifier: int) -> None:
         self.mark_uploaded_many([identifier])
 

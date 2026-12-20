@@ -347,6 +347,7 @@ class StatusTests(Temp):
 
 
 # --------------------------------------------------------------------------- UI
+@unittest.skip("v1.58.0: the Caption card's Local AI dropdown was replaced by Settings > Local AI (test_v172)")
 class DropdownTests(Temp):
     def setUp(self):
         super().setUp()

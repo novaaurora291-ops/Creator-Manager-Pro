@@ -311,14 +311,18 @@ def opened_key(page_url: str) -> str:
     return link_key(page_url)
 
 
-def apply_js(keys: dict[str, str], marks: dict[str, dict], resolution: str = "", opened: dict | None = None) -> str:
+def apply_js(keys: dict[str, str], marks: dict[str, dict], resolution: str = "", opened: dict | None = None,
+             options: dict | None = None) -> str:
     """The ``__cmpMarks.apply(...)`` call for ``runJavaScript`` (``resolution`` = the hover quality default;
-    ``opened`` = v1.56.2 ``{"k": key, "h": page URL}`` of the video opened in the browser, {"k": ""} = none)."""
+    ``opened`` = v1.56.2 ``{"k": key, "h": page URL}`` of the video opened in the browser, {"k": ""} = none;
+    ``options`` = v1.58.0 Settings > Creator Browser, ``browser_settings.overlay_options()``)."""
     data = {"keys": keys, "marks": marks}
     if resolution:
         data["res"] = resolution
     if opened is not None:
         data["open"] = opened
+    if options is not None:
+        data["opts"] = options
     payload = json.dumps(data, ensure_ascii=True)
     return f"window.__cmpMarks && window.__cmpMarks.apply({payload});"
 
@@ -371,9 +375,13 @@ MARKS_JS = r"""
   const M = window.__cmpMarks = {
     sent: new Set(), keyOf: {}, marks: {}, els: {}, raf: 0, scanTimer: 0, fresh: true,
     hover: '', menu: '', quality: {}, requests: [], res: '1080', px: -1, py: -1, rects: {}, openKey: '', openHref: '',
-    openSig: '',
-    hide: (() => { try { return localStorage.getItem('cmp_hide_done') === '1'; } catch (e) { return false; } })()
+    openSig: '', hide: false, hideUser: false,
+    // v1.58.0 Settings > Creator Browser (apply payload.opts): marks / hover download / opened-video control on-off,
+    // "Hide done" default, "Download again" quality default
+    opts: { marks: 1, hideDone: 0, hover: 1, ctl: 1, again: '1080' }
   };
+  const optSig = () => [M.opts.marks, M.opts.hover, M.opts.again].join('');
+  const againQ = (k) => M.quality[k] || M.opts.again || M.res;
   const css = `
   #cmp-marks-layer{position:fixed;left:0;right:0;bottom:0;top:0;pointer-events:none;z-index:2147482000;overflow:hidden}
   .cmp-mk{position:absolute;border-radius:12px;box-sizing:border-box;pointer-events:none}
@@ -456,7 +464,7 @@ MARKS_JS = r"""
       M.bar.querySelector('button').addEventListener('click', (event) => {
         event.preventDefault(); event.stopPropagation();
         M.hide = !M.hide;
-        try { localStorage.setItem('cmp_hide_done', M.hide ? '1' : '0'); } catch (e) {}
+        M.hideUser = true;          // this page keeps the user's choice; the setting is only the start value
         M.schedule();
       }, true);
       document.body.appendChild(M.bar);
@@ -487,6 +495,10 @@ MARKS_JS = r"""
     Object.assign(M.marks, payload.marks || {});
     if (payload.res) { M.res = payload.res; }
     if (payload.open) { M.openKey = payload.open.k || ''; M.openHref = payload.open.h || ''; }
+    if (payload.opts) {
+      M.opts = Object.assign({}, M.opts, payload.opts);
+      if (!M.hideUser) { M.hide = !!M.opts.hideDone; }
+    }
     M.schedule();
   };
   M.viewing = () => VIEWER_RE.test(location.href);
@@ -583,19 +595,23 @@ MARKS_JS = r"""
     const status = mark.s, date = mark.d;
     while (el.firstChild) { el.removeChild(el.firstChild); }
     el.classList.remove('has-again');
-    if (status === 'done') { el.appendChild(node('div', 'cmp-frost', node('b', '', svg('done', '#171717')), node('span', '', 'Done'))); }
-    if (status) { el.appendChild(node('div', 'cmp-ring')); }
+    const show = !!M.opts.marks, hover = !!M.opts.hover;
+    if (show && status === 'done') { el.appendChild(node('div', 'cmp-frost', node('b', '', svg('done', '#171717')), node('span', '', 'Done'))); }
+    if (show && status) { el.appendChild(node('div', 'cmp-ring')); }
     const badges = node('div', 'cmp-badges');
-    if (status === 'new') { badges.appendChild(node('span', 'cmp-pill new', node('i'), 'NEW')); }
-    if (status === 'dl' || status === 'done') { badges.appendChild(node('span', 'cmp-pill dl', svg('check'), 'Downloaded')); }
-    if (status === 'up' || status === 'done') { badges.appendChild(node('span', 'cmp-pill up', svg('up'), 'Uploaded')); }
+    if (!show) { /* v1.58.0 Show status marks off: no badges / ring / date / frost */ }
+    else if (status === 'new') { badges.appendChild(node('span', 'cmp-pill new', node('i'), 'NEW')); }
+    if (show && (status === 'dl' || status === 'done')) { badges.appendChild(node('span', 'cmp-pill dl', svg('check'), 'Downloaded')); }
+    if (show && (status === 'up' || status === 'done')) { badges.appendChild(node('span', 'cmp-pill up', svg('up'), 'Uploaded')); }
     if (mark.b) { badges.appendChild(node('span', 'cmp-pill busy', node('i'), 'Downloading\u2026')); }
     el.appendChild(badges);
-    if (date) { el.appendChild(node('div', 'cmp-date', date)); }
+    if (show && date) { el.appendChild(node('div', 'cmp-date', date)); }
     if (mark.b) { return; }
-    if (status === 'dl' || status === 'done') {
+    if ((status === 'dl' || status === 'done') && !hover) {
+      el.appendChild(node('span', 'cmp-hov cmp-grip', svg('move', '#171717')));   // drag still works
+    } else if (status === 'dl' || status === 'done') {
       // hover on a downloaded card: "1080p \u25BE" quality chip + lime "Download again" pill + tooltip
-      const q = M.quality[k] || M.res;
+      const q = againQ(k);
       el.classList.add('has-again');
       const chip = tap(node('button', 'cmp-q', (QLABEL[q] || q) + ' \u25BE'), () => { M.menu = M.menu === k ? '' : k; M.schedule(); });
       chip.title = 'Quality for this download';
@@ -614,7 +630,7 @@ MARKS_JS = r"""
       }
       el.appendChild(node('div', 'cmp-hov cmp-tip', node('span', '', 'Already downloaded'),
         node('span', '', (date ? date + ' \u00b7 ' : '') + 'download again?')));
-    } else {
+    } else if (hover) {
       const button = tap(node('button', 'cmp-hov cmp-dlbtn', svg('dl', '#171717')), () => request(k, M.res, false));
       button.title = 'Download with CMP';
       el.appendChild(button);
@@ -661,7 +677,7 @@ MARKS_JS = r"""
       return;
     }
     if (status === 'dl' || status === 'done') {
-      const q = M.quality[k] || M.res;
+      const q = againQ(k);
       row.appendChild(node('span', 'cmp-pill dl', svg('check'), 'Downloaded'));
       row.appendChild(node('span', 'cmp-grip', svg('move', '#171717')));   // v1.57.0 drag the file out
       const chip = tap(node('button', 'cmp-q', (QLABEL[q] || q) + ' \u25BE'), () => { M.menu = M.menu === k ? '' : k; M.schedule(); });
@@ -712,9 +728,9 @@ MARKS_JS = r"""
     let box = document.getElementById('cmp-open');
     if (!box) { box = M.openBox = document.createElement('div'); box.id = 'cmp-open'; document.body.appendChild(box); }
     const k = M.openHref === location.href ? M.openKey : '';
-    const mark = k ? M.marks[k] : null;
+    const mark = k && M.opts.ctl ? M.marks[k] : null;      // v1.58.0 "Show control on opened video" off: none
     if (!mark) { box.style.display = 'none'; return; }
-    const sig = [k, mark.s || '', mark.d || '', mark.b ? 1 : 0, M.quality[k] || M.res, M.menu === k ? 1 : 0].join('|');
+    const sig = [k, mark.s || '', mark.d || '', mark.b ? 1 : 0, againQ(k), M.menu === k ? 1 : 0].join('|');
     if (box.dataset.sig !== sig) { box.dataset.sig = sig; buildOpen(box, k, mark); }
     const r = player(clip);
     box.style.display = 'flex';
@@ -772,7 +788,7 @@ MARKS_JS = r"""
       if (s === 'new') { n.new++; }
       if (s === 'dl' || s === 'done') { n.dl++; }
       if (s === 'up' || s === 'done') { n.up++; }
-      const hideIt = M.hide && s === 'done';
+      const hideIt = M.hide && M.opts.marks && s === 'done';
       for (const a of all[k]) {
         const c = container(a);
         if (hideIt) {
@@ -794,7 +810,7 @@ MARKS_JS = r"""
       if (pick && pick.width >= 60 && pick.height >= 60) { best[k] = pick; }
     }
     for (const el of document.querySelectorAll('[data-cmp-hidden="1"]')) {
-      if (!M.hide) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }
+      if (!M.hide || !M.opts.marks) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }
     }
     const clip = topClip();
     M.layer.style.top = clip + 'px';
@@ -809,7 +825,7 @@ MARKS_JS = r"""
       }
       const mark = M.marks[k];
       let el = M.els[k];
-      const sig = [mark.s, mark.d || '', mark.b ? 1 : 0, M.quality[k] || M.res, M.menu === k ? 1 : 0].join('|');
+      const sig = [mark.s, mark.d || '', mark.b ? 1 : 0, againQ(k), M.menu === k ? 1 : 0, optSig()].join('|');
       if (!el) { el = M.els[k] = document.createElement('div'); el.className = 'cmp-mk'; M.layer.appendChild(el); }
       if (el.dataset.sig !== sig) { el.dataset.sig = sig; build(el, k, mark); el.style.setProperty('--c', C[mark.s] || '#A3A3A3'); }
       M.rects[k] = { left: r.left, right: r.right, top: Math.max(r.top, clip), bottom: r.bottom };
@@ -822,7 +838,7 @@ MARKS_JS = r"""
     if (over !== M.hover) { M.hover = over; if (M.menu && M.menu !== over) { M.menu = ''; M.schedule(); } }
     for (const k of Object.keys(M.els)) { M.els[k].classList.toggle('hov', k === M.hover); }
     const total = Object.keys(all).filter((k) => M.marks[k].s).length;
-    M.bar.style.display = total ? 'flex' : 'none';
+    M.bar.style.display = total && M.opts.marks ? 'flex' : 'none';
     M.bar.style.top = (clip + 10) + 'px';
     const em = M.bar.querySelectorAll('em');
     const put = (el, text) => { if (el.textContent !== String(text)) { el.textContent = String(text); } };

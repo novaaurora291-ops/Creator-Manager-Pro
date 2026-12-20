@@ -653,6 +653,29 @@ def scan_models(folder: str) -> Optional[ImportSource]:
     return ImportSource(folder, tiers, engines) if tiers else None
 
 
+def expected_model_dir(folder: str, tier: Optional[ModelTier]) -> str:
+    """v1.58.0 where the model files of ``tier`` must be (``<models folder>\\<tier key>``) - shown in Settings > Local
+    AI so the owner / his team can copy the files there by hand."""
+    return os.path.join(folder, tier.key) if tier is not None else folder
+
+
+def choose_model_folder(path: str) -> tuple[str, str]:
+    """v1.58.0 Settings > Local AI "Choose model folder…": a folder that already holds a complete model (the models
+    folder with ``<tier key>\\<files>``, or the ``<tier key>`` folder itself). Returns (models folder to use, '') or
+    ('', why not). Nothing is copied or changed."""
+    path = os.path.normpath((path or "").strip()) if path else ""
+    if not path or not os.path.isdir(path):
+        return "", "This folder does not exist."
+    for candidate in (path, os.path.dirname(path)):
+        if candidate and scan_models(candidate) is not None:
+            if candidate != path and os.path.basename(path) not in {t.key for t in CATALOG}:
+                continue
+            return candidate, ""
+    names = ", ".join(f.name for f in CATALOG[0].files)
+    return "", (f"No complete model found here. Put the files in a '{CATALOG[0].key}' folder ({names}) and choose "
+                "the folder that contains it.")
+
+
 def find_clipro_models(dest: str = "", candidates: Optional[list] = None) -> Optional[ImportSource]:
     """The first Clipro models folder that holds a complete model (never ``dest`` itself)."""
     for folder in clipro_models_candidates() if candidates is None else candidates:
@@ -835,6 +858,16 @@ def vram_warning(tier: ModelTier | None, vendor: str, run=None) -> str:
             "(games, other AI tools) or captions will be slow" % (free / gib, need / gib))
 
 
+def vram_warn_enabled() -> bool:
+    """v1.58.0 Settings > Local AI > Caption quality "Warn when GPU memory is busy" (default on)."""
+    try:
+        from app.services import download_settings as ds
+
+        return bool(ds.caption_value("vram_warn"))
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def take_warning() -> str:
     """The VRAM warning of this thread's last caption_raw ('' = none); cleared when read."""
     text = getattr(LAST_WARNING, "text", "")
@@ -1005,7 +1038,7 @@ def caption_raw(saved_folder: str, video: str, prompt: str, cancel: Callable[[],
 
                 logs = data_dir() / "logs"
                 logs.mkdir(parents=True, exist_ok=True)
-                warning = vram_warning(tier, check.gpu.vendor)
+                warning = vram_warning(tier, check.gpu.vendor) if vram_warn_enabled() else ""
                 LAST_WARNING.text = warning
                 if warning:
                     import logging

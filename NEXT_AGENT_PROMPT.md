@@ -5,7 +5,145 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.57.0 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.58.0 · **Branch:** `main`
+
+## LAST CHANGE - v1.58.0 Settings redesign - COMPLETE (2026-12-20 PKT; session 1 partial, session 2 finished it)
+Status: committed + pushed as a WORKING state (app starts, Settings opens, all 5 tabs work offscreen; relevant test
+modules pass - see "Tests"). NOT yet done: real visible-app check on the dev PC, 125 % / narrow-window screenshot pass,
+side-by-side polish against the mockups, real creator-browser toggle checks. Continue from "REMAINING" below.
+
+### SESSION 2 - finished 2026-12-20 PKT (status: COMPLETE)
+- Fixed `test_v160_v149.test_cards_save_and_columns` (real bug): `DownloadTabPanel` forced the two-column width
+  (~1394 px) as its minimum, so the Settings scroll area never narrowed it and it never dropped to one column
+  (horizontal scroll at narrow windows). Now: grid `SetNoConstraint`, `minimumSizeHint()` = widest card,
+  `two_column_minimum()` / `one_column_minimum()`; two columns only when design width >= 860 AND width >= the
+  two-column minimum (~1192 px). Caption card notes (`CapSectionNote`, Gemini "Google account, no API key") clip with a
+  tooltip instead of widening the card (card min 848 -> 642 px). `test_v164` resize 1000 -> 800 (same threshold).
+- Gemini card painted EMPTY on the real screen (confirmed): the card-mode blocks were only placed in `showEvent`, after
+  the drop-shadow effect had cached an empty widget. `GeminiBar(card=True)` now places its blocks in `__init__`.
+- Storage legend: real 14 px painted dots (`LegendDot`), the four entries in one row like the mockup.
+- Creator Browser: the Status marks preview moves UNDER the toggles when the card is narrower than 760 design px
+  (`CreatorBrowserPanel.PREVIEW_SIDE_WIDTH`, `marks_inner` QBoxLayout) - labels no longer squeezed at ~1366 px.
+- Full suite (each module in its own process, offscreen, skip test_v130/test_v131): 73 modules, 946 tests, only the
+  known fails test_v124 (reel fallback) and test_youtube_sync (label); v164 fixed and re-run OK.
+- VISIBLE app on the dev PC (temp CMP_DATA_DIR, screenshots looked at, deleted): all 5 tabs at 1680x960 (the screen's
+  minimum window), 1366x768 and 1024x700 (window minimum lowered only for the check) and at 125 %
+  (QT_SCALE_FACTOR=1.25): no clipping / overlap; Local AI on the AMD RX 580 = "8 GB total VRAM" ring, Vulkan only,
+  "Setup needed" chip, no errors.
+- REAL Creator Browser check (visible ProfileBrowserPanel, YouTube @NASA/videos, 30 page keys, library faked for 6
+  keys): default = pills + bar + "Download again 1080p"; Show status marks OFF = no pills, bar hidden, hover still
+  works; hover OFF = no Download again (drag grip stays); Hide done ON = done video hidden; Download again quality 720
+  = chip "720p"; opened video (watch page) control ON = shown, OFF = hidden. Drag-out (`file_dragged_from_page`):
+  setting on -> Uploaded requested; off -> nothing; Ask on + Yes -> requested; Ask on + No -> nothing.
+- REAL "Clean temp & cache" (GeneralPanel button, temp data folder with WebView2 / Gemini profile caches + cookies +
+  Login Data + DB + model + CMP temp folders): freed 7 MB; caches gone; Cookies, Login Data, DB, thumbnails, model kept;
+  cmp_* temp older than 1 h removed, a fresh one kept.
+- Note: the in-app WebView2 profile lives in `<data dir>\WebView2` only for the default data dir (the Qt plugin uses
+  the app's AppData location); with a custom CMP_DATA_DIR its cache is elsewhere and is not counted.
+- NOT done (needs the owner's other PC): Local AI tab on the RTX 4060 PC (free-VRAM ring, Ready / Busy).
+
+### Owner design spec (approved mockups; the PNGs are NOT in the repo - this text is the spec)
+Owner complaint: old Settings looked "basic / old-fashioned, like 1900s". Pure PySide6 + theme.qss, no HTML UI. Keep the
+app's sidebar and header unchanged. Look: background #F4F3EE; page title "Settings" 28 px bold; big rounded WHITE cards
+(radius ~22 px, 1 px #ECEBE5 border, soft drop shadow), generous padding (24 px), card titles 24 px bold, row labels
+15 px; iOS-style toggles with LIME track #D4F94E and white knob (off = light grey track); thin dividers between toggle
+rows; lime primary buttons, light-grey ghost buttons, radius 12. Sticky bottom bar under the scrolling content:
+right-aligned "Reset to defaults" (ghost) + lime "Save changes".
+Tab bar: ONE white pill containing exactly 5 tabs with line icons: General (gear), Platform Accounts (database),
+Download (download arrow), Creator Browser (globe), Local AI (cpu). The active tab is a dark charcoal (#1F1F1D) pill
+with white text and a LIME icon. No other tabs (Upload / Storage / Appearance / Notifications / Advanced removed).
+No dead / disabled placeholder controls anywhere.
+1. General: left column "Data folder" card (read-only path field + "Open folder" + "Copy path" buttons) and "Storage"
+   card (horizontal stacked bar Database / Thumbnails / Temp & cache (+ Logins, models & tools), total size on the
+   right, legend with sizes, lime "Clean temp & cache" button, hint "Never touches your downloads, database or
+   cookies"); right column "About" card ("Version x.y.z", divider, "Open GitHub" button). Owner: no fake "Up to date"
+   chip unless an update check is really implemented. Real values only.
+2. Platform Accounts: left "Platforms" card with header buttons Cookie help / Test all and 4 COMPACT tiles 2x2
+   (brand logo, name 22 px bold, status chip e.g. "● Connected", one status line). Clicking a tile expands that
+   platform's FULL existing cookie panel under the tiles (masked cookie field + Show, Paste Cookies, Import File,
+   Test, Clear, cookie help link, last tested / account name) - second click collapses. Right "Gemini AI" card in
+   lavender gradient: title + status pill, Preferred AI Mode segmented API | Web Chat (full width), toggle "Analyze
+   creator profiles", full-width Sign in / Set API Key, Test connection, Logout / Remove key. Keep ALL old functions.
+3. Download: left column "Video selection" card (Top N / All big options, Max videos, Min views, Min likes spin
+   boxes, Sort Newest | Most views) and "Quality" card (segmented 720p | 1080p | Best = the download resolution);
+   right column "Downloads" card (master folder + Browse, Folder structure combo, Parallel downloads) and "Caption
+   pipeline" card (the full existing Caption card: Open Gemini, Advanced dropdown, AI CAPTION pill, 4 pipeline steps
+   with switches, DeepSeek / External API keys, Gemini login). Keep every existing control, add nothing without a
+   backend ("Convert AV1 to H.264" from the mockup was NOT added - no backend).
+4. Creator Browser (new): "Status marks" card (toggle Show status marks; toggle Hide done videos by default; small
+   static preview of video tiles with NEW / Downloaded / Uploaded badges on the right); "Hover download" card (toggle
+   Show hover download button; toggle Show control on opened video; dropdown "Download again quality: 1080p");
+   "Drag & upload" card (hatched drag tile; toggle "Mark as Uploaded when dragged out" with a small NEW badge,
+   DEFAULT ON - owner decision: a drag from the creator page marks the video Uploaded like Video Manager's drag;
+   toggle "Ask before marking" DEFAULT OFF, when on a small confirm is shown). Owner change: NO "NEW detection"
+   card / setting - backend stays fixed: first visit = every video counts as seen, only later new videos are NEW.
+5. Local AI (new): "Your GPU" card (GPU name big, "8 GB VRAM", ring gauge of FREE VRAM, Ready / Busy chip);
+   "Model" card (name "Qwen3-VL 8B · Q4", size, Installed / Not installed state, lime progress bar, Download with
+   Pause / Resume / Cancel (v1.54 code), Remove, "Choose model folder…" (pick a folder that already has the model
+   files; validated), the EXPECTED model path + "Open folder" + "Copy path" so the owner / his team can copy the
+   files there by hand); "Engine" card (segmented CUDA | Vulkan, "Build b12977 · Installed", download engine);
+   "Caption quality" card (toggles "Repair missing emoji with DeepSeek" ON, "Warn when GPU memory is busy" ON).
+   Owner: "Import from Clipro" REMOVED from the UI entirely. Any Local AI control elsewhere moved here (no duplicates).
+   Dev PC has an AMD RX 580: must show a sensible non-NVIDIA state (no CUDA, free VRAM not readable) without errors.
+
+### DONE in this commit
+- `app/pages/settings.py` rewritten: `TABS` / `ACTIVE_TABS` = the 5 tabs; `SettingsTabBar` = white pill, wraps on
+  narrow windows, active tab icon turns lime; `SettingsPage` holds `general_panel`, `platform_panel` (Platforms card
+  `platform_section` with `PlatformTile`s + `open_platform(key)` + Gemini card), `download_panel`, `browser_panel`,
+  `local_ai_panel`; `show_settings_tab()` (default General; "Scraping" -> Download); staged values API
+  `has_changes / save_changes / reset_defaults`. `SettingsPageContainer` is now a QWidget = scroll area (`.scroll`,
+  `.page`) + sticky `SettingsBottomBar` (`bar.save_button`, `bar.reset_button`, `bar.state` "Unsaved changes").
+  Staged (Save writes, Reset restores defaults after a confirm): Creator Browser, Local AI caption quality, Download
+  video selection filter. Everything else still saves at once (folders, cookies, keys, Gemini, pipeline switches,
+  resolution, structure, parallel).
+- NEW `app/widgets/settings_ui.py`: `Toggle` (painted lime switch, animated), `SetCard`, `ToggleRow`,
+  `rows_with_dividers`, `Segmented`, `StatusChip`, `GaugeRing`, `ghost_button`, `primary_button`, `shadow`.
+- NEW `app/widgets/settings_tabs.py`: `GeneralPanel`, `CreatorBrowserPanel` (+ `MarksPreview`, `DragTile`),
+  `LocalAIPanel` (uses `caption_card_ui.local_ai_jobs()` for download / pause / resume / cancel / engine jobs).
+- NEW `app/services/browser_settings.py` (QSettings `browser/*`, defaults show_marks=1 hide_done=0 hover_download=1
+  open_control=1 again_quality=1080 drag_uploaded=1 drag_ask=0; `overlay_options()`).
+- NEW `app/services/data_storage.py`: `usage()` and SAFE `clean_cache()` (only Cache / Code Cache / GPUCache /
+  ShaderCache / Dawn* / GPUPersistentCache folders inside `<data>/WebView2` and `<data>/gemini_chrome_profile`, plus
+  `%TEMP%\cmp_lai_*` / `cmp_ytdlp_*` older than 1 h; never DB, thumbnails, cookies / Login Data, models, downloads).
+- Creator Browser wiring: `video_marks.apply_js(..., options)`; MARKS_JS reads `payload.opts` (marks on/off incl.
+  count bar + Hide done, hover button on/off - drag grip stays, opened-video control on/off, Hide done start value
+  replaces the old per-site localStorage, "Download again" default quality); `VideoMarksController` re-sends options
+  when the saved settings change (live on the open page). Drag-out: `CreatorsPage.file_dragged_from_page` (connected
+  to `marks.fileDragged`) -> `markUploadedRequested(key)` -> `main_window` -> `VideosPage.mark_uploaded_by_key(key)`
+  (same `mark_uploaded_many(move_now=False)` as a Video Manager drag). "Ask before marking" = QMessageBox.question.
+- Local AI: the Caption card's "Local AI ▾" button + `LocalAIDropdown` were REMOVED (moved to the tab; `LocalAIJobs` /
+  `local_ai_jobs()` stay in `caption_card_ui.py`). `local_ai.expected_model_dir()`, `local_ai.choose_model_folder()`
+  (accepts the models folder or its `vram8` folder), `local_ai.vram_warn_enabled()`. Caption values
+  `local_ai_repair` / `vram_warn` (`download_settings.caption_value`, `CaptionSettings`), gated in `captions.py`
+  (DeepSeek repair of a Local AI answer) and `local_ai.caption_raw` (VRAM warning). In the Model card "Remove" deletes
+  the downloaded model from CMP's folder; when a custom folder is chosen it becomes "Use default folder" (never deletes
+  someone else's files).
+- Download: `DlCard` restyled (no icon tile / divider, shadow, big title); resolution moved to new `QualityCard`
+  (segmented; the old `resolution_combo` stays hidden as the value model); `DownloadTabPanel` 2 columns from 860
+  design px: Video selection + Quality | Downloads + Caption pipeline; its footer Save is hidden (bottom bar saves;
+  `has_changes / reset_defaults` added). Caption card title "Caption pipeline", no icon tile.
+- Platform Accounts: `PlatformAccountCard.pillChanged` signal + `pill_style`; `GeminiBar(card=True)` one-column card
+  layout (`_layout_mode == "card"`).
+- theme.qss: new block "v1.58.0 Settings redesign" at the END of the file (objectNames `Set*`, `SettingsTab`,
+  `SettingsTabBar`, `SettingsBottomBar`, `GeminiBar[card="true"]`, `DlCard`).
+- Tests: NEW `tests/test_v172_settings_redesign.py`; updated test_smoke, test_v134, test_v159, test_v160 for the new
+  layout; `test_v166_local_ai.DropdownTests` skipped (dropdown replaced; covered by test_v172).
+
+### REMAINING from session 1 (all DONE in session 2 above, except the RTX 4060 Local AI check)
+1. Run the FULL suite serially (QT_QPA_PLATFORM=offscreen; skip test_v130/test_v131; known fails test_v124,
+   test_youtube_sync) and fix anything new. In this session only the Settings / marks / Local AI modules were run.
+2. Real check with the VISIBLE app on the dev PC (temp copy of the data folder is fine, delete after): open every
+   tab, screenshot, compare with the spec above at 100 % and 125 % scaling and a narrow window; fix clipping /
+   overlap. Known rough spots from offscreen shots: Creator Browser left column labels get narrow next to the badge
+   preview at ~1366 px (consider moving the preview under the toggles below ~1200 px); the Gemini card was once
+   painted empty in a full-window offscreen grab (rendered fine standalone - verify on screen); Storage legend dots.
+3. Creator Browser real checks in the in-app creator browser: marks hidden when "Show status marks" off; hover button
+   gone when off; opened-video control gone when off; Hide done default; Download again chip starts at the chosen
+   quality; drag-out marks Uploaded when on, not when off, confirm when "Ask before marking" on.
+4. Local AI tab on the AMD dev PC (expected: RX 580 8 GB, Vulkan only, "total VRAM" ring, chip "Setup needed" until a
+   model + engine exist) and, if possible, on the RTX 4060 PC (free VRAM ring, Ready / Busy).
+5. General: verify "Clean temp & cache" on a real data folder copy (files in use by a running WebView2 are skipped).
+6. Update docs + PROJECT_GUIDE.md (new modules), commit, push, verify against origin/main.
 
 ## LAST CHANGE - v1.57.0 Drag a downloaded video out of the creator page (2026-12-20 PKT)
 - Owner: drag a downloaded video file straight from the in-app creator page (grid card or the opened video's control)

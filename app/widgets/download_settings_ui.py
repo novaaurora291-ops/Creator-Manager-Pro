@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QPushButton,
     QVBoxLayout,
@@ -42,7 +43,7 @@ from PySide6.QtWidgets import (
 from app.resources.icons import pixmap
 from app.services import download_settings as ds
 from app.services import scrape_filter as sf
-from app.widgets.caption_card_ui import CaptionCard, icon_tile
+from app.widgets.caption_card_ui import CaptionCard, icon_tile  # noqa: F401 - icon_tile re-exported (v1.49 API)
 from app.widgets.scrape_filter_ui import CountSpinBox, Segment, spin_arrow_style
 
 
@@ -82,18 +83,22 @@ def _icon_label(icon_name: str, text: str, size: int = 18) -> QWidget:
 
 
 class DlCard(QFrame):
-    """White card: icon tile + title + subtitle header, divider, ``body`` layout."""
+    """White card: title + subtitle header, ``body`` layout. v1.58.0 Settings redesign: big title, no icon tile /
+    divider, soft shadow (``icon_name`` kept for callers)."""
 
     def __init__(self, icon_name: str, title: str, subtitle: str, parent: QWidget | None = None):
         super().__init__(parent)
+        from app.widgets.settings_ui import shadow
+
         self.setObjectName("DlCard")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        shadow(self)
+        self.icon_name = icon_name
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(20, 18, 20, 20)
+        outer.setContentsMargins(24, 20, 24, 22)
         outer.setSpacing(14)
         header = QHBoxLayout()
         header.setSpacing(14)
-        header.addWidget(icon_tile(icon_name))
         texts = QVBoxLayout()
         texts.setSpacing(2)
         self.title_label = QLabel(title)
@@ -101,14 +106,11 @@ class DlCard(QFrame):
         texts.addWidget(self.title_label)
         sub = QLabel(subtitle)
         sub.setObjectName("DlCardSub")
+        sub.setWordWrap(True)
         texts.addWidget(sub)
         header.addLayout(texts, stretch=1)
         self.header = header
         outer.addLayout(header)
-        divider = QFrame()
-        divider.setObjectName("DlDivider")
-        divider.setFixedHeight(1)
-        outer.addWidget(divider)
         self.body = QVBoxLayout()
         self.body.setSpacing(12)
         outer.addLayout(self.body)
@@ -184,7 +186,7 @@ class VideoSelectionCard(DlCard):
     changed = Signal()
 
     def __init__(self, parent: QWidget | None = None):
-        super().__init__("filter", "Video Selection & Filters", "Which videos to fetch and in what quality", parent)
+        super().__init__("filter", "Video selection", "Which videos to fetch, and how they are sorted", parent)
         self.form = self
         modes = QHBoxLayout()
         modes.setSpacing(14)
@@ -226,8 +228,10 @@ class VideoSelectionCard(DlCard):
         rows = QGridLayout()
         rows.setHorizontalSpacing(14)
         rows.setVerticalSpacing(12)
-        rows.addWidget(_icon_label("hd", "Resolution"), 0, 0)
-        self.resolution_combo = QComboBox()
+        # v1.58.0: Resolution moved to the "Quality" card (segmented 720p | 1080p | Best); this combo stays as the
+        # hidden model of the value (v1.49 API) and follows that card.
+        self.resolution_combo = QComboBox(self)
+        self.resolution_combo.hide()
         self.resolution_combo.setObjectName("DlCombo")
         self.resolution_combo.setFixedHeight(38)
         for key, text in ds.RESOLUTIONS:
@@ -236,8 +240,6 @@ class VideoSelectionCard(DlCard):
         self.resolution_combo.currentIndexChanged.connect(
             lambda _i: ds.set_resolution(self.resolution_combo.currentData()))
         self.resolution_combo.setToolTip("Best quality up to this height (a smaller one only when nothing fits)")
-        rows.addWidget(self.resolution_combo, 0, 1)
-        rows.addWidget(_hint("Best · 1080p · 720p"), 0, 2)
         rows.addWidget(_icon_label("sort", "Sort"), 1, 0)
         self.sort = Segment([(sf.SORT_NEWEST, "Newest"), (sf.SORT_VIEWS, "Most views")], sf.SORT_NEWEST, height=44)
         self.sort.setToolTip("Newest = profile order. Most views sorts the kept videos (Top N sorts those N).")
@@ -285,6 +287,33 @@ class VideoSelectionCard(DlCard):
         self.resolution_combo.blockSignals(True)
         self.resolution_combo.setCurrentIndex(max(0, self.resolution_combo.findData(ds.resolution())))
         self.resolution_combo.blockSignals(False)
+
+
+class QualityCard(DlCard):
+    """v1.58.0 (2) Quality: the download resolution as a segmented control (saved at once, like before)."""
+
+    ORDER = (("720", "720p"), ("1080", "1080p"), ("best", "Best"))
+
+    def __init__(self, combo: QComboBox | None = None, parent: QWidget | None = None):
+        super().__init__("hd", "Quality", "Best quality up to this height (a smaller one only when nothing fits)",
+                         parent)
+        from app.widgets.settings_ui import Segmented
+
+        self.combo = combo
+        self.segment = Segmented(self.ORDER, ds.resolution(), height=44)
+        self.segment.setToolTip("1080p is recommended")
+        self.segment.changed.connect(self._picked)
+        self.body.addWidget(self.segment)
+
+    def _picked(self, key: str) -> None:
+        ds.set_resolution(key)
+        if self.combo is not None:
+            self.combo.blockSignals(True)
+            self.combo.setCurrentIndex(max(0, self.combo.findData(key)))
+            self.combo.blockSignals(False)
+
+    def reload(self) -> None:
+        self.segment.set_current(ds.resolution())
 
 
 class DownloadsSettingsCard(DlCard):
@@ -364,16 +393,20 @@ class DownloadsSettingsCard(DlCard):
 
 
 class DownloadTabPanel(QWidget):
-    """v1.49.0 Settings > Download: two columns when wide (Video Selection + Downloads | Caption + Save changes),
-    one column when narrow."""
+    """Settings > Download. v1.58.0 redesign: two columns when wide (Video selection + Quality | Downloads + Caption
+    pipeline), one column when narrow. The filter is saved by the page's sticky "Save changes" bar (``save()``); the
+    old footer button stays as a hidden alias (v1.48 tests / callers)."""
 
-    TWO_COLUMN_WIDTH = 1100
+    changed = Signal()
+
+    TWO_COLUMN_WIDTH = 860          # v1.58.0: two columns from ~1280 px windows (was 1100)
     saved = Signal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("DownloadTabPanel")
         self.filter_card = VideoSelectionCard()
+        self.quality_card = QualityCard(self.filter_card.resolution_combo)
         self.downloads_card = DownloadsSettingsCard()
         self.captions_card = CaptionCard()
         self.footer = QWidget()
@@ -393,15 +426,36 @@ class DownloadTabPanel(QWidget):
         self.filter_card.saved_label = self.saved_label
         self.filter_card.save = self.save
         self.filter_card.changed.connect(lambda: self.saved_label.setText(""))
+        self.filter_card.changed.connect(self.changed)
+        self.footer.hide()                                         # v1.58.0: the page's bottom bar saves
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setHorizontalSpacing(16)
         self.grid.setVerticalSpacing(14)
+        # v1.58.0: the layout must not force the two-column width as the panel minimum, or the settings scroll area
+        # never hands it a narrow width and it never drops to one column (horizontal scroll instead).
+        self.grid.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self._columns = 0
         self._place(2)
 
     def cards(self) -> list[QWidget]:
-        return [self.filter_card, self.downloads_card, self.captions_card]
+        return [self.filter_card, self.quality_card, self.downloads_card, self.captions_card]
+
+    def _min(self, widget: QWidget) -> int:
+        return max(widget.minimumSizeHint().width(), widget.minimumWidth())
+
+    def two_column_minimum(self) -> int:
+        left = max(self._min(self.filter_card), self._min(self.quality_card))
+        right = max(self._min(self.downloads_card), self._min(self.captions_card))
+        return left + right + self.grid.horizontalSpacing()
+
+    def one_column_minimum(self) -> int:
+        return max(self._min(card) for card in self.cards())
+
+    def minimumSizeHint(self):  # noqa: N802 - Qt name; v1.58.0: the scroll area may narrow us to one column
+        hint = super().minimumSizeHint()
+        hint.setWidth(self.one_column_minimum())
+        return hint
 
     def _place(self, columns: int) -> None:
         if columns == self._columns:
@@ -411,11 +465,14 @@ class DownloadTabPanel(QWidget):
             self.grid.removeWidget(widget)
         for row in range(5):
             self.grid.setRowStretch(row, 0)
+        top = Qt.AlignmentFlag.AlignTop
         if columns == 2:
-            self.grid.addWidget(self.filter_card, 0, 0)
-            self.grid.addWidget(self.downloads_card, 1, 0)
-            self.grid.addWidget(self.captions_card, 0, 1, 2, 1)
-            self.grid.addWidget(self.footer, 2, 1)
+            self.grid.addWidget(self.filter_card, 0, 0, alignment=top)
+            self.grid.addWidget(self.quality_card, 1, 0, alignment=top)
+            self.grid.addWidget(self.downloads_card, 0, 1, alignment=top)
+            self.grid.addWidget(self.captions_card, 1, 1, 2, 1, alignment=top)
+            self.grid.addWidget(self.footer, 3, 1)
+            self.grid.setRowStretch(2, 1)
             self.grid.setColumnStretch(0, 1)
             self.grid.setColumnStretch(1, 1)
         else:
@@ -428,7 +485,16 @@ class DownloadTabPanel(QWidget):
         super().resizeEvent(event)
         from app import ui_scale
 
-        self._place(2 if ui_scale.design_width(self.width()) >= self.TWO_COLUMN_WIDTH else 1)
+        wide = ui_scale.design_width(self.width()) >= self.TWO_COLUMN_WIDTH and self.width() >= self.two_column_minimum()
+        self._place(2 if wide else 1)
+
+    # ---------------------------------------------------------------- v1.58.0 page bottom-bar contract
+    def has_changes(self) -> bool:
+        return self.filter_card.filter() != sf.default_filter()
+
+    def reset_defaults(self) -> None:
+        self.filter_card.set_filter(sf.ScrapeFilter())
+        self.changed.emit()
 
     def save(self) -> None:
         sf.save_default_filter(self.filter_card.filter())
@@ -438,5 +504,6 @@ class DownloadTabPanel(QWidget):
 
     def reload(self) -> None:
         self.filter_card.reload()
+        self.quality_card.reload()
         self.downloads_card.reload()
         self.captions_card.reload()

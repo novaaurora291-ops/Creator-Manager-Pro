@@ -248,7 +248,7 @@ class SettingsDownloadTabTests(unittest.TestCase):
         _app()
         from app.pages.settings import ACTIVE_TABS, SettingsPage
 
-        self.assertEqual(ACTIVE_TABS, ("Platform Accounts", "Download"))
+        self.assertEqual(ACTIVE_TABS, ("General", "Platform Accounts", "Download", "Creator Browser", "Local AI"))
         page = SettingsPage()
         self.assertNotIn("Scraping", page.settings_tabs)
         page.show_settings_tab("Download")

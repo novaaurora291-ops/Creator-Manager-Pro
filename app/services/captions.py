@@ -492,7 +492,9 @@ def make_caption(raw: str, settings, ai=None, video: str = "", cancel=None, gemi
                     return done(caption, "ai", "local_ai", "Local AI")
                 # v1.56.1 (RTX 4060 test): a good Local AI caption was dropped only because it had no emoji. Repair
                 # it like the Gemini step (DeepSeek / External API), else add one safe emoji when that is all it lacks.
-                fixed = _repair_with_deepseek(answer, raw, settings, limit, ds_caller, ext_caller)
+                # v1.58.0 Settings > Local AI "Repair missing emoji with DeepSeek" (default on) switches this off
+                fixed = _repair_with_deepseek(answer, raw, settings, limit, ds_caller, ext_caller) \
+                    if _setting(settings, "local_ai_repair", True) else ""
                 if fixed:
                     return done(fixed, "ai", "local_ai", "Local AI (format fixed by DeepSeek / External API)")
                 if why == "no emoji" or "no emoji" in str(why):

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -135,10 +136,12 @@ class GeminiBar(QFrame):
     statusChanged = Signal(str)
     testFinished = Signal(bool, str)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, card: bool = False):
         super().__init__(parent)
         self.setObjectName("GeminiBar")
         self.setMinimumWidth(0)
+        self.card = card          # v1.58.0 Settings redesign: one column card (title, mode, analyze, actions)
+        self.setProperty("card", card)
         self._layout_mode = ""
         self._state = "not_connected"
         self._verify_thread: _VerifyThread | None = None
@@ -148,10 +151,17 @@ class GeminiBar(QFrame):
         self.grid.setContentsMargins(20, 12, 20, 12)
         self.grid.setHorizontalSpacing(16)
         self.grid.setVerticalSpacing(10)
+        if card:
+            self.grid.setContentsMargins(24, 20, 24, 22)
+            self.grid.setVerticalSpacing(16)
         self.title_block = self._build_title()
         self.options_block = self._build_options()
         self.actions_block = self._build_actions()
         self._load()
+        if card:
+            # v1.58.0: the card layout does not depend on the width - place the blocks now, so they exist before the
+            # first show. Placed only in showEvent, the drop-shadow effect cached an empty card (blank Gemini card).
+            self._reflow(0)
 
     # ------------------------------------------------------------------ build
     def _build_title(self) -> QWidget:
@@ -181,12 +191,20 @@ class GeminiBar(QFrame):
 
     def _build_options(self) -> QWidget:
         widget = QWidget()
-        row = QHBoxLayout(widget)
+        column = QVBoxLayout() if self.card else None
+        row = QHBoxLayout() if self.card else QHBoxLayout(widget)
+        if column is not None:
+            widget.setLayout(column)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(14)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(12)
         label = QLabel("Preferred AI Mode")
         label.setObjectName("GeminiFieldLabel")
-        row.addWidget(label)
+        if column is not None:
+            column.addWidget(label)
+        else:
+            row.addWidget(label)
         tabs = QFrame()
         tabs.setObjectName("GeminiModeTabs")
         tabs_row = QHBoxLayout(tabs)
@@ -197,22 +215,30 @@ class GeminiBar(QFrame):
             button = QPushButton(text)
             button.setObjectName("GeminiModeTab")
             button.setCheckable(True)
-            button.setFixedHeight(28)
+            button.setFixedHeight(36 if self.card else 28)
             button.setMinimumWidth(52 if mode == gemini_config.MODE_API else 76)
             button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             button.clicked.connect(lambda _checked=False, value=mode: self.set_mode(value))
             tabs_row.addWidget(button)
+            if self.card:
+                button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self.mode_buttons[mode] = button
         self.mode_buttons[gemini_config.MODE_API].setToolTip("Official Gemini API with your API key")
         self.mode_buttons[gemini_config.MODE_WEB].setToolTip("Your own gemini.google.com chat in a dedicated Chrome profile")
-        row.addWidget(tabs)
-        row.addSpacing(8)
-        toggle_label = QLabel("Analyze creator profiles")
-        toggle_label.setObjectName("GeminiFieldLabel")
-        row.addWidget(toggle_label)
         self.analyze_toggle = ToggleSwitch()
         self.analyze_toggle.setToolTip("Use Gemini to detect niche, audio type and language (needs the selected mode connected)")
         self.analyze_toggle.toggled.connect(self._analyze_toggled)
+        toggle_label = QLabel("Analyze creator profiles")
+        toggle_label.setObjectName("GeminiFieldLabel")
+        if column is not None:                       # card: [API | Web Chat] full width, then toggle + label
+            column.addWidget(tabs)
+            row.addWidget(self.analyze_toggle)
+            row.addWidget(toggle_label, stretch=1)
+            column.addLayout(row)
+            return widget
+        row.addWidget(tabs)
+        row.addSpacing(8)
+        row.addWidget(toggle_label)
         row.addWidget(self.analyze_toggle)
         return widget
 
@@ -227,7 +253,7 @@ class GeminiBar(QFrame):
 
     def _build_actions(self) -> QWidget:
         widget = QWidget()
-        row = QHBoxLayout(widget)
+        row = QVBoxLayout(widget) if self.card else QHBoxLayout(widget)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10)
         self.divider = QFrame()
@@ -242,6 +268,10 @@ class GeminiBar(QFrame):
         self.logout_button = self._button("Logout", "", self.logout)
         for button in (self.signin_button, self.test_button, self.logout_button):
             row.addWidget(button)
+            if self.card:
+                button.setFixedHeight(44)
+        if self.card:
+            self.divider.setFixedSize(0, 0)
         return widget
 
     # ------------------------------------------------------------------ state
@@ -468,14 +498,19 @@ class GeminiBar(QFrame):
         """v1.34.0 (owner's mockup): two readable rows - Gemini title/status with Sign in / Test / Logout on the
         right, then Preferred AI Mode and Analyze creator profiles. Narrow: title, options and actions each get a
         row (no clipping)."""
-        mode = "two-rows" if width >= self._needed_width() else "three-rows"
+        mode = "card" if self.card else "two-rows" if width >= self._needed_width() else "three-rows"
         if mode == self._layout_mode:
             return
         self._layout_mode = mode
         for widget in (self.title_block, self.options_block, self.actions_block):
             self.grid.removeWidget(widget)
         self.divider.setVisible(False)
-        if mode == "two-rows":
+        if mode == "card":
+            self.grid.addWidget(self.title_block, 0, 0, 1, 3)
+            self.grid.addWidget(self.options_block, 1, 0, 1, 3)
+            self.grid.addWidget(self.actions_block, 2, 0, 1, 3)
+            self.grid.setRowStretch(3, 1)
+        elif mode == "two-rows":
             self.grid.addWidget(self.title_block, 0, 0)
             self.grid.addWidget(self.actions_block, 0, 1, 1, 2, alignment=Qt.AlignmentFlag.AlignRight)
             self.grid.addWidget(self.options_block, 1, 0, 1, 3, alignment=Qt.AlignmentFlag.AlignLeft)

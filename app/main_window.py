@@ -474,6 +474,7 @@ class MainWindow(QMainWindow):
         # v1.55.0 Creators > "Download new" -> Video Manager download queue; download progress refreshes the marks
         if getattr(self, "creators_page", None) is not None and getattr(self, "videos_page", None) is not None:
             self.creators_page.downloadUrlsRequested.connect(self.download_creator_urls)
+            self.creators_page.markUploadedRequested.connect(self.videos_page.mark_uploaded_by_key)   # v1.58.0
             queue = self.videos_page.download_queue
             queue.jobStarted.connect(lambda *_args: self.creators_page.library_changed(len(queue.jobs)))
             queue.jobFinished.connect(lambda *_args: self.creators_page.library_changed(len(queue.jobs)))

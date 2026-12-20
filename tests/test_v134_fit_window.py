@@ -150,8 +150,11 @@ class FitWindowPageTests(unittest.TestCase):
         centers = {button.mapTo(bar, button.rect().center()).y() for button in settings.settings_tabs.values()}
         self.assertLessEqual(max(centers) - min(centers), 1)  # tabs aligned in one row
         self.assertFalse(hasattr(settings, "ui_scale_combo"))   # v1.41.0: Interface size removed
-        self.assertEqual(settings.gemini_bar._layout_mode, "two-rows")
-        self.assertEqual(settings.platform_section._columns, 2)  # 2 x 2 platform accounts
+        settings.show_settings_tab("Platform Accounts")
+        for _ in range(4):
+            self.app.processEvents()
+        self.assertEqual(settings.gemini_bar._layout_mode, "card")   # v1.58.0: Gemini AI is a one-column card
+        self.assertEqual(settings.platform_section._columns, 2)  # 2 x 2 platform tiles
 
     def test_restored_window_wraps_instead_of_horizontal_scrolling(self):
         self._resize(1366, 728)

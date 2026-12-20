@@ -212,7 +212,7 @@ class SettingsCardSpinBoxTests(unittest.TestCase):
         _type(card.top_field, "50")
         panel.save_button.click()
         self.assertEqual((sf.default_filter().mode, sf.default_filter().top_n), (sf.TOP, 50))
-        panel.resize(1000, 1100)                  # spin boxes must not stop the one-column reflow
+        panel.resize(800, 1100)                   # spin boxes must not stop the one-column reflow (v1.58.0: 2 columns from 860)
         _pump()
         self.assertEqual(panel._columns, 1)
         panel.close()

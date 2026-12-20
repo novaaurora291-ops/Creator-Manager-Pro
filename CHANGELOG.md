@@ -5,6 +5,32 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.58.0] - 2026-12-20 - Settings redesign
+### Changed
+- Settings has exactly five working tabs in a pill bar (General, Platform Accounts, Download, Creator Browser,
+  Local AI); the active tab is a charcoal pill with a lime icon. Placeholder tabs (Upload, Storage, Appearance,
+  Notifications, Advanced) removed. Rounded white cards with soft shadows, lime iOS-style toggles, sticky bottom bar
+  with "Reset to defaults" and "Save changes".
+- Platform Accounts: compact platform tiles (logo, name, status); a click opens the full cookie panel (all old
+  controls). Gemini AI is a one-column lavender card.
+- Download: cards Video selection, Quality (720p | 1080p | Best), Downloads, Caption pipeline (all old controls kept).
+- The Caption card's "Local AI ▾" dropdown moved to Settings > Local AI; "Import from Clipro" removed from the UI.
+### Added
+- General tab: data folder (Open / Copy path), storage usage and a safe "Clean temp & cache" (browser caches + CMP
+  temp only), About (version, Open GitHub).
+- Creator Browser tab: Show status marks, Hide done videos by default, Show hover download button, Show control on
+  opened video, Download again quality, Mark as Uploaded when dragged out (default on), Ask before marking (default
+  off). A drag of a downloaded video out of the creator page now marks it Uploaded like Video Manager's drag.
+- Local AI tab: GPU card (free-VRAM ring on NVIDIA, Ready / Busy), Model card (download / pause / resume / cancel,
+  remove, Choose model folder…, expected path + Open folder / Copy path), Engine card (CUDA / Vulkan), Caption quality
+  toggles (Repair missing emoji with DeepSeek, Warn when GPU memory is busy).
+- Tests: tests/test_v172_settings_redesign.py.
+### Fixed (session 2)
+- Download tab drops to one column on narrow windows instead of a horizontal scroll (two-column minimum no longer
+  forced; long Caption card notes clip with a tooltip).
+- Gemini AI card no longer paints empty the first time Platform Accounts opens.
+- Storage legend has clear colour dots in one row; Creator Browser preview moves under the toggles when narrow.
+
 ## [1.57.0] - 2026-12-20 - Drag a downloaded video out of the creator page
 ### Added
 - **Drag a downloaded video file straight from the creator page**: hover a Downloaded card (or open a downloaded

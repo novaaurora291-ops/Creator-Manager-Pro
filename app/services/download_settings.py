@@ -172,6 +172,8 @@ class CaptionSettings:
     gemini_quality: int = 480              # upload copy height
     gemini_retries: int = 1
     local_ai_dir: str = ""
+    local_ai_repair: bool = True           # v1.58.0 Settings > Local AI: repair a Local AI caption with DeepSeek
+    vram_warn: bool = True                 # v1.58.0 Settings > Local AI: warn when GPU memory is busy
 
     @property
     def effective_base_url(self) -> str:
@@ -308,6 +310,8 @@ def caption_value(name: str):
             return DEFAULT_CAPTION_LIMIT
     if name == "enabled":
         return _bool(_get("captions/ai_enabled", "true"))
+    if name in ("local_ai_repair", "vram_warn"):             # v1.58.0 Settings > Local AI > Caption quality
+        return _bool(_get(f"captions/{name}", "true"))
     if name in ("external_base_url", "external_model"):       # v1.49.1: no UI, settings.ini only
         return str(_get(f"captions/{name}", "") or "").strip()
     raise KeyError(name)
@@ -317,10 +321,11 @@ def set_caption_value(name: str, value) -> None:
     keys = {"wait": "captions/gemini_wait", "quality": "captions/gemini_quality", "retries": "captions/gemini_retries",
             "deepseek_model": "captions/deepseek_model", "local_ai_dir": "captions/local_ai_dir",
             "prompt": "captions/prompt", "limit": "captions/limit", "enabled": "captions/ai_enabled",
-            "external_base_url": "captions/external_base_url", "external_model": "captions/external_model"}
+            "external_base_url": "captions/external_base_url", "external_model": "captions/external_model",
+            "local_ai_repair": "captions/local_ai_repair", "vram_warn": "captions/vram_warn"}
     if name == "limit":
         value = max(40, min(2200, int(value)))
-    elif name == "enabled":
+    elif name in ("enabled", "local_ai_repair", "vram_warn"):
         value = "true" if value else "false"
     _set(keys[name], value)
 
@@ -344,6 +349,8 @@ def caption_settings() -> CaptionSettings:
         gemini_quality=caption_value("quality"),
         gemini_retries=caption_value("retries"),
         local_ai_dir=caption_value("local_ai_dir"),
+        local_ai_repair=caption_value("local_ai_repair"),
+        vram_warn=caption_value("vram_warn"),
     )
 
 

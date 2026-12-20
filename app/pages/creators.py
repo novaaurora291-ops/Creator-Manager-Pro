@@ -91,6 +91,7 @@ class CreatorsPage(QWidget):
     # v1.55.0 Creator Details > "Download new" / hover download on the creator's page:
     # (creator handle, platform label, video URLs, resolution '' = setting, force = download again) -> Video Manager
     downloadUrlsRequested = Signal(str, str, list, str, bool)
+    markUploadedRequested = Signal(str)        # v1.58.0 video key dragged out of the creator page -> Uploaded
 
     # v1.17.0 Quick Add uses the app-wide import queue (same flow as Add Creator > Auto Import). Tests swap it.
     queue_factory = staticmethod(iq.import_queue)
@@ -356,6 +357,7 @@ class CreatorsPage(QWidget):
         self.profile_browser.backRequested.connect(self.close_creator_page)
         self.profile_browser.marks.changed.connect(self.refresh_new_videos_card)   # v1.55.0 NEW videos found
         self.profile_browser.marks.downloadRequested.connect(self.download_from_page)
+        self.profile_browser.marks.fileDragged.connect(self.file_dragged_from_page)          # v1.58.0
         self._downloading_new: set[str] = set()
         self.center_stack.addWidget(self.profile_browser)
         self._browser_state: CreatorsViewState | None = None
@@ -642,6 +644,26 @@ class CreatorsPage(QWidget):
         platform = self.marks_target(creator)[2]
         self.downloadUrlsRequested.emit(creator.username, PLATFORM_LABELS.get(platform, platform.title()), [url],
                                         resolution or "", bool(again))
+        return True
+
+    def file_dragged_from_page(self, key: str, accepted: bool) -> bool:
+        """v1.58.0 (owner): a downloaded video dragged out of the creator page and dropped somewhere is marked
+        Uploaded, like Video Manager's drag - Settings > Creator Browser "Mark as Uploaded when dragged out" (default
+        on); "Ask before marking" (default off) asks first. True = the Uploaded mark was requested."""
+        from app.services import browser_settings
+
+        if not accepted or not key or not browser_settings.value("drag_uploaded"):
+            return False
+        if browser_settings.value("drag_ask"):
+            answer = QMessageBox.question(self, "Mark as Uploaded?",
+                                          "You dragged this video out of the creator page.\nMark it as Uploaded?",
+                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                          QMessageBox.StandardButton.Yes)
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+        self.markUploadedRequested.emit(key)
+        self.profile_browser.marks.invalidate_library()      # the page shows Uploaded at the next poll
+        self.refresh_details()
         return True
 
     def library_changed(self, active_jobs: int = 0) -> None:

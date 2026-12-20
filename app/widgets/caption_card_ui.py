@@ -2,7 +2,6 @@
 clones), restyled for CMP's light theme (all styling in theme.qss, block "v1.49.0", objectNames ``Cap*``).
 
     header      icon tile · "Caption" · "AI captions: DeepSeek, Gemini, Local AI" · [Open Gemini ↗] [Advanced ▾]
-                [● Local AI ▾]
     AI CAPTION  status pill: Ready / Off / Add DeepSeek key / Rules only
     PIPELINE    1 Original (Free) → 2 DeepSeek (≈Rs 0.04) → 3 Gemini (Free · video) → 4 Local AI (Free · offline),
     FLOW        each with an on/off switch (saved at once), run in order with fallback (``app.services.captions``)
@@ -10,9 +9,9 @@ clones), restyled for CMP's light theme (all styling in theme.qss, block "v1.49.
                 Gemini Login: avatar, name, e-mail, Connected, Refresh, Logout - or "Not logged in" + Login
 
 "Advanced ▾" opens a dropdown (AI caption on/off, Max length, DeepSeek model, Gemini wait / upload quality / retry,
-custom prompt; auto-saved). "Local AI ▾" opens the status dropdown (GPU, model, models folder, Check again); v1.54.0
-adds Clipro's Download (pause / resume / cancel, progress), the llama.cpp engine download (CUDA / Vulkan), "Import
-from Clipro" and Delete - the jobs run in ``LocalAIJobs`` (one app-wide, keeps running when the dropdown closes).
+custom prompt; auto-saved). v1.58.0: the old "Local AI ▾" dropdown is gone - GPU, model download (pause / resume /
+cancel), engine and models folder live in Settings > Local AI (``app.widgets.settings_tabs.LocalAIPanel``); the
+download jobs still run in ``LocalAIJobs`` here (one app-wide, keeps running when the tab is left).
 Keys are saved DPAPI-encrypted (``download_settings.save_secret``) and never logged; network work (key test,
 balance, Gemini account check) runs on background threads, never the UI thread.
 """
@@ -22,12 +21,11 @@ from __future__ import annotations
 import os
 import threading
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QIntValidator, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton,
     QComboBox,
-    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -35,7 +33,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
-    QProgressBar,
     QPushButton,
     QSizePolicy,
     QToolButton,
@@ -108,7 +105,10 @@ def section_header(icon_name: str, text: str, note: str = "") -> QWidget:
     if note:
         hint = QLabel(note)
         hint.setObjectName("CapSectionNote")
-        row.addWidget(hint)
+        hint.setToolTip(note)
+        hint.setMinimumWidth(0)          # v1.58.0: a long note clips instead of widening the card (narrow windows)
+        hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row.addWidget(hint, stretch=1)
     row.addStretch(1)
     return box
 
@@ -613,296 +613,10 @@ def local_ai_jobs() -> LocalAIJobs:
     return _JOBS["jobs"]
 
 
-class LocalAIDropdown(_Dropdown):
-    """Clipro "Local AI" menu: GPU, model for it with Download / Pause / Resume / Cancel and progress, the llama.cpp
-    engine (Get CUDA / Get Vulkan), Import from Clipro, models folder (Browse), Delete, Check again."""
-
-    statusChanged = Signal(object)          # local_ai.Status
-
-    def __init__(self, parent: QWidget | None = None):
-        super().__init__("Local AI", parent)
-        self.setFixedWidth(460)
-        self.status_pill = _pill("Checking…", "busy")
-        self.head.addWidget(self.status_pill)
-        self.gpu_label = QLabel("GPU: checking…")
-        self.gpu_label.setObjectName("DlRowLabel")
-        self.body.addWidget(self.gpu_label)
-        # model + download (Clipro model_box)
-        model_row = QHBoxLayout()
-        model_row.setSpacing(8)
-        self.model_label = QLabel("")
-        self.model_label.setObjectName("DlHint")
-        self.model_label.setWordWrap(True)
-        model_row.addWidget(self.model_label, stretch=1)
-        self.download_button = self._button("Download", "download")
-        self.download_button.clicked.connect(self.start_download)
-        model_row.addWidget(self.download_button)
-        self.body.addLayout(model_row)
-        self.bar = QProgressBar()
-        self.bar.setObjectName("CapLaBar")
-        self.bar.setTextVisible(False)
-        self.bar.setFixedHeight(6)
-        self.bar.setRange(0, 1000)
-        self.body.addWidget(self.bar)
-        progress_row = QHBoxLayout()
-        progress_row.setSpacing(8)
-        self.progress_label = QLabel("")
-        self.progress_label.setObjectName("DlHint")
-        progress_row.addWidget(self.progress_label, stretch=1)
-        self.pause_button = self._button("Pause", "pause")
-        self.pause_button.clicked.connect(lambda: self.jobs.pause())
-        self.cancel_button = self._button("Cancel", "close")
-        self.cancel_button.clicked.connect(self.cancel_job)
-        progress_row.addWidget(self.pause_button)
-        progress_row.addWidget(self.cancel_button)
-        self.body.addLayout(progress_row)
-        # engine (llama.cpp): CUDA for NVIDIA, Vulkan for every GPU
-        self.engine_label = QLabel("Engine: llama.cpp")
-        self.engine_label.setObjectName("DlHint")
-        self.body.addWidget(self.engine_label)
-        engine_row = QHBoxLayout()
-        engine_row.setSpacing(8)
-        engine_row.addStretch(1)
-        self.cuda_button = self._button("Get CUDA", "download")
-        self.cuda_button.setToolTip("NVIDIA: llama.cpp CUDA build (about 2x faster captions, like Clipro)")
-        self.cuda_button.clicked.connect(lambda: self.start_engine("cuda"))
-        self.vulkan_button = self._button("Get Vulkan", "download")
-        self.vulkan_button.setToolTip("llama.cpp Vulkan build (every GPU; the engine Clipro ships)")
-        self.vulkan_button.clicked.connect(lambda: self.start_engine("vulkan"))
-        engine_row.addWidget(self.cuda_button)
-        engine_row.addWidget(self.vulkan_button)
-        self.body.addLayout(engine_row)
-        # import from Clipro
-        import_row = QHBoxLayout()
-        import_row.setSpacing(8)
-        self.import_label = QLabel("")
-        self.import_label.setObjectName("DlHint")
-        self.import_label.setWordWrap(True)
-        import_row.addWidget(self.import_label, stretch=1)
-        self.import_button = self._button("Import from Clipro", "folder")
-        self.import_button.clicked.connect(self.start_import)
-        import_row.addWidget(self.import_button)
-        self.body.addLayout(import_row)
-        # folder
-        folder_row = QHBoxLayout()
-        folder_row.setSpacing(8)
-        self.folder_field = QLineEdit()
-        self.folder_field.setObjectName("DlField")
-        self.folder_field.setFixedHeight(34)
-        self.folder_field.setReadOnly(True)
-        folder_row.addWidget(self.folder_field, stretch=1)
-        self.browse_button = QPushButton("Browse…")
-        self.browse_button.setObjectName("DlButton")
-        self.browse_button.setFixedHeight(34)
-        self.browse_button.clicked.connect(self.browse)
-        folder_row.addWidget(self.browse_button)
-        self.delete_button = self._button("Delete", "trash")
-        self.delete_button.setToolTip("Delete the downloaded model and engine from this folder")
-        self.delete_button.clicked.connect(self.delete_model)
-        folder_row.addWidget(self.delete_button)
-        self.body.addWidget(QLabel("Models folder", objectName="DlRowLabel"))
-        self.body.addLayout(folder_row)
-        self.detail = QLabel("")
-        self.detail.setObjectName("DlHint")
-        self.detail.setWordWrap(True)
-        self.body.addWidget(self.detail)
-        self.check_button = QPushButton("  Check again")
-        self.check_button.setObjectName("DlButton")
-        self.check_button.setIcon(icon("refresh", "#171717", 15))
-        self.check_button.setFixedHeight(34)
-        self.check_button.clicked.connect(lambda: self.refresh(fresh=True))
-        self.body.addWidget(self.check_button, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.signals = _Signals()
-        self.signals.result.connect(self._show)
-        self.status = None
-        self.source = None              # local_ai.ImportSource (Clipro's folder with a model) or None
-        self._busy = False
-        self.jobs = local_ai_jobs()
-        self.jobs.changed.connect(self._update_jobs)
-        self.jobs.progressed.connect(self._update_progress)
-        self.jobs.finished.connect(self._job_finished)
-        self._update_jobs()
-
-    @staticmethod
-    def _button(text: str, icon_name: str) -> QPushButton:
-        button = QPushButton(f" {text}")
-        button.setObjectName("DlButton")
-        button.setIcon(icon(icon_name, "#171717", 14))
-        button.setFixedHeight(30)
-        button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        return button
-
-    def _folder(self) -> str:
-        from app.services import local_ai
-
-        return local_ai.models_dir(ds.caption_value("local_ai_dir"))
-
-    def _tier(self):
-        from app.services import local_ai
-
-        return local_ai.tier_by_key(getattr(self.status, "tier_key", "") or "")
-
-    def refresh(self, fresh: bool = False) -> None:
-        from app.services import local_ai
-
-        self.folder_field.setText(local_ai.models_dir(ds.caption_value("local_ai_dir")))
-        if self._busy:
-            return
-        self._busy = True
-        set_pill(self.status_pill, "Checking…", "busy")
-        folder = ds.caption_value("local_ai_dir")
-
-        def work():
-            current = local_ai.status(folder, local_ai.check_hardware(fresh=fresh))
-            source = local_ai.find_clipro_models(current.folder) if current.state != "unsupported" else None
-            return current, source
-
-        _run(self.signals, "status", work)
-
-    def _show(self, _what: str, payload) -> None:
-        self._busy = False
-        if isinstance(payload, Exception):
-            set_pill(self.status_pill, "Check failed", "bad")
-            return
-        status, source = payload if isinstance(payload, tuple) else (payload, None)
-        self.status, self.source = status, source
-        kind = {"ready": "ok", "not_installed": "muted", "unsupported": "bad", "runtime_missing": "warn"}.get(
-            status.state, "muted")
-        set_pill(self.status_pill, status.text, kind)
-        self.gpu_label.setText(status.gpu_line)
-        self.folder_field.setText(status.folder)
-        self.folder_field.setToolTip(status.folder)
-        self.detail.setText(status.detail)
-        self.detail.setVisible(bool(status.detail))
-        self._update_jobs()
-        self.statusChanged.emit(status)
-
-    # ---------------------------------------------------------------- state -> widgets
-    def _update_jobs(self) -> None:
-        from app.services import local_ai
-
-        status, jobs = self.status, self.jobs
-        supported = status is not None and status.state != "unsupported"
-        tier = self._tier()
-        folder = getattr(status, "folder", "") or self._folder()
-        installed = status is not None and status.state in ("ready", "runtime_missing")
-        running = jobs.busy
-        if tier is not None:
-            self.model_label.setText(f"Model for this GPU: {tier.title} · {local_ai.fmt_gb(tier.size)} · {tier.note}")
-        else:
-            self.model_label.setText(f"Model for this GPU: {status.tier}" if status is not None and status.tier else "")
-        self.model_label.setVisible(bool(self.model_label.text()))
-        resumable = jobs.state in ("paused", "error") and jobs.paused_kind == "model" and jobs.done > 0
-        if installed:
-            self.download_button.setText(" Installed")
-        elif running and jobs.kind == "model":
-            self.download_button.setText(" Downloading…")
-        else:
-            self.download_button.setText(f" Resume · {local_ai.fmt_gb(tier.size)}" if resumable and tier else
-                                         f" Download · {local_ai.fmt_gb(tier.size)}" if tier else " Download")
-        self.download_button.setVisible(supported and tier is not None)
-        self.download_button.setEnabled(supported and tier is not None and not installed and not running)
-        show_progress = running or jobs.state in ("paused", "error")
-        self.bar.setVisible(show_progress)
-        self.progress_label.setVisible(show_progress)
-        self.pause_button.setVisible(running and jobs.kind == "model")
-        self.cancel_button.setVisible(running or (jobs.state == "paused" and jobs.paused_kind == "model"))
-        # engine
-        vendor = getattr(status, "vendor", "")
-        engine = getattr(status, "engine", "") or ""
-        cuda_ok = local_ai.engine_installed(folder, "cuda") or (os.sep + "cuda" + os.sep) in engine.lower()
-        name = "CUDA" if vendor == "nvidia" and cuda_ok else "Vulkan" if engine else ""
-        self.engine_label.setText(f"Engine: llama.cpp ({name}) ✓" if name else
-                                  "Engine: llama.cpp - not installed (CUDA = fastest on NVIDIA, Vulkan = every GPU)")
-        self.engine_label.setVisible(supported)
-        self.cuda_button.setText(f" Get CUDA · {_size_text(local_ai.ENGINES['cuda'].size)}")
-        self.vulkan_button.setText(f" Get Vulkan · {_size_text(local_ai.ENGINES['vulkan'].size)}")
-        self.cuda_button.setVisible(supported and vendor == "nvidia" and not cuda_ok)
-        self.vulkan_button.setVisible(supported and not engine)
-        for button in (self.cuda_button, self.vulkan_button):
-            button.setEnabled(not running)
-        # import from Clipro
-        source = self.source
-        can_import = supported and source is not None and not installed
-        self.import_label.setText(f"Clipro's model found: {source.tiers[0].title}"
-                                  if source is not None and source.tiers else "")
-        self.import_label.setToolTip(f"{source.folder}\nCopied into CMP's own models folder (hard links on the same "
-                                     "drive, so no second copy); the Clipro folder is not changed."
-                                     if source is not None else "")
-        self.import_label.setVisible(can_import)
-        self.import_button.setVisible(can_import)
-        self.import_button.setEnabled(not running)
-        self.delete_button.setEnabled(supported and not running and (installed or local_ai.used_bytes(folder) > 0
-                                                                     if os.path.isdir(folder) else False))
-        self.browse_button.setEnabled(not running)
-        self._update_progress()
-        self.adjustSize()
-
-    def _update_progress(self) -> None:
-        from app.services import local_ai
-
-        jobs = self.jobs
-        if jobs.total:
-            self.bar.setValue(int(1000 * min(jobs.done, jobs.total) / jobs.total))
-        verb = {"import": "Importing", "cuda": "CUDA engine", "vulkan": "Vulkan engine"}.get(jobs.kind, "Downloading")
-        if jobs.busy:
-            self.progress_label.setText(local_ai.progress_text(jobs.done, jobs.total, jobs.speed, verb) if jobs.done
-                                        else f"{verb}: starting…")
-        elif jobs.state == "paused":
-            self.progress_label.setText(f"Paused · {local_ai.fmt_gb(jobs.done)} / {local_ai.fmt_gb(jobs.total)}")
-        elif jobs.state == "error":
-            self.progress_label.setText(jobs.message)
-
-    def _job_finished(self, _kind: str, status: str, _message: str) -> None:
-        if status in ("ok", "cancelled"):
-            self.refresh(fresh=False)
-
-    # ---------------------------------------------------------------- actions
-    def start_download(self) -> None:
-        tier = self._tier()
-        if tier is not None:
-            self.jobs.start("model", self._folder(), tier=tier)
-
-    def start_engine(self, kind: str) -> None:
-        self.jobs.start(kind, self._folder())
-
-    def start_import(self) -> None:
-        if self.source is not None:
-            self.jobs.start("import", self._folder(), source=self.source)
-
-    def cancel_job(self) -> None:
-        self.jobs.cancel(self._folder(), self._tier())
-
-    def delete_model(self) -> None:
-        from app.services import local_ai
-
-        tier = self._tier()
-        if tier is None or self.jobs.busy:
-            return
-        self.hide()                                  # Clipro: the menu closes before the question
-        answer = QMessageBox.question(self.parentWidget(), "Delete AI model",
-                                      f"Delete {tier.title} ({local_ai.fmt_gb(tier.size)}) and the llama.cpp engine "
-                                      f"from\n{self._folder()}?\nYou can download or import it again later.")
-        if answer != QMessageBox.StandardButton.Yes:
-            return
-        folder = self._folder()
-        if self.jobs.state == "paused":
-            self.jobs.cancel(folder, tier)
-        local_ai.delete_tier(folder, tier)
-        local_ai.delete_engines(folder)
-        self.refresh(fresh=False)
-
-    def browse(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Local AI models folder", self.folder_field.text())
-        if path:
-            ds.set_caption_value("local_ai_dir", os.path.normpath(path))
-            self.refresh()
-
-
 # ---------------------------------------------------------------- the card
 class CaptionCard(QFrame):
     """The Caption card (see module docstring). ``steps`` = {step: StepBox}, ``deepseek_field`` /
-    ``external_field`` = KeyField, ``ready_pill``, ``advanced`` / ``local_menu`` dropdowns."""
+    ``external_field`` = KeyField, ``ready_pill``, ``advanced`` dropdown."""
 
     STEP_SPECS = ((1, "Original", "Free", "original"), (2, "DeepSeek", "≈Rs 0.04", "deepseek"),
                   (3, "Gemini", "Free · video", "gemini"), (4, "Local AI", "Free · offline", "local_ai"))
@@ -912,19 +626,21 @@ class CaptionCard(QFrame):
         super().__init__(parent)
         self.setObjectName("DlCard")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        from app.widgets.settings_ui import shadow
+
+        shadow(self)                                    # v1.58.0 Settings redesign card look
         self.signals = _Signals()
         self.signals.result.connect(self._on_result)
         self._account_busy = False
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(20, 18, 20, 20)
+        outer.setContentsMargins(24, 20, 24, 22)
         outer.setSpacing(12)
         # header
         header = QHBoxLayout()
         header.setSpacing(14)
-        header.addWidget(icon_tile("sparkle"), alignment=Qt.AlignmentFlag.AlignTop)
         texts = QVBoxLayout()
         texts.setSpacing(2)
-        title = QLabel("Caption")
+        title = QLabel("Caption pipeline")
         title.setObjectName("DlCardTitle")
         texts.addWidget(title)
         sub = QLabel("AI captions: DeepSeek, Gemini, Local AI")
@@ -940,10 +656,8 @@ class CaptionCard(QFrame):
         self.advanced_button.setToolTip("AI caption on/off, max length, DeepSeek model, Gemini wait / quality / "
                                         "retry, custom prompt")
         self.advanced_button.clicked.connect(self.toggle_advanced)
-        self.local_button = self._header_button("Local AI", "cpu", "chevron-down")
-        self.local_button.setToolTip("Offline caption model on your GPU: status and models folder")
-        self.local_button.clicked.connect(self.toggle_local)
-        for button in (self.open_gemini_button, self.advanced_button, self.local_button):
+        # v1.58.0: the "Local AI ▾" dropdown moved to its own Settings tab (Settings > Local AI)
+        for button in (self.open_gemini_button, self.advanced_button):
             header.addWidget(button, alignment=Qt.AlignmentFlag.AlignTop)
         outer.addLayout(header)
         divider = QFrame()
@@ -999,9 +713,6 @@ class CaptionCard(QFrame):
         outer.addStretch(1)
         self.advanced = AdvancedDropdown(self)
         self.advanced.changed.connect(self.refresh_ready)
-        self.local_menu = LocalAIDropdown(self)
-        self.local_menu.statusChanged.connect(self._local_status)
-        self.local_menu.jobs.changed.connect(lambda: self._local_status(self.local_menu.status))   # v1.54.0
         self.refresh_ready()
         self.show_account(bool(self._saved_account()), self._saved_account())
 
@@ -1100,6 +811,8 @@ class CaptionCard(QFrame):
         out_row.addWidget(self.login_pill)
         note = QLabel("Google account, no API key")
         note.setObjectName("DlHint")
+        note.setToolTip(note.text())
+        note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)   # v1.58.0: clips when narrow
         out_row.addWidget(note, stretch=1)
         self.login_button = QPushButton("Login")
         self.login_button.setObjectName("CapLoginButton")
@@ -1160,32 +873,11 @@ class CaptionCard(QFrame):
                         + ("\nBackup: when DeepSeek fails (no key, error, no balance, timeout) the External API key "
                            "does the same rewrite before Gemini." if backup else ""))
 
-    def _local_status(self, status) -> None:
-        if status is None and not self.local_menu.jobs.busy:
-            return
-        if self.local_menu.jobs.busy:                               # v1.54.0: a download / import is running
-            self.local_button.setIcon(_dot_icon("#C98A0B"))
-            self.local_button.setIconSize(QSize(18, 18))
-            self.local_button.setToolTip("Local AI: downloading…")
-            return
-        dot = {"ready": "#3E8E1C", "not_installed": "#9A9A92", "unsupported": "#C0392B",
-               "runtime_missing": "#C98A0B"}.get(getattr(status, "state", ""), "#9A9A92")
-        self.local_button.setIcon(_dot_icon(dot))
-        self.local_button.setIconSize(QSize(18, 18))
-        self.local_button.setToolTip(f"Local AI: {getattr(status, 'text', '')}")
-
     def toggle_advanced(self) -> None:
         if self.advanced.isVisible():
             self.advanced.hide()
         else:
             self.advanced.open_under(self.advanced_button)
-
-    def toggle_local(self) -> None:
-        if self.local_menu.isVisible():
-            self.local_menu.hide()
-            return
-        self.local_menu.refresh()
-        self.local_menu.open_under(self.local_button)
 
     # ---------------------------------------------------------------- Gemini login
     @staticmethod
@@ -1266,30 +958,6 @@ class CaptionCard(QFrame):
 
     def reload(self) -> None:
         self.refresh_ready()
-
-    def showEvent(self, event) -> None:  # noqa: N802 - Qt name
-        super().showEvent(event)
-        if not getattr(self, "_local_checked", False):     # first show: Local AI status dot (GPU check, thread)
-            self._local_checked = True
-            self.local_menu.refresh()
-
-
-def _dot_icon(color: str):
-    """The cpu icon with a small status dot (Clipro's Local AI chip)."""
-    from PySide6.QtGui import QIcon
-
-    size = 18
-    pix = QPixmap(size * 2, size * 2)
-    pix.setDevicePixelRatio(2)
-    pix.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pix)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.drawPixmap(QRectF(0, 2, 15, 15), pixmap("cpu", "#171717", 15), QRectF())
-    painter.setPen(QColor("#FFFFFF"))
-    painter.setBrush(QColor(color))
-    painter.drawEllipse(QPointF(size - 4, 4), 3.5, 3.5)
-    painter.end()
-    return QIcon(pix)
 
 
 def avatar_pixmap(path: str, name: str, size: int = 32) -> QPixmap:

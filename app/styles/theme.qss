@@ -2261,3 +2261,93 @@ QFrame#CreatorNewVideosCard {
 QLabel#CreatorNewVideosText { background: transparent; font-size: 13px; font-weight: 600; }
 QPushButton#OpenCreatorButton[newVideos="true"] { border-radius: 9px; padding: 0 10px; font-weight: 700; }
 QPushButton#OpenCreatorButton[newVideos="true"]:disabled { background: #EAF5C7; color: #6F6F68; }
+
+/* ---- v1.58.0 Settings redesign (owner mockups cmp_settings_*.png): pill tab bar, rounded shadow cards, lime
+   toggles, sticky bottom bar. Widgets: app/widgets/settings_ui.py, app/widgets/settings_tabs.py, app/pages/settings.py */
+QWidget#SettingsContainer, QWidget#SettingsPage, QScrollArea#SettingsScroll,
+QScrollArea#SettingsScroll > QWidget > QWidget { background: #F4F3EE; }
+QLabel#SetPageTitle { font-size: 28px; font-weight: 700; color: #171717; background: transparent; }
+QWidget#SettingsTabBar { background: #FFFFFF; border: 1px solid #E4E3DC; border-radius: 26px; }
+QPushButton#SettingsTab {
+    background: transparent; border: none; border-radius: 21px; padding: 0 18px;
+    font-size: 15px; font-weight: 500; color: #1F1F1D;
+}
+QPushButton#SettingsTab:hover { background: #F3F7E4; }
+QPushButton#SettingsTab:checked, QPushButton#SettingsTab:checked:hover {
+    background: #1F1F1D; color: #FFFFFF; font-weight: 600; border: none;
+}
+QFrame#SetCard, QFrame#DlCard {
+    background: #FFFFFF; border: 1px solid #ECEBE5; border-radius: 22px;
+}
+QLabel#SetCardTitle, QLabel#DlCardTitle { font-size: 24px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#SetCardSub, QLabel#DlCardSub { font-size: 14px; color: #3F3F3A; background: transparent; }
+QLabel#SetBigName { font-size: 24px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#SetRowLabel { font-size: 15px; font-weight: 500; color: #1F1F1D; background: transparent; }
+QLabel#SetRowHint { font-size: 12px; color: #6A6A63; background: transparent; }
+QLabel#SetRowHint[error="true"] { color: #B0392B; }
+QLabel#SetStateText { font-size: 14px; color: #3F3F3A; background: transparent; }
+QWidget#SetRow { background: transparent; }
+QFrame#SetDivider { background: #EEEDE7; border: none; }
+QLabel#SetBadge {
+    background: #FFF3D6; color: #6B4E00; border: 1px solid #F3E2B3; border-radius: 9px;
+    padding: 2px 9px; font-size: 12px; font-weight: 600;
+}
+QLabel#SetChip { border-radius: 10px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+QLabel#SetChip[kind="ok"] { background: #E8F7CF; color: #3E6E1C; border: 1px solid #CDEA9F; }
+QLabel#SetChip[kind="warn"] { background: #FFF1D1; color: #8A5A00; border: 1px solid #F2DDA6; }
+QLabel#SetChip[kind="bad"] { background: #FDE8E5; color: #B0392B; border: 1px solid #F4C7C0; }
+QLabel#SetChip[kind="busy"] { background: #E8F0FB; color: #2D5FA8; border: 1px solid #CFDDF4; }
+QLabel#SetChip[kind="muted"] { background: #F1F1EC; color: #55554E; border: 1px solid #E2E2DA; }
+QFrame#SetSegment { background: #F1F0EA; border: 1px solid #E4E3DC; border-radius: 19px; }
+QPushButton#SetSegmentButton {
+    background: transparent; border: none; border-radius: 16px; padding: 0 14px;
+    font-size: 15px; font-weight: 500; color: #1F1F1D;
+}
+QPushButton#SetSegmentButton:hover { background: #F9FBEF; }
+QPushButton#SetSegmentButton:checked { background: #D4F94E; font-weight: 600; border: 1px solid #C2E83E; }
+QPushButton#SetGhostButton, QPushButton#SettingsHeaderButton {
+    background: #F7F6F1; color: #1F1F1D; border: 1px solid #DAD9D1; border-radius: 12px; padding: 0 18px;
+    font-size: 14px; font-weight: 500;
+}
+QPushButton#SetGhostButton:hover, QPushButton#SettingsHeaderButton:hover { background: #EFEEE7; }
+QPushButton#SetGhostButton:disabled, QPushButton#SettingsHeaderButton:disabled { color: #A0A098; }
+QPushButton#SetPrimaryButton {
+    background: #D4F94E; color: #171717; border: 1px solid #C2E83E; border-radius: 12px; padding: 0 20px;
+    font-size: 15px; font-weight: 600;
+}
+QPushButton#SetPrimaryButton:hover { background: #C9F23D; }
+QPushButton#SetPrimaryButton:disabled { background: #EEF5D2; color: #8A8A80; border-color: #E2EBC4; }
+QComboBox#SetCombo {
+    background: #F7F6F1; border: 1px solid #DAD9D1; border-radius: 12px; padding: 0 14px; font-size: 15px;
+}
+QComboBox#SetCombo:hover { border-color: #B6D878; }
+QLabel#SetPathField {
+    background: #F2F1EC; border: 1px solid #E2E1DA; border-radius: 12px; padding: 10px 14px;
+    font-size: 14px; color: #1F1F1D;
+}
+QLabel#SetStorageTotal { font-size: 24px; font-weight: 700; color: #171717; background: transparent; }
+QLabel#SetLegendName { font-size: 15px; color: #1F1F1D; background: transparent; }
+QLabel#SetLegendValue { font-size: 14px; color: #3F3F3A; padding-left: 22px; background: transparent; }
+QProgressBar#SetProgress { background: #EEF0E6; border: none; border-radius: 4px; }
+QProgressBar#SetProgress::chunk { background: #C2E83E; border-radius: 4px; }
+QFrame#SetPlatformTile { background: #FFFFFF; border: 1px solid #E4E3DC; border-radius: 18px; }
+QFrame#SetPlatformTile:hover { border-color: #C9EE45; }
+QFrame#SetPlatformTile[selected="true"] { border: 2px solid #C2E83E; background: #FBFEF1; }
+QLabel#SetPlatformName { font-size: 22px; font-weight: 700; color: #171717; background: transparent; }
+QFrame#SetPlatformDetail { background: transparent; border: none; }
+QFrame#SettingsBottomBar { background: #F4F3EE; border-top: 1px solid #E4E3DC; }
+QLabel#SetBarState { font-size: 13px; color: #55554E; background: transparent; }
+QLabel#SetBarState[dirty="true"] { color: #8A5A00; font-weight: 600; }
+QFrame#GeminiBar[card="true"] {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #F1ECFF, stop:1 #E6DDFB);
+    border: 1px solid #CFC2F2; border-radius: 22px;
+}
+QFrame#GeminiBar[card="true"] QLabel#GeminiBarTitle { font-size: 24px; }
+QFrame#GeminiBar[card="true"] QFrame#GeminiModeTabs { background: #EDEAF5; border: 1px solid #DCD5EE; border-radius: 19px; }
+QFrame#GeminiBar[card="true"] QPushButton#GeminiModeTab { border-radius: 16px; font-size: 15px; }
+QFrame#GeminiBar[card="true"] QPushButton#GeminiModeTab:checked { background: #FFFFFF; border: 1px solid #D8D2E8; }
+QFrame#GeminiBar[card="true"] QPushButton#GeminiBarButton {
+    background: #F7F6F3; border: 1px solid #D8D4E2; border-radius: 22px; font-size: 15px;
+}
+QFrame#GeminiBar[card="true"] QPushButton#GeminiBarButton:hover { background: #FFFFFF; }
+QFrame#GeminiBar[card="true"] QLabel#GeminiFieldLabel { font-size: 15px; font-weight: 500; }

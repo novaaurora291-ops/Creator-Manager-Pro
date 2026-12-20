@@ -399,10 +399,11 @@ class GuiSmokeTests(unittest.TestCase):
                 self.app.processEvents()
             container.resize(1680, 900)
             self.app.processEvents()
-            section = page.platform_section.cards_grid
-            # v1.30.0: wide windows put all four platform cards in one row (balanced 1 / 2 / 4 columns)
-            expected = (0, 3) if page.platform_section.columns_for(page.platform_section.width()) == 4 else (1, 1)
-            self.assertEqual(section.getItemPosition(section.indexOf(page.platform_cards["facebook"]))[:2], expected)
+            section = page.platform_section
+            # v1.58.0: compact platform tiles 2 x 2 (one column when narrow); a tile opens the full cookie card
+            tile = next(t for t in section.tiles if t.key == "facebook")
+            expected = (1, 1) if section.columns_for(section.width()) == 2 else (3, 0)
+            self.assertEqual(section.cards_grid.getItemPosition(section.cards_grid.indexOf(tile))[:2], expected)
         finally:
             container.close()
             container.deleteLater()

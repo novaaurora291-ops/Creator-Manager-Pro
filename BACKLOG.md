@@ -15,8 +15,15 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
       open, one control (status + download / Download again + quality) at the player; real check on all 4 platforms.
 - [x] [P1] [creators] v1.57.0 drag a downloaded video out of the creator page (lime grip on Downloaded grid cards and
       in the opened-video control -> real file drag to browsers / Explorer / chats; missing-file message) (CHANGELOG 1.57.0).
-- [ ] [P2] [creators] OWNER CHOICE (v1.57.0): a drag from the creator page does NOT mark the video Uploaded (a Video
-      Manager card drag does). Mark it Uploaded too when the drop is accepted? (`VideoMarksController.fileDragged`.)
+- [x] [P2] [creators] OWNER CHOICE (v1.57.0) decided in v1.58.0: a creator-page drag marks the video Uploaded (Settings
+      > Creator Browser "Mark as Uploaded when dragged out", default on; "Ask before marking" default off).
+- [x] [P1] [settings] v1.58.0 Settings redesign finished 2026-12-20 (session 2): full suite, visible check 100 % / 125 % /
+      narrow, Creator Browser toggles + drag-out real check, Clean temp & cache real check (see HANDOFF).
+- [ ] [P2] [settings] Local AI tab check on the RTX 4060 PC (free-VRAM ring, Ready / Busy chip).
+- [ ] [P2] [assets] IDEA (owner 2026-12-20): CMP's own analytics overlay inside the in-app browser (like a YouTube
+      analytics extension) - mockups shown, waiting for the owner's choice; no code yet.
+- [ ] [P3] [settings] Mockup items NOT built (no backend): Download "Convert AV1 to H.264" toggle; General "Up to date"
+      update check. Ask the owner before adding a backend for them.
 - [ ] [P2] [creators] Owner check of v1.57.0 drag-out on his PC (grid card grip + opened video, browser upload box,
       Explorer, WhatsApp / Telegram).
 - [ ] [P2] [creators] Owner check of v1.55.0 on his PC (baseline first visit, NEW on later visits, hover download).

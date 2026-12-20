@@ -429,13 +429,7 @@ class CaptionCardTests(Fresh):
         card.advanced.prompt_edit.setPlainText("Keep it short")
         self.assertEqual(ds.caption_value("prompt"), "Keep it short")
         card.advanced.hide()
-        # Local AI dropdown (status shown without a GPU check)
-        from app.services import local_ai as la
-
-        card.local_menu._show("status", la.Status("not_installed", "Not installed", "GPU: RTX 4060 · 8 GB VRAM",
-                                                  "Qwen3-VL 8B (Q4)", "D:\\m", "No model"))
-        self.assertEqual(card.local_menu.status_pill.text(), "●  Not installed")
-        self.assertIn("RTX 4060", card.local_menu.gpu_label.text())
+        self.assertFalse(hasattr(card, "local_menu"))     # v1.58.0: Local AI lives in Settings > Local AI
         # Gemini account row
         self.assertTrue(card.signed_out.isVisibleTo(card))
         card.show_account(True, {"name": "Aziz Tech", "email": "aziz@gmail.com", "avatar": ""})
@@ -475,11 +469,11 @@ class DownloadTabTests(Fresh):
         self.assertEqual(ds.folder_structure(), "creator")
         self.assertIn("<@creator>", downloads.structure_hint.text())
         self.assertEqual(panel._columns, 2)
-        self.assertEqual(panel.grid.getItemPosition(panel.grid.indexOf(panel.captions_card))[:2], (0, 1))
-        panel.resize(1000, 1100)
+        self.assertEqual(panel.grid.getItemPosition(panel.grid.indexOf(panel.captions_card))[:2], (1, 1))
+        panel.resize(800, 1100)                  # v1.58.0: two columns from 860 design px
         _pump()
         self.assertEqual(panel._columns, 1)
-        self.assertEqual(panel.grid.getItemPosition(panel.grid.indexOf(panel.captions_card))[:2], (2, 0))
+        self.assertEqual(panel.grid.getItemPosition(panel.grid.indexOf(panel.captions_card))[:2], (3, 0))
         labels = [w.text() for w in panel.findChildren(__import__("PySide6.QtWidgets").QtWidgets.QLabel)]
         for gone in ("Max views", "Type", "yt-dlp engine", "Per-asset override"):
             self.assertNotIn(gone, labels)
