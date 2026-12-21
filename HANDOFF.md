@@ -7,10 +7,17 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.61.1
+**Version:** 1.61.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.61.1 CMP list reader fixed (2026-12-21 PKT)
+## LAST CHANGE - v1.61.2 Instagram NEW by publish date (2026-12-22 PKT)
+Owner: @curlingmekrazy (opened many times) showed "187 new videos" and 27 NEW tiles. Instagram shortcodes carry the
+post's publish time (`marks_store.posted_at`, verified against the live reels list on 2026-12-21). An Instagram video is
+now NEW only when it was posted AFTER CMP's first check of that creator (page order stays the fallback for other
+platforms). `MarksStore.heal_new` (run by `new_videos`) clears wrong old NEW tags automatically - no Clear press needed.
+Tests: tests/test_v180_new_by_date.py (3). test_v167 / v179 / v135 pass.
+
+## PREVIOUS CHANGE - v1.61.1 CMP list reader fixed (2026-12-21 PKT)
 Owner test of v1.61.0: "Instagram did not return this profile". Tested on the owner's PC with his saved Instagram
 session (headless, read-only): /api/v1/users/web_profile_info, /api/v1/clips/user/ and /api/v1/feed/user/ now answer
 404. The reader now uses the reels tab's own GraphQL query `PolarisProfileReelsTabContentQuery_connection`

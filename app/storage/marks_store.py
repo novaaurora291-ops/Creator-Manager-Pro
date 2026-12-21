@@ -34,6 +34,37 @@ CREATE TABLE IF NOT EXISTS creator_seen (
 """
 
 
+_IG_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+_IG_EPOCH_MS = 1314220021721
+
+
+def posted_at(video_key: str) -> datetime | None:
+    """v1.61.2: when an Instagram post was published, read from its shortcode (the shortcode is the media id in
+    base 64 and the media id carries its time: ``(id >> 23) + 1314220021721`` ms). Checked live on 2026-12-21 against
+    Instagram's own list. None for other platforms or an unreadable key."""
+    platform, _, code = (video_key or "").partition(":")
+    if platform != "instagram" or len(code) < 10:
+        return None
+    number = 0
+    for char in code[:11]:
+        index = _IG_ALPHABET.find(char)
+        if index < 0:
+            return None
+        number = number * 64 + index
+    try:
+        moment = datetime.fromtimestamp(((number >> 23) + _IG_EPOCH_MS) / 1000)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return moment if 2010 <= moment.year <= datetime.now().year + 1 else None
+
+
+def _parse(text: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(text) if text else None
+    except ValueError:
+        return None
+
+
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
@@ -91,13 +122,21 @@ class MarksStore:
         # videos ABOVE a known one are new (the LAST known one counts, so pinned posts at the top do not hide new
         # posts under them); unknown videos below every known one are older posts the page loaded later while
         # scrolling (lazy loading) and are stored as already seen.
+        # v1.61.2 (owner: a creator page he had opened many times showed 187 NEW): an Instagram post carries its own
+        # publish time, so it is NEW only when it was posted AFTER CMP first checked this creator; page order is the
+        # fallback for other platforms.
         order = [video_key for video_key in videos if video_key]
         known_at = [i for i, video_key in enumerate(order) if video_key in known]
         first_known = known_at[-1] if known_at else None
+        first_check = _parse((self.check(key) or {}).get("first_checked", ""))
         for index, video_key in enumerate(order):
             if video_key in known:
                 continue
-            is_new = not baseline and first_known is not None and index < first_known
+            posted = posted_at(video_key)
+            if posted is not None and first_check is not None:
+                is_new = not baseline and posted > first_check
+            else:
+                is_new = not baseline and first_known is not None and index < first_known
             rows.append((key, video_key, videos.get(video_key) or "", now, 1 if is_new else 0))
             if is_new:
                 added.append(video_key)
@@ -107,8 +146,23 @@ class MarksStore:
                                "VALUES (?, ?, ?, ?, ?)", rows)
         return added
 
+    def heal_new(self, key: str) -> int:
+        """v1.61.2: Instagram videos wrongly tagged NEW by older versions (posted BEFORE the creator's first check)
+        become already seen. Returns how many were fixed."""
+        first_check = _parse((self.check(key) or {}).get("first_checked", ""))
+        if first_check is None:
+            return 0
+        with self._connect() as db:
+            rows = db.execute("SELECT video_key FROM creator_seen WHERE creator_key = ? AND is_new = 1", (key,)).fetchall()
+            wrong = [row[0] for row in rows if (posted_at(row[0]) or first_check) < first_check]
+            if wrong:
+                db.executemany("UPDATE creator_seen SET is_new = 0 WHERE creator_key = ? AND video_key = ?",
+                               [(key, video_key) for video_key in wrong])
+        return len(wrong)
+
     def new_videos(self, key: str) -> list[dict]:
         """Videos first seen after the baseline (``is_new`` = 1), newest first: dicts with key / url / first_seen."""
+        self.heal_new(key)
         with self._connect() as db:
             rows = db.execute("SELECT video_key, url, first_seen FROM creator_seen WHERE creator_key = ? AND is_new = 1 "
                               "ORDER BY first_seen DESC, rowid ASC", (key,)).fetchall()
