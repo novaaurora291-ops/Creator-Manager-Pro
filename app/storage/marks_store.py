@@ -86,11 +86,20 @@ class MarksStore:
         known = self.known_keys(key)
         added: list[str] = []
         rows = []
-        for video_key, url in videos.items():
-            if not video_key or video_key in known:
+        # v1.60.4 (owner: videos he had already seen were tagged NEW): a creator's new post appears at the TOP of
+        # its grid, above the videos CMP already knows. ``videos`` is in page order (top first), so only unknown
+        # videos ABOVE a known one are new (the LAST known one counts, so pinned posts at the top do not hide new
+        # posts under them); unknown videos below every known one are older posts the page loaded later while
+        # scrolling (lazy loading) and are stored as already seen.
+        order = [video_key for video_key in videos if video_key]
+        known_at = [i for i, video_key in enumerate(order) if video_key in known]
+        first_known = known_at[-1] if known_at else None
+        for index, video_key in enumerate(order):
+            if video_key in known:
                 continue
-            rows.append((key, video_key, url or "", now, 0 if baseline else 1))
-            if not baseline:
+            is_new = not baseline and first_known is not None and index < first_known
+            rows.append((key, video_key, videos.get(video_key) or "", now, 1 if is_new else 0))
+            if is_new:
                 added.append(video_key)
         if rows:
             with self._connect() as db:
@@ -104,6 +113,17 @@ class MarksStore:
             rows = db.execute("SELECT video_key, url, first_seen FROM creator_seen WHERE creator_key = ? AND is_new = 1 "
                               "ORDER BY first_seen DESC, rowid ASC", (key,)).fetchall()
         return [{"key": row["video_key"], "url": row["url"], "first_seen": row["first_seen"]} for row in rows]
+
+    def clear_new(self, key: str, video_keys=None) -> int:
+        """v1.60.4 "Not new": the creator's NEW videos (or only ``video_keys``) become already seen."""
+        with self._connect() as db:
+            if video_keys:
+                marks = ",".join("?" for _ in video_keys)
+                cursor = db.execute(f"UPDATE creator_seen SET is_new = 0 WHERE creator_key = ? AND video_key IN ({marks})",
+                                    (key, *video_keys))
+            else:
+                cursor = db.execute("UPDATE creator_seen SET is_new = 0 WHERE creator_key = ? AND is_new = 1", (key,))
+            return cursor.rowcount
 
     def forget_creator(self, key: str) -> None:
         with self._connect() as db:

@@ -5,6 +5,12 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.60.4] - 2026-12-21
+### Fixed
+- NEW tags: only posts above the videos CMP already knows count as new (older posts loaded while scrolling do not).
+### Added
+- Creator Details: "Show new" highlights the new videos on the page; "Not new? Clear" removes wrong NEW tags.
+
 ## [1.60.3] - 2026-12-21
 ### Changed
 - "Last uploaded" now goes to the creator's newest upload from the library, loading older posts until it is found.

@@ -186,7 +186,7 @@ class StatusTests(unittest.TestCase):
     def test_overlay_script(self):
         js = self.vm.MARKS_JS
         self.assertNotIn("innerHTML", js)                  # YouTube Trusted Types would throw
-        for text in ("Hide done", "Download again", "Already downloaded", "download again?", "MutationObserver",
+        for text in ("jumpNew", "flashKeys", "Hide done", "Download again", "Already downloaded", "download again?", "MutationObserver",
                      "requests", "cmp-dlbtn", "'1080'", "NEW", "Done"):
             self.assertIn(text, js)
 
@@ -205,11 +205,21 @@ class MarksStoreTests(unittest.TestCase):
             self.assertFalse(store.start_check(key, "2026-12-20T10:00:00"))
             self.assertEqual(store.check(key)["first_checked"], "2026-12-18T10:00:00")
             self.assertEqual(store.check(key)["last_checked"], "2026-12-20T10:00:00")
-            added = store.record_seen(key, {"youtube:a": "u_a", "youtube:c": "u_c"}, False, "2026-12-20T10:00:01")
+            # v1.60.4: page order, top first - c above the known a is a NEW post; d below a is an older post the page
+            # loaded later (lazy loading), never NEW; a batch with no known video at all (scrolled further) is old too
+            added = store.record_seen(key, {"youtube:c": "u_c", "youtube:a": "u_a", "youtube:d": "u_d"}, False,
+                                      "2026-12-20T10:00:01")
             self.assertEqual(added, ["youtube:c"])
+            self.assertEqual(store.record_seen(key, {"youtube:e": "u_e"}, False), [])
+            # pinned old post (b) on top, then a new post (f), then a known one (a): f is NEW
+            self.assertEqual(store.record_seen(key, {"youtube:b": "", "youtube:f": "u_f", "youtube:a": ""}, False),
+                             ["youtube:f"])
             self.assertEqual(store.record_seen(key, {"youtube:c": "u_c"}, False), [])     # seen once only
-            self.assertEqual(store.new_videos(key), [{"key": "youtube:c", "url": "u_c", "first_seen": "2026-12-20T10:00:01"}])
-            self.assertEqual(store.known_keys(key), {"youtube:a", "youtube:b", "youtube:c"})
+            self.assertEqual(store.new_videos(key)[-1], {"key": "youtube:c", "url": "u_c", "first_seen": "2026-12-20T10:00:01"})
+            self.assertEqual(store.known_keys(key), {"youtube:a", "youtube:b", "youtube:c", "youtube:d", "youtube:e",
+                                                     "youtube:f"})
+            self.assertEqual(store.clear_new(key), 2)                                    # v1.60.4 "Not new"
+            self.assertEqual(store.new_videos(key), [])
             store.forget_creator(key)
             self.assertIsNone(store.check(key))
 
@@ -270,7 +280,8 @@ class ControllerTests(unittest.TestCase):
         controller.timer.stop()
         self.assertFalse(controller.baseline)
         changed.clear()
-        page["links"] = ["https://www.youtube.com/shorts/aaaaaaaaaaa", "https://www.youtube.com/shorts/bbbbbbbbbbb"]
+        # v1.60.4: a new post is ABOVE the known ones (page order, top first)
+        page["links"] = ["https://www.youtube.com/shorts/bbbbbbbbbbb", "https://www.youtube.com/shorts/aaaaaaaaaaa"]
         script = controller.handle(page)
         self.assertEqual(changed, [1])
         self.assertIn('"youtube:bbbbbbbbbbb": {"s": "new"', script)
@@ -414,10 +425,13 @@ class PagesTests(unittest.TestCase):
                      "facebook": "https://www.facebook.com/reel/1670000000001"}[platform]
         from app.services.video_marks import link_key
 
-        store.record_seen(key, {link_key(video_url): video_url}, False)
+        store.record_seen(key, {"old:v167": "u_old"}, True)
+        store.record_seen(key, {link_key(video_url): video_url, "old:v167": "u_old"}, False)   # above a known one
         page.select_creator(creator.username)
         self.assertFalse(page.details.new_videos_card.isHidden())
         self.assertIn("1 new video since last check", page.details.new_videos_label.text())
+        self.assertTrue(page.details.show_new_button.isEnabled())         # v1.60.4 Show new + Not new
+        self.assertTrue(page.details.clear_new_button.isEnabled())
         emitted = []
         page.downloadUrlsRequested.connect(lambda *args: emitted.append(args))
         self.assertEqual(page.download_new(creator.username), 1)

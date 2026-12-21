@@ -88,6 +88,8 @@ class CreatorDetailsPanel(QFrame):
     backRequested = Signal()
     viewVideosRequested = Signal(str)
     downloadNewRequested = Signal(str)   # v1.55.0 "N new videos since last check" card > Download new
+    showNewRequested = Signal(str)       # v1.60.4 (owner) "Show new": go to the NEW videos on the creator's page
+    clearNewRequested = Signal(str)      # v1.60.4 "Not new": they were not new - clear the NEW tags
 
     GAP_MIN = 10            # design px: smallest gap between the main sections
     HEADER_AVATAR = 80      # design px: profile header DP circle
@@ -487,7 +489,23 @@ class CreatorDetailsPanel(QFrame):
         self.download_new_button.setFixedHeight(34)
         self.download_new_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.download_new_button.clicked.connect(lambda: self._emit(self.downloadNewRequested))
-        new_layout.addWidget(self.download_new_button)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        buttons.addWidget(self.download_new_button, stretch=1)
+        self.show_new_button = QPushButton("Show new")
+        self.show_new_button.setObjectName("CreatorShowNewButton")
+        self.show_new_button.setFixedHeight(34)
+        self.show_new_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.show_new_button.setToolTip("Go to the new videos on the creator's page and highlight them")
+        self.show_new_button.clicked.connect(lambda: self._emit(self.showNewRequested))
+        buttons.addWidget(self.show_new_button, stretch=1)
+        new_layout.addLayout(buttons)
+        self.clear_new_button = QPushButton("Not new? Clear")
+        self.clear_new_button.setObjectName("CreatorClearNewButton")
+        self.clear_new_button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.clear_new_button.setToolTip("These videos were not new - remove the NEW tags")
+        self.clear_new_button.clicked.connect(lambda: self._emit(self.clearNewRequested))
+        new_layout.addWidget(self.clear_new_button, alignment=Qt.AlignmentFlag.AlignRight)
         self.new_videos_card.setVisible(False)
         layout.addWidget(self.new_videos_card)
         self.new_videos_gap = QWidget()
@@ -617,6 +635,8 @@ class CreatorDetailsPanel(QFrame):
             self.new_videos_label.setText(
                 f'<span style="color:#F97316;font-size:14px;">●</span>&nbsp; <span style="color:#3A2A12;">{text}</span>')
             self.download_new_button.setEnabled(not busy and count > 0)
+            self.show_new_button.setEnabled(count > 0)
+            self.clear_new_button.setEnabled(not busy and count > 0)
             self.download_new_button.setText("Downloading…" if busy else "Download new")
         if self.new_videos_card.isHidden() == shown:
             self.new_videos_card.setVisible(shown)

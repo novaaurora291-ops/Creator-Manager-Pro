@@ -5,9 +5,21 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.60.3 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.60.4 · **Branch:** `main`
 
-## LAST CHANGE - v1.60.3 "Last uploaded" finds the exact video (2026-12-21 PKT)
+## LAST CHANGE - v1.60.4 NEW detection fix + Show new / Not new (2026-12-21 PKT)
+Owner (voice + screenshot 2026-12-21): videos he had already seen were tagged NEW; wants a second button to see them.
+- `MarksStore.record_seen`: the links come in page order (top first); an unknown video is NEW only when it sits
+  ABOVE a known one (the last known one in the batch, so pinned posts do not hide new posts under them). Unknown
+  videos below every known one are older posts the page lazy-loaded while scrolling -> stored as seen, never NEW.
+  `MarksStore.clear_new(key, video_keys=None)`.
+- Creator Details new-videos card: "Download new" + "Show new" (`showNewRequested` -> `CreatorsPage.show_new`:
+  opens the creator page if needed and runs `__cmpMarks.jumpNew(0)`: scroll to the topmost NEW video, flash all
+  NEW ones 5 s) + "Not new? Clear" (`clearNewRequested` -> `CreatorsPage.clear_new`). QSS CreatorShowNewButton /
+  CreatorClearNewButton. Old wrong NEW tags stay until the owner presses "Not new? Clear".
+- Tests: test_v167 (store order rules, controller order, buttons).
+
+## PREVIOUS CHANGE - v1.60.3 "Last uploaded" finds the exact video (2026-12-21 PKT)
 - Owner asked how the jump finds the video and approved a targeted search: `video_marks.last_uploaded_key(records,
   creator_key)` = the creator's newest Uploaded library video (max uploaded_at); `VideoMarksController.last_uploaded`
   sends it as overlay option `lastUp`. `M.jumpLast` keeps loading older posts (scroll to bottom every 1.2 s, up to

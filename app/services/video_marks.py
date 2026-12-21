@@ -921,7 +921,8 @@ MARKS_JS = r"""
     if (over !== M.hover) { M.hover = over; if (M.menu && M.menu !== over) { M.menu = ''; M.schedule(); } }
     for (const k of Object.keys(M.els)) {
       M.els[k].classList.toggle('hov', k === M.hover);
-      M.els[k].classList.toggle('cmp-flash', k === M.flashKey && Date.now() < (M.flashUntil || 0));
+      M.els[k].classList.toggle('cmp-flash', (k === M.flashKey || (M.flashKeys || []).indexOf(k) >= 0) &&
+        Date.now() < (M.flashUntil || 0));
     }
     const total = Object.keys(all).filter((k) => M.marks[k].s).length;
     M.bar.style.display = total && M.opts.marks ? 'flex' : 'none';
@@ -964,7 +965,7 @@ MARKS_JS = r"""
       const box = container(hit);
       if (box && box.dataset.cmpHidden === '1') { delete box.dataset.cmpHidden; box.style.removeProperty('display'); }
       (box || hit).scrollIntoView({ behavior: 'smooth', block: 'center' });
-      M.flashKey = target; M.flashUntil = Date.now() + 4000;
+      M.flashKey = target; M.flashKeys = []; M.flashUntil = Date.now() + 4000;
       for (const ms of [0, 400, 900, 1500, 4100]) { setTimeout(M.schedule, ms); }
       const dd = M.marks[target] && M.marks[target].d;
       M.note('Jumped to your last uploaded video' + (dd ? ' \u00b7 ' + dd : ''));
@@ -991,10 +992,33 @@ MARKS_JS = r"""
     const c = container(bestA);
     if (c && c.dataset.cmpHidden === '1') { delete c.dataset.cmpHidden; c.style.removeProperty('display'); }
     (c || bestA).scrollIntoView({ behavior: 'smooth', block: 'center' });
-    M.flashKey = bestK; M.flashUntil = Date.now() + 4000;
+    M.flashKey = bestK; M.flashKeys = []; M.flashUntil = Date.now() + 4000;
     for (const ms of [0, 400, 900, 1500, 4100]) { setTimeout(M.schedule, ms); }
     const d = M.marks[bestK].d;
     M.note('Jumped to your last uploaded video' + (d ? ' \u00b7 ' + d : ''));
+  };
+  // v1.60.4 (owner) Creator Details "Show new": scroll to the NEW videos (topmost first) and flash all of them
+  M.jumpNew = (tries) => {
+    const keys = Object.keys(M.marks).filter((k) => M.marks[k].s === 'new');
+    let first = null, firstY = Infinity;
+    const seen = [];
+    for (const a of document.querySelectorAll('a[href]')) {
+      const k = M.keyOf[a.href];
+      if (!k || keys.indexOf(k) < 0) { continue; }
+      if (seen.indexOf(k) < 0) { seen.push(k); }
+      const y = a.getBoundingClientRect().top + scrollY;
+      if (y < firstY) { firstY = y; first = a; }
+    }
+    if (!first) {
+      if (tries < 6) { setTimeout(() => M.jumpNew(tries + 1), 1000); return; }
+      M.note('No new videos on this page right now');
+      return;
+    }
+    const c = container(first);
+    (c || first).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    M.flashKeys = seen; M.flashKey = ''; M.flashUntil = Date.now() + 5000;
+    for (const ms of [0, 400, 900, 1500, 5100]) { setTimeout(M.schedule, ms); }
+    M.note(seen.length + ' new video' + (seen.length === 1 ? '' : 's') + ' highlighted');
   };
   M.remove = () => {
     for (const el of document.querySelectorAll('[data-cmp-hidden="1"]')) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }

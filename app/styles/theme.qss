@@ -2428,3 +2428,12 @@ QCheckBox#MarkUpAsset:!checked { background: #F7F6F1; border: 1px solid #E6E5DE;
 QCheckBox#MarkUpAsset::indicator { width: 20px; height: 20px; border-radius: 5px; border: 2px solid #171717; background: #FFFFFF; }
 QCheckBox#MarkUpAsset::indicator:checked { background: #D4F94E; border: 2px solid #171717; }
 QLabel#MarkUpHint { font-size: 11px; color: #77776F; }
+
+/* v1.60.4 Creator Details new-videos card: Show new + Not new */
+QPushButton#CreatorShowNewButton {
+    background: #FFFFFF; border: 1px solid #171717; border-radius: 10px; color: #171717; font-weight: 600; font-size: 13px;
+}
+QPushButton#CreatorShowNewButton:hover { background: #F4FBE6; }
+QPushButton#CreatorShowNewButton:disabled { color: #A3A39B; border-color: #DDDCD4; }
+QPushButton#CreatorClearNewButton { background: transparent; border: none; color: #8B6A3A; font-size: 12px; text-decoration: underline; padding: 2px 4px; }
+QPushButton#CreatorClearNewButton:hover { color: #5A3F18; }

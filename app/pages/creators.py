@@ -421,6 +421,8 @@ class CreatorsPage(QWidget):
         self.details.backRequested.connect(self.clear_selection)
         self.details.viewVideosRequested.connect(lambda username: self.navigateRequested.emit("videos"))
         self.details.downloadNewRequested.connect(self.download_new)
+        self.details.showNewRequested.connect(self.show_new)          # v1.60.4
+        self.details.clearNewRequested.connect(self.clear_new)        # v1.60.4
         self.outer_layout.addLayout(self.body_layout, stretch=1)
 
     def _load_creators(self) -> None:
@@ -647,6 +649,47 @@ class CreatorsPage(QWidget):
                                         False)
         self.refresh_new_videos_card()
         return len(urls)
+
+    def show_new(self, username: str) -> bool:
+        """v1.60.4 (owner): "Show new" - the creator's page opens (if it is not open) and scrolls to its NEW videos,
+        which flash, so the owner can see they really are new."""
+        creator = self._creator(username)
+        if creator is None:
+            return False
+        script = "window.__cmpMarks && window.__cmpMarks.jumpNew(0);"
+        if self.profile_browser_open and self.profile_browser.username == creator.username:
+            try:
+                self.profile_browser.view.runJavaScript(script, lambda _r: None)
+            except (RuntimeError, TypeError, AttributeError):
+                return False
+            return True
+        self.open_creator_page(creator.username)
+        QTimer.singleShot(4000, lambda: self._run_page_js(script))     # the page and its marks need a moment
+        return True
+
+    def _run_page_js(self, script: str) -> None:
+        try:
+            if self.profile_browser_open:
+                self.profile_browser.view.runJavaScript(script, lambda _r: None)
+        except (RuntimeError, TypeError, AttributeError):
+            pass
+
+    def clear_new(self, username: str) -> int:
+        """v1.60.4 "Not new? Clear": the creator's NEW videos become already seen (wrong NEW tags go away)."""
+        creator = self._creator(username)
+        key = self.marks_target(creator)[0] if creator is not None else ""
+        if not key:
+            return 0
+        try:
+            cleared = marks_store().clear_new(key)
+        except Exception:  # noqa: BLE001
+            cleared = 0
+        marks = self.profile_browser.marks
+        if marks.creator_key == key:
+            marks.new_keys.clear()
+            marks.sent = {}                       # re-send every mark without NEW
+        self.refresh_new_videos_card()
+        return cleared
 
     def download_from_page(self, url: str, resolution: str = "", again: bool = False) -> bool:
         """Hover download button / "Download again" on a card of the open creator page (v1.55.0)."""
