@@ -321,6 +321,9 @@ class PageDownloadTests(unittest.TestCase):
         dialog.asset_boxes[1].setChecked(True)
         self.assertEqual(dialog.chosen(), ["Diva", "Hair"])
         self.assertTrue(dialog.dont_ask_box.isHidden())
+        multi = MarkUploadedDialog(None, "a.mp4", None, True, assets=[("Multi A", True), ("Multi B", False)])
+        self.addCleanup(multi.deleteLater)
+        self.assertFalse(multi.asset_boxes[0].icon().isNull())        # asset picture + platform badge
 
     def test_mark_uploaded_moves_and_undo(self):
         from app.storage.library_store import library_store

@@ -5,6 +5,11 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.60.2] - 2026-12-21 - Last uploaded jump
+### Added
+- Creator page bar: "Last uploaded" scrolls to the newest video you uploaded and highlights it.
+- The which-assets question shows each asset's picture and platform icon.
+
 ## [1.60.1] - 2026-12-21 - Uploaded per asset
 ### Added
 - "Uploaded 1/2" on Video Manager cards for creators in several assets; click to tick the assets.

@@ -5,9 +5,19 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.60.1 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.60.2 · **Branch:** `main`
 
-## LAST CHANGE - v1.60.1 Per-asset Uploaded UI (mock_h1) (2026-12-21 PKT)
+## LAST CHANGE - v1.60.2 "Last uploaded" jump + asset pictures in the ticks dialog (2026-12-21 PKT)
+- Creator page count bar (`video_marks.MARKS_JS`): new lime button "↓ Last uploaded" (`button.cmp-last`,
+  `M.jumpLast`): smooth-scrolls to the newest Uploaded/Done video on the page (by upload time `mark["t"]` =
+  uploaded_at, from `mark_for`), turns Hide done off if that video was hidden, flashes it (`.cmp-mk.cmp-flash`, 4 s)
+  and notes "Jumped to your last uploaded video · <date>". None loaded yet -> scrolls down and looks again (10x).
+  The Hide done button is now found by `button.cmp-hide`. Owner approved mock_j1 (/workspace/work/mk175/mock_j1.png).
+- "Which assets did you upload it to?" rows show the asset's My Assets picture + platform badge
+  (`drag_confirm.asset_pictures`).
+- Not verified on a real screen yet (owner check).
+
+## PREVIOUS CHANGE - v1.60.1 Per-asset Uploaded UI (mock_h1) (2026-12-21 PKT)
 - `VideosPage.asset_upload_state / set_asset_uploads / ask_asset_uploads`: ticks per linked asset
   (`video_asset_files.uploaded_at`). All ticked -> Uploaded + every asset's file moves (once free); some ticked ->
   stays Pending, `Video.asset_uploads` "1/2" -> card pill "Uploaded 1/2" (blue, clickable -> ticks dialog,

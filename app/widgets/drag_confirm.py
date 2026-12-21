@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
                                QPushButton, QToolButton, QVBoxLayout, QWidget)
 
@@ -147,9 +147,14 @@ class MarkUploadedDialog(QDialog):
         if self.assets:                               # v1.60.0 mock_h1 B: one tick per linked asset
             from PySide6.QtWidgets import QCheckBox
 
+            pictures = asset_pictures()
             for name, ticked in self.assets:
                 box = QCheckBox(name)
                 box.setObjectName("MarkUpAsset")
+                picture = pictures.get(name)              # owner: the asset's photo + its platform icon
+                if picture is not None:
+                    box.setIcon(QIcon(picture))
+                    box.setIconSize(QSize(34, 34))
                 box.setChecked(bool(ticked))
                 box.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
                 box.setFixedHeight(46)
@@ -241,3 +246,34 @@ def ask_asset_uploads(parent: QWidget | None, file_name: str = "", thumb: QPixma
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
     return dialog.chosen()
+
+
+def asset_pictures(size: int = 34) -> dict:
+    """asset name -> its round My Assets picture (photo or initials) with the platform badge at the bottom-right."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QPainter
+
+    out = {}
+    try:
+        from app.resources.artwork import platform_badge
+        from app.services.asset_folders import asset_links
+        from app.widgets.assets import avatar_pixmap
+
+        for link in asset_links():
+            avatar = avatar_pixmap(link.name, link.avatar_path, size, link.palette)[0]
+            ratio = 2.0
+            canvas = QPixmap(int(size * ratio), int(size * ratio))
+            canvas.setDevicePixelRatio(ratio)
+            canvas.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(canvas)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.drawPixmap(QRectF(0, 0, size, size), avatar, QRectF(avatar.rect()))
+            if link.platform:
+                badge = platform_badge(link.platform, 15)
+                painter.drawPixmap(QRectF(size - 15, size - 15, 15, 15), badge, QRectF(badge.rect()))
+            painter.end()
+            out[link.name] = canvas
+    except Exception:  # noqa: BLE001 - pictures are decoration; the question still works without them
+        return out
+    return out

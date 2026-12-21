@@ -1,3 +1,3 @@
 """Creator Manager Pro desktop interface."""
 
-APP_VERSION = "1.60.1"   # v1.43.0: single source for the shown version (splash, header, QApplication)
+APP_VERSION = "1.60.2"   # v1.43.0: single source for the shown version (splash, header, QApplication)
