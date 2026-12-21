@@ -149,6 +149,29 @@ def mark_for(key: str, library: dict[str, dict], new_keys) -> dict:
     return mark
 
 
+def last_uploaded_key(records, creator_key: str) -> str:
+    """v1.60.3 (owner): the video key of the creator's newest upload (library ``uploaded_at``) - the creator page's
+    "Last uploaded" button loads the page until exactly this video appears. "" = none uploaded yet."""
+    from app.storage.creator_store import normalize_username
+
+    platform, _, handle = (creator_key or "").partition(":")
+    if not handle:
+        return ""
+    best_at, best_key = "", ""
+    for record in records or ():
+        at = getattr(record, "uploaded_at", "") or ""
+        if not at or (getattr(record, "upload_status", "") or "") != "Uploaded":
+            continue
+        if normalize_username(getattr(record, "creator_username", "") or "") != handle:
+            continue
+        key = link_key(getattr(record, "url", "") or "")
+        if not key or (platform and key.partition(":")[0] != platform):
+            continue
+        if at > best_at:
+            best_at, best_key = at, key
+    return best_key
+
+
 def counts(statuses) -> dict[str, int]:
     """Count chips: New / Downloaded / Uploaded (a Done video counts as Downloaded AND Uploaded)."""
     result = {"new": 0, "downloaded": 0, "uploaded": 0, "done": 0}
@@ -914,6 +937,39 @@ MARKS_JS = r"""
   // v1.60.2 "Last uploaded": the newest Uploaded / Done video on the page (by upload time, else the lowest one on
   // the page); older posts load as the page scrolls, so when none is loaded yet the page scrolls down and looks again
   M.jumpLast = (tries) => {
+    // v1.60.3 (owner): CMP knows the creator's newest upload (opts.lastUp, from the library) - keep loading older
+    // posts until exactly that video is on the page, then go to it
+    const target = (M.opts && M.opts.lastUp) || '';
+    if (target) {
+      const id = target.split(':').slice(1).join(':');
+      let hit = null;
+      for (const a of document.querySelectorAll('a[href]')) {
+        if (M.keyOf[a.href] === target || (id && a.href.indexOf('/' + id) >= 0)) { hit = a; break; }
+      }
+      if (!hit) {
+        const height = document.documentElement.scrollHeight;
+        M.lastHeights = tries ? (M.lastHeights || []).concat([height]).slice(-6) : [height];
+        const stuck = M.lastHeights.length >= 6 && M.lastHeights.every((h) => h === height);
+        if (tries < 80 && !stuck) {
+          M.note('Finding your last uploaded video\u2026 loading older posts');
+          scrollTo({ top: height, behavior: 'smooth' });
+          setTimeout(() => M.jumpLast(tries + 1), 1200);
+        } else {
+          M.note(stuck ? 'Reached the end of the page - your last uploaded video is not on it' :
+            'Could not reach your last uploaded video yet - press again to keep looking');
+        }
+        return;
+      }
+      if (M.hide && M.marks[target] && M.marks[target].s === 'done') { M.hide = false; M.hideUser = true; }
+      const box = container(hit);
+      if (box && box.dataset.cmpHidden === '1') { delete box.dataset.cmpHidden; box.style.removeProperty('display'); }
+      (box || hit).scrollIntoView({ behavior: 'smooth', block: 'center' });
+      M.flashKey = target; M.flashUntil = Date.now() + 4000;
+      for (const ms of [0, 400, 900, 1500, 4100]) { setTimeout(M.schedule, ms); }
+      const dd = M.marks[target] && M.marks[target].d;
+      M.note('Jumped to your last uploaded video' + (dd ? ' \u00b7 ' + dd : ''));
+      return;
+    }
     let bestK = '', bestT = '', bestA = null, bestY = -1;
     for (const a of document.querySelectorAll('a[href]')) {
       const k = M.keyOf[a.href];

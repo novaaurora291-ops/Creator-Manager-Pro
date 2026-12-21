@@ -144,5 +144,26 @@ class LastUploadedTests(unittest.TestCase):
             self.assertIn(text, vm.MARKS_JS)
 
 
+    def test_last_uploaded_key_of_creator(self):
+        from types import SimpleNamespace as R
+
+        from app.services import video_marks as vm
+
+        records = [
+            R(creator_username="@Looney_Blendz", url="https://www.instagram.com/reel/AAAAAAAAAAA/", upload_status="Uploaded",
+              uploaded_at="2026-12-20T10:00:00"),
+            R(creator_username="looney_blendz", url="https://www.instagram.com/reel/BBBBBBBBBBB/", upload_status="Uploaded",
+              uploaded_at="2026-12-21T03:00:00"),
+            R(creator_username="@other", url="https://www.instagram.com/reel/CCCCCCCCCCC/", upload_status="Uploaded",
+              uploaded_at="2026-12-22T03:00:00"),
+            R(creator_username="@looney_blendz", url="https://www.instagram.com/reel/DDDDDDDDDDD/", upload_status="Pending",
+              uploaded_at=""),
+        ]
+        key = vm.last_uploaded_key(records, "instagram:looney_blendz")
+        self.assertTrue(key.endswith("BBBBBBBBBBB"), key)
+        self.assertEqual(vm.last_uploaded_key(records, "instagram:nobody"), "")
+        self.assertIn("lastUp", vm.MARKS_JS)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,10 +7,17 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.60.2
+**Version:** 1.60.3
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.60.2 "Last uploaded" jump + asset pictures in the ticks dialog (2026-12-21 PKT)
+## LAST CHANGE - v1.60.3 "Last uploaded" finds the exact video (2026-12-21 PKT)
+- Owner asked how the jump finds the video and approved a targeted search: `video_marks.last_uploaded_key(records,
+  creator_key)` = the creator's newest Uploaded library video (max uploaded_at); `VideoMarksController.last_uploaded`
+  sends it as overlay option `lastUp`. `M.jumpLast` keeps loading older posts (scroll to bottom every 1.2 s, up to
+  80 times, stops when the page height stays the same 6 times = end of feed) until that exact video (key or its id in
+  a link) is on the page, then scrolls to it and flashes it. Without `lastUp` the v1.60.2 behaviour stays.
+
+## PREVIOUS CHANGE - v1.60.2 "Last uploaded" jump + asset pictures in the ticks dialog (2026-12-21 PKT)
 - Creator page count bar (`video_marks.MARKS_JS`): new lime button "↓ Last uploaded" (`button.cmp-last`,
   `M.jumpLast`): smooth-scrolls to the newest Uploaded/Done video on the page (by upload time `mark["t"]` =
   uploaded_at, from `mark_for`), turns Hide done off if that video was hidden, flashes it (`.cmp-mk.cmp-flash`, 4 s)

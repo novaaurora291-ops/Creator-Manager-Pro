@@ -5,6 +5,10 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.60.3] - 2026-12-21
+### Changed
+- "Last uploaded" now goes to the creator's newest upload from the library, loading older posts until it is found.
+
 ## [1.60.2] - 2026-12-21 - Last uploaded jump
 ### Added
 - Creator page bar: "Last uploaded" scrolls to the newest video you uploaded and highlights it.

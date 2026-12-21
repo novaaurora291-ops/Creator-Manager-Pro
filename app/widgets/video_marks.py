@@ -171,6 +171,14 @@ class VideoMarksController(QObject):
             self._library_at = time.monotonic()
         return self._library
 
+    def last_uploaded(self) -> str:
+        """Video key of this creator's newest upload (re-read with the library)."""
+        if getattr(self, "_last_up_at", -1.0) != self._library_at:
+            self.library()
+            self._last_up = vm.last_uploaded_key(_library_records(), self.creator_key)
+            self._last_up_at = self._library_at
+        return getattr(self, "_last_up", "")
+
     # ----- polling
     def poll(self) -> None:
         panel = self.panel
@@ -236,7 +244,8 @@ class VideoMarksController(QObject):
                 marks[key] = mark
         opened = {"k": open_key, "h": page_href if open_key else ""}
         send_open = opened != self.sent_open
-        options = _overlay_options()
+        options = dict(_overlay_options())
+        options["lastUp"] = self.last_uploaded()       # v1.60.3 "Last uploaded" goes to exactly this video
         send_opts = options != self.sent_opts
         if not new_map and not marks and not send_open and not send_opts:
             return ""
