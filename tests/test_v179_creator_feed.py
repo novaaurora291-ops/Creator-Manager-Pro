@@ -34,8 +34,8 @@ class ServiceTests(unittest.TestCase):
         js = cf.start_js("@looney_blendz", ["AAA"])
         self.assertIn('"user": "looney_blendz"', js)
         self.assertIn('"known": ["AAA"]', js)
-        for text in ("/api/v1/clips/user/", "/api/v1/feed/user/", "web_profile_info", "X-CSRFToken",
-                     "clips_tab_pinned_user_ids", "rate_limited"):
+        for text in ("/graphql/query", "PolarisProfileReelsTabContentQuery_connection", "DTSGInitialData",
+                     "X-CSRFToken", "profile_id", "clips_tab_pinned_user_ids", "rate_limited", cf.REELS_DOC_ID):
             self.assertIn(text, js)
         self.assertEqual(cf.parse_poll(""), {})
         data = cf.parse_poll(json.dumps({"state": "done", "done": True, "items": [

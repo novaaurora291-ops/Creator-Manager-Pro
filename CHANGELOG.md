@@ -5,6 +5,10 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.61.1] - 2026-12-21
+### Fixed
+- CMP list: reads Instagram's current reels list (the old API answered 404) - tested: 689 reels in about a minute.
+
 ## [1.61.0] - 2026-12-21
 ### Added
 - Creator page "Instagram | CMP list": CMP reads the creator's whole reel list in the background (views, likes, date,

@@ -2,7 +2,7 @@
 the platform's own list API (no page scrolling), so the Creators page can open straight at the owner's last
 uploaded video and show the videos before / after it.
 
-Instagram only for now. The list is read INSIDE the creator page's own browser (the WebView2 view that is already
+Instagram only for now (its GraphQL reels-tab query, 12 per request). The list is read INSIDE the creator page's own browser (the WebView2 view that is already
 signed in to Instagram): ``start_js`` starts an async reader in the page (same-origin ``fetch`` with the page's
 cookies), ``POLL_JS`` returns its progress and the items read so far. Qt-free: the widget runs the scripts.
 
@@ -20,8 +20,8 @@ from pathlib import Path
 
 from app.storage.creator_store import data_dir
 
-PAGE_SIZE = 50          # clips/user page size (feed/user caps at 33)
-PAGE_PAUSE_MS = 700     # between list requests: gentle on Instagram's rate limit
+REELS_DOC_ID = "30449546781305106"   # PolarisProfileReelsTabContentQuery_connection as of 2026-12-21 (fallback)
+PAGE_PAUSE_MS = 350     # between list requests (12 reels each, ~0.6 s per request): gentle on the rate limit
 WINDOW = 30             # videos shown on each side of the last uploaded video
 
 
@@ -65,70 +65,73 @@ _READER_JS = r"""
   const ARGS = %ARGS%;
   const known = new Set(ARGS.known || []);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const cookie = (name) => { const m = document.cookie.match('(?:^|; )' + name + '=([^;]*)'); return m ? decodeURIComponent(m[1]) : ''; };
-  const H = {'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRFToken': cookie('csrftoken'),
-             'Accept': '*/*'};
-  const pick = (m) => {
-    if (!m || !m.code) { return null; }
-    const video = m.media_type === 2 || m.product_type === 'clips' || !!m.video_versions;
-    if (!video) { return null; }
+  const grab = (text, re) => ((text || '').match(re) || [])[1] || '';
+  // v1.61.1 (tested on the owner's PC 2026-12-21): Instagram's old REST list endpoints answer 404 now; the reels tab
+  // itself uses the GraphQL query PolarisProfileReelsTabContentQuery_connection (12 reels per page). Its doc id comes
+  // from the page's own module (falls back to the id seen on 2026-12-21), the tokens from the page's HTML.
+  const pick = (node) => {
+    const m = (node && (node.media || node)) || {};
+    if (!m.code) { return null; }
     const cands = ((m.image_versions2 || {}).candidates || []).slice().sort((a, b) => a.width - b.width);
     const thumb = (cands.find((c) => c.width >= 320) || cands[cands.length - 1] || {}).url || '';
-    const views = m.play_count ?? m.ig_play_count ?? m.view_count ?? m.video_view_count ?? null;
-    return {code: m.code, thumb: thumb, views: views, likes: m.like_count ?? null, t: m.taken_at || 0,
-            cap: ((m.caption || {}).text || '').slice(0, 300)};
-  };
-  const add = (list) => {
-    let hitKnown = false;
-    for (const m of list) {
-      const it = pick(m);
-      if (!it) { continue; }
-      const pinned = ((m.clips_tab_pinned_user_ids || []).length + (m.timeline_pinned_user_ids || []).length) > 0;
-      if (known.has(it.code)) { if (!pinned) { hitKnown = true; } continue; }
-      if (!S.items.some((x) => x.code === it.code)) { S.items.push(it); }
-    }
-    return hitKnown;
+    let t = m.taken_at || 0;
+    if (!t && m.pk) { try { t = Math.floor((Number(BigInt(m.pk) >> 23n) + 1314220021721) / 1000); } catch (e) { t = 0; } }
+    const views = m.play_count ?? m.ig_play_count ?? m.view_count ?? null;
+    return {code: m.code, thumb: thumb, views: views, likes: m.like_count ?? null, t: t,
+            cap: ((m.caption || {}).text || '').slice(0, 300),
+            pinned: (m.clips_tab_pinned_user_ids || []).length > 0};
   };
   const fail = (text) => { S.state = 'error'; S.error = text; S.done = true; };
   (async () => {
     try {
-      let r = await fetch('/api/v1/users/web_profile_info/?username=' + encodeURIComponent(ARGS.user),
-                          {headers: H, credentials: 'include'});
-      if (r.status === 429) { return fail('rate_limited'); }
-      if (!r.ok) { return fail('profile_' + r.status); }
-      const user = ((await r.json()).data || {}).user || {};
-      if (!user.id) { return fail('no_user'); }
-      if (user.is_private && !user.followed_by_viewer) { return fail('private'); }
-      S.total = (user.edge_owner_to_timeline_media || {}).count || 0;
-      let route = 'clips', maxId = '', guard = 0;
-      while (!S.stop && guard++ < 400) {
-        let list = [], more = false, next = '';
-        if (route === 'clips') {
-          const body = new URLSearchParams({target_user_id: user.id, page_size: String(ARGS.size), include_feed_video: 'true'});
-          if (maxId) { body.set('max_id', maxId); }
-          r = await fetch('/api/v1/clips/user/', {method: 'POST', headers: Object.assign({'Content-Type':
-                          'application/x-www-form-urlencoded'}, H), body: body.toString(), credentials: 'include'});
-          if (!r.ok && !maxId && r.status !== 429) { route = 'feed'; continue; }
-          if (r.status === 429) { return fail('rate_limited'); }
-          if (!r.ok) { return fail('list_' + r.status); }
-          const j = await r.json();
-          list = (j.items || []).map((x) => x.media || x);
-          if (!maxId && !list.length) { route = 'feed'; continue; }
-          more = !!(j.paging_info || {}).more_available; next = (j.paging_info || {}).max_id || '';
-        } else {
-          r = await fetch('/api/v1/feed/user/' + user.id + '/?count=33' + (maxId ? '&max_id=' + encodeURIComponent(maxId) : ''),
-                          {headers: H, credentials: 'include'});
-          if (r.status === 429) { return fail('rate_limited'); }
-          if (!r.ok) { return fail('list_' + r.status); }
-          const j = await r.json();
-          list = j.items || [];
-          more = !!j.more_available; next = j.next_max_id || '';
+      let doc = '';
+      try { doc = String(window.require('PolarisProfileReelsTabContentQuery_connection_instagramRelayOperation')); }
+      catch (e) { doc = ''; }
+      if (!/^\d+$/.test(doc)) { doc = ARGS.doc; }
+      const html = document.documentElement.innerHTML;
+      const dt = grab(html, /"DTSGInitialData",\[\],\{"token":"([^"]+)"/);
+      const lsd = grab(html, /"LSD",\[\],\{"token":"([^"]+)"/);
+      const csrf = decodeURIComponent(grab(document.cookie, /(?:^|; )csrftoken=([^;]*)/));
+      if (!dt) { return fail('signed_out'); }
+      let uid = location.pathname.toLowerCase().startsWith('/' + ARGS.user.toLowerCase() + '/')
+        ? grab(html, /"profile_id":"(\d+)"/) : '';
+      if (!uid) {
+        const r = await fetch('/' + encodeURIComponent(ARGS.user) + '/', {credentials: 'include'});
+        if (r.status === 429) { return fail('rate_limited'); }
+        uid = grab(await r.text(), /"profile_id":"(\d+)"/);
+      }
+      if (!uid) { return fail('no_user'); }
+      let after = null, guard = 0;
+      while (!S.stop && guard++ < 600) {
+        const vars = {after: after, before: null, data: {include_feed_video: true, page_size: 12, target_user_id: uid},
+          first: 12, last: null, showProductTagBadge: true, id: uid,
+          __relay_internal__pv__PolarisProductTagIndicatorEnabledrelayprovider: true,
+          __relay_internal__pv__PolarisFeaturesViewCountEnabledrelayprovider: true,
+          __relay_internal__pv__PolarisShortDramaEnabledrelayprovider: true};
+        const body = new URLSearchParams({fb_dtsg: dt, lsd: lsd, doc_id: doc, variables: JSON.stringify(vars),
+          fb_api_req_friendly_name: 'PolarisProfileReelsTabContentQuery_connection', fb_api_caller_class: 'RelayModern',
+          server_timestamps: 'true', __a: '1', __comet_req: '7'});
+        const r = await fetch('/graphql/query', {method: 'POST', credentials: 'include', body: body.toString(),
+          headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-FB-LSD': lsd, 'X-CSRFToken': csrf,
+                    'X-IG-App-ID': '936619743392459',
+                    'X-FB-Friendly-Name': 'PolarisProfileReelsTabContentQuery_connection'}});
+        if (r.status === 429) { return fail('rate_limited'); }
+        if (!r.ok) { return fail('list_' + r.status); }
+        let conn = null;
+        try { conn = (await r.json()).data.fetch__XDTUserDict.clips_connection; } catch (e) { conn = null; }
+        if (!conn) { return fail(S.pages ? 'rate_limited' : 'list_format'); }
+        S.pages += 1;
+        let hitKnown = false;
+        for (const edge of conn.edges || []) {
+          const it = pick(edge && edge.node);
+          if (!it) { continue; }
+          if (known.has(it.code)) { if (!it.pinned) { hitKnown = true; } continue; }
+          if (!S.items.some((x) => x.code === it.code)) { S.items.push(it); }
         }
-        S.pages += 1; S.route = route;
-        // a refresh stops at the page that reached a (not pinned) post CMP already has
-        if (add(list)) { break; }
-        if (!more || !next) { S.complete = true; break; }
-        maxId = next;
+        if (hitKnown) { break; }                      // a refresh: reached the posts CMP already has
+        const info = conn.page_info || {};
+        if (!info.has_next_page || !info.end_cursor) { S.complete = true; break; }
+        after = info.end_cursor;
         await sleep(ARGS.pause);
       }
       S.state = S.stop ? 'stopped' : 'done'; S.done = true;
@@ -144,9 +147,9 @@ POLL_JS = ("(() => { const S = window.__cmpFeed; if (!S) { return ''; } "
 STOP_JS = "window.__cmpFeed && (window.__cmpFeed.stop = true);"
 
 
-def start_js(username: str, known_codes=(), size: int = PAGE_SIZE, pause_ms: int = PAGE_PAUSE_MS) -> str:
-    args = {"user": (username or "").lstrip("@"), "known": list(known_codes or ()), "size": int(size),
-            "pause": int(pause_ms)}
+def start_js(username: str, known_codes=(), pause_ms: int = PAGE_PAUSE_MS, doc_id: str = REELS_DOC_ID) -> str:
+    args = {"user": (username or "").lstrip("@"), "known": list(known_codes or ()), "pause": int(pause_ms),
+            "doc": str(doc_id)}
     return _READER_JS.replace("%ARGS%", json.dumps(args, ensure_ascii=True))
 
 
@@ -183,10 +186,12 @@ def error_text(code: str) -> str:
         return "Instagram is limiting requests right now - try Refresh in a few minutes"
     if code == "private":
         return "This account is private"
-    if code.startswith("profile_4") or code == "no_user":
-        return "Instagram did not return this profile (are you signed in on the Instagram page?)"
-    if code.startswith("list_4"):
-        return "Instagram asked for a sign-in - open the Instagram view and sign in, then Refresh"
+    if code == "signed_out":
+        return "Instagram is not signed in here - open the Instagram view, sign in, then Refresh"
+    if code == "no_user":
+        return "Instagram did not return this profile"
+    if code.startswith("list_4") or code == "list_format":
+        return "Instagram did not return the reels list (" + code + ") - try Refresh in a minute"
     return "Could not read the video list (" + code + ")"
 
 

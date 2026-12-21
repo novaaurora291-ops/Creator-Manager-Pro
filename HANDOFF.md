@@ -7,10 +7,19 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.61.0
+**Version:** 1.61.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.61.0 CMP list (2026-12-21 PKT)
+## LAST CHANGE - v1.61.1 CMP list reader fixed (2026-12-21 PKT)
+Owner test of v1.61.0: "Instagram did not return this profile". Tested on the owner's PC with his saved Instagram
+session (headless, read-only): /api/v1/users/web_profile_info, /api/v1/clips/user/ and /api/v1/feed/user/ now answer
+404. The reader now uses the reels tab's own GraphQL query `PolarisProfileReelsTabContentQuery_connection`
+(POST /graphql/query, 12 per page, doc id from `require('..._instagramRelayOperation')`, fallback
+`creator_feed.REELS_DOC_ID`; fb_dtsg / lsd from the page HTML; user id = `profile_id` in the HTML). Media has no
+taken_at: the date comes from the media pk (`(pk >> 23) + 1314220021721` ms). Live result: @looney_blendz 689 reels in
+66 s; refresh 1 request (2 s). "N new" = real new posts (pinned posts come back every refresh).
+
+## PREVIOUS CHANGE - v1.61.0 CMP list (2026-12-21 PKT)
 Owner approved mockup mk175/mock_k1 ("CMP list"): finding the last uploaded video by scrolling Instagram was too slow.
 - `app/services/creator_feed.py` (Qt-free): in-page reader script (`start_js`, `POLL_JS`, `STOP_JS`) run in the
   creator page's own WebView2 (signed in): `web_profile_info` -> user id, then `POST /api/v1/clips/user/` (50 per

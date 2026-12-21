@@ -506,14 +506,16 @@ class FeedController(QObject):
             return
         count = len(data["items"])
         if not data.get("done"):
-            total = int(data.get("total") or 0)
-            self.view.set_status(f"Reading the video list… {count:,} videos" + (f" of ~{total:,} posts" if total else "")
-                                 if self.full else f"Checking for new videos… {count} new")
+            self.view.set_status(f"Reading the video list… {count:,} videos so far (about 12 per second)"
+                                 if self.full else "Checking for new videos…")
             return
         if data.get("state") == "error" and not count:
             self._finish(cf.error_text(str(data.get("error") or "")))
             return
+        before = len(self.items)
         self.items = cf.merge(self.items, data["items"], self.full)
+        if not self.full:
+            count = len(self.items) - before          # pinned posts come back every refresh: only real new ones
         complete = bool(data.get("complete")) if self.full else True
         try:
             cf.feed_store().save(self.creator_key, self.items, complete, int(data.get("total") or 0))
