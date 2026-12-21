@@ -143,7 +143,10 @@ def mark_for(key: str, library: dict[str, dict], new_keys) -> dict:
         date = short_date(entry.get("uploaded_at", "")) or short_date(entry.get("downloaded_at", ""))
     elif status == DOWNLOADED:
         date = short_date(entry.get("downloaded_at", ""))
-    return {"s": status, "d": date, "b": 1 if entry.get("downloading") else 0}
+    mark = {"s": status, "d": date, "b": 1 if entry.get("downloading") else 0}
+    if status in (DONE, UPLOADED) and entry.get("uploaded_at"):
+        mark["t"] = str(entry.get("uploaded_at"))       # v1.60.2 "Last uploaded" jump: the newest upload wins
+    return mark
 
 
 def counts(statuses) -> dict[str, int]:
@@ -425,6 +428,8 @@ MARKS_JS = r"""
   #cmp-marks-bar button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 14px;border-radius:9px;background:#171717;color:#fff;font:600 13px/1 "Segoe UI",system-ui,sans-serif;white-space:nowrap}
   #cmp-marks-bar button[data-on="1"]{background:#D7FF59;color:#171717}
   #cmp-marks-bar button i{font-style:normal;font-weight:700}
+  #cmp-marks-bar button.cmp-last{background:#D7FF59;color:#171717;border:2px solid #171717;height:26px}
+  .cmp-mk.cmp-flash{outline:4px solid #C6F135;outline-offset:-2px;box-shadow:0 0 0 6px rgba(198,241,53,.35)}
   .cmp-pill.busy{background:rgba(215,255,89,.95);color:#171717;border:1px solid rgba(23,23,23,.12)}
   .cmp-pill.busy i{width:10px;height:10px;border-radius:50%;border:2px solid #171717;border-right-color:transparent;display:inline-block;animation:cmpspin .8s linear infinite}
   @keyframes cmpspin{to{transform:rotate(360deg)}}
@@ -484,11 +489,17 @@ MARKS_JS = r"""
       M.bar.id = 'cmp-marks-bar';
       const chip = (cls, label) => node('span', 'cmp-c ' + cls, node('em', '', '0'), label);
       M.bar.append(chip('new', 'New'), chip('dl', 'Downloaded'), chip('up', 'Uploaded'));
-      const toggle = node('button', '', node('i', '', '\u2014'), 'Hide done');
+      // v1.60.2 (owner, mock_j1): jump to the newest video marked Uploaded / Done, then scroll by hand from there
+      const last = node('button', 'cmp-last', node('i', '', '\u2193'), 'Last uploaded');
+      last.type = 'button';
+      last.title = 'Scroll to the last video you uploaded';
+      last.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); M.jumpLast(0); }, true);
+      M.bar.appendChild(last);
+      const toggle = node('button', 'cmp-hide', node('i', '', '\u2014'), 'Hide done');
       toggle.type = 'button';
       toggle.title = 'Hide videos that are downloaded and uploaded';
       M.bar.appendChild(toggle);
-      M.bar.querySelector('button').addEventListener('click', (event) => {
+      M.bar.querySelector('button.cmp-hide').addEventListener('click', (event) => {
         event.preventDefault(); event.stopPropagation();
         M.hide = !M.hide;
         M.hideUser = true;          // this page keeps the user's choice; the setting is only the start value
@@ -885,17 +896,49 @@ MARKS_JS = r"""
     }
     const over = M.hold && M.els[M.hold] ? M.hold : hit();   // v1.57.0 the mouse is on CMP's drag grip
     if (over !== M.hover) { M.hover = over; if (M.menu && M.menu !== over) { M.menu = ''; M.schedule(); } }
-    for (const k of Object.keys(M.els)) { M.els[k].classList.toggle('hov', k === M.hover); }
+    for (const k of Object.keys(M.els)) {
+      M.els[k].classList.toggle('hov', k === M.hover);
+      M.els[k].classList.toggle('cmp-flash', k === M.flashKey && Date.now() < (M.flashUntil || 0));
+    }
     const total = Object.keys(all).filter((k) => M.marks[k].s).length;
     M.bar.style.display = total && M.opts.marks ? 'flex' : 'none';
     M.bar.style.top = (clip + 10) + 'px';
     const em = M.bar.querySelectorAll('em');
     const put = (el, text) => { if (el.textContent !== String(text)) { el.textContent = String(text); } };
     put(em[0], n.new); put(em[1], n.dl); put(em[2], n.up);
-    const button = M.bar.querySelector('button');
+    const button = M.bar.querySelector('button.cmp-hide');
     button.dataset.on = M.hide ? '1' : '0';
     put(button.querySelector('i'), M.hide ? '\u2713' : '\u2014');
     M.counts = n;
+  };
+  // v1.60.2 "Last uploaded": the newest Uploaded / Done video on the page (by upload time, else the lowest one on
+  // the page); older posts load as the page scrolls, so when none is loaded yet the page scrolls down and looks again
+  M.jumpLast = (tries) => {
+    let bestK = '', bestT = '', bestA = null, bestY = -1;
+    for (const a of document.querySelectorAll('a[href]')) {
+      const k = M.keyOf[a.href];
+      const m = k ? M.marks[k] : null;
+      if (!m || (m.s !== 'up' && m.s !== 'done')) { continue; }
+      const t = m.t || '';
+      const y = a.getBoundingClientRect().top + scrollY;
+      if (t > bestT || (t === bestT && y > bestY)) { bestK = k; bestT = t; bestA = a; bestY = y; }
+    }
+    if (!bestA) {
+      if (tries < 10) {
+        if (!tries) { M.note('Looking for your last uploaded video\u2026'); }
+        scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+        setTimeout(() => M.jumpLast(tries + 1), 1200);
+      } else { M.note('No uploaded video on this page yet'); }
+      return;
+    }
+    if (M.hide && M.marks[bestK].s === 'done') { M.hide = false; M.hideUser = true; }   // it must be visible
+    const c = container(bestA);
+    if (c && c.dataset.cmpHidden === '1') { delete c.dataset.cmpHidden; c.style.removeProperty('display'); }
+    (c || bestA).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    M.flashKey = bestK; M.flashUntil = Date.now() + 4000;
+    for (const ms of [0, 400, 900, 1500, 4100]) { setTimeout(M.schedule, ms); }
+    const d = M.marks[bestK].d;
+    M.note('Jumped to your last uploaded video' + (d ? ' \u00b7 ' + d : ''));
   };
   M.remove = () => {
     for (const el of document.querySelectorAll('[data-cmp-hidden="1"]')) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }

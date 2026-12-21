@@ -132,5 +132,17 @@ class RecentThumbTests(unittest.TestCase):
         self.assertNotEqual(image.pixelColor(out.width() - 18, out.height() - 18).name(), "#336699")   # badge
 
 
+class LastUploadedTests(unittest.TestCase):
+    def test_mark_time_and_script(self):
+        from app.services import video_marks as vm
+
+        library = {"youtube:aaaaaaaaaaa": {"downloaded": True, "uploaded": True, "downloaded_at": "2026-12-20T10:00:00",
+                                           "uploaded_at": "2026-12-21T03:00:00"}}
+        mark = vm.mark_for("youtube:aaaaaaaaaaa", library, set())
+        self.assertEqual(mark["t"], "2026-12-21T03:00:00")
+        for text in ("jumpLast", "Last uploaded", "button.cmp-hide", "cmp-flash", "scrollIntoView"):
+            self.assertIn(text, vm.MARKS_JS)
+
+
 if __name__ == "__main__":
     unittest.main()
