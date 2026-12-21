@@ -305,6 +305,27 @@ class ProfileBrowserPanel(QFrame):
         self.url_field.urlEntered.connect(self.navigate_to)
         url_layout.addWidget(self.url_field, stretch=1)
         bar.addWidget(self.url_bar, stretch=1)
+        # v1.61.0 (owner, mock_k1) "Instagram | CMP list": the real page or CMP's own list of the creator's videos
+        self.mode_toggle = QFrame()
+        self.mode_toggle.setObjectName("ProfileModeToggle")
+        self.mode_toggle.setFixedHeight(40)
+        toggle_layout = QHBoxLayout(self.mode_toggle)
+        toggle_layout.setContentsMargins(3, 3, 3, 3)
+        toggle_layout.setSpacing(2)
+        self.web_mode_button = QPushButton("Instagram")
+        self.list_mode_button = QPushButton("CMP list")
+        for button in (self.web_mode_button, self.list_mode_button):
+            button.setObjectName("ProfileModeButton")
+            button.setCheckable(True)
+            button.setFixedHeight(34)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            toggle_layout.addWidget(button)
+        self.web_mode_button.setChecked(True)
+        self.list_mode_button.setToolTip("CMP's own list of this creator's videos, opened at your last uploaded one")
+        self.web_mode_button.clicked.connect(self.show_web)
+        self.list_mode_button.clicked.connect(self.show_feed)
+        self.mode_toggle.setVisible(False)
+        bar.addWidget(self.mode_toggle)
         self.refresh_button = self._action("refresh", "Refresh page", self.refresh)
         self.external_button = self._action("external-link", "Open in external browser", self.open_external)
         bar.addWidget(self.refresh_button)
@@ -364,6 +385,11 @@ class ProfileBrowserPanel(QFrame):
         state_layout.addLayout(buttons)
         state_layout.addStretch()
         self.content.addWidget(self.state_page)
+        from app.widgets.creator_feed_view import CreatorFeedView, FeedController
+
+        self.feed_view = CreatorFeedView()
+        self.content.addWidget(self.feed_view)
+        self.feed_mode = False
         outer.addWidget(self.content, stretch=1)
 
         self._reveal_timer = QTimer(self)
@@ -385,7 +411,52 @@ class ProfileBrowserPanel(QFrame):
         from app.widgets.channel_insights import InsightsController
 
         self.insights = InsightsController(self)
+        self.feed = FeedController(self, self.feed_view)     # v1.61.0 CMP list
         self._set_state(IDLE)
+
+    # ----- v1.61.0 CMP list
+    def set_feed_available(self, platform: str, creator_key: str = "", username: str = "") -> None:
+        """The Creators page offers CMP list for this creator (Instagram); anything else hides the toggle."""
+        supported = bool(creator_key) and self.feed.supports(platform)
+        self.mode_toggle.setVisible(supported)
+        if supported:
+            self.feed.begin(creator_key, username)
+        else:
+            self.feed.end()
+        if self.feed_mode and not supported:
+            self.show_web()
+        if supported and getattr(self, "_want_feed", False):
+            QTimer.singleShot(0, self.show_feed)
+
+    def _park_feed(self) -> None:
+        self.feed.end()
+        self.mode_toggle.setVisible(False)
+        if self.feed_mode:
+            self._want_feed = True               # the next Instagram creator opens in CMP list too
+        self.feed_mode = False
+        self.web_mode_button.setChecked(True)
+        self.list_mode_button.setChecked(False)
+
+    def show_feed(self) -> None:
+        self.feed_mode = True
+        self.web_mode_button.setChecked(False)
+        self.list_mode_button.setChecked(True)
+        self.content.setCurrentWidget(self.feed_view)
+        self.sync_geometry()
+        self.feed.show()
+        self.feed.ensure_fresh()
+
+    def show_web(self) -> None:
+        self.feed_mode = False
+        self._want_feed = False
+        self.web_mode_button.setChecked(True)
+        self.list_mode_button.setChecked(False)
+        self._set_state(self.state)
+
+    def open_from_feed(self, url: str) -> None:
+        """A tile was clicked: back to the real page, on that reel."""
+        self.show_web()
+        self.navigate_to(url)
 
     def _action(self, name: str, tooltip: str, slot, object_name: str = "ProfileBrowserAction") -> QToolButton:
         button = QToolButton()
@@ -407,6 +478,7 @@ class ProfileBrowserPanel(QFrame):
         """Load the creator's page (or show the error card when ``target`` is not valid)."""
         self.marks.end()                           # v1.55.0: the Creators page begins marks for its creator
         self.insights.start()
+        self._park_feed()                          # v1.61.0: the Creators page offers CMP list again
         self.target = target
         self.username = username
         self._active = True
@@ -424,6 +496,7 @@ class ProfileBrowserPanel(QFrame):
 
     def stop(self) -> None:
         """Back to Creators: stop the page (audio / video) and park the native surface."""
+        self._park_feed()
         self.marks.end()
         self.insights.stop()
         self._active = False
@@ -770,7 +843,10 @@ class ProfileBrowserPanel(QFrame):
     def _set_state(self, state: str) -> None:
         self.state = state
         has_url = self.target.ok
-        self.content.setCurrentWidget(self.viewport if state == READY else self.state_page)
+        if self.feed_mode:                       # v1.61.0: CMP list stays on screen while the page loads behind it
+            self.content.setCurrentWidget(self.feed_view)
+        else:
+            self.content.setCurrentWidget(self.viewport if state == READY else self.state_page)
         self.state_primary.setVisible(state in (LOADING, LOGIN, ERROR))
         self.state_primary.setEnabled(has_url)
         self.state_retry.setVisible(state in (LOGIN, ERROR) and has_url)
@@ -831,5 +907,6 @@ class ProfileBrowserPanel(QFrame):
         self.url_poll.stop()
         self.marks.end()
         self.insights.stop()
+        self.feed.end()
         super().closeEvent(event)
 

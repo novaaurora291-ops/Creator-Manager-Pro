@@ -2437,3 +2437,21 @@ QPushButton#CreatorShowNewButton:hover { background: #F4FBE6; }
 QPushButton#CreatorShowNewButton:disabled { color: #A3A39B; border-color: #DDDCD4; }
 QPushButton#CreatorClearNewButton { background: transparent; border: none; color: #8B6A3A; font-size: 12px; text-decoration: underline; padding: 2px 4px; }
 QPushButton#CreatorClearNewButton:hover { color: #5A3F18; }
+
+/* v1.61.0 CMP list (creator page): Instagram | CMP list toggle + the list */
+QFrame#ProfileModeToggle { background: #F4F4EE; border: 1px solid #E1E1DA; border-radius: 12px; }
+QPushButton#ProfileModeButton { background: transparent; border: none; border-radius: 10px; padding: 0 14px; color: #55554E; font-size: 13px; }
+QPushButton#ProfileModeButton:checked { background: #171717; color: #D4F94E; font-weight: 700; }
+QPushButton#ProfileModeButton:hover:!checked { background: #EAEAE2; color: #171717; }
+QFrame#CreatorFeedView { background: transparent; }
+QFrame#CreatorFeedHeader { background: #F6FDDD; border: 1px solid #C2E83C; border-radius: 14px; }
+QLabel#CreatorFeedTitle { color: #171717; font-size: 17px; font-weight: 700; }
+QLabel#CreatorFeedSubtitle { color: #5F5F58; font-size: 13px; }
+QLabel#CreatorFeedStatus { color: #3A2A12; background: #FFF4D6; border: 1px solid #F2D48A; border-radius: 10px; padding: 6px 12px; font-size: 13px; }
+QPushButton#CreatorFeedButton { background: #FFFFFF; border: 1px solid #D2D2C8; border-radius: 11px; padding: 0 14px; color: #171717; font-weight: 600; font-size: 13px; }
+QPushButton#CreatorFeedButton:checked { background: #D4F94E; border-color: #B5DC30; }
+QPushButton#CreatorFeedButton:hover { border-color: #171717; }
+QPushButton#CreatorFeedButton:disabled { color: #A3A39B; border-color: #E4E3DC; }
+QScrollArea#CreatorFeedScroll, QWidget#CreatorFeedGrid { background: transparent; }
+QPushButton#CreatorFeedDownload { background: #D4F94E; border: none; border-radius: 10px; color: #171717; font-weight: 700; font-size: 12px; }
+QPushButton#CreatorFeedMark { background: #FFFFFF; border: 1px solid #D2D2C8; border-radius: 10px; color: #171717; font-weight: 600; font-size: 12px; }

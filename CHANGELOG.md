@@ -5,6 +5,12 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.61.0] - 2026-12-21
+### Added
+- Creator page "Instagram | CMP list": CMP reads the creator's whole reel list in the background (views, likes, date,
+  thumbnail) and opens its own grid straight at your last uploaded video, with the 30 older or newer ones; Refresh
+  reads only new posts. Download / Mark uploaded on each tile; click opens the reel.
+
 ## [1.60.5] - 2026-12-21
 ### Changed
 - Last uploaded: fast jump - the page jumps to the end as soon as new posts load (about 3x faster); press again to stop.

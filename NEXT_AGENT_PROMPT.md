@@ -5,9 +5,28 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.60.5 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.61.0 · **Branch:** `main`
 
-## LAST CHANGE - v1.60.5 Last uploaded fast jump (2026-12-21 PKT)
+## LAST CHANGE - v1.61.0 CMP list (2026-12-21 PKT)
+Owner approved mockup mk175/mock_k1 ("CMP list"): finding the last uploaded video by scrolling Instagram was too slow.
+- `app/services/creator_feed.py` (Qt-free): in-page reader script (`start_js`, `POLL_JS`, `STOP_JS`) run in the
+  creator page's own WebView2 (signed in): `web_profile_info` -> user id, then `POST /api/v1/clips/user/` (50 per
+  page, 0.7 s pause; falls back to `GET /api/v1/feed/user/<id>/`, videos only). Refresh passes the known codes and
+  stops at the first page that reaches a known, not pinned post. `merge` (newest first by taken_at), `index_of`,
+  `window` (anchor + 30 older / newer), `FeedStore` = `<data dir>\creator_feed.db` (own file, not creators.db).
+- `app/widgets/creator_feed_view.py`: `CreatorFeedView` (header "Continue from last uploaded #N of M", Newer / Older /
+  Refresh, status line, responsive grid of `FeedTile`: thumbnail (disk cache cache\feed_thumbs), views + date, Last
+  uploaded / #N / Downloaded / Uploaded / NEW chips, hover Download + Mark uploaded, click = open the reel in the
+  Instagram view) and `FeedController` (runs the reader, polls 800 ms, saves, re-draws on marks changes).
+- `ProfileBrowserPanel`: toggle "Instagram | CMP list" (`mode_toggle`, Instagram creators only, set by
+  `CreatorsPage.open_creator_page` -> `set_feed_available`), `feed_view` page in `content`, `show_feed` / `show_web`
+  / `open_from_feed`; CMP list mode sticks for the next Instagram creator. Downloads / Mark uploaded reuse
+  `download_from_page` / `mark_only_from_page`.
+- NOT verified live: Instagram's list API responses (field names play_count / taken_at / image_versions2) - check
+  on the owner's PC first; YouTube / TikTok / Facebook not wired yet.
+- Tests: tests/test_v179_creator_feed.py (5).
+
+## PREVIOUS CHANGE - v1.60.5 Last uploaded fast jump (2026-12-21 PKT)
 Owner (voice 2026-12-21): finding the last uploaded video took 10-15+ slow scrolls. `MARKS_JS M.jumpLast` with a
 target (opts.lastUp) now jumps straight to the page end every 250 ms as soon as Instagram adds posts, nudges the
 loader when it stalls, shows "N posts loaded (press again to stop)", stops on a second press (`M.finding`), at the

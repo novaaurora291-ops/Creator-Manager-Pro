@@ -1,5 +1,7 @@
 # BACKLOG.md — Pending Bugs & Improvements
 
+- P1 (v1.61.0 follow-up): verify CMP list live on the owner's PC (Instagram list API fields); then YouTube / TikTok
+  via the existing scrapers, and drag-out from CMP list tiles.
 - P2 (mock_h1 C): creator page overlay "Uploaded 1/2" chip (Video Manager chip + drag ticks done in v1.60.1).
 
 Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG when done.

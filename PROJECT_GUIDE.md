@@ -641,3 +641,9 @@ Tests: `tests/test_v152_downloads.py`, `tests/test_v160_v149.py` (v1.49.0 pipeli
 ## Several assets per creator (v1.60.0)
 - One download + hard links (`download_paths.place_link`), records in `video_asset_files`; safe Uploaded move
   (`note_drag`, `recently_dragged`, `is_file_busy`, `VideosPage.move_due_uploads`).
+
+## CMP list (v1.61.0)
+Creator page toggle "Instagram | CMP list". `app/services/creator_feed.py` reads the creator's reel list inside the
+signed-in Instagram view (clips/user API, feed/user fallback) into `creator_feed.db`; `app/widgets/creator_feed_view.py`
+shows CMP's own grid opened at the last uploaded video (`video_marks.last_uploaded_key`), 30 older / newer at a time.
+

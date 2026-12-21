@@ -370,6 +370,11 @@ class CreatorsPage(QWidget):
         self.profile_browser.marks.downloadRequested.connect(self.download_from_page)
         self.profile_browser.marks.fileDragged.connect(self.file_dragged_from_page)          # v1.58.0
         self.profile_browser.marks.markOnlyRequested.connect(self.mark_only_from_page)        # v1.59.2
+        feed = self.profile_browser.feed_view                                                   # v1.61.0 CMP list
+        feed.openRequested.connect(self.profile_browser.open_from_feed)
+        feed.downloadRequested.connect(lambda url: (self.download_from_page(url),
+                                                    self.profile_browser.feed_view.set_status("Download queued")))
+        feed.markRequested.connect(self._feed_mark_uploaded)
         self._downloading_new: set[str] = set()
         self.center_stack.addWidget(self.profile_browser)
         self._browser_state: CreatorsViewState | None = None
@@ -700,6 +705,12 @@ class CreatorsPage(QWidget):
         self.downloadUrlsRequested.emit(creator.username, PLATFORM_LABELS.get(platform, platform.title()), [url],
                                         resolution or "", bool(again))
         return True
+
+    def _feed_mark_uploaded(self, url: str, key: str) -> None:
+        """v1.61.0 CMP list tile > Mark uploaded (same as the page's hover control); the list re-draws."""
+        if self.mark_only_from_page(url, key, True):
+            self.profile_browser.feed_view.set_status("Marked Uploaded")
+            QTimer.singleShot(400, self.profile_browser.feed.show)
 
     def mark_only_from_page(self, url: str, key: str, on: bool) -> bool:
         """v1.59.2 (owner): "Mark uploaded" on a video CMP has not downloaded (uploaded before CMP) - or its undo."""
@@ -1578,6 +1589,7 @@ class CreatorsPage(QWidget):
         key, url, platform = self.marks_target(creator)
         if key:                                    # v1.55.0 NEW / Downloaded / Uploaded marks on the page
             self.profile_browser.marks.begin(key, url, platform)
+        self.profile_browser.set_feed_available(platform, key, creator.username)   # v1.61.0 CMP list
 
     def close_creator_page(self) -> None:
         """Back to Creators: the gallery comes back exactly as it was (mode, search, filters, page, scroll, selection)."""
