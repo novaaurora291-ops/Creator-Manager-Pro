@@ -5,9 +5,18 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.61.2 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.62.0 · **Branch:** `main`
 
-## LAST CHANGE - v1.61.2 Instagram NEW by publish date (2026-12-22 PKT)
+## LAST CHANGE - v1.62.0 Reel seek bar (2026-12-22 PKT)
+Owner: Instagram reels in the in-app browser cannot be moved forward / back. Mockup s1 approved
+(C:\Users\Public\cmp_v161_mockups\mock_s1.png): a compact bar over the bottom of the reel the mouse is on - time,
+lime seek line (click / drag) and ONE volume icon, nothing else. `app/services/reel_seek.py` `SEEK_JS` installs once
+per page (Instagram only) and is run with `ProfileBrowserPanel._poll_url` (SEEK_JS + URL_JS). It lives in a fixed
+layer on document.body (Instagram's click handlers never see it); hides 1.5 s after the mouse leaves. Live-tested with
+the owner's Instagram session (Playwright): click 75% and drag 50% moved currentTime, mute toggles.
+Tests: tests/test_v181_reel_seek.py.
+
+## PREVIOUS CHANGE - v1.61.2 Instagram NEW by publish date (2026-12-22 PKT)
 Owner: @curlingmekrazy (opened many times) showed "187 new videos" and 27 NEW tiles. Instagram shortcodes carry the
 post's publish time (`marks_store.posted_at`, verified against the live reels list on 2026-12-21). An Instagram video is
 now NEW only when it was posted AFTER CMP's first check of that creator (page order stays the fallback for other

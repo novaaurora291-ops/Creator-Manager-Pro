@@ -139,7 +139,7 @@ if not QT_ERROR:
             pass
 
         def runJavaScript(self, script, callback):
-            if script == "location.href":         # the v1.42.3 URL poll
+            if script.endswith("location.href"):  # the v1.42.3 URL poll (v1.62.0: after the reel seek script)
                 callback(self.history[self.index] if self.index >= 0 else "about:blank")
                 return
             callback(json.dumps({"href": "", "loginForm": False}))

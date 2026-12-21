@@ -647,3 +647,7 @@ Creator page toggle "Instagram | CMP list". `app/services/creator_feed.py` reads
 signed-in Instagram view (clips/user API, feed/user fallback) into `creator_feed.db`; `app/widgets/creator_feed_view.py`
 shows CMP's own grid opened at the last uploaded video (`video_marks.last_uploaded_key`), 30 older / newer at a time.
 
+
+
+## Reel seek bar (v1.62.0)
+`app/services/reel_seek.py` `SEEK_JS`: compact overlay (time, seek line, volume) on the Instagram reel under the mouse, injected with the in-app browser's URL poll.

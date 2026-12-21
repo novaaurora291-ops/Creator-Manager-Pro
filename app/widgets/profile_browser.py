@@ -51,6 +51,7 @@ INSPECT_DELAYS_MS = (1200, 5000)
 WARMUP_TIMEOUT_MS = 4000    # a new WebView2 first loads about:blank; navigate anyway when it never reports back
 URL_POLL_MS = 700          # v1.42.3: WebView2 / QWebView report no urlChanged for in-page (pushState) navigation
 URL_JS = "location.href"
+from app.services.reel_seek import SEEK_JS  # noqa: E402  (v1.62.0 reel seek bar)
 COOKIE_SETTLE_MS = 400      # setCookie -> AddOrUpdateCookie is asynchronous: let it land before the page request
 
 # v1.38.1: always a DOMAIN cookie (".instagram.com"). WebView2 treats "instagram.com" without the leading dot as a
@@ -607,7 +608,8 @@ class ProfileBrowserPanel(QFrame):
             return
         generation = self._generation
         try:
-            self.view.runJavaScript(URL_JS, lambda result: self._polled(generation, result))
+            # v1.62.0: the reel seek bar installs itself with the URL poll (a no-op once installed, Instagram only)
+            self.view.runJavaScript(SEEK_JS + "\n;" + URL_JS, lambda result: self._polled(generation, result))
         except (RuntimeError, TypeError, AttributeError):
             pass
 

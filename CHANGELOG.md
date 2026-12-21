@@ -5,6 +5,10 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.62.0] - 2026-12-22
+### Added
+- Reel seek bar on Instagram reels in the in-app browser: time, lime seek line (click or drag) and a volume icon.
+
 ## [1.61.2] - 2026-12-22
 ### Fixed
 - Instagram NEW tags: a video is NEW only if it was posted after CMP first checked the creator; old wrong NEW tags clear themselves.
