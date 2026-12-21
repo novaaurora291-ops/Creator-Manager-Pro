@@ -948,19 +948,32 @@ MARKS_JS = r"""
         if (M.keyOf[a.href] === target || (id && a.href.indexOf('/' + id) >= 0)) { hit = a; break; }
       }
       if (!hit) {
+        // v1.60.5 (owner: 10-15+ scrolls was too slow) fast jump: jump straight to the end of the page the moment
+        // Instagram adds the next posts (checked every 250 ms), nudge it when loading stalls, stop when the video
+        // shows up, the feed ends (no growth for 10 s) or the owner presses the button again
+        if (tries === 0 && M.finding) { M.finding = false; M.note('Stopped looking'); return; }
+        if (tries === 0) { M.finding = true; M.findStart = Date.now(); M.grewAt = Date.now(); M.lastH = 0; }
+        if (!M.finding) { return; }
         const height = document.documentElement.scrollHeight;
-        M.lastHeights = tries ? (M.lastHeights || []).concat([height]).slice(-6) : [height];
-        const stuck = M.lastHeights.length >= 6 && M.lastHeights.every((h) => h === height);
-        if (tries < 80 && !stuck) {
-          M.note('Finding your last uploaded video\u2026 loading older posts');
-          scrollTo({ top: height, behavior: 'smooth' });
-          setTimeout(() => M.jumpLast(tries + 1), 1200);
-        } else {
-          M.note(stuck ? 'Reached the end of the page - your last uploaded video is not on it' :
+        if (height !== M.lastH) { M.lastH = height; M.grewAt = Date.now(); }
+        const idle = Date.now() - M.grewAt;
+        if (idle > 10000 || Date.now() - M.findStart > 600000) {
+          M.finding = false;
+          M.note(idle > 10000 ? 'Reached the end of the page - your last uploaded video is not on it' :
             'Could not reach your last uploaded video yet - press again to keep looking');
+          return;
         }
+        if (idle > 1500 && idle % 2000 < 260) { scrollBy(0, -600); }        // stalled: nudge Instagram's loader
+        else { scrollTo(0, height); }
+        const posts = Object.keys(M.keyOf || {}).length;
+        if (tries % 4 === 0) {
+          M.note('Finding your last uploaded video\u2026 ' + (posts ? posts + ' posts loaded' : 'loading') +
+            ' (press again to stop)');
+        }
+        setTimeout(() => M.jumpLast(tries + 1), 250);
         return;
       }
+      M.finding = false;
       if (M.hide && M.marks[target] && M.marks[target].s === 'done') { M.hide = false; M.hideUser = true; }
       const box = container(hit);
       if (box && box.dataset.cmpHidden === '1') { delete box.dataset.cmpHidden; box.style.removeProperty('display'); }

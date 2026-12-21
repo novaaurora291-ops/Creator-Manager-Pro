@@ -163,6 +163,8 @@ class LastUploadedTests(unittest.TestCase):
         self.assertTrue(key.endswith("BBBBBBBBBBB"), key)
         self.assertEqual(vm.last_uploaded_key(records, "instagram:nobody"), "")
         self.assertIn("lastUp", vm.MARKS_JS)
+        for text in ("M.finding", "press again to stop", "scrollTo(0, height)"):   # v1.60.5 fast jump
+            self.assertIn(text, vm.MARKS_JS)
 
 
 if __name__ == "__main__":

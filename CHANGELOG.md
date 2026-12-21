@@ -5,6 +5,10 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.60.5] - 2026-12-21
+### Changed
+- Last uploaded: fast jump - the page jumps to the end as soon as new posts load (about 3x faster); press again to stop.
+
 ## [1.60.4] - 2026-12-21
 ### Fixed
 - NEW tags: only posts above the videos CMP already knows count as new (older posts loaded while scrolling do not).

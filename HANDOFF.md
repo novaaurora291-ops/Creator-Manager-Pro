@@ -7,10 +7,16 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.60.4
+**Version:** 1.60.5
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.60.4 NEW detection fix + Show new / Not new (2026-12-21 PKT)
+## LAST CHANGE - v1.60.5 Last uploaded fast jump (2026-12-21 PKT)
+Owner (voice 2026-12-21): finding the last uploaded video took 10-15+ slow scrolls. `MARKS_JS M.jumpLast` with a
+target (opts.lastUp) now jumps straight to the page end every 250 ms as soon as Instagram adds posts, nudges the
+loader when it stalls, shows "N posts loaded (press again to stop)", stops on a second press (`M.finding`), at the
+end of the feed (no growth 10 s) or after 10 min. Next (awaiting approval): "CMP list" mode = mockup mk175/mock_k1.png.
+
+## PREVIOUS CHANGE - v1.60.4 NEW detection fix + Show new / Not new (2026-12-21 PKT)
 Owner (voice + screenshot 2026-12-21): videos he had already seen were tagged NEW; wants a second button to see them.
 - `MarksStore.record_seen`: the links come in page order (top first); an unknown video is NEW only when it sits
   ABOVE a known one (the last known one in the batch, so pinned posts do not hide new posts under them). Unknown
