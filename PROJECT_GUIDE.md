@@ -655,3 +655,7 @@ shows CMP's own grid opened at the last uploaded video (`video_marks.last_upload
 
 ## Appearance / dark mode (v1.63.0)
 `app/theme.py`: dark is generated from the light QSS (`to_dark`); write light QSS only. Python-painted colours: wrap with `theme.c(color, role)`.
+
+
+## Quick Creator Analytics (v1.64.0)
+Readers `app/services/quick_analytics_{ig,yt,tt,fb}.py` return raw {user, posts, reels}; `quick_analytics.compute` makes the 10 metrics; card `quick_analytics_card.py`; controller `app/widgets/quick_analytics.py`; save `pages/creators.py save_quick_creator`.

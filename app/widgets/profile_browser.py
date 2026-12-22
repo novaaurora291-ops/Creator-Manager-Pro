@@ -413,6 +413,9 @@ class ProfileBrowserPanel(QFrame):
 
         self.insights = InsightsController(self)
         self.feed = FeedController(self, self.feed_view)     # v1.61.0 CMP list
+        from app.widgets.quick_analytics import QuickAnalyticsController
+
+        self.analytics = QuickAnalyticsController(self)      # v1.64.0 Quick Creator Analytics card
         self._set_state(IDLE)
 
     # ----- v1.61.0 CMP list
@@ -479,6 +482,7 @@ class ProfileBrowserPanel(QFrame):
         """Load the creator's page (or show the error card when ``target`` is not valid)."""
         self.marks.end()                           # v1.55.0: the Creators page begins marks for its creator
         self.insights.start()
+        self.analytics.start()
         self._park_feed()                          # v1.61.0: the Creators page offers CMP list again
         self.target = target
         self.username = username
@@ -500,6 +504,7 @@ class ProfileBrowserPanel(QFrame):
         self._park_feed()
         self.marks.end()
         self.insights.stop()
+        self.analytics.stop()
         self._active = False
         self._generation += 1
         self._warming = None
@@ -909,6 +914,7 @@ class ProfileBrowserPanel(QFrame):
         self.url_poll.stop()
         self.marks.end()
         self.insights.stop()
+        self.analytics.stop()
         self.feed.end()
         super().closeEvent(event)
 

@@ -7,10 +7,33 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.63.0
+**Version:** 1.64.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.63.0 Appearance: Light / Dark / System (2026-12-22 PKT)
+## LAST CHANGE - v1.64.0 Quick Creator Analytics card (2026-12-22 PKT)
+Owner request ebb34063 (+ his own mockup files/uploads/image-d3d197bab3cf.webp, TubeSpy zip as reference): a
+TubeSpy-style card under the profile header of Instagram / YouTube / TikTok / Facebook creator pages in the in-app
+browser, 10 REAL metrics, "Link Assets" multi-select and "+ Add & Link Creator". Chrome extension NOT built (later).
+* `app/services/quick_analytics.py` - `compute(raw)` -> 10 metrics (engagement = (avg likes + avg comments) /
+  followers * 100 over the newest 12 videos; avg / total views; audio = original sound vs music share; language =
+  speech-caption code or script / word scores; avg length; followers; niche via CMP taxonomy keywords; country (YT
+  About, TikTok region, IG city / post locations / bio); upload pace from post dates). Missing = "—" + reason, never
+  NaN / demo.
+* Readers (raw shape: user, posts, reels): `quick_analytics_ig.py` (in-page GraphQL replay: PolarisProfilePageContentQuery,
+  PolarisProfilePostsQuery, reels connection for views; doc ids + providedVariables from page modules),
+  `quick_analytics_yt.py` (in-page: channel HTML, About continuation, Videos / Shorts browse, 12 watch pages),
+  `quick_analytics_tt.py` (in-page user-detail JSON + yt-dlp flat listing in a worker thread; TikTok signs item_list),
+  `quick_analytics_fb.py` (page DOM + hidden same-origin Reels frame; FB shows no likes / length / date on tiles ->
+  "Facebook does not show it"; signed out -> "sign in to see").
+* `quick_analytics_card.py` - in-page card (Trusted Types policy for YouTube), anchors per platform, FB placed above
+  the Intro | Posts columns; `widgets/quick_analytics.py` QuickAnalyticsController (poll, per-user result cache,
+  redraw after SPA re-render). Creators page: `add_and_link_from_page` -> `save_quick_creator` (new or update keeping
+  user-set niche / audio / country, photo, asset links) -> reload + card status.
+Live E2E 2026-12-22 (Playwright, owner sessions, throwaway CMP_DATA_DIR): IG @prinshells_hands 3 s, YT @MKBHD 4-5 s,
+TikTok @khaby.lame 8.6 s, FB MrBeast6000 (FB session signed out -> followers / niche only). All saved + linked.
+Tests: tests/test_v183_quick_analytics.py (+ fixture tests/fixtures/qa_instagram_sample.json).
+
+## PREVIOUS CHANGE - v1.63.0 Appearance: Light / Dark / System (2026-12-22 PKT)
 Owner asked for dark mode; mockups a1 / a2 approved (C:\Users\Public\cmp_v161_mockups\mock_a1.png, mock_a2.png).
 * `app/theme.py`: saved mode (QSettings `appearance/mode`), System = Windows AppsUseLightTheme. Dark is GENERATED from
   the light QSS by `to_dark()` (white cards -> charcoal, page -> near black, text -> light, borders -> dark, pale tints
@@ -28,7 +51,7 @@ Owner asked for dark mode; mockups a1 / a2 approved (C:\Users\Public\cmp_v161_mo
 Tests: tests/test_v182_appearance.py. Offscreen dark screenshots checked: Settings, Creators, Video Manager, Dashboard,
 My Assets.
 
-## PREVIOUS CHANGE - v1.62.0 Reel seek bar (2026-12-22 PKT)
+## OLDER CHANGE - v1.62.0 Reel seek bar (2026-12-22 PKT)
 Owner: Instagram reels in the in-app browser cannot be moved forward / back. Mockup s1 approved
 (C:\Users\Public\cmp_v161_mockups\mock_s1.png): a compact bar over the bottom of the reel the mouse is on - time,
 lime seek line (click / drag) and ONE volume icon, nothing else. `app/services/reel_seek.py` `SEEK_JS` installs once

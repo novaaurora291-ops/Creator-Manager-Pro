@@ -96,6 +96,7 @@ class CreatorsPage(QWidget):
     markAssetsUploadedRequested = Signal(str, list)   # v1.60.0 key + the assets ticked (creator in 2+ assets)
     # v1.59.2 (handle, platform label, url, on): mark Uploaded WITHOUT a download (main window -> Video Manager)
     markOnlyRequested = Signal(str, str, str, bool)
+    quickSaved = Signal(str, str, bool, str)   # v1.64.0 analytics card saved (platform, username, ok, status text)
 
     @staticmethod
     def ask_mark_uploaded(parent, file_name="", thumb=None, caption_copied=False):
@@ -375,6 +376,13 @@ class CreatorsPage(QWidget):
         feed.downloadRequested.connect(lambda url: (self.download_from_page(url),
                                                     self.profile_browser.feed_view.set_status("Download queued")))
         feed.markRequested.connect(self._feed_mark_uploaded)
+        # v1.64.0 Quick Creator Analytics card: "+ Add & Link Creator" saves the creator and links the chosen assets
+        self.profile_browser.analytics.addRequested.connect(self.add_and_link_from_page)
+        self.profile_browser.analytics.can_add = True
+        self.profile_browser.analytics.in_cmp_check = (
+            lambda platform, username: self.store.find_duplicate(PLATFORM_LABELS.get(platform, platform),
+                                                                 f"@{username}") is not None)
+        self.quickSaved.connect(self._quick_saved)
         self._downloading_new: set[str] = set()
         self.center_stack.addWidget(self.profile_browser)
         self._browser_state: CreatorsViewState | None = None
@@ -711,6 +719,34 @@ class CreatorsPage(QWidget):
         if self.mark_only_from_page(url, key, True):
             self.profile_browser.feed_view.set_status("Marked Uploaded")
             QTimer.singleShot(400, self.profile_browser.feed.show)
+
+    # ----- v1.64.0 Quick Creator Analytics: + Add & Link Creator
+    def add_and_link_from_page(self, summary: dict, asset_ids) -> None:
+        """Save the creator from the analytics card (new or update) and link the chosen assets - off the UI thread
+        (the profile picture is downloaded); ``quickSaved`` brings the result back."""
+        import threading
+
+        summary = dict(summary or {})
+        asset_ids = [int(a) for a in asset_ids or []]
+        threading.Thread(target=self._quick_save_worker, args=(summary, asset_ids), daemon=True).start()
+
+    def _quick_save_worker(self, summary: dict, asset_ids: list[int]) -> None:
+        platform = summary.get("platform") or "instagram"
+        username = (summary.get("username") or "").lstrip("@")
+        try:
+            message = save_quick_creator(summary, asset_ids, self.library_store())
+            self.quickSaved.emit(platform, username, True, message)
+        except Exception as error:  # noqa: BLE001
+            self.quickSaved.emit(platform, username, False, f"Could not save: {error}")
+
+    def _quick_saved(self, platform: str, username: str, ok: bool, message: str) -> None:
+        self.profile_browser.analytics.saved(platform, username, ok, message)
+        if ok:
+            self.reload_creators(select=f"@{username}")
+            try:
+                self.refresh_all()
+            except Exception:  # noqa: BLE001
+                pass
 
     def mark_only_from_page(self, url: str, key: str, on: bool) -> bool:
         """v1.59.2 (owner): "Mark uploaded" on a video CMP has not downloaded (uploaded before CMP) - or its undo."""
@@ -1737,3 +1773,90 @@ class CreatorsPageContainer(QFrame):
         self.filter_panel.animation.stop()
         self.filter_panel.hide()
         super().hideEvent(event)
+
+
+def save_quick_creator(summary: dict, asset_ids, library, download=None, store=None) -> str:
+    """v1.64.0: the analytics card's creator -> creators.db (new, or the existing row updated with the fresh numbers;
+    the niche / sub-niches / audio / country the user already set are kept) + the asset links. Returns the status."""
+    import tempfile
+    from pathlib import Path
+
+    from app.services.instagram_profile import format_count
+    from app.services.quick_analytics import AUDIO_LABELS
+    from app.storage.creator_store import creator_store, store_local_photo
+
+    store = store or creator_store()
+    platform_key = summary.get("platform") or "instagram"
+    platform = PLATFORM_LABELS.get(platform_key, platform_key.title())
+    username = "@" + (summary.get("username") or "").lstrip("@")
+    if username == "@":
+        raise ValueError("no username")
+    existing = store.find_duplicate(platform, username)
+    photo = ""
+    if summary.get("picture") and not (existing and existing.photo_path):
+        try:
+            if download is None:
+                from app.services.platform_profiles import download_picture as download
+            data = download(summary["picture"], {"youtube": "https://www.youtube.com/", "tiktok": "https://www.tiktok.com/",
+                                                 "facebook": "https://www.facebook.com/"}.get(platform_key,
+                                                                                              "https://www.instagram.com/"))
+            if data:
+                handle, photo = tempfile.mkstemp(suffix=".jpg", prefix="cmp_qa_")
+                Path(photo).write_bytes(data)
+                import os
+                os.close(handle)
+        except Exception:  # noqa: BLE001
+            photo = ""
+    followers = summary.get("followers")
+    values = {
+        "username": username,
+        "niche": summary.get("niche") or "",
+        "sub_niches": tuple(summary.get("sub_niches") or ()),
+        "audio_types": tuple(AUDIO_LABELS.get(summary.get("audio") or "", ()) ),
+        "platform": platform,
+        "country": summary.get("country") or "",
+        "followers": format_count(int(followers)) if followers is not None else "",
+        "status": "Active",
+        "photo_path": photo,
+        "display_name": summary.get("full_name") or "",
+        "bio": summary.get("bio") or "",
+        "posts": format_count(int(summary["videos"])) if summary.get("videos") else "",
+        "language": summary.get("language") or "",
+        "profile_url": {"instagram": f"https://www.instagram.com/{username[1:]}/",
+                        "youtube": f"https://www.youtube.com/{username}",
+                        "tiktok": f"https://www.tiktok.com/{username}",
+                        "facebook": summary.get("profile_url") or ""}.get(platform_key, ""),
+        "source": "auto_import",
+    }
+    if existing is not None:
+        for field_name in ("niche", "sub_niches", "audio_types", "country", "language"):
+            current = getattr(existing, field_name, None)
+            if current and current not in ("Unknown",):
+                values[field_name] = current            # what the user already set stays
+    else:
+        from app.data.sample_data import COUNTRY_UNKNOWN
+
+        values["country"] = values["country"] or COUNTRY_UNKNOWN
+    if values["photo_path"]:
+        values["photo_path"] = store_local_photo(values["photo_path"], platform, username)
+    if existing is not None:
+        keep = {key: value for key, value in values.items() if value not in ("", None, (), [])}
+        saved = store.update(replace(existing, **keep))
+    else:
+        from app.data.sample_data import Creator as _Creator
+
+        saved = store.add(_Creator(**values, views="0", videos=0, pending=0, avatar=store.count() % 6, joined=""))
+    if photo:
+        try:
+            Path(photo).unlink()
+        except OSError:
+            pass
+    linked = []
+    for asset_id in asset_ids:
+        record = library.get_asset(int(asset_id))
+        if record is None:
+            continue
+        library.link_creators(int(asset_id), [username])
+        linked.append(record.name or record.handle or f"Asset {asset_id}")
+    verb = "Updated in CMP" if existing is not None else "Added to Creators"
+    return verb + (" · linked to " + ", ".join(linked) if linked else "")

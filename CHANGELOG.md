@@ -5,6 +5,10 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.64.0] - 2026-12-22
+### Added
+- Quick Creator Analytics card on Instagram, YouTube, TikTok and Facebook creator pages in the in-app browser: 10 real metrics, Link Assets and + Add & Link Creator.
+
 ## [1.63.0] - 2026-12-22
 ### Added
 - Appearance in Settings > General: Light, Dark or System (follows Windows). Dark mode is made from the light design, lime stays.
