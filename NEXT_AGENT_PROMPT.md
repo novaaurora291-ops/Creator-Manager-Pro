@@ -5,9 +5,17 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.64.1 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.64.2 · **Branch:** `main`
 
-## LAST CHANGE - v1.64.1 Link Assets list with pictures + Facebook signed-in layout (2026-12-22 PKT)
+## LAST CHANGE - v1.64.2 Facebook reels in Quick Creator Analytics (2026-12-22 PKT)
+Owner (2aba58d9 voice): every platform must fully work. `quick_analytics_fb.reels(base)` (worker thread, like TikTok):
+hidden headless browser with the saved FB session opens <page>/reels/ -> newest 12 tiles (id + views); each reel page
+fetched as a normal navigation (urllib, Sec-Fetch-Mode navigate; in-page fetch / iframe give nothing) -> first
+creation_time, unified_reactors.count, total_comment_count, playable_duration_in_ms. Read JS sets needsPosts when
+signed in. Live MrBeast6000: 12 reels in 17 s; engagement 2.0%, avg views 700.1K, length 9:16, total 8.4M, pace
+0.1/week. Audio + country still "—" on Facebook (not on the page).
+
+## PREVIOUS CHANGE - v1.64.1 Link Assets list with pictures + Facebook signed-in layout (2026-12-22 PKT)
 Owner (b7771889 voice + screenshot): the Link Assets dropdown should show each asset's real picture and the platform
 logo (not the word); new TikTok + Facebook cookies given -> saved via platform_sessions.save_cookies (both checked
 "alive": FB David Son, TikTok danish19314) and the test run again.

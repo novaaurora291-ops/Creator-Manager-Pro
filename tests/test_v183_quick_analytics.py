@@ -197,6 +197,37 @@ class ControllerTests(unittest.TestCase):
         self.assertTrue(control.handle({"href": "https://www.instagram.com/reel/ABC123/"}).startswith("window.__cmpQaCard"))
 
 
+class FacebookReelTests(unittest.TestCase):
+    def test_reel_page_and_tiles(self):
+        from app.services import quick_analytics_fb as fb
+
+        html = ('"creation_time":1783364451,"unified_reactors":{"count":7271},"total_comment_count":715,'
+                '"playable_duration_in_ms":74699,"creation_time":1,"unified_reactors":{"count":9}')
+        self.assertEqual(fb.parse_reel_page(html), {"t": 1783364451, "likes": 7271, "comments": 715, "duration": 74.7})
+        self.assertEqual(fb.parse_reel_page("")["likes"], None)
+
+        class Page:
+            mouse = type("M", (), {"wheel": staticmethod(lambda *a: None)})
+
+            def set_viewport_size(self, *a):
+                pass
+
+            def goto(self, *a, **k):
+                pass
+
+            def wait_for_timeout(self, *a):
+                pass
+
+            def evaluate(self, js):
+                return [{"h": "/reel/?s=tab", "t": ""}, {"h": "/reel/11/?s=x", "t": "360K"}, {"h": "/reel/11/", "t": ""},
+                        {"h": "/reel/12/", "t": "1.3M"}]
+
+        posts = fb.reels("https://www.facebook.com/p", cookies=[{"name": "a", "value": "b"}],
+                         open_browser=lambda c, d: (None, None, None, Page()), fetch=lambda url, headers: html)
+        self.assertEqual([(p["code"], p["views"], p["likes"]) for p in posts], [("11", 360000, 7271), ("12", 1300000, 7271)])
+        self.assertIn("needsPosts", fb.read_js("https://www.facebook.com/p"))
+
+
 class AssetListTests(unittest.TestCase):
     def test_asset_picture_and_platform(self):
         from PySide6.QtGui import QColor, QImage

@@ -5,6 +5,10 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.64.2] - 2026-12-22
+### Added
+- Facebook analytics read the page's newest 12 reels: views, engagement, length, total views and upload pace.
+
 ## [1.64.1] - 2026-12-22
 ### Changed
 - Link Assets list shows each asset's picture and platform logo; Facebook signed-in profile layout read correctly.

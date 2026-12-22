@@ -447,5 +447,5 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 
 - P2 (v1.63.0 dark mode follow-up): paintEvent colours still light-design in charts, storage bar, a few custom widgets - wrap with `theme.c()`.
 - P1 (v1.64.0 follow-up): companion Chrome extension with the same analytics card (owner asked; CMP browser first).
-- P2: Facebook analytics need a signed-in FB session (likes / length / date not on tiles; per-reel read could add them).
+- P2: Facebook analytics: audio type + country not on the page (done: reels views/likes/comments/length/date in v1.64.2).
 - P3: TikTok country only when TikTok gives the region.

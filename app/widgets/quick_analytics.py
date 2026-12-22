@@ -237,9 +237,11 @@ class QuickAnalyticsController(QObject):
             try:
                 fetch = self.fetch_posts
                 if fetch is None:
+                    from app.services import quick_analytics_fb as fb
                     from app.services import quick_analytics_tt as tt
 
-                    fetch = lambda _platform, name: tt.videos(name)  # noqa: E731
+                    fetch = lambda plat, name: (fb.reels("https://www.facebook.com/" + name)  # noqa: E731
+                                                if plat == "facebook" else tt.videos(name))
                 posts = fetch(platform, username)
             except Exception as error:  # noqa: BLE001
                 posts = error
