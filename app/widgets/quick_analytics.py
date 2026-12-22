@@ -78,13 +78,48 @@ def reader_js(platform: str, username: str) -> str:
     return ig.read_js(username)
 
 
+_PHOTO_CACHE: dict[tuple[str, float], str] = {}
+
+
+def _photo_uri(path: str, size: int = 56) -> str:
+    """An asset's own picture as a small data: URL (the page cannot load local files)."""
+    import base64
+    import os
+
+    if not path or not os.path.isfile(path):
+        return ""
+    key = (path, os.path.getmtime(path))
+    if key not in _PHOTO_CACHE:
+        from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+        from PySide6.QtGui import QImage
+
+        image = QImage(path)
+        if image.isNull():
+            _PHOTO_CACHE[key] = ""
+        else:
+            image = image.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                 Qt.TransformationMode.SmoothTransformation)
+            data = QByteArray()
+            buffer = QBuffer(data)
+            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            image.save(buffer, "JPEG", 85)
+            _PHOTO_CACHE[key] = "data:image/jpeg;base64," + base64.b64encode(bytes(data)).decode("ascii")
+    return _PHOTO_CACHE[key]
+
+
 def _assets() -> list[dict]:
+    """CMP's assets for the Link Assets list: name, platform key and the asset's real picture (v1.64.1)."""
     try:
         from app.storage.library_store import library_store
 
-        return [{"id": int(a.id), "name": a.name or a.handle or f"Asset {a.id}",
-                 "platform": (getattr(a, "platform", "") or "").title()}
-                for a in library_store().list_assets() if a.id is not None]
+        out = []
+        for a in library_store().list_assets():
+            if a.id is None:
+                continue
+            platform = (getattr(a, "platform", "") or "").strip().lower()
+            out.append({"id": int(a.id), "name": a.name or a.handle or f"Asset {a.id}", "platform": platform,
+                        "photo": _photo_uri(getattr(a, "avatar_path", "") or "")})
+        return out
     except Exception:  # noqa: BLE001
         return []
 

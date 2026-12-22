@@ -38,9 +38,18 @@ CARD_JS = r"""
     pick: 'display:flex;align-items:center;gap:6px;border:1px solid #DCDCD4;border-radius:10px;padding:5px 8px;min-height:34px;box-sizing:border-box;cursor:pointer;background:#fff;max-width:420px;flex-wrap:wrap;',
     chip: 'display:inline-flex;align-items:center;gap:4px;background:#F0FFCC;border:1px solid #C9DE9E;border-radius:7px;padding:2px 6px;font-size:12px;font-weight:600;',
     btn: 'border:none;border-radius:10px;background:' + LIME + ';color:#111;font-weight:700;font-size:13px;padding:9px 14px;cursor:pointer;white-space:nowrap;',
-    menu: 'position:absolute;right:170px;top:58px;background:#fff;border:1px solid #DCDCD4;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;min-width:240px;max-height:280px;overflow:auto;z-index:5;',
+    menu: 'position:absolute;right:170px;top:58px;background:#fff;border:1px solid #DCDCD4;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;min-width:280px;max-height:320px;overflow:auto;z-index:5;',
     item: 'display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;font-size:13px;cursor:pointer;',
   };
+  const BRAND = {
+    youtube: '<svg width="16" height="16" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14.5" rx="4.2" fill="#FF0000"/><path d="M10 9.2v6l5.2-3z" fill="#fff"/></svg>',
+    facebook: '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#1877F2"/><path d="M13.3 20v-6.4h2.2l.3-2.6h-2.5V9.4c0-.7.2-1.3 1.3-1.3h1.3V5.8c-.2 0-1-.1-1.9-.1-1.9 0-3.2 1.2-3.2 3.3V11H8.6v2.6h2.2V20z" fill="#fff"/></svg>',
+    instagram: '<svg width="16" height="16" viewBox="0 0 24 24"><defs><linearGradient id="cmpig" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".5" stop-color="#D62976"/><stop offset="1" stop-color="#4F5BD5"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="6" fill="url(#cmpig)"/><circle cx="12" cy="12" r="4.3" fill="none" stroke="#fff" stroke-width="2"/><circle cx="17.4" cy="6.6" r="1.3" fill="#fff"/></svg>',
+    tiktok: '<svg width="16" height="16" viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="6" fill="#111"/><path d="M14.2 5h2.4c.2 1.6 1.2 2.7 2.8 2.9v2.4c-1.1 0-2-.3-2.8-.8v4.9c0 2.7-2.1 4.6-4.6 4.6S7.4 17.1 7.4 14.6c0-2.6 2.2-4.6 4.9-4.4v2.5c-1.2-.2-2.4.6-2.4 1.9 0 1.1.9 2 2 2s2.2-.9 2.2-2.2z" fill="#fff"/></svg>',
+  };
+  const brand = (p) => BRAND[(p || '').toLowerCase()] || '';
+  const photo = (a, px) => a.photo ? '<img src="' + a.photo + '" style="width:' + px + 'px;height:' + px + 'px;border-radius:50%;object-fit:cover;flex:none;border:1px solid #E5E5DE">'
+    : '<span style="width:' + px + 'px;height:' + px + 'px;border-radius:50%;background:#EEF3DD;color:#4B5A22;font-size:' + Math.round(px * 0.45) + 'px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none">' + esc((a.name || '?').slice(0, 1).toUpperCase()) + '</span>';
   const crown = '<svg width="18" height="18" viewBox="0 0 24 24"><path d="m3 6 4 4 5-7 5 7 4-4-2 13H5Z" fill="' + LIME + '"/></svg>';
   C.mount = () => {
     let card = document.getElementById('cmp-qa-card');
@@ -76,7 +85,7 @@ CARD_JS = r"""
     const card = C.mount(); if (!card) { return; }
     const assets = p.assets || [];
     const chips = C.selected.map((id) => { const a = assets.find((x) => x.id === id); return a ?
-      '<span style="' + css.chip + '">' + esc(a.name) + '<b data-x="' + id + '" style="cursor:pointer;color:#55554E">×</b></span>' : ''; }).join('');
+      '<span style="' + css.chip + '">' + photo(a, 16) + esc(a.name) + '<b data-x="' + id + '" style="cursor:pointer;color:#55554E">×</b></span>' : ''; }).join('');
     let body = '';
     if (p.state === 'ready') {
       body = '<div style="' + css.grid + '">' + (p.metrics || []).map((m) =>
@@ -99,7 +108,8 @@ CARD_JS = r"""
       (C.open ? '<div id="cmp-qa-menu" style="' + css.menu + '">' + (assets.length ? assets.map((a) =>
         '<div data-id="' + a.id + '" style="' + css.item + (C.selected.includes(a.id) ? 'background:#F0FFCC;' : '') + '">' +
         '<span style="width:16px;height:16px;border-radius:4px;border:1.5px solid ' + (C.selected.includes(a.id) ? '#8AB82E;background:' + LIME : '#BDBDB5') + ';display:inline-block;flex:none"></span>' +
-        esc(a.name) + '<span style="margin-left:auto;font-size:11px;color:#8A8A80">' + esc(a.platform || '') + '</span></div>').join('')
+        photo(a, 26) + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.name) + '</span>' +
+        '<span title="' + esc(a.platform || '') + '" style="margin-left:auto;display:inline-flex;flex:none">' + brand(a.platform) + '</span></div>').join('')
         : '<div style="padding:8px;font-size:12px;color:#8A8A80">No assets yet (My Assets)</div>') + '</div>' : ''));
     card.querySelector('#cmp-qa-pick').onclick = (e) => {
       const x = e.target && e.target.getAttribute && e.target.getAttribute('data-x');

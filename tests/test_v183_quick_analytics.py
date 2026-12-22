@@ -197,6 +197,26 @@ class ControllerTests(unittest.TestCase):
         self.assertTrue(control.handle({"href": "https://www.instagram.com/reel/ABC123/"}).startswith("window.__cmpQaCard"))
 
 
+class AssetListTests(unittest.TestCase):
+    def test_asset_picture_and_platform(self):
+        from PySide6.QtGui import QColor, QImage
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.instance() or QApplication([])
+        from app.widgets.quick_analytics import _photo_uri
+
+        path = Path(tempfile.mkdtemp(dir=_TEMP.name)) / "logo.png"
+        image = QImage(120, 120, QImage.Format.Format_RGB32)
+        image.fill(QColor("#D4F94E"))
+        image.save(str(path))
+        self.assertTrue(_photo_uri(str(path)).startswith("data:image/jpeg;base64,"))
+        self.assertEqual(_photo_uri(""), "")
+        script = card.render_js({"state": "ready", "key": "k", "metrics": [],
+                                 "assets": [{"id": 1, "name": "A", "platform": "youtube", "photo": ""}]})
+        self.assertIn("#FF0000", script)          # YouTube mark drawn next to the asset
+        self.assertIn("#1877F2", script)          # Facebook mark
+
+
 class SaveTests(unittest.TestCase):
     def test_add_and_link(self):
         from app.pages.creators import save_quick_creator

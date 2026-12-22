@@ -23,14 +23,25 @@ READ_JS = r"""
       const card = document.getElementById('cmp-qa-card');
       let body = document.body.innerText || '';
       if (card && card.innerText) { body = body.replace(card.innerText, ''); }
-      const h1 = (document.querySelector('h1') || {}).textContent || '';
+      const lines = body.split('\n').map((x) => x.replace(/\u00a0/g, ' ').trim()).filter(Boolean);
+      const fi = lines.findIndex((x) => /^[\d.,]+\s*[KMB]?\s+(followers|likes)\b/i.test(x));
+      let h1 = ((document.querySelector('h1') || {}).textContent || '').replace(/\u00a0/g, ' ').trim();
+      if (!h1 && fi > 0) { h1 = lines[fi - 1]; }        // signed-in layout (2026): no <h1>, name above "N followers"
       if (!h1) { return fail('no_user'); }
-      const intro = (() => { const i = body.indexOf('\nIntro\n'); return i >= 0 ? body.slice(i + 7, i + 700).split('\nPhotos\n')[0] : ''; })();
-      const place = (intro.match(/(?:Lives in|From|Located in)\s+([^\n]+)/) || [])[1] || '';
+      const STOP = /^(Message|Follow|Following|Like|Liked|Search|All|Posts|About|Reels|Photos|Videos|More|Mentions|Details|Intro|Add friend|Friends)$/i;
+      const head = [];
+      for (let i = fi + 1; fi >= 0 && i < lines.length && head.length < 6; i++) {
+        if (STOP.test(lines[i])) { if (head.length || i > fi + 3) { break; } continue; }
+        head.push(lines[i]);
+      }
+      const introAt = lines.findIndex((x) => /^(Intro|Details)$/.test(x));
+      const intro = (introAt >= 0 ? lines.slice(introAt + 1, introAt + 14) : []).filter((x) => !/^(Photos|See all photos|Links|Contact info)$/.test(x)).join('\n');
+      const all = head.join('\n') + '\n' + intro;
+      const place = (all.match(/(?:Lives in|From|Located in)\s+([^\n]+)/) || [])[1] || '';
       const slug = BASE.replace(/\/$/, '').split('/').pop();
       S.user = {id: slug, username: slug.replace(/^profile\.php\?id=/, ''), full_name: h1.replace(/\s*Verified account\s*$/, '').trim(),
-        followers: num((body.match(/([\d.,]+\s*[KMB]?)\s+followers/i) || [])[1]),
-        posts: null, bio: intro.slice(0, 500), category: (intro.match(/(?:Page|Profile)\s·\s([^\n]+)/) || [])[1] || '',
+        followers: num(((lines[fi] || '').match(/([\d.,]+\s*[KMB]?)\s+followers/i) || body.match(/([\d.,]+\s*[KMB]?)\s+followers/i) || [])[1]),
+        posts: null, bio: all.slice(0, 500), category: head.length > 1 ? head[head.length - 1] : '',
         city: place, country: '', url: '', pic: ((document.querySelector('svg image') || {}).href || {}).baseVal || '',
         note: 'Facebook does not show it', profile: BASE, signedOut: /\bLog In\b/.test(body.slice(0, 400)) && /Forgot Account\?/.test(body)};
       const frame = document.createElement('iframe');

@@ -5,9 +5,22 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.64.0 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.64.1 · **Branch:** `main`
 
-## LAST CHANGE - v1.64.0 Quick Creator Analytics card (2026-12-22 PKT)
+## LAST CHANGE - v1.64.1 Link Assets list with pictures + Facebook signed-in layout (2026-12-22 PKT)
+Owner (b7771889 voice + screenshot): the Link Assets dropdown should show each asset's real picture and the platform
+logo (not the word); new TikTok + Facebook cookies given -> saved via platform_sessions.save_cookies (both checked
+"alive": FB David Son, TikTok danish19314) and the test run again.
+* `widgets/quick_analytics._assets` sends each asset's avatar_path as a small data: URL (`_photo_uri`, cached);
+  `quick_analytics_card` draws the picture (initial when none) + YouTube / Facebook / Instagram / TikTok marks
+  (inline SVG) in the list and on the chips.
+* `quick_analytics_fb`: Facebook's signed-in 2026 layout has no <h1>: name = line above "N followers", bio = header
+  lines + Details / Intro. Reels tab cannot be framed (contentDocument null) or fetched (no data in HTML): views /
+  engagement / length / pace stay "Facebook does not show it" (BACKLOG P2: read reels via GraphQL or per-reel).
+Live: TikTok @khaby.lame 5.4 s (signed in; region still not given), FB MrBeast6000 signed in -> name, 1.4M,
+category, niche, language.
+
+## PREVIOUS CHANGE - v1.64.0 Quick Creator Analytics card (2026-12-22 PKT)
 Owner request ebb34063 (+ his own mockup files/uploads/image-d3d197bab3cf.webp, TubeSpy zip as reference): a
 TubeSpy-style card under the profile header of Instagram / YouTube / TikTok / Facebook creator pages in the in-app
 browser, 10 REAL metrics, "Link Assets" multi-select and "+ Add & Link Creator". Chrome extension NOT built (later).
