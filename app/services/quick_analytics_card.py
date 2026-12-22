@@ -46,13 +46,14 @@ CARD_JS = r"""
     let card = document.getElementById('cmp-qa-card');
     let header = document.querySelector(%ANCHORS%);
     if (!header) { return null; }
-    while (header.parentElement && header.offsetWidth && header.offsetWidth < 700 && header.parentElement !== document.body) {
+    const fb = /facebook\.com$/.test(location.hostname);
+    while (fb && header.parentElement && header.offsetWidth && header.offsetWidth < 700 && header.parentElement !== document.body) {
       header = header.parentElement;                  // a narrow anchor (Facebook's tab row): use its wide block
     }
     const beside = (el) => { const r = el.getBoundingClientRect(); return [...el.parentElement.children].some((c) => {
       if (c === el || c.id === 'cmp-qa-card') { return false; } const q = c.getBoundingClientRect();
       return q.width > 0 && q.height > 0 && q.top < r.bottom - 2 && q.bottom > r.top + 2; }); };
-    for (let i = 0; i < 5 && header.parentElement && header.parentElement !== document.body && beside(header); i++) {
+    for (let i = 0; fb && i < 5 && header.parentElement && header.parentElement !== document.body && beside(header); i++) {
       header = header.parentElement;                  // never sit inside a row beside other buttons (Facebook "...")
     }
     if (card && card.isConnected) { return card; }
