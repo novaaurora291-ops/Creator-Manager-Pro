@@ -7,10 +7,28 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.62.0
+**Version:** 1.63.0
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.62.0 Reel seek bar (2026-12-22 PKT)
+## LAST CHANGE - v1.63.0 Appearance: Light / Dark / System (2026-12-22 PKT)
+Owner asked for dark mode; mockups a1 / a2 approved (C:\Users\Public\cmp_v161_mockups\mock_a1.png, mock_a2.png).
+* `app/theme.py`: saved mode (QSettings `appearance/mode`), System = Windows AppsUseLightTheme. Dark is GENERATED from
+  the light QSS by `to_dark()` (white cards -> charcoal, page -> near black, text -> light, borders -> dark, pale tints
+  -> dark tints; lime stays, text on lime stays black, black pills / buttons -> lime). Keep writing light QSS only.
+* Inline `setStyleSheet` colours are mapped too (QWidget.setStyleSheet patched while dark; sheets marked `/*cmp-dark*/`
+  so nothing is mapped twice). White text stays white (it sits on pictures).
+* Icons: `icons.render_svg` / `lucide_icons._render` map dark strokes via `theme.icon_color`; icons on lime (object
+  names whose QSS background is lime - `lime_object_names` - plus Primary/Lime/Accent, the checked SidebarButton, the
+  crown logo `onLime`) are re-filled dark by an app Show filter (`install_icon_fix`).
+* Painted colours: `theme.c(color, role)` helper; used in `status_tabs.py`. Other paintEvent colours (charts, storage
+  bar, some custom widgets) still light-design (BACKLOG P2).
+* Settings > General > Appearance card (`AppearanceCard`, tiles `SetThemeTile`): click applies at once + saves; a
+  "Restart CMP" button appears after a light<->dark switch (icons / inline colours switch fully after restart).
+* main.py: `theme.prepare(stylesheet)`, palette, `install_icon_fix` before `ui_scale.install`.
+Tests: tests/test_v182_appearance.py. Offscreen dark screenshots checked: Settings, Creators, Video Manager, Dashboard,
+My Assets.
+
+## PREVIOUS CHANGE - v1.62.0 Reel seek bar (2026-12-22 PKT)
 Owner: Instagram reels in the in-app browser cannot be moved forward / back. Mockup s1 approved
 (C:\Users\Public\cmp_v161_mockups\mock_s1.png): a compact bar over the bottom of the reel the mouse is on - time,
 lime seek line (click / drag) and ONE volume icon, nothing else. `app/services/reel_seek.py` `SEEK_JS` installs once

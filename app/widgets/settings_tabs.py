@@ -9,7 +9,8 @@ Every panel has the same small contract for the page's sticky bottom bar (Reset 
 * ``reset_defaults()`` stage the defaults (Save writes them)
 * ``reload()``       show the saved values again
 
-General        Data folder (path, Open folder, Copy path) · Storage (database / thumbnails / temp & cache / other,
+General        Appearance (v1.63.0: Light / Dark / System tiles, ``app.theme``, applied at once, saved - not staged) ·
+               Data folder (path, Open folder, Copy path) · Storage (database / thumbnails / temp & cache / other,
                "Clean temp & cache" = ``data_storage.clean_cache``: browser caches + CMP temp only) · About (version,
                Open GitHub). Nothing here is staged.
 Creator Browser  Status marks (Show status marks, Hide done videos by default, static badge preview) · Hover download
@@ -182,6 +183,121 @@ class StorageBar(QWidget):
         painter.end()
 
 
+def theme_preview(kind: str, width: int = 112, height: int = 70):
+    """v1.63.0: the tiny app-window picture on an Appearance tile (light, dark or half / half)."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QPainterPath, QPixmap, QPolygonF
+
+    ratio = 2.0
+    pixmap = QPixmap(int(width * ratio), int(height * ratio))
+    pixmap.setDevicePixelRatio(ratio)
+    pixmap.fill(Qt.GlobalColor.transparent)
+
+    def window(p: QPainter, dark: bool) -> None:
+        page, card, line, side = (("#121212", "#242424", "#3A3A3A", "#1C1C1C") if dark else
+                                  ("#F4F5EE", "#FFFFFF", "#E3E3DC", "#FFFFFF"))
+        frame = QPainterPath()
+        frame.addRoundedRect(QRectF(0.5, 0.5, width - 1, height - 1), 7, 7)
+        p.fillPath(frame, QColor(page))
+        p.fillRect(QRectF(1, 1, width - 2, 11), QColor(side))
+        p.fillRect(QRectF(1, 12, 24, height - 13), QColor(side))
+        p.fillRect(QRectF(5, 3.5, 6, 5), QColor("#D4F94E"))
+        p.fillRect(QRectF(5, 17, 15, 4), QColor("#D4F94E"))
+        for row in range(3):
+            p.fillRect(QRectF(5, 26 + row * 8, 13, 3), QColor(line))
+        for index, top in enumerate((17, 36)):
+            p.setPen(QPen(QColor(line), 1))
+            p.setBrush(QColor(card))
+            p.drawRoundedRect(QRectF(31, top, width - 37, 15 if index == 0 else height - top - 6), 3, 3)
+        p.setPen(QPen(QColor(line), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(frame)
+
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    window(painter, kind == "dark")
+    if kind == "system":
+        painter.save()
+        clip = QPainterPath()
+        clip.addPolygon(QPolygonF([QPointF(width, 0), QPointF(width, height), QPointF(0, height)]))
+        painter.setClipPath(clip)
+        window(painter, True)
+        painter.restore()
+    painter.end()
+    return pixmap
+
+
+class AppearanceCard(SetCard):
+    """v1.63.0 Settings > General > Appearance: three tiles; a click applies the mode at once and saves it."""
+
+    MODES = (("light", "Light"), ("dark", "Dark"), ("system", "System"))
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__("Appearance", "Choose how CMP looks.", parent)
+        from PySide6.QtGui import QIcon
+        from PySide6.QtWidgets import QButtonGroup, QToolButton
+
+        from app import theme
+
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.tiles: dict = {}
+        current = theme.mode()
+        for key, text in self.MODES:
+            tile = QToolButton()
+            tile.setObjectName("SetThemeTile")
+            tile.setCheckable(True)
+            tile.setText(text)
+            tile.setIcon(QIcon(theme_preview(key)))
+            tile.setIconSize(QSize(112, 70))
+            tile.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            tile.setCursor(Qt.CursorShape.PointingHandCursor)
+            tile.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            tile.setChecked(key == current)
+            tile.clicked.connect(lambda _checked=False, value=key: self.choose(value))
+            self.group.addButton(tile)
+            row.addWidget(tile, stretch=1)
+            self.tiles[key] = tile
+        self.body.addLayout(row)
+        self.body.addWidget(_label("System follows your Windows setting.", "SetRowHint"))
+        restart_row = QHBoxLayout()
+        restart_row.setSpacing(10)
+        self.restart_hint = _label("Icons and pictures switch fully after a restart.", "SetRowHint", True)
+        restart_row.addWidget(self.restart_hint, stretch=1)
+        self.restart_button = ghost_button("Restart CMP", "refresh-cw", "Close and open CMP again")
+        self.restart_button.clicked.connect(self.restart)
+        restart_row.addWidget(self.restart_button)
+        self.restart_box = QWidget()
+        self.restart_box.setLayout(restart_row)
+        self.restart_box.setVisible(False)
+        self.body.addWidget(self.restart_box)
+
+    def restart(self) -> None:
+        import sys
+
+        from PySide6.QtCore import QProcess
+        from PySide6.QtWidgets import QApplication
+
+        if QProcess.startDetached(sys.executable, sys.argv):
+            QApplication.quit()
+
+    def choose(self, value: str) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        from app import theme
+
+        changed = theme.is_dark(value) != theme.is_dark()
+        theme.set_mode(value)
+        self.tiles[value].setChecked(True)
+        if changed:
+            self.restart_box.setVisible(True)
+        app = QApplication.instance()
+        if app is not None:
+            theme.apply(app, value)
+
+
 class GeneralPanel(QWidget):
     changed = Signal()
     _usage = Signal(object)
@@ -269,8 +385,11 @@ class GeneralPanel(QWidget):
         self.github_button = ghost_button("Open GitHub", "external-link", GITHUB_URL)
         self.github_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GITHUB_URL)))
         self.about_card.body.addWidget(self.github_button)
-        self.columns = _Columns({1: [[self.data_card, self.storage_card, self.about_card]],
-                                 2: [[self.data_card, self.storage_card], [self.about_card]]}, {980: 2}, {2: (5, 3)})
+        # v1.63.0 Appearance (mockup a1 / a2): Light / Dark / System, applied at once and saved (not staged)
+        self.appearance_card = AppearanceCard()
+        self.columns = _Columns({1: [[self.data_card, self.storage_card, self.about_card, self.appearance_card]],
+                                 2: [[self.data_card, self.storage_card], [self.about_card, self.appearance_card]]},
+                                {980: 2}, {2: (5, 3)})
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.columns)

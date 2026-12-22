@@ -2455,3 +2455,16 @@ QPushButton#CreatorFeedButton:disabled { color: #A3A39B; border-color: #E4E3DC; 
 QScrollArea#CreatorFeedScroll, QWidget#CreatorFeedGrid { background: transparent; }
 QPushButton#CreatorFeedDownload { background: #D4F94E; border: none; border-radius: 10px; color: #171717; font-weight: 700; font-size: 12px; }
 QPushButton#CreatorFeedMark { background: #FFFFFF; border: 1px solid #D2D2C8; border-radius: 10px; color: #171717; font-weight: 600; font-size: 12px; }
+
+/* v1.63.0 Settings > General > Appearance tiles (Light / Dark / System). Dark mode itself is app/theme.py to_dark(). */
+QToolButton#SetThemeTile {
+    background: #FFFFFF;
+    border: 1px solid #E3E3DC;
+    border-radius: 14px;
+    padding: 10px 6px 8px 6px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #171717;
+}
+QToolButton#SetThemeTile:hover { border-color: #B6D878; }
+QToolButton#SetThemeTile:checked { border: 3px solid #D4F94E; padding: 8px 4px 6px 4px; }

@@ -5,6 +5,10 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.63.0] - 2026-12-22
+### Added
+- Appearance in Settings > General: Light, Dark or System (follows Windows). Dark mode is made from the light design, lime stays.
+
 ## [1.62.0] - 2026-12-22
 ### Added
 - Reel seek bar on Instagram reels in the in-app browser: time, lime seek line (click or drag) and a volume icon.

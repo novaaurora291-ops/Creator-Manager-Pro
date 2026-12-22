@@ -149,6 +149,8 @@ ICON_SCALES = (1.0, 2.0, 3.0, 4.0)   # v1.30.0: QIcon variants so 100 %-300 % di
 @lru_cache(maxsize=1024)
 def render_svg(name: str, color: str, size: int, scale: float) -> QPixmap:
     """The SVG drawn straight at ``size * scale`` device pixels (never an upscaled bitmap)."""
+    from app.theme import icon_color
+    color = icon_color(color)                         # v1.63.0 dark mode: dark strokes become light
     pixels = max(1, int(round(size * scale)))
     image = QPixmap(pixels, pixels)
     image.setDevicePixelRatio(scale)

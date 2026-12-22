@@ -48,6 +48,8 @@ def screen_dpr() -> float:
 
 @lru_cache(maxsize=1024)
 def _render(name: str, color: str, size: int, dpr: float) -> QPixmap:
+    from app.theme import icon_color
+    color = icon_color(color)                         # v1.63.0 dark mode: dark strokes become light
     markup = svg_markup(name, color)
     if markup is None:
         return app_icons.pixmap(name, color, size)

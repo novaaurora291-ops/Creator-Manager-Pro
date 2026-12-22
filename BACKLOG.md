@@ -444,3 +444,5 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] Video Manager one-click clipboard import (Fetching / Ready / Failed + Retry, SQLite save).
 - [ ] Dismiss button for failed import cards; keep "—" for empty counts after restart (store NULL instead of 0).
 - [ ] Distinguish Instagram "not found" from "login required" in the fetch error mapping.
+
+- P2 (v1.63.0 dark mode follow-up): paintEvent colours still light-design in charts, storage bar, a few custom widgets - wrap with `theme.c()`.

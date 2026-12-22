@@ -64,6 +64,11 @@ def main() -> int:
             stylesheet += "\n" + page_file.read_text(encoding="utf-8")
     # v1.30.0: one scale system - the design QSS is regenerated for the window's fluid factor (clamp(13px, 0.85vw,
     # 18px) base font, capped by the window height; v1.41.0: no user zoom) and re-applied, debounced, on resize.
+    # v1.63.0 Appearance: the saved Light / Dark / System mode (dark = the light design mapped by app/theme.py)
+    from app import theme
+    stylesheet = theme.prepare(stylesheet)
+    app.setPalette(theme.palette(theme.is_dark()))
+    theme.install_icon_fix(app)
     ui_scale.install(app, stylesheet, window_width=1680)
     # v1.39.0: every combo popup / menu / submenu anchored to its control and kept inside the app window
     popup_position.install(app)

@@ -57,6 +57,7 @@ class HeaderBar(QFrame):
         brand_layout.setContentsMargins(0, 0, 0, 0)
         brand_layout.setSpacing(9)
         logo = IconTile("crown", 37, 22)
+        logo.setProperty("onLime", True)          # v1.63.0 dark mode keeps the crown dark on its lime tile
         logo.setStyleSheet("background:#D7FF59;border:1px solid #E4EDCE;border-radius:9px;")
         brand_layout.addWidget(logo)
         self.brand_name = QLabel("Creator Manager Pro")

@@ -11,6 +11,8 @@ import re
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QPainter, QPainterPath
+
+from app import theme
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QWidget
 
 from app.resources.icons import icon
@@ -119,7 +121,7 @@ class StatusTab(QPushButton):
             p, int(x), int(body.center().y() - size / 2), int(round(size)), int(round(size)))
         x += size + self.GAP * s
         p.setFont(label_font)
-        p.setPen(QColor(colour))
+        p.setPen(QColor(theme.c(colour)))
         p.drawText(QRectF(x, body.top(), label_w + 2, body.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                    self.label)
         x += label_w + self.GAP * s
@@ -129,14 +131,14 @@ class StatusTab(QPushButton):
             pill = QRectF(x, body.center().y() - h / 2, pill_w, h)
             path = QPainterPath()
             path.addRoundedRect(pill, h / 2, h / 2)
-            p.fillPath(path, QColor(background))
+            p.fillPath(path, QColor(theme.c(background, "bg")))
             p.setFont(pill_font)
-            p.setPen(QColor(text))
+            p.setPen(QColor(text if background == PILL_ACTIVE[0] else theme.c(text)))
             p.drawText(pill, Qt.AlignmentFlag.AlignCenter, self.count)
         if active:
             p.fillRect(QRectF(0, self.height() - UNDERLINE_PX, self.width(), UNDERLINE_PX), QColor(UNDERLINE))
         elif hover:
-            p.fillRect(QRectF(0, self.height() - 1, self.width(), 1), QColor("#CFCFC7"))
+            p.fillRect(QRectF(0, self.height() - 1, self.width(), 1), QColor(theme.c("#CFCFC7")))
         p.end()
 
     def enterEvent(self, event) -> None:

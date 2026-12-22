@@ -651,3 +651,7 @@ shows CMP's own grid opened at the last uploaded video (`video_marks.last_upload
 
 ## Reel seek bar (v1.62.0)
 `app/services/reel_seek.py` `SEEK_JS`: compact overlay (time, seek line, volume) on the Instagram reel under the mouse, injected with the in-app browser's URL poll.
+
+
+## Appearance / dark mode (v1.63.0)
+`app/theme.py`: dark is generated from the light QSS (`to_dark`); write light QSS only. Python-painted colours: wrap with `theme.c(color, role)`.
