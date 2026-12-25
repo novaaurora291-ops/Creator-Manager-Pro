@@ -1,0 +1,349 @@
+"""v1.65.0 Music Swap: after a video downloads, check it for copyrighted background music and replace it with new
+AI music (or mute it / only mark it). Port of the owner's MusicSwap AI tool (``D:\\musicswap``, v1.13).
+
+The heavy engine (torch CUDA + Demucs separation, local + Gemini web detection, Fal.ai Stable Audio 3 / MiniMax
+Music 2 generation, the mixer) stays in the MusicSwap folder with its own ``.venv``; CMP runs
+``music_swap_bridge.py`` with that Python (one video at a time - the GPU is shared) and reads its
+``PROGRESS`` / ``RESULT`` lines. Keys (Fal.ai) and the Gemini login are the engine's own (Windows Credential Manager /
+its Gemini Chrome profile); ``set_fal_key`` writes the key there.
+
+Settings (``music_swap/*`` in CMP's settings): auto, mode (replace | mute | mark), keep_original, engine_dir,
+separator, threshold, use_gemini, provider, vocal_provider, music_gain, duck, crossfade, match_loudness.
+
+Result on the video row (``videos.music_status`` / ``music_note``): Checking · Swapping · New music · Muted ·
+Music found · No music · Failed · Paused. A new track is written INTO the downloaded file (same file, so the
+v1.60 hard links in the other assets' folders get it too); the original goes to ``<folder>\\Originals\\`` first.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue as _queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Signal
+
+from app.services import download_settings as ds
+
+BRIDGE = Path(__file__).with_name("music_swap_bridge.py")
+DEFAULTS = {"auto": True, "mode": "replace", "keep_original": True, "engine_dir": r"D:\musicswap",
+            "separator": "demucs", "threshold": -32.0, "use_gemini": True, "provider": "fal_sa3",
+            "vocal_provider": "fal_minimax2", "music_gain": -1.0, "duck": -5.0, "crossfade": 0.25,
+            "match_loudness": True}
+MODES = (("replace", "Replace with new music"), ("mute", "Mute music only"), ("mark", "Only mark it"))
+SEPARATORS = (("demucs", "Demucs (GPU)"), ("roformer", "BS-RoFormer (cleaner voice)"))
+PROVIDERS = (("fal_sa3", "Fal.ai Stable Audio 3 Small"), ("fal_sa3m", "Fal.ai Stable Audio 3 Medium"),
+             ("fal_ace", "Fal.ai ACE-Step"), ("kie_suno", "Kie.ai Suno"), ("offline_test", "Offline test beat (free)"))
+VOCAL_PROVIDERS = (("fal_minimax2", "MiniMax Music 2"), ("fal_lyria3", "Lyria 3"), ("fal_ace", "ACE-Step"))
+PRICE = {"fal_sa3": "About $0.02 per video", "fal_sa3m": "About $0.04 per video", "fal_ace": "About $0.01 per video",
+         "kie_suno": "Kie.ai credits per song", "offline_test": "Free (test beat only)"}
+STATUS_KIND = {"New music": "ok", "Muted": "muted", "Music found": "warn", "No music": "muted", "Failed": "bad",
+               "Paused": "warn", "Checking": "busy", "Swapping": "busy", "Waiting": "busy"}
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+
+# ---------------------------------------------------------------- settings
+def value(name: str):
+    default = DEFAULTS[name]
+    raw = ds._get(f"music_swap/{name}", None)
+    if raw is None or raw == "":
+        return default
+    if isinstance(default, bool):
+        return ds._bool(raw)
+    if isinstance(default, float):
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return default
+    return str(raw)
+
+
+def set_value(name: str, new) -> None:
+    if name in DEFAULTS:
+        ds._set(f"music_swap/{name}", ("true" if new else "false") if isinstance(DEFAULTS[name], bool) else new)
+
+
+def values() -> dict:
+    return {name: value(name) for name in DEFAULTS}
+
+
+def engine_opts(settings: dict | None = None) -> dict:
+    """CMP's Music Swap values under the engine's own setting names."""
+    v = settings or values()
+    return {"separator": v["separator"], "music_threshold_db": float(v["threshold"]), "use_gemini": bool(v["use_gemini"]),
+            "provider": v["provider"], "vocal_provider": v["vocal_provider"], "music_gain_db": float(v["music_gain"]),
+            "duck_db": float(v["duck"]), "crossfade_s": float(v["crossfade"]),
+            "match_original_loudness": bool(v["match_loudness"])}
+
+
+# ---------------------------------------------------------------- engine
+def engine_python(folder: str | None = None) -> str:
+    folder = folder or value("engine_dir")
+    for rel in (r".venv\Scripts\python.exe", ".venv/bin/python"):
+        candidate = Path(folder) / rel
+        if candidate.is_file():
+            return str(candidate)
+    return ""
+
+
+def ffprobe_dir(folder: str | None = None) -> str:
+    """A folder with ffmpeg.exe + ffprobe.exe for the engine (it needs both): PATH, the engine's own ffmpeg\\bin,
+    CMP's <data dir>\\tools, WinGet packages, Clipro's bin."""
+    found = shutil.which("ffprobe")
+    if found:
+        return str(Path(found).parent)
+    folder = folder or value("engine_dir")
+    places = [Path(folder) / "ffmpeg" / "bin"]
+    try:
+        from app.storage.creator_store import data_dir
+
+        places.append(Path(data_dir()) / "tools")
+    except Exception:  # noqa: BLE001
+        pass
+    local = os.environ.get("LOCALAPPDATA", "")
+    if local:
+        places.append(Path(local) / "Clipro" / "bin")
+        packages = Path(local) / "Microsoft" / "WinGet" / "Packages"
+        if packages.is_dir():
+            places.extend(p.parent for p in packages.glob("*ffmpeg*/*/bin/ffprobe.exe"))
+    for place in places:
+        if (place / "ffprobe.exe").is_file() or (place / "ffprobe").is_file():
+            return str(place)
+    return ""
+
+
+def engine_env(folder: str | None = None) -> dict:
+    env = dict(os.environ)
+    extra = ffprobe_dir(folder)
+    if extra:
+        env["PATH"] = extra + os.pathsep + env.get("PATH", "")
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
+
+def engine_ready(folder: str | None = None) -> bool:
+    folder = folder or value("engine_dir")
+    return bool(engine_python(folder)) and (Path(folder) / "app" / "core" / "pipeline.py").is_file()
+
+
+def parse_line(line: str):
+    """('progress', fraction, text) | ('result', dict) | ('log', text) | None."""
+    line = (line or "").rstrip("\r\n")
+    if line.startswith("PROGRESS "):
+        parts = line[9:].split(" ", 1)
+        try:
+            return ("progress", max(0.0, min(1.0, float(parts[0]))), parts[1] if len(parts) > 1 else "")
+        except ValueError:
+            return None
+    if line.startswith("RESULT "):
+        try:
+            return ("result", json.loads(line[7:]))
+        except ValueError:
+            return ("result", {"error": "bad engine answer", "music": False})
+    if line.startswith("LOG "):
+        return ("log", line[4:])
+    return None
+
+
+def _bridge(command: str, *extra: str, folder: str | None = None, stdin: str | None = None, timeout: int = 180,
+            runner=None) -> dict:
+    folder = folder or value("engine_dir")
+    python = engine_python(folder)
+    if not python:
+        return {"ok": False, "error": f"MusicSwap engine not found in {folder} (needs .venv)"}
+    args = [python, str(BRIDGE), command, "--engine", folder, *extra]
+    run = runner or subprocess.run
+    try:
+        done = run(args, input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                   timeout=timeout, creationflags=NO_WINDOW, cwd=folder, env=engine_env(folder))
+    except Exception as error:  # noqa: BLE001
+        return {"ok": False, "error": str(error)[:300]}
+    for line in reversed((done.stdout or "").splitlines()):
+        parsed = parse_line(line)
+        if parsed and parsed[0] == "result":
+            return parsed[1]
+    return {"ok": False, "error": ((done.stderr or "").strip().splitlines() or ["no answer"])[-1][:300]}
+
+
+def status(folder: str | None = None, runner=None) -> dict:
+    """GPU, CUDA, Fal.ai key present, engine version. Blocking (a few seconds: imports torch)."""
+    info = _bridge("status", folder=folder, runner=runner)
+    info["ffprobe"] = bool(ffprobe_dir(folder))
+    return info
+
+
+def set_fal_key(key: str, folder: str | None = None, runner=None) -> bool:
+    return bool(_bridge("set-key", "--name", "fal_key", folder=folder, stdin=key, timeout=60, runner=runner).get("ok"))
+
+
+def run_swap(path: str, mode: str | None = None, on_progress=None, cancel: threading.Event | None = None,
+             folder: str | None = None, settings: dict | None = None, popen=None) -> dict:
+    """Run the engine on one video. Blocking - call it from a worker thread."""
+    settings = settings or values()
+    folder = folder or settings["engine_dir"]
+    python = engine_python(folder)
+    if not python:
+        return {"music": False, "error": f"MusicSwap engine not found in {folder}"}
+    out_dir = tempfile.mkdtemp(prefix="cmp_musicswap_")
+    args = [python, str(BRIDGE), "run", "--engine", folder, "--video", str(path), "--mode", mode or settings["mode"],
+            "--out", out_dir, "--opts", json.dumps(engine_opts(settings))]
+    start = popen or subprocess.Popen
+    result: dict = {"music": False, "error": "engine stopped"}
+    try:
+        process = start(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                        errors="replace", creationflags=NO_WINDOW, cwd=folder, env=engine_env(folder))
+    except Exception as error:  # noqa: BLE001
+        return {"music": False, "error": str(error)[:300]}
+    for line in process.stdout:
+        if cancel is not None and cancel.is_set():
+            process.kill()
+            result = {"music": False, "error": "cancelled"}
+            break
+        parsed = parse_line(line)
+        if parsed is None:
+            continue
+        if parsed[0] == "progress" and on_progress:
+            on_progress(parsed[1], parsed[2])
+        elif parsed[0] == "result":
+            result = parsed[1]
+    process.wait()
+    result["out_dir"] = out_dir
+    return result
+
+
+def apply_output(path: str, output: str, keep_original: bool = True, also=()) -> str:
+    """Put the new audio INTO the downloaded file (same file: hard links follow). Returns the Originals backup."""
+    target = Path(path)
+    backup = ""
+    if keep_original:
+        folder = target.parent / "Originals"
+        folder.mkdir(exist_ok=True)
+        backup_path = folder / target.name
+        if not backup_path.exists():
+            shutil.copy2(target, backup_path)
+        backup = str(backup_path)
+    shutil.copyfile(output, target)                 # truncates the same file: every hard link sees the new audio
+    for other in also:
+        try:
+            if other and Path(other).exists() and not os.path.samefile(other, target):
+                shutil.copyfile(output, other)
+        except OSError:
+            pass
+    return backup
+
+
+def outcome(result: dict, mode: str) -> tuple[str, str]:
+    """(music_status, note) for a finished run (before the file is replaced)."""
+    if result.get("paused"):
+        return "Paused", result.get("error", "")
+    if result.get("error"):
+        return "Failed", result["error"]
+    if not result.get("music"):
+        return "No music", ""
+    seconds = sum(max(0.0, float(end) - float(start)) for start, end, kind in result.get("segments", [])
+                  if kind != "keep")
+    profile = result.get("profile") or {}
+    style = ", ".join(str(x) for x in (profile.get("genre"), f"{profile['bpm']} BPM" if profile.get("bpm") else "",
+                                       profile.get("key")) if x)
+    note = f"{seconds:.0f} s of music" + (f" · {style}" if style else "")
+    if mode == "mark" or not result.get("output"):
+        return "Music found", note
+    return ("New music" if mode == "replace" else "Muted"), note
+
+
+# ---------------------------------------------------------------- queue (one video at a time)
+class MusicSwapQueue(QObject):
+    jobStarted = Signal(int)
+    jobProgress = Signal(int, float, str)
+    jobFinished = Signal(int, str, str)        # video id, music status, note
+
+    def __init__(self, store=None, runner=None, parent: QObject | None = None):
+        super().__init__(parent)
+        self._store = store
+        self._runner = runner or run_swap
+        self._jobs: _queue.Queue = _queue.Queue()
+        self.pending: dict[int, str] = {}
+        self.active: int | None = None
+        self.cancel_event = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def store(self):
+        if self._store is None:
+            from app.storage.library_store import library_store
+
+            self._store = library_store()
+        return self._store
+
+    def counts(self) -> tuple[int, int]:
+        return (1 if self.active is not None else 0), len(self.pending) - (1 if self.active in self.pending else 0)
+
+    def enqueue(self, video_id: int, path: str, mode: str | None = None, also=()) -> bool:
+        if video_id in self.pending or not path:
+            return False
+        self.pending[video_id] = path
+        self._set(video_id, "Waiting", "")
+        self._jobs.put((video_id, path, mode, tuple(also)))
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = threading.Thread(target=self._work, name="MusicSwap", daemon=True)
+            self._thread.start()
+        return True
+
+    def _set(self, video_id: int, music_status: str, note: str) -> None:
+        try:
+            self.store().update_video(video_id, music_status=music_status, music_note=note)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _work(self) -> None:
+        while True:
+            try:
+                video_id, path, mode, also = self._jobs.get(timeout=2)
+            except _queue.Empty:
+                return
+            self.active = video_id
+            self.cancel_event.clear()
+            settings = values()
+            mode = mode or settings["mode"]
+            self._set(video_id, "Checking", "")
+            self.jobStarted.emit(video_id)
+
+            shown = [-1]
+
+            def progress(fraction, text, vid=video_id):
+                percent = int(fraction * 100)
+                if fraction >= 0.5 and mode != "mark" and percent >= shown[0] + 5:
+                    shown[0] = percent
+                    self._set(vid, "Swapping", f"{percent}%")
+                self.jobProgress.emit(vid, fraction, text)
+
+            try:
+                result = self._runner(path, mode, progress, self.cancel_event, settings=settings)
+                music_status, note = outcome(result, mode)
+                if result.get("output") and music_status in ("New music", "Muted"):
+                    apply_output(path, result["output"], settings["keep_original"], also)
+            except Exception as error:  # noqa: BLE001
+                result, music_status, note = {}, "Failed", str(error)[:300]
+            finally:
+                out_dir = (locals().get("result") or {}).get("out_dir")
+                if out_dir:
+                    shutil.rmtree(out_dir, ignore_errors=True)
+            self._set(video_id, music_status, note)
+            self.pending.pop(video_id, None)
+            self.active = None
+            self.jobFinished.emit(video_id, music_status, note)
+
+
+_QUEUE: MusicSwapQueue | None = None
+
+
+def music_queue() -> MusicSwapQueue:
+    global _QUEUE
+    if _QUEUE is None:
+        _QUEUE = MusicSwapQueue()
+    return _QUEUE

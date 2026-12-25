@@ -109,7 +109,9 @@ _MIGRATIONS = {
                ("caption_text", "TEXT NOT NULL DEFAULT ''"), ("caption_source", "TEXT NOT NULL DEFAULT ''"),
                ("original_caption", "TEXT NOT NULL DEFAULT ''"), ("download_error", "TEXT NOT NULL DEFAULT ''"),
                ("asset_name", "TEXT NOT NULL DEFAULT ''"), ("downloaded_at", "TEXT NOT NULL DEFAULT ''"),
-               ("uploaded_at", "TEXT NOT NULL DEFAULT ''")),
+               ("uploaded_at", "TEXT NOT NULL DEFAULT ''"),
+               # v1.65.0: Music Swap (app/services/music_swap.py) result for the downloaded file
+               ("music_status", "TEXT NOT NULL DEFAULT ''"), ("music_note", "TEXT NOT NULL DEFAULT ''")),
     "assets": (("asset_type", "TEXT NOT NULL DEFAULT ''"), ("linked_creators", "TEXT NOT NULL DEFAULT ''"),
                ("notes", "TEXT NOT NULL DEFAULT ''"),
                # v1.8.0: My Assets page fields (Add Asset dialog: Auto Import + Manual Add)
@@ -156,6 +158,8 @@ class VideoRecord:
     asset_name: str = ""       # asset the file was saved / uploaded under ('' = _Unassigned)
     downloaded_at: str = ""
     uploaded_at: str = ""
+    music_status: str = ""     # v1.65.0 Music Swap: Checking | Swapping | New music | Muted | Music found | No music | Failed
+    music_note: str = ""
     id: int | None = None
 
     @property

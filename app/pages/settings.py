@@ -31,11 +31,12 @@ from app.widgets.common import Card
 from app.widgets.download_settings_ui import DownloadTabPanel
 from app.widgets.gemini_bar import GeminiBar
 from app.widgets.platform_accounts import PLATFORMS, CookieHelpDialog, PlatformAccountCard
+from app.widgets.music_swap_settings import MusicSwapPanel
 from app.widgets.settings_tabs import CreatorBrowserPanel, GeneralPanel, LocalAIPanel
 from app.widgets.settings_ui import CHARCOAL, LIME, StatusChip, ghost_button, primary_button, shadow
 
 TABS = (("General", "settings"), ("Platform Accounts", "database"), ("Download", "download"),
-        ("Creator Browser", "globe"), ("Local AI", "cpu"))
+        ("Creator Browser", "globe"), ("Local AI", "cpu"), ("Music Swap", "music"))
 ACTIVE_TABS = tuple(name for name, _icon in TABS)      # v1.58.0: every tab works (no placeholders)
 TAB_TIPS = {
     "General": "Data folder, storage and cleanup, version",
@@ -43,6 +44,7 @@ TAB_TIPS = {
     "Download": "Video selection, quality, downloads (folder, structure, parallel) and the caption pipeline",
     "Creator Browser": "Status marks, hover download and drag & upload on the in-app creator page",
     "Local AI": "Offline caption model on your GPU: model, engine and caption quality",
+    "Music Swap": "Check downloaded videos for copyrighted music and replace it with new AI music",
 }
 
 
@@ -276,11 +278,12 @@ class SettingsPage(QWidget):
         self.general_panel = GeneralPanel()
         self.browser_panel = CreatorBrowserPanel()
         self.local_ai_panel = LocalAIPanel()
-        for panel in (self.general_panel, self.browser_panel, self.local_ai_panel):
+        self.music_swap_panel = MusicSwapPanel()          # v1.65.0
+        for panel in (self.general_panel, self.browser_panel, self.local_ai_panel, self.music_swap_panel):
             self.outer_layout.addWidget(panel)
         self.panels = {"General": self.general_panel, "Platform Accounts": self.platform_panel,
                        "Download": self.download_panel, "Creator Browser": self.browser_panel,
-                       "Local AI": self.local_ai_panel}
+                       "Local AI": self.local_ai_panel, "Music Swap": self.music_swap_panel}
         self.outer_layout.addStretch(1)
         self.current_tab = ""
         self._place_platform(2)
@@ -329,6 +332,8 @@ class SettingsPage(QWidget):
                 widget.setVisible(label == "Platform Accounts")
         if label == "Download":
             self.download_panel.reload()
+        if label == "Music Swap":
+            self.music_swap_panel.refresh()
         self.outer_layout.invalidate()
         self.updateGeometry()
 
@@ -447,7 +452,7 @@ class SettingsPage(QWidget):
 
     # ------------------------------------------------------------ staged values (bottom bar)
     def staged_panels(self) -> list:
-        return [self.browser_panel, self.local_ai_panel, self.download_panel]
+        return [self.browser_panel, self.local_ai_panel, self.download_panel, self.music_swap_panel]
 
     def has_changes(self) -> bool:
         return any(panel.has_changes() for panel in self.staged_panels())

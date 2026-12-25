@@ -2108,6 +2108,8 @@ class VideosPage(QWidget):
                         store.set_asset_file(video.saved_id, asset_name, path=path)
             except Exception:  # noqa: BLE001
                 pass
+            if result.ok and result.path:
+                self._queue_music_swap(video.saved_id, result.path, [path for _asset, path in (result.links or ())])
         card = self.grid.card_for(identifier)
         if card is not None:
             card.set_progress(None)
@@ -2122,6 +2124,37 @@ class VideosPage(QWidget):
             elif ok:
                 self.show_toast("Downloaded · drag the card into an upload page (caption is copied on drag).")
             self._batch = {"ok": 0, "failed": 0}
+        self._schedule_refresh()
+
+    # ------------------------------------------------------------------ v1.65.0 Music Swap after download
+    def _queue_music_swap(self, saved_id: int, path: str, also=()) -> None:
+        from app.services import music_swap
+
+        try:
+            if os.environ.get("CMP_OFFLINE_MEDIA") == "1" or os.environ.get("CMP_NO_MUSIC_SWAP") == "1":
+                return                              # tests: never start the real engine
+            if not music_swap.value("auto") or not music_swap.engine_ready():
+                return
+            queue = music_swap.music_queue()
+            if not getattr(self, "_music_swap_hooked", False):
+                queue.jobFinished.connect(self._music_swap_finished)
+                self._music_swap_hooked = True
+            queue.enqueue(saved_id, path, also=also)
+        except Exception:  # noqa: BLE001 - Music Swap never breaks downloads
+            pass
+
+    def _music_swap_finished(self, saved_id: int, music_status: str, note: str) -> None:
+        name = ""
+        try:
+            record = library_store().get_video(saved_id)
+            name = (record.title or "")[:40] if record is not None else ""
+        except Exception:  # noqa: BLE001
+            pass
+        text = {"New music": "new music added", "Muted": "music muted", "Music found": "music found (marked)",
+                "Failed": f"failed - {note}", "Paused": f"paused - {note}"}.get(music_status)
+        if text:
+            self.show_toast(f"Music Swap: {name} · {text}".replace(":  ·", ":"),
+                            "error" if music_status in ("Failed", "Paused") else "info")
         self._schedule_refresh()
 
     def flush_downloads(self, ms: int = 30000) -> None:

@@ -5,6 +5,13 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.65.0] - 2026-12-25
+### Added
+- Music Swap: every downloaded video is checked for copyrighted background music (MusicSwap AI engine: Demucs
+  separation, local + Gemini detection) and the music is replaced with new AI music (Fal.ai), muted, or only marked.
+- Settings > Music Swap tab: auto check, what to do when music is found, keep the original, detection, Fal.ai key,
+  songs-with-lyrics model, mix (music level, duck, crossfade, loudness), engine folder.
+
 ## [1.64.2] - 2026-12-22
 ### Added
 - Facebook analytics read the page's newest 12 reels: views, engagement, length, total views and upload pace.

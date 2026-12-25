@@ -5,9 +5,26 @@
 
 > Rewrite this file after every change (AGENTS.md §6) so it always matches the real state.
 
-**Last updated:** 2026-12-20 · **Version:** 1.64.2 · **Branch:** `main`
+**Last updated:** 2026-12-20 · **Version:** 1.65.0 · **Branch:** `main`
 
-## LAST CHANGE - v1.64.2 Facebook reels in Quick Creator Analytics (2026-12-22 PKT)
+## LAST CHANGE - v1.65.0 Music Swap engine + auto check after download + Settings tab (2026-12-25 PKT)
+Owner (c5d76253 / 033a39c0 voice): port D:\musicswap (MusicSwap AI v1.13, owner's own tool) into CMP: after a download,
+check for copyrighted music; replace it with new AI music. Plan + mockups C:\Users\Public\cmp_v165_mockups\mock_m1..m3
+approved ("implementation start karo"). Defaults chosen (owner did not pick): engine stays in the MusicSwap folder with its
+own .venv; Replace with new music; new audio written INTO the downloaded file (hard links follow) + original copied to
+<folder>\Originals\.
+- app/services/music_swap_bridge.py: runs inside the engine's python (status | set-key | run); PROGRESS/RESULT lines.
+- app/services/music_swap.py: settings music_swap/*, engine_python/engine_ready/ffprobe_dir/engine_env, run_swap,
+  apply_output, outcome, MusicSwapQueue (one at a time, writes videos.music_status / music_note).
+- videos.music_status + music_note columns (migration). pages/videos.py `_download_finished` queues it when auto is on
+  and the engine is ready; toast when done.
+- Settings > Music Swap tab: app/widgets/music_swap_settings.py (Auto check / Detection / New music (Fal.ai key Save &
+  test via bridge) / Mix). Gemini = the engine's own Gemini login (not CMP's).
+- Live 2026-12-25 on the tunnel PC (no CUDA there: CPU mode, needs ffprobe - gyan essentials used for the test):
+  IG reel 43.8 s -> 29 s music found (local), offline test beat, 120 s, file + hard link replaced, Originals backup ok.
+- NEXT: v1.65.1 Video Manager Music column / Music Swap tab / running pill (mock_m2); v1.65.2 review dialog (mock_m3).
+
+## PREVIOUS CHANGE - v1.64.2 Facebook reels in Quick Creator Analytics (2026-12-22 PKT)
 Owner (2aba58d9 voice): every platform must fully work. `quick_analytics_fb.reels(base)` (worker thread, like TikTok):
 hidden headless browser with the saved FB session opens <page>/reels/ -> newest 12 tiles (id + views); each reel page
 fetched as a normal navigation (urllib, Sec-Fetch-Mode navigate; in-page fetch / iframe give nothing) -> first

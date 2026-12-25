@@ -1,4 +1,4 @@
-"""Tests for v1.58.0 "Settings redesign".
+﻿"""Tests for v1.58.0 "Settings redesign".
 
 - Settings page: exactly five working tabs (General, Platform Accounts, Download, Creator Browser, Local AI), no
   placeholder tabs, the sticky bottom bar (Save changes / Reset to defaults) with staged values.
@@ -6,7 +6,7 @@
 - Creator Browser wiring: ``apply_js`` carries the options, the overlay script reads them, VideoMarksController sends
   them again when a saved setting changes; a drag out of the creator page asks Video Manager to mark the video
   Uploaded only when "Mark as Uploaded when dragged out" is on (and "Ask before marking" asks first).
-- Local AI tab: non-NVIDIA (AMD) state without errors, "Choose model folder…" validation, no "Import from Clipro";
+- Local AI tab: non-NVIDIA (AMD) state without errors, "Choose model folderâ€¦" validation, no "Import from Clipro";
   the old Caption card "Local AI" dropdown is gone (no duplicate controls).
 - Caption quality toggles reach the pipeline (``local_ai_repair``) and the VRAM warning (``vram_warn``).
 - app.services.data_storage: usage groups and "Clean temp & cache" deletes only browser caches / CMP temp folders.
@@ -264,7 +264,7 @@ class SettingsPageTests(unittest.TestCase):
         from app.pages.settings import ACTIVE_TABS
 
         self.assertEqual(list(self.page.settings_tabs), ["General", "Platform Accounts", "Download",
-                                                         "Creator Browser", "Local AI"])
+                                                         "Creator Browser", "Local AI", "Music Swap"])
         self.assertEqual(ACTIVE_TABS, tuple(self.page.settings_tabs))
         for name, button in self.page.settings_tabs.items():
             self.assertTrue(button.isEnabled(), name)
@@ -475,7 +475,7 @@ class CaptionQualityTests(unittest.TestCase):
 
         def deepseek(*_a, **_k):
             calls.append(1)
-            return "Fixed title 🔥 | #a #b #c"
+            return "Fixed title ðŸ”¥ | #a #b #c"
 
         base = dict(enabled=True, original_on=False, deepseek_on=False, gemini_on=False, local_ai_on=True,
                     deepseek_key="sk-test")
