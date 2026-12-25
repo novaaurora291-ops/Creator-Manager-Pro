@@ -70,6 +70,42 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(ms.run_swap("v.mp4", folder=str(Path(_TEMP.name) / "nope"))["music"])
 
 
+class BuiltinEngineTests(unittest.TestCase):
+    def test_bundled_engine_code(self):
+        self.assertTrue((ms.BUILTIN / "core" / "pipeline.py").is_file())
+        self.assertTrue((ms.BUILTIN / "config" / "gemini_selectors.json").is_file())
+        self.assertIn("parents[1]", (ms.BUILTIN / "core" / "config.py").read_text(encoding="utf-8"))
+        self.assertEqual(ms.engine_arg(""), "builtin")
+        self.assertFalse(ms.engine_ready(""))          # fresh data dir: nothing installed yet
+        self.assertIn(_TEMP.name, str(ms.venv_dir()))
+
+    def test_install_steps_and_run(self):
+        steps = ms.install_steps()
+        self.assertEqual([label for label, _ in steps][-1], "ffmpeg + ffprobe")
+        self.assertIn("--index-url", steps[2][1])
+        seen, lines = [], []
+
+        class Proc:
+            def __init__(self, ok=True):
+                self.stdout = iter(["Collecting torch\n", "done\n"])
+                self.ok = ok
+
+            def kill(self):
+                pass
+
+            def wait(self):
+                return 0 if self.ok else 1
+
+        ok, message = ms.install_engine(lambda i, n, label: seen.append(label), lines.append,
+                                        popen=lambda *a, **k: Proc(), ffmpeg=lambda on_line=None: True)
+        self.assertTrue(ok, message)
+        self.assertEqual(len(seen), len(steps))
+        self.assertIn("done", lines)
+        ok, message = ms.install_engine(popen=lambda *a, **k: Proc(False), ffmpeg=lambda on_line=None: True)
+        self.assertFalse(ok)
+        self.assertIn("failed", message)
+
+
 class ApplyTests(unittest.TestCase):
     def test_new_audio_goes_into_the_same_file(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
@@ -138,6 +174,13 @@ class SettingsTabTests(unittest.TestCase):
         self.assertEqual(panel.key_chip.text(), "Key saved")
         panel._show_status({"ok": False, "error": "not found"})
         self.assertEqual(panel.engine_chip.text(), "Not found")
+        panel._show_status({"ok": False, "error": "not installed"})
+        self.assertEqual(panel.engine_chip.text(), "Not installed")
+        self.assertTrue(panel.install_button.isVisibleTo(panel))
+        panel._install_step(2, 6, "PyTorch with CUDA (~2.5 GB)")
+        self.assertIn("Step 3 of 6", panel.install_label.text())
+        panel._gemini_done({"ok": True, "signed_in": True})
+        self.assertEqual(panel.gemini_chip.text(), "Gemini signed in")
         self.assertEqual(panel.crossfade.value_label.text(), "0.25 s")
 
     def test_settings_page_has_tab(self):

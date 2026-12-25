@@ -7,10 +7,25 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.65.0
+**Version:** 1.65.1
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.65.0 Music Swap engine + auto check after download + Settings tab (2026-12-25 PKT)
+## LAST CHANGE - v1.65.1 Music Swap engine bundled in CMP + Install engine (2026-12-25 PKT)
+Owner (dbec71e5 voice): the main PC has no D:\musicswap; everything must come with CMP (sync and use).
+- music_engine/ = MusicSwap AI v1.13 app/core + config (copied from the owner's tool; config.app_root -> parents[1]),
+  requirements-engine.txt (no PySide6). Never imported by CMP; runs only in the engine venv via the bridge.
+- music_swap.py: engine_dir '' = built-in (venv <data dir>\music_engine\venv, engine_arg 'builtin', cwd = repo);
+  a folder = outside MusicSwap install. install_engine(): venv (CMP's base Python 3.11-3.13, else py launcher) ->
+  pip -> torch/torchaudio cu128 -> requirements-engine -> demucs 4.0.1 --no-deps -> ffmpeg essentials to
+  <data dir>\tools (skipped when ffprobe is found). gemini_login() (engine's own Gemini window).
+- Bridge: --engine builtin (music_engine.core), gemini-login / gemini-check.
+- Settings > Music Swap: Engine card (Install engine / Repair, step x of 6 + last pip line, Use another folder… /
+  Use built-in, Check again), Gemini login button + chip in Detection.
+- Live on the tunnel PC (throwaway data dir): install 633 s ok; built-in engine on an IG reel: 29 s music, offline beat,
+  108 s on CPU (no CUDA on that PC). ffmpeg zip download checked separately.
+- Main PC steps: sync -> Settings > Music Swap > Install engine -> Fal.ai key Save & test -> Gemini login (optional).
+
+## PREVIOUS CHANGE - v1.65.0 Music Swap engine + auto check after download + Settings tab (2026-12-25 PKT)
 Owner (c5d76253 / 033a39c0 voice): port D:\musicswap (MusicSwap AI v1.13, owner's own tool) into CMP: after a download,
 check for copyrighted music; replace it with new AI music. Plan + mockups C:\Users\Public\cmp_v165_mockups\mock_m1..m3
 approved ("implementation start karo"). Defaults chosen (owner did not pick): engine stays in the MusicSwap folder with its

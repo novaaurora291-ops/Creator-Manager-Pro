@@ -1,10 +1,13 @@
 """v1.65.0 Music Swap: after a video downloads, check it for copyrighted background music and replace it with new
 AI music (or mute it / only mark it). Port of the owner's MusicSwap AI tool (``D:\\musicswap``, v1.13).
 
-The heavy engine (torch CUDA + Demucs separation, local + Gemini web detection, Fal.ai Stable Audio 3 / MiniMax
-Music 2 generation, the mixer) stays in the MusicSwap folder with its own ``.venv``; CMP runs
-``music_swap_bridge.py`` with that Python (one video at a time - the GPU is shared) and reads its
-``PROGRESS`` / ``RESULT`` lines. Keys (Fal.ai) and the Gemini login are the engine's own (Windows Credential Manager /
+The engine code (Demucs separation, local + Gemini web detection, Fal.ai Stable Audio 3 / MiniMax Music 2, the
+mixer) is bundled in CMP as ``music_engine/`` (v1.65.1, owner: the main PC has no MusicSwap folder). Its heavy
+libraries (torch CUDA ~2.5 GB, Demucs, librosa, Playwright) live in their own venv at
+``<data dir>\\music_engine\\venv``, made by Settings > Music Swap > Install engine (``install_engine``), plus
+ffmpeg/ffprobe in ``<data dir>\\tools``. CMP runs ``music_swap_bridge.py`` with that Python (one video at a time -
+the GPU is shared) and reads its ``PROGRESS`` / ``RESULT`` lines. ``engine_dir`` '' = the bundled engine; a folder =
+an outside MusicSwap AI install (``<folder>\\.venv``). Keys (Fal.ai) and the Gemini login are the engine's own (Windows Credential Manager /
 its Gemini Chrome profile); ``set_fal_key`` writes the key there.
 
 Settings (``music_swap/*`` in CMP's settings): auto, mode (replace | mute | mark), keep_original, engine_dir,
@@ -32,7 +35,7 @@ from PySide6.QtCore import QObject, Signal
 from app.services import download_settings as ds
 
 BRIDGE = Path(__file__).with_name("music_swap_bridge.py")
-DEFAULTS = {"auto": True, "mode": "replace", "keep_original": True, "engine_dir": r"D:\musicswap",
+DEFAULTS = {"auto": True, "mode": "replace", "keep_original": True, "engine_dir": "",
             "separator": "demucs", "threshold": -32.0, "use_gemini": True, "provider": "fal_sa3",
             "vocal_provider": "fal_minimax2", "music_gain": -1.0, "duck": -5.0, "crossfade": 0.25,
             "match_loudness": True}
@@ -83,13 +86,42 @@ def engine_opts(settings: dict | None = None) -> dict:
 
 
 # ---------------------------------------------------------------- engine
+REPO = Path(__file__).resolve().parents[2]
+BUILTIN = REPO / "music_engine"
+
+
+def _folder(folder: str | None) -> str:
+    return value("engine_dir") if folder is None else folder
+
+
+def venv_dir() -> Path:
+    from app.storage.creator_store import data_dir
+
+    return Path(data_dir()) / "music_engine" / "venv"
+
+
+def tools_dir() -> Path:
+    from app.storage.creator_store import data_dir
+
+    return Path(data_dir()) / "tools"
+
+
 def engine_python(folder: str | None = None) -> str:
-    folder = folder or value("engine_dir")
-    for rel in (r".venv\Scripts\python.exe", ".venv/bin/python"):
-        candidate = Path(folder) / rel
+    folder = _folder(folder)
+    base = venv_dir() if not folder else Path(folder) / ".venv"
+    for rel in (r"Scripts\python.exe", "bin/python"):
+        candidate = base / rel
         if candidate.is_file():
             return str(candidate)
     return ""
+
+
+def engine_arg(folder: str | None = None) -> str:
+    return _folder(folder) or "builtin"
+
+
+def engine_cwd(folder: str | None = None) -> str:
+    return _folder(folder) or str(REPO)
 
 
 def ffprobe_dir(folder: str | None = None) -> str:
@@ -98,12 +130,10 @@ def ffprobe_dir(folder: str | None = None) -> str:
     found = shutil.which("ffprobe")
     if found:
         return str(Path(found).parent)
-    folder = folder or value("engine_dir")
-    places = [Path(folder) / "ffmpeg" / "bin"]
+    folder = _folder(folder)
+    places = [Path(folder or BUILTIN) / "ffmpeg" / "bin"]
     try:
-        from app.storage.creator_store import data_dir
-
-        places.append(Path(data_dir()) / "tools")
+        places.append(tools_dir())
     except Exception:  # noqa: BLE001
         pass
     local = os.environ.get("LOCALAPPDATA", "")
@@ -128,8 +158,9 @@ def engine_env(folder: str | None = None) -> dict:
 
 
 def engine_ready(folder: str | None = None) -> bool:
-    folder = folder or value("engine_dir")
-    return bool(engine_python(folder)) and (Path(folder) / "app" / "core" / "pipeline.py").is_file()
+    folder = _folder(folder)
+    code = (BUILTIN / "core") if not folder else (Path(folder) / "app" / "core")
+    return bool(engine_python(folder)) and (code / "pipeline.py").is_file()
 
 
 def parse_line(line: str):
@@ -153,15 +184,15 @@ def parse_line(line: str):
 
 def _bridge(command: str, *extra: str, folder: str | None = None, stdin: str | None = None, timeout: int = 180,
             runner=None) -> dict:
-    folder = folder or value("engine_dir")
+    folder = _folder(folder)
     python = engine_python(folder)
     if not python:
-        return {"ok": False, "error": f"MusicSwap engine not found in {folder} (needs .venv)"}
-    args = [python, str(BRIDGE), command, "--engine", folder, *extra]
+        return {"ok": False, "error": "not installed"}
+    args = [python, str(BRIDGE), command, "--engine", engine_arg(folder), *extra]
     run = runner or subprocess.run
     try:
         done = run(args, input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                   timeout=timeout, creationflags=NO_WINDOW, cwd=folder, env=engine_env(folder))
+                   timeout=timeout, creationflags=NO_WINDOW, cwd=engine_cwd(folder), env=engine_env(folder))
     except Exception as error:  # noqa: BLE001
         return {"ok": False, "error": str(error)[:300]}
     for line in reversed((done.stdout or "").splitlines()):
@@ -178,6 +209,11 @@ def status(folder: str | None = None, runner=None) -> dict:
     return info
 
 
+def gemini_login(folder: str | None = None, runner=None) -> dict:
+    """Opens the engine's own Gemini window (sign in, then close it). Blocking until the window closes."""
+    return _bridge("gemini-login", folder=folder, timeout=1800, runner=runner)
+
+
 def set_fal_key(key: str, folder: str | None = None, runner=None) -> bool:
     return bool(_bridge("set-key", "--name", "fal_key", folder=folder, stdin=key, timeout=60, runner=runner).get("ok"))
 
@@ -186,18 +222,18 @@ def run_swap(path: str, mode: str | None = None, on_progress=None, cancel: threa
              folder: str | None = None, settings: dict | None = None, popen=None) -> dict:
     """Run the engine on one video. Blocking - call it from a worker thread."""
     settings = settings or values()
-    folder = folder or settings["engine_dir"]
+    folder = settings["engine_dir"] if folder is None else folder
     python = engine_python(folder)
     if not python:
-        return {"music": False, "error": f"MusicSwap engine not found in {folder}"}
+        return {"music": False, "error": "Music Swap engine not installed (Settings > Music Swap > Install engine)"}
     out_dir = tempfile.mkdtemp(prefix="cmp_musicswap_")
-    args = [python, str(BRIDGE), "run", "--engine", folder, "--video", str(path), "--mode", mode or settings["mode"],
+    args = [python, str(BRIDGE), "run", "--engine", engine_arg(folder), "--video", str(path), "--mode", mode or settings["mode"],
             "--out", out_dir, "--opts", json.dumps(engine_opts(settings))]
     start = popen or subprocess.Popen
     result: dict = {"music": False, "error": "engine stopped"}
     try:
         process = start(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                        errors="replace", creationflags=NO_WINDOW, cwd=folder, env=engine_env(folder))
+                        errors="replace", creationflags=NO_WINDOW, cwd=engine_cwd(folder), env=engine_env(folder))
     except Exception as error:  # noqa: BLE001
         return {"music": False, "error": str(error)[:300]}
     for line in process.stdout:
@@ -215,6 +251,101 @@ def run_swap(path: str, mode: str | None = None, on_progress=None, cancel: threa
     process.wait()
     result["out_dir"] = out_dir
     return result
+
+
+# ---------------------------------------------------------------- install (Settings > Music Swap > Install engine)
+FFMPEG_ZIP = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+TORCH_INDEX = "https://download.pytorch.org/whl/cu128"
+
+
+def base_python() -> list[str]:
+    """A Python 3.11-3.13 to make the venv from: CMP's own base interpreter, else the py launcher."""
+    base = getattr(sys, "_base_executable", "") or sys.executable
+    if (3, 11) <= sys.version_info[:2] <= (3, 13) and base and Path(base).is_file():
+        return [base]
+    for version in ("3.12", "3.11", "3.13"):
+        try:
+            if subprocess.run(["py", f"-{version}", "-c", "import sys"], capture_output=True, timeout=30,
+                              creationflags=NO_WINDOW).returncode == 0:
+                return ["py", f"-{version}"]
+        except Exception:  # noqa: BLE001
+            break
+    return []
+
+
+def install_steps() -> list[tuple[str, list[str] | None]]:
+    """(label, command) - command None = an in-process step (ffmpeg download)."""
+    venv = venv_dir()
+    python = str(venv / "Scripts" / "python.exe") if sys.platform == "win32" else str(venv / "bin" / "python")
+    pip = [python, "-m", "pip", "install", "--disable-pip-version-check"]
+    return [("Creating the engine environment", [*base_python(), "-m", "venv", str(venv)]),
+            ("Updating pip", [*pip, "--upgrade", "pip", "wheel", "setuptools"]),
+            ("PyTorch with CUDA (~2.5 GB)", [*pip, "torch", "torchaudio", "--index-url", TORCH_INDEX]),
+            ("Audio packages", [*pip, "-r", str(BUILTIN / "requirements-engine.txt")]),
+            ("Demucs", [*pip, "demucs==4.0.1", "--no-deps"]),
+            ("ffmpeg + ffprobe", None)]
+
+
+def download_ffmpeg(on_line=None, fetch=None) -> bool:
+    """gyan.dev essentials -> <data dir>/tools/ffmpeg.exe + ffprobe.exe (skipped when ffprobe is already found)."""
+    if ffprobe_dir():
+        return True
+    import io
+    import urllib.request
+    import zipfile
+
+    tools = tools_dir()
+    tools.mkdir(parents=True, exist_ok=True)
+    if on_line:
+        on_line("Downloading ffmpeg essentials (about 100 MB)…")
+    data = fetch(FFMPEG_ZIP) if fetch else urllib.request.urlopen(FFMPEG_ZIP, timeout=600).read()
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for name in archive.namelist():
+            base = name.rsplit("/", 1)[-1].lower()
+            if "/bin/" in name and base in ("ffmpeg.exe", "ffprobe.exe"):
+                (tools / base).write_bytes(archive.read(name))
+    return (tools / "ffprobe.exe").is_file()
+
+
+def install_engine(on_step=None, on_line=None, cancel: threading.Event | None = None, popen=None,
+                   ffmpeg=download_ffmpeg) -> tuple[bool, str]:
+    """Run every install step. Blocking - worker thread. Safe to run again (repairs / updates)."""
+    steps = install_steps()
+    if not steps[0][1] or steps[0][1][0] == "-m":
+        return False, "Python 3.11-3.13 not found (install it from python.org with \"Add to PATH\")"
+    start = popen or subprocess.Popen
+    for index, (label, command) in enumerate(steps):
+        if cancel is not None and cancel.is_set():
+            return False, "cancelled"
+        if on_step:
+            on_step(index, len(steps), label)
+        if command is None:
+            try:
+                if not ffmpeg(on_line):
+                    return False, "ffmpeg download failed"
+            except Exception as error:  # noqa: BLE001
+                return False, f"ffmpeg: {error}"[:300]
+            continue
+        if index == 0 and engine_python(""):
+            continue                                  # venv already there
+        try:
+            process = start(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                            errors="replace", creationflags=NO_WINDOW, cwd=str(REPO))
+        except Exception as error:  # noqa: BLE001
+            return False, f"{label}: {error}"[:300]
+        last = ""
+        for line in process.stdout:
+            if cancel is not None and cancel.is_set():
+                process.kill()
+                return False, "cancelled"
+            line = line.strip()
+            if line:
+                last = line
+                if on_line:
+                    on_line(line[:160])
+        if process.wait() != 0:
+            return False, f"{label} failed: {last}"[:300]
+    return True, "installed"
 
 
 def apply_output(path: str, output: str, keep_original: bool = True, also=()) -> str:

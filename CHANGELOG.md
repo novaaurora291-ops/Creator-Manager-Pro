@@ -5,6 +5,12 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.65.1] - 2026-12-25
+### Changed
+- Music Swap engine is now built into CMP: no MusicSwap folder needed. Settings > Music Swap > Install engine sets up
+  PyTorch CUDA, Demucs and ffmpeg inside CMP's data folder (about 3 GB, safe to run again as Repair).
+- Gemini login button for Music Swap's Gemini double-check.
+
 ## [1.65.0] - 2026-12-25
 ### Added
 - Music Swap: every downloaded video is checked for copyrighted background music (MusicSwap AI engine: Demucs

@@ -1,7 +1,10 @@
-"""v1.65.0 Music Swap bridge. Runs INSIDE the MusicSwap engine's own Python (``<engine>\\.venv``: torch CUDA, Demucs,
-Playwright Gemini, Fal.ai) - never imported by CMP. CMP starts it as a subprocess (``app.services.music_swap``).
+"""v1.65.0 Music Swap bridge. Runs INSIDE the Music Swap engine's own Python (torch CUDA, Demucs, Playwright Gemini,
+Fal.ai) - never imported by CMP. CMP starts it as a subprocess (``app.services.music_swap``).
+v1.65.1: ``--engine builtin`` = the engine bundled in CMP (``music_engine/``, venv made by Settings > Install engine);
+``--engine <folder>`` = an outside MusicSwap AI folder (``<folder>\\app\\core``).
 
-    python music_swap_bridge.py status --engine D:\\musicswap
+    python music_swap_bridge.py status --engine builtin
+    python music_swap_bridge.py gemini-login --engine builtin   (opens the engine's Gemini window; waits until closed)
     python music_swap_bridge.py set-key --engine D:\\musicswap --name fal_key  (the key on stdin)
     python music_swap_bridge.py run --engine D:\\musicswap --video V --mode replace|mute|mark --out DIR --opts JSON
 
@@ -14,9 +17,13 @@ overrides the values CMP's Settings > Music Swap tab owns.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import sys
+from pathlib import Path
+
+PKG = "app.core"
 
 OVERRIDES = ("use_gemini", "music_threshold_db", "separator", "provider", "vocal_provider", "lyrics_mode",
              "music_gain_db", "duck_db", "crossfade_s", "match_original_loudness", "device")
@@ -28,21 +35,34 @@ def say(kind: str, payload) -> None:
 
 
 def _engine(path: str) -> None:
-    sys.path.insert(0, os.path.abspath(path))
-    os.chdir(path)
+    global PKG
+    if path in ("", "builtin"):
+        root = Path(__file__).resolve().parents[2]          # CMP repo root (music_engine/ lives there)
+        sys.path.insert(0, str(root))
+        PKG = "music_engine.core"
+        os.chdir(root)
+    else:
+        sys.path.insert(0, os.path.abspath(path))
+        PKG = "app.core"
+        os.chdir(path)
+
+
+def core(name: str):
+    return importlib.import_module(f"{PKG}.{name}")
 
 
 def status(args) -> dict:
     _engine(args.engine)
     out = {"ok": True, "gpu": "", "cuda": False, "fal_key": False, "provider": "", "version": ""}
     try:
-        import app as engine_app
-
-        out["version"] = getattr(engine_app, "APP_VERSION", "")
+        if PKG.startswith("music_engine"):
+            out["version"] = importlib.import_module("music_engine").ENGINE_VERSION
+        else:
+            out["version"] = getattr(importlib.import_module("app"), "APP_VERSION", "")
     except Exception:  # noqa: BLE001
         pass
     try:
-        from app.core.config import Settings, get_secret
+        Settings, get_secret = core("config").Settings, core("config").get_secret
 
         s = Settings.load()
         out["provider"] = s.provider
@@ -50,9 +70,7 @@ def status(args) -> dict:
     except Exception as error:  # noqa: BLE001
         out.update(ok=False, error=f"settings: {error}")
     try:
-        from app.core.separator import gpu_info
-
-        out["gpu"] = gpu_info()
+        out["gpu"] = core("separator").gpu_info()
         import torch
 
         out["cuda"] = bool(torch.cuda.is_available())
@@ -63,17 +81,26 @@ def status(args) -> dict:
 
 def set_key(args) -> dict:
     _engine(args.engine)
-    from app.core.config import set_secret
-
     value = sys.stdin.read().strip()
-    set_secret(args.name, value)
+    core("config").set_secret(args.name, value)
     return {"ok": True}
+
+
+def gemini(args) -> dict:
+    _engine(args.engine)
+    settings = core("config").Settings.load()
+    web = core("gemini_web").GeminiWeb(settings.gemini_browser_channel, False,
+                                       log=lambda m: print("LOG", m, flush=True))
+    if args.command == "gemini-login":
+        web.login_interactive()
+    return {"ok": True, "signed_in": bool(web.check_session())}
 
 
 def run(args) -> dict:
     _engine(args.engine)
-    from app.core.config import Settings
-    from app.core.pipeline import Job, Pipeline, QueuePaused
+    Settings = core("config").Settings
+    pipeline = core("pipeline")
+    Job, Pipeline, QueuePaused = pipeline.Job, pipeline.Pipeline, pipeline.QueuePaused
 
     s = Settings.load()
     opts = json.loads(args.opts or "{}")
@@ -125,7 +152,7 @@ def main(argv=None) -> int:
     except Exception:  # noqa: BLE001
         pass
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["status", "set-key", "run"])
+    parser.add_argument("command", choices=["status", "set-key", "run", "gemini-login", "gemini-check"])
     parser.add_argument("--engine", required=True)
     parser.add_argument("--name", default="fal_key")
     parser.add_argument("--video", default="")
@@ -134,7 +161,8 @@ def main(argv=None) -> int:
     parser.add_argument("--opts", default="{}")
     args = parser.parse_args(argv)
     try:
-        payload = {"status": status, "set-key": set_key, "run": run}[args.command](args)
+        payload = {"status": status, "set-key": set_key, "run": run, "gemini-login": gemini,
+                   "gemini-check": gemini}[args.command](args)
     except Exception as error:  # noqa: BLE001
         payload = {"ok": False, "music": False, "error": f"{type(error).__name__}: {error}"[:500]}
     say("RESULT", payload)

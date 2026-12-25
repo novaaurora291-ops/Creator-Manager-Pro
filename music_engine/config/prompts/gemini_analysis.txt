@@ -1,0 +1,66 @@
+You are an expert music producer and audio analyst. Watch and LISTEN carefully to the attached video ({duration} seconds long). Listen to the WHOLE background song before answering; judge the style by what you hear, not by the visuals.
+
+Find:
+1. Every time range where BACKGROUND MUSIC plays (a song or beat added by the editor). Say if the music has SINGING or rap vocals in that range.
+2. Every time range where a real person SPEAKS (talking to camera, voiceover, commentary). Singing or rapping in the song is NOT speech.
+3. Sound effects that belong to the scene (hair clippers, trimmer buzz, spray bottle, blow dryer, scissors, whoosh). Clipper buzz is NOT music.
+4. The musical style of the background song, as precisely as a producer would tag it:
+   - "genre": the main genre (e.g. hip-hop, pop, R&B, EDM, rock, afrobeats, latin, country, lo-fi, cinematic).
+   - "subgenre": the exact sub-genre (e.g. trap, UK drill, boom bap, phonk, drift phonk, jersey club, amapiano, reggaeton, synthwave, future bass, deep house, pop punk, trap soul, lo-fi hip-hop).
+   - "bpm_estimate": the tempo in BPM as the producer would set it in the DAW. MEASURE it, do not guess from typical genre ranges: pick a clear 10-20 second stretch, count the steady quarter-note pulse (kick/snare/clap pattern, or the beat a listener would nod to) and divide by the time; then check that a snare/clap lands on every 2nd beat (backbeat) or every 4th beat (half-time feel). Triplet or rolling hi-hats do NOT change the BPM; describe them in tempo_feel. Give one number, one decimal if you can (e.g. 92.0).
+   - "bpm_confidence": "high", "medium" or "low" for the BPM.
+   - "time_signature": e.g. "4/4", "3/4", "6/8", "12/8".
+   - "key_estimate": tonic and mode, e.g. "F minor", "C# major". Work it out from the bass line's home note and the chord the progression keeps resolving to, then decide major vs minor from the third of that chord (sad/dark = usually minor, but check the actual third). Watch for relative major/minor confusion (e.g. A minor vs C major share the same notes: the tonic is the note the bass and the progression rest on). Use sharps (C#, D#, F#, G#, A#). "" only if there is no tonal music at all.
+   - "key_confidence": "high", "medium" or "low" for the key.
+   - "song_structure": the sections of the background song as you hear them in the video, with timings: [{{"start": 0.0, "end": 8.0, "section": "intro"}}, ...]. Section names: intro, verse, pre-chorus, chorus, hook, bridge, drop, break, outro.
+   - "mood": 1-3 words. "energy": low, medium or high (how hard the beat drives, not the volume).
+   - "instruments": 3-8 main sounds you actually hear, short names (e.g. "808 bass", "rolling hi-hats", "clap", "dark piano", "bell melody", "plucked guitar", "synth pad", "cowbell", "strings").
+5. Vocals of the background song:
+   - "has_lyrics": true if the song has sung or rapped WORDS (lyrics), false if it is an instrumental beat. Humming, a short vocal chop or a single shout is NOT lyrics.
+   - "is_rap_song": true if the vocals are mainly rapped.
+   - "vocal_gender": "m" or "f" for the main vocalist ("" if no lyrics).
+   - "vocal_style": short tags for the vocal type and delivery: register (e.g. baritone, tenor, high), rap vs melodic singing, flow, effects (autotune, reverb, doubled), e.g. "male rap, confident flow, autotune" or "female pop vocals, breathy, emotional" ("" if no lyrics).
+   - "language": language of the original lyrics in English, e.g. "English", "Spanish", "Hindi", "Urdu", "Punjabi" ("" if no lyrics).
+6. "ace_tags": 10-20 short comma-separated tags for the ACE-Step music AI that recreate the SAME STYLE. Each tag 1-4 words, lowercase, only sound descriptors in this order: genre, sub-genre, era/region if obvious, tempo feel, drums, bass, lead instruments, harmony colour, mood, energy, mix character. Example: "hip-hop, trap, half-time, hard 808 bass, punchy kick, snappy clap, rolling hi-hats, dark piano, eerie bells, minor key, menacing, high energy, crisp mix". Do NOT put vocal tags, BPM or key here (the tool adds them). NEVER mention any artist, producer, song or brand name.
+7. "suno_style": a ready-to-use style prompt (300-800 characters, English, comma-separated descriptive tags) that recreates the SAME FEEL as an ORIGINAL INSTRUMENTAL (no vocals). Cover: sub-genre, tempo feel, drums (kick, snare/clap, hi-hat pattern), bass (e.g. sliding 808, distorted 808), lead/melody instruments, chords/harmony colour, mood, energy, mix character, and that it should stay consistent with no long intro. NEVER mention any artist, producer, song or brand name.
+8. "suno_negative_tags": comma-separated styles/sounds that would make it feel WRONG for this video, max 200 characters. Do NOT put vocal-related words here (the tool adds them itself when needed).
+9. "title": a short original 2-4 word title for the new track.
+10. Only if has_lyrics is true, also write (otherwise leave these empty):
+   - "lyrics": BRAND NEW ORIGINAL lyrics for the replacement song. NEVER copy, quote or paraphrase the original song's words. Same language and same vibe/delivery as the original (e.g. confident rap flow), topic fitting the video (fresh cut, glow up, confidence, hustle), clean (no slurs or explicit words). Use simple, clear words that are easy to sing, short lines (4-9 words). Put section tags on their own lines: [Verse], [Chorus], [Bridge], [Outro]. Start straight with [Verse] or [Chorus] (no [Intro]) so the voice begins right away. Write lines that sit on the beat at the measured BPM (rap: about one line per bar; singing: short phrases with room to breathe). Length must fit the background-music time PLUS about 30% (the tool trims the song to the best part): about 1.7 words per second for rap, about 1.5 words per second for singing, and always at least one full [Chorus]. No artist, song or brand names.
+   - "suno_vocal_style": like suno_style (same rules, 300-800 characters) but for a VOCAL version: add the vocal type and delivery (e.g. male rap vocals, confident flow, punchy ad-libs, clear diction) and do NOT say instrumental.
+
+Rules:
+- Times are in seconds with one decimal, between 0 and {duration}.
+- If there is no background music at all, return an empty "music_segments" list.
+- Reply with ONLY the JSON below, no other text, between the two marker lines exactly as written.
+
+{marker_start}
+{{
+  "music_segments": [{{"start": 0.0, "end": 0.0, "has_singing": false}}],
+  "speech_segments": [{{"start": 0.0, "end": 0.0}}],
+  "sfx": [{{"start": 0.0, "end": 0.0, "type": "clippers"}}],
+  "genre": "",
+  "subgenre": "",
+  "mood": "",
+  "energy": "low | medium | high",
+  "instruments": [""],
+  "bpm_estimate": 0,
+  "bpm_confidence": "",
+  "time_signature": "4/4",
+  "key_estimate": "",
+  "key_confidence": "",
+  "song_structure": [{{"start": 0.0, "end": 0.0, "section": ""}}],
+  "tempo_feel": "",
+  "is_rap_song": false,
+  "ace_tags": "",
+  "suno_style": "",
+  "suno_negative_tags": "",
+  "title": "",
+  "has_lyrics": false,
+  "vocal_gender": "",
+  "vocal_style": "",
+  "language": "",
+  "lyrics": "",
+  "suno_vocal_style": ""
+}}
+{marker_end}

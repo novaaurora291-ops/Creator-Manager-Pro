@@ -1,0 +1,17 @@
+﻿# torch (CUDA) aur demucs install.bat alag steps mein lagata hai
+librosa>=0.10
+soundfile>=0.12
+numpy>=1.26,<3
+scipy>=1.11
+pyloudnorm>=0.1.1
+requests>=2.31
+playwright>=1.45
+keyring>=24
+# demucs ke runtime deps (demucs khud --no-deps se install hota hai)
+einops
+julius>=0.2.3
+openunmix
+pyyaml
+tqdm
+omegaconf
+dora-search

@@ -661,4 +661,4 @@ shows CMP's own grid opened at the last uploaded video (`video_marks.last_upload
 Readers `app/services/quick_analytics_{ig,yt,tt,fb}.py` return raw {user, posts, reels}; `quick_analytics.compute` makes the 10 metrics; card `quick_analytics_card.py`; controller `app/widgets/quick_analytics.py`; save `pages/creators.py save_quick_creator`.
 
 ## Music Swap (v1.65.0)
-app/services/music_swap.py (queue, settings, file swap) + music_swap_bridge.py (runs in the MusicSwap engine's .venv) + app/widgets/music_swap_settings.py (Settings tab). Engine folder default D:\\musicswap.
+app/services/music_swap.py (queue, settings, file swap) + music_swap_bridge.py (runs in the MusicSwap engine's .venv) + app/widgets/music_swap_settings.py (Settings tab). Engine code bundled in music_engine/ (v1.65.1); its venv is installed from Settings into <data dir>\\music_engine\\venv.
