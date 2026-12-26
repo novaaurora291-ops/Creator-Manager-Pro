@@ -5,6 +5,11 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.65.2] - 2026-12-26
+### Fixed
+- Music Swap no longer fails a video when Gemini returns no music style: it makes the new music from the video's own
+  tempo and key instead.
+
 ## [1.65.1] - 2026-12-25
 ### Changed
 - Music Swap engine is now built into CMP: no MusicSwap folder needed. Settings > Music Swap > Install engine sets up

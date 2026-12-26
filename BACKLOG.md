@@ -449,6 +449,7 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - P1 (v1.64.0 follow-up): companion Chrome extension with the same analytics card (owner asked; CMP browser first).
 - P2: Facebook analytics: audio type + country not on the page (done: reels views/likes/comments/length/date in v1.64.2).
 - P3: TikTok country only when TikTok gives the region.
-- P1 (v1.65.2): Music Swap in Video Manager: Music column chips, Music Swap tab + count, running pill, row music button (mock_m2).
-- P1 (v1.65.3): Music Swap review dialog: segment timeline edit, Original/New toggle, Regenerate, Apply & save (mock_m3).
+- P1 (v1.65.3): Music Swap in Video Manager: Music column chips, Music Swap tab + count, running pill, row music button (mock_m2).
+- P1 (v1.65.4): Music Swap review dialog: segment timeline edit, Original/New toggle, Regenerate, Apply & save (mock_m3).
+- P1: Music Swap detection misses quiet background music under loud sound effects (satisfying/ASMR shorts; live 2026-12-26: 0-27.8 s of a 36 s miniature-cooking short kept the original music). Try a lower threshold or a Gemini segment check.
 - P2: Music Swap uses the engine's Gemini profile; reuse CMP's Gemini login instead.

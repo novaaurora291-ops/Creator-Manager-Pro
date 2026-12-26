@@ -134,7 +134,17 @@ def run(args) -> dict:
         if not replaced or args.mode == "mark":
             return result
         if args.mode == "replace":
-            pipe.generate(job, cb)
+            try:
+                pipe.generate(job, cb)
+            except RuntimeError as error:
+                # The engine refuses to spend money when Gemini gave no music style. In CMP's automatic queue that
+                # left the video "Failed"; generate once more from the local profile (BPM, key, length) instead.
+                if "paise bachane" not in str(error) or not hasattr(s, "require_gemini_style"):
+                    raise
+                print("LOG Gemini gave no style - generating from the local BPM/key profile", flush=True)
+                s.require_gemini_style = False
+                result["style_fallback"] = True
+                pipe.generate(job, cb)
         else:                                   # mute: no new track - the replaced parts keep only the voice
             job.variants = []
         pipe.render(job, cb)

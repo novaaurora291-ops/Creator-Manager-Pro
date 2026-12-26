@@ -7,10 +7,20 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.65.1
+**Version:** 1.65.2
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.65.1 Music Swap engine bundled in CMP + Install engine (2026-12-25 PKT)
+## LAST CHANGE - v1.65.2 Music Swap: generate even when Gemini gives no style (2026-12-26 PKT)
+Owner (21f7db2e voice): test real Fal.ai generation end to end on every platform and audio type.
+- Live (tunnel PC, CPU, real Fal.ai Stable Audio 3 + Gemini): FB video (voice over music, 63 s, pop) OK; TikTok song with
+  lyrics (22 s whole song, pop) OK; IG reel (voice + music, 29 s) OK; YouTube Zack D style voiceover + bg music (27 s) OK;
+  YouTube motivational edit voice then song (63 s, cinematic) OK; YouTube satisfying instrumental: only 27.8-36 s found
+  (music under the ASMR sounds in 0-27.8 s was NOT detected - open item, BACKLOG P1).
+- Bug fixed: in 3 of 6 videos Gemini answered without a genre, the engine refused to spend money and the video was
+  "Failed". music_swap_bridge.run now retries generate once with require_gemini_style=False (local BPM/key profile);
+  RESULT carries style_fallback.
+
+## PREVIOUS CHANGE - v1.65.1 Music Swap engine bundled in CMP + Install engine (2026-12-25 PKT)
 Owner (dbec71e5 voice): the main PC has no D:\musicswap; everything must come with CMP (sync and use).
 - music_engine/ = MusicSwap AI v1.13 app/core + config (copied from the owner's tool; config.app_root -> parents[1]),
   requirements-engine.txt (no PySide6). Never imported by CMP; runs only in the engine venv via the bridge.
@@ -25,7 +35,7 @@ Owner (dbec71e5 voice): the main PC has no D:\musicswap; everything must come wi
   108 s on CPU (no CUDA on that PC). ffmpeg zip download checked separately.
 - Main PC steps: sync -> Settings > Music Swap > Install engine -> Fal.ai key Save & test -> Gemini login (optional).
 
-## PREVIOUS CHANGE - v1.65.0 Music Swap engine + auto check after download + Settings tab (2026-12-25 PKT)
+## OLDER CHANGE - v1.65.0 Music Swap engine + auto check after download + Settings tab (2026-12-25 PKT)
 Owner (c5d76253 / 033a39c0 voice): port D:\musicswap (MusicSwap AI v1.13, owner's own tool) into CMP: after a download,
 check for copyrighted music; replace it with new AI music. Plan + mockups C:\Users\Public\cmp_v165_mockups\mock_m1..m3
 approved ("implementation start karo"). Defaults chosen (owner did not pick): engine stays in the MusicSwap folder with its
