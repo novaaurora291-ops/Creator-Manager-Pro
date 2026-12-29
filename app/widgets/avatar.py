@@ -2,6 +2,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QLabel, QWidget
 
+from app import theme
 from app.resources.artwork import avatar, platform_badge
 from app.services.platforms import normalize_platform, platform_label
 from app.ui_scale import cover_source_rect
@@ -65,13 +66,13 @@ class Avatar(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#EEF8CF"))
+        painter.setBrush(QColor(theme.c("#EEF8CF")))
         painter.drawEllipse(QRectF(self.rect()))
         font = QFont(self.font())
         font.setPixelSize(max(8, round(self.height() * 0.38)))
         font.setWeight(QFont.Weight.Bold)
         painter.setFont(font)
-        painter.setPen(QColor("#3F5A12"))
+        painter.setPen(QColor(theme.c("#3F5A12")))
         painter.drawText(QRectF(self.rect()), Qt.AlignmentFlag.AlignCenter, self.initials)
         painter.end()
 

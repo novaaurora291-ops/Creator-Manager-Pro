@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources import icons as _icons
 from app.resources.icons import icon, pixmap, platform_icon, platform_pixmap
 from app.services import import_queue as iq
@@ -709,7 +710,7 @@ class BulkImportPanel(QWidget):
             while block.isValid():
                 if any(piece in invalid for piece in split_entries(block.text())):
                     selection = QTextEdit.ExtraSelection()
-                    selection.format.setBackground(QColor("#FDECEC"))
+                    selection.format.setBackground(QColor(theme.c("#FDECEC")))
                     selection.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
                     cursor = QTextCursor(block)
                     cursor.clearSelection()

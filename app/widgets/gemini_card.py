@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app import gemini_config
 from app.resources.icons import icon
 from app.widgets.common import IconLabel, Pill
@@ -45,8 +46,8 @@ class ToggleSwitch(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         track = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
         on = self.isChecked()
-        painter.setPen(QColor("#9CCB2E") if on else QColor("#D8D8D0"))
-        painter.setBrush(QColor("#A7E526") if on else QColor("#E8E8E0"))
+        painter.setPen(QColor(theme.c("#9CCB2E")) if on else QColor(theme.c("#D8D8D0")))
+        painter.setBrush(QColor(theme.c("#A7E526")) if on else QColor(theme.c("#E8E8E0")))
         painter.drawRoundedRect(track, track.height() / 2, track.height() / 2)
         diameter = self.height() - 6
         x = self.width() - diameter - 3 if on else 3

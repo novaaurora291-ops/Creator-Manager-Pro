@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources.icons import icon, pixmap
 from app.services.asset_folders import AssetLink
 from app.services.creator_links import handle_key
@@ -181,7 +182,7 @@ class AssetFilterDelegate(QStyledItemDelegate):
         current = bool(option.state & QStyle.StateFlag.State_Selected)
         if picked or hovered or current:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(ROW_SELECTED if picked else "#F5F5F0"))
+            painter.setBrush(QColor(theme.c(ROW_SELECTED if picked else "#F5F5F0")))
             painter.drawRoundedRect(rect, 7, 7)
         if link is not None:
             logo_rect = QRectF(rect.x() + 8, rect.center().y() - LOGO_SIZE / 2, LOGO_SIZE, LOGO_SIZE)
@@ -197,7 +198,7 @@ class AssetFilterDelegate(QStyledItemDelegate):
         painter.setFont(font)
         right = rect.right() - 10
         if picked:   # lime tick on the right
-            painter.setPen(QPen(QColor("#4E7A26"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+            painter.setPen(QPen(QColor(theme.c("#4E7A26")), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                                 Qt.PenJoinStyle.RoundJoin))
             tick = QPainterPath(QPointF(right - 12, rect.center().y()))
             tick.lineTo(right - 8, rect.center().y() + 4)
@@ -212,13 +213,13 @@ class AssetFilterDelegate(QStyledItemDelegate):
             small.setPixelSize(11)
             small.setWeight(QFont.Weight.Normal)
             painter.setFont(small)
-            painter.setPen(QColor("#8A8A80"))
+            painter.setPen(QColor(theme.c("#8A8A80")))
             meta_width = painter.fontMetrics().horizontalAdvance(meta) + 4
             painter.drawText(QRectF(right - meta_width, rect.y(), meta_width, rect.height()),
                              int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), meta)
             right -= meta_width + 8
             painter.setFont(font)
-        painter.setPen(QColor("#1A1A17"))
+        painter.setPen(QColor(theme.c("#1A1A17")))
         left = logo_rect.right() + 10
         text = painter.fontMetrics().elidedText(name or ALL_ASSETS, Qt.TextElideMode.ElideRight, int(right - left))
         painter.drawText(QRectF(left, rect.y(), right - left, rect.height()),
@@ -448,7 +449,7 @@ class AssetFilterButton(QPushButton):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor("#668E39" if self.underMouse() else "#171717") if self.isEnabled() else QColor("#A3A39B")
+        color = QColor(theme.c("#668E39" if self.underMouse() else "#171717")) if self.isEnabled() else QColor(theme.c("#A3A39B"))
         painter.setPen(QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         center = QPointF(self.width() - 17, self.height() / 2)
         flip = -1 if self.isPopupVisible() else 1

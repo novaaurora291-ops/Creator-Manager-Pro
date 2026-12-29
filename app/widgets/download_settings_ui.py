@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources.icons import pixmap
 from app.services import download_settings as ds
 from app.services import scrape_filter as sf
@@ -128,12 +129,12 @@ class _Radio(QWidget):
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt name
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor("#171717"), 2))
+        painter.setPen(QPen(QColor(theme.c("#171717")), 2))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawEllipse(QRectF(2, 2, 18, 18))
         if self.checked:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#171717"))
+            painter.setBrush(QColor(theme.c("#171717")))
             painter.drawEllipse(QPointF(11, 11), 5, 5)
         painter.end()
 

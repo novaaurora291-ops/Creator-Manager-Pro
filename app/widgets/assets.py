@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app import ui_scale
 from app.data.asset_data import (
     ASSET_STATUS_COLORS,
@@ -89,7 +90,7 @@ def asset_avatar(name: str, palette: int, size: int = 72) -> QPixmap:
     p.setPen(QColor("#FFFFFF"))
     p.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, initials)
     p.setBrush(Qt.BrushStyle.NoBrush)
-    p.setPen(QPen(QColor("#E5E5DE"), 1.2))
+    p.setPen(QPen(QColor(theme.c("#E5E5DE")), 1.2))
     p.drawEllipse(QRectF(.6, .6, size - 1.2, size - 1.2))
     p.end()
     return image
@@ -267,14 +268,14 @@ class UnlinkBadge(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         hovered = self.underMouse()
         pressed = self.isDown()
-        fill = QColor("#E9EAE2") if pressed else QColor("#F4F5EE") if hovered else QColor("#FFFFFF")
-        border = QColor("#8E8E86") if hovered or pressed else QColor("#CFCFC7")
+        fill = QColor(theme.c("#E9EAE2")) if pressed else QColor(theme.c("#F4F5EE")) if hovered else QColor(theme.c("#FFFFFF"))
+        border = QColor(theme.c("#8E8E86")) if hovered or pressed else QColor(theme.c("#CFCFC7"))
         circle = QRectF(self.rect()).adjusted(1.0, 1.0, -1.0, -1.0)
         painter.setPen(QPen(border, 1.0))
         painter.setBrush(fill)
         painter.drawEllipse(circle)
         k = max(1.0, self.width() / self.SIZE)  # v1.30.0: the x grows with the badge (shared UI scale)
-        pen = QPen(QColor("#111111" if hovered or pressed else "#2A2A25"), 1.6 * k)
+        pen = QPen(QColor(theme.c("#111111" if hovered or pressed else "#2A2A25")), 1.6 * k)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
         centre = circle.center()

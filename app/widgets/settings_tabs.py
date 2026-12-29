@@ -9,7 +9,7 @@ Every panel has the same small contract for the page's sticky bottom bar (Reset 
 * ``reset_defaults()`` stage the defaults (Save writes them)
 * ``reload()``       show the saved values again
 
-General        Appearance (v1.63.0: Light / Dark / System tiles, ``app.theme``, applied at once, saved - not staged) ·
+General        Appearance (v1.63.0; v1.65.3: Light / Dark tiles only, ``app.theme``, applied at once, saved - not staged) ·
                Data folder (path, Open folder, Copy path) · Storage (database / thumbnails / temp & cache / other,
                "Clean temp & cache" = ``data_storage.clean_cache``: browser caches + CMP temp only) · About (version,
                Open GitHub). Nothing here is staged.
@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app import ui_scale
 from app.resources.icons import icon, pixmap
 from app.services import browser_settings
@@ -160,7 +161,7 @@ class StorageBar(QWidget):
         rect = QRectF(0, 0, self.width(), self.height())
         radius = 12
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#EFEFEA"))
+        painter.setBrush(QColor(theme.c("#EFEFEA")))
         painter.drawRoundedRect(rect, radius, radius)
         total = sum(self.values)
         if total > 0:
@@ -174,7 +175,7 @@ class StorageBar(QWidget):
                 if value <= 0:
                     continue
                 w = max(3.0, rect.width() * value / total)
-                painter.setBrush(QColor(self.COLORS[index % len(self.COLORS)]))
+                painter.setBrush(QColor(self.COLORS[index % len(self.COLORS)]))   # same colours as the legend dots
                 painter.drawRect(QRectF(x, 0, w, rect.height()))
                 x += w
                 painter.setPen(QPen(QColor(255, 255, 255, 200), 1.5))
@@ -184,9 +185,8 @@ class StorageBar(QWidget):
 
 
 def theme_preview(kind: str, width: int = 112, height: int = 70):
-    """v1.63.0: the tiny app-window picture on an Appearance tile (light, dark or half / half)."""
-    from PySide6.QtCore import QPointF
-    from PySide6.QtGui import QPainterPath, QPixmap, QPolygonF
+    """v1.63.0: the tiny app-window picture on an Appearance tile (light or dark)."""
+    from PySide6.QtGui import QPainterPath, QPixmap
 
     ratio = 2.0
     pixmap = QPixmap(int(width * ratio), int(height * ratio))
@@ -216,21 +216,15 @@ def theme_preview(kind: str, width: int = 112, height: int = 70):
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     window(painter, kind == "dark")
-    if kind == "system":
-        painter.save()
-        clip = QPainterPath()
-        clip.addPolygon(QPolygonF([QPointF(width, 0), QPointF(width, height), QPointF(0, height)]))
-        painter.setClipPath(clip)
-        window(painter, True)
-        painter.restore()
     painter.end()
     return pixmap
 
 
 class AppearanceCard(SetCard):
-    """v1.63.0 Settings > General > Appearance: three tiles; a click applies the mode at once and saves it."""
+    """v1.63.0 Settings > General > Appearance: Light / Dark tiles (v1.65.3: System removed, owner 2026-12-29).
+    A click asks "CMP restarts to switch" and, on Yes, saves the mode and restarts CMP; No keeps the current mode."""
 
-    MODES = (("light", "Light"), ("dark", "Dark"), ("system", "System"))
+    MODES = (("light", "Light"), ("dark", "Dark"))
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__("Appearance", "Choose how CMP looks.", parent)
@@ -261,10 +255,9 @@ class AppearanceCard(SetCard):
             row.addWidget(tile, stretch=1)
             self.tiles[key] = tile
         self.body.addLayout(row)
-        self.body.addWidget(_label("System follows your Windows setting.", "SetRowHint"))
         restart_row = QHBoxLayout()
         restart_row.setSpacing(10)
-        self.restart_hint = _label("Icons and pictures switch fully after a restart.", "SetRowHint", True)
+        self.restart_hint = _label("Restart CMP to switch every icon and picture too.", "SetRowHint", True)
         restart_row.addWidget(self.restart_hint, stretch=1)
         self.restart_button = ghost_button("Restart CMP", "refresh-cw", "Close and open CMP again")
         self.restart_button.clicked.connect(self.restart)
@@ -273,6 +266,9 @@ class AppearanceCard(SetCard):
         self.restart_box.setLayout(restart_row)
         self.restart_box.setVisible(False)
         self.body.addWidget(self.restart_box)
+        from PySide6.QtGui import QGuiApplication
+
+        self.ask_restart = QGuiApplication.platformName() != "offscreen"   # tests never see the modal question
 
     def restart(self) -> None:
         import sys
@@ -284,15 +280,35 @@ class AppearanceCard(SetCard):
             QApplication.quit()
 
     def choose(self, value: str) -> None:
+        """v1.65.3: switching restarts CMP (after a Yes), so every icon, painted chart and inline colour is built
+        in the new mode - a live re-style left icons and some pills in the old mode (owner 2026-12-29)."""
         from PySide6.QtWidgets import QApplication
 
         from app import theme
 
-        changed = theme.is_dark(value) != theme.is_dark()
-        theme.set_mode(value)
+        current = theme.mode()
+        if value == current:
+            self.tiles[value].setChecked(True)
+            return
+        if self.ask_restart:
+            from PySide6.QtWidgets import QMessageBox
+
+            name = "Dark" if value == "dark" else "Light"
+            answer = QMessageBox.question(
+                self.window(), f"Switch to {name} mode",
+                f"CMP restarts to switch to {name} mode.\n"
+                "Unsaved changes on this page and running downloads stop.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes)
+            if answer != QMessageBox.StandardButton.Yes:
+                self.tiles[current].setChecked(True)          # nothing changes
+                return
+            theme.set_mode(value)
+            self.tiles[value].setChecked(True)
+            self.restart()
+            return
+        theme.set_mode(value)                                 # tests (offscreen): switch in place
         self.tiles[value].setChecked(True)
-        if changed:
-            self.restart_box.setVisible(True)
+        self.restart_box.setVisible(True)
         app = QApplication.instance()
         if app is not None:
             theme.apply(app, value)
@@ -385,7 +401,7 @@ class GeneralPanel(QWidget):
         self.github_button = ghost_button("Open GitHub", "external-link", GITHUB_URL)
         self.github_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GITHUB_URL)))
         self.about_card.body.addWidget(self.github_button)
-        # v1.63.0 Appearance (mockup a1 / a2): Light / Dark / System, applied at once and saved (not staged)
+        # v1.63.0 Appearance (mockup a1 / a2): Light / Dark (v1.65.3 no System), applied at once and saved (not staged)
         self.appearance_card = AppearanceCard()
         self.columns = _Columns({1: [[self.data_card, self.storage_card, self.about_card, self.appearance_card]],
                                  2: [[self.data_card, self.storage_card], [self.about_card, self.appearance_card]]},
@@ -503,7 +519,7 @@ class MarksPreview(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#F1F0EA"))
+        painter.setBrush(QColor(theme.c("#F1F0EA")))
         painter.drawRoundedRect(QRectF(0, 0, w, h), 16, 16)
         pad, gap = 10.0, 6.0
         tw = (w - 2 * pad - 2 * gap) / 3
@@ -567,11 +583,11 @@ class DragTile(QLabel):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(1, 1, self.width() - 2, self.height() - 2)
-        painter.setPen(QPen(QColor("#DCDCD4"), 1))
-        painter.setBrush(QColor("#FAFAF7"))
+        painter.setPen(QPen(QColor(theme.c("#DCDCD4")), 1))
+        painter.setBrush(QColor(theme.c("#FAFAF7")))
         painter.drawRoundedRect(rect, 14, 14)
         painter.setClipRect(rect.adjusted(2, 2, -2, -2))
-        painter.setPen(QPen(QColor("#ECECE6"), 1))
+        painter.setPen(QPen(QColor(theme.c("#ECECE6")), 1))
         step = 8
         for offset in range(-self.height(), self.width(), step):
             painter.drawLine(offset, self.height(), offset + self.height(), 0)

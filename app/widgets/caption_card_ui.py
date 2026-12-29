@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources.icons import icon, pixmap
 from app.services import download_settings as ds
 
@@ -69,7 +70,7 @@ class SmallToggle(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         track = QRectF(1, 1, self.width() - 2, self.height() - 2)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#171717" if self.isChecked() else "#D9D9D1"))
+        painter.setBrush(QColor(theme.c("#171717" if self.isChecked() else "#D9D9D1")))
         painter.drawRoundedRect(track, track.height() / 2, track.height() / 2)
         knob = track.height() - 6
         x = track.right() - knob - 3 if self.isChecked() else track.x() + 3

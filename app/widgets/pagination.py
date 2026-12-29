@@ -19,6 +19,7 @@ from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
+from app import theme
 from app.resources.icons import icon
 
 PAGE_SIZES = (12, 24, 30, 60, 100)
@@ -68,7 +69,7 @@ class PageSizeCombo(QComboBox):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor("#668E39" if self.underMouse() else "#171717") if self.isEnabled() else QColor("#A3A39B")
+        color = QColor(theme.c("#668E39" if self.underMouse() else "#171717")) if self.isEnabled() else QColor(theme.c("#A3A39B"))
         painter.setPen(QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         center = QPointF(self.width() - 16, self.height() / 2)
         painter.drawLine(center + QPointF(-4, -2), center + QPointF(0, 2))

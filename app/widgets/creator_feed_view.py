@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.services import creator_feed as cf
 from app.services import video_marks as vm
 
@@ -156,7 +157,7 @@ class FeedTile(QFrame):
         path = QPainterPath()
         path.addRoundedRect(rect, 10, 10)
         p.setClipPath(path)
-        p.fillRect(rect, QColor("#E9E8E1"))
+        p.fillRect(rect, QColor(theme.c("#E9E8E1")))
         if self.picture is not None and not self.picture.isNull():
             scaled = self.picture.scaled(rect.size().toSize(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                                          Qt.TransformationMode.SmoothTransformation)

@@ -1,4 +1,4 @@
-"""v1.63.0 Appearance: Light / Dark / System (app/theme.py) and the Settings > General card."""
+"""v1.63.0 Appearance (app/theme.py) and the Settings > General card; v1.65.3: Light / Dark only, painted colours."""
 import os as _cmp_os
 import sys as _cmp_sys
 _cmp_sys.path.insert(0, _cmp_os.path.dirname(_cmp_os.path.abspath(__file__)))
@@ -41,12 +41,28 @@ class ThemeMappingTests(unittest.TestCase):
         theme.set_mode("dark")
         self.assertEqual(theme.mode(), "dark")
         self.assertTrue(theme.is_dark())
-        with mock.patch.object(theme, "windows_dark", return_value=True):
-            self.assertTrue(theme.is_dark("system"))
-        with mock.patch.object(theme, "windows_dark", return_value=False):
-            self.assertFalse(theme.is_dark("system"))
         theme.set_mode("bogus")
         self.assertEqual(theme.mode(), "light")
+
+    def test_no_system_mode(self):
+        self.assertEqual(theme.MODES, ("light", "dark"))
+        theme._settings().setValue(theme.SETTING_KEY, "system")          # saved by v1.63.0 - v1.65.2
+        with mock.patch.object(theme, "windows_dark", return_value=True):
+            self.assertEqual(theme.mode(), "dark")
+        with mock.patch.object(theme, "windows_dark", return_value=False):
+            self.assertEqual(theme.mode(), "light")
+        theme.set_mode("system")                                          # never saved again
+        self.assertEqual(theme.mode(), "light")
+
+    def test_painted_colour_follows_mode(self):
+        theme._dark_now = False
+        self.assertEqual(theme.c("#EFEFEA"), "#EFEFEA")
+        theme._dark_now = True
+        try:
+            self.assertLess(int(theme.c("#EFEFEA")[1:3], 16), 0x40)       # light storage-bar track -> dark
+            self.assertEqual(theme.c("#D4F94E"), "#D4F94E")               # lime stays
+        finally:
+            theme._dark_now = False
 
 
 class AppearanceCardTests(unittest.TestCase):
@@ -62,13 +78,31 @@ class AppearanceCardTests(unittest.TestCase):
         theme.set_mode("light")
         theme.prepare("QWidget { background: #FFFFFF; color: #171717; }")
         card = AppearanceCard()
+        self.assertEqual(set(card.tiles), {"light", "dark"})
+        self.assertFalse(card.ask_restart)                                # offscreen: no modal question
         self.assertTrue(card.tiles["light"].isChecked())
         card.tiles["dark"].click()
         self.assertEqual(theme.mode(), "dark")
         self.assertTrue(card.tiles["dark"].isChecked())
         self.assertNotIn("#FFFFFF", self.app.styleSheet())
+        self.assertFalse(card.restart_box.isHidden())                     # Restart CMP stays on the card
         card.tiles["light"].click()
         self.assertIn("#FFFFFF", self.app.styleSheet())
+        from PySide6.QtWidgets import QMessageBox
+
+        card.ask_restart = True                                           # the real app: ask, then restart
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No), \
+                mock.patch.object(card, "restart") as restart:
+            card.tiles["dark"].click()
+        restart.assert_not_called()
+        self.assertEqual(theme.mode(), "light")                           # No: nothing changes
+        self.assertTrue(card.tiles["light"].isChecked())
+        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes), \
+                mock.patch.object(card, "restart") as restart:
+            card.tiles["dark"].click()
+        restart.assert_called_once()
+        self.assertEqual(theme.mode(), "dark")
+        theme.set_mode("light")
         panel = GeneralPanel()
         self.assertIsInstance(panel.appearance_card, AppearanceCard)
         self.app.setStyleSheet("")

@@ -653,8 +653,8 @@ shows CMP's own grid opened at the last uploaded video (`video_marks.last_upload
 `app/services/reel_seek.py` `SEEK_JS`: compact overlay (time, seek line, volume) on the Instagram reel under the mouse, injected with the in-app browser's URL poll.
 
 
-## Appearance / dark mode (v1.63.0)
-`app/theme.py`: dark is generated from the light QSS (`to_dark`); write light QSS only. Python-painted colours: wrap with `theme.c(color, role)`.
+## Appearance / dark mode (v1.63.0; v1.65.3)
+`app/theme.py`: Light / Dark only (no System). Dark is generated from the light QSS (`to_dark`); write light QSS only. Python-painted colours: wrap with `QColor(theme.c(color, role))` inside paintEvent (not module constants), except colours drawn on pictures / video and white toggle knobs. Switching mode in Settings restarts CMP (`AppearanceCard.choose`).
 
 
 ## Quick Creator Analytics (v1.64.0)

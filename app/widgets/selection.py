@@ -13,6 +13,8 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
+from app import theme
+
 
 # --------------------------------------------------------------------------- selection math
 
@@ -74,8 +76,8 @@ class SelectCheck(QAbstractButton):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPolyline(QPolygonF([QPointF(5.5, 10.2), QPointF(8.6, 13.3), QPointF(14.6, 6.9)]))
         else:
-            painter.setPen(QPen(QColor("#B9BBB0"), 1.2))
-            painter.setBrush(QColor("#FFFFFF"))
+            painter.setPen(QPen(QColor(theme.c("#B9BBB0")), 1.2))
+            painter.setBrush(QColor(theme.c("#FFFFFF")))
             painter.drawRoundedRect(box, 4, 4)
         painter.end()
 

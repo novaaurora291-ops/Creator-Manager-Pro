@@ -7,10 +7,24 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.65.2
+**Version:** 1.65.3
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.65.2 Music Swap: generate even when Gemini gives no style (2026-12-26 PKT)
+## LAST CHANGE - v1.65.3 Dark / Light mode done properly (2026-12-29 PKT)
+Owner (b1c6a556 voice + Settings screenshot): dark mode breaks in many places after switching; do dark / light properly,
+remove System, keep only Dark and Light; test, commit, push.
+- app/theme.py: MODES = (light, dark); a saved legacy "system" reads as Windows' current mode; apply() repaints all widgets.
+- Settings AppearanceCard: two tiles; choose() asks "CMP restarts to switch" (Yes = save + restart, No = keep). Offscreen
+  (tests) switches in place (ask_restart False). Reason: a live switch kept icons rendered earlier (sidebar, header,
+  row actions) and inline-styled pills in the old mode.
+- ~100 Python-painted colours wrapped with theme.c() at paint time (rings in common.py / reports.py / charts.py, storage
+  bar track, creator / niche / asset filters, creator picker, report date picker, selection + Excel checkboxes, toggles,
+  pagination, avatar, asset performance chart, main window frame). Colours on pictures / thumbnails / video stay.
+- Storage bar segments keep the legend colours. Toggle knobs stay white.
+- Checked by screenshots (dark + light, Dashboard / Creators / Video Manager / Assets / Excel / Reports / Settings);
+  test_v182_appearance 7/7.
+
+## PREVIOUS CHANGE - v1.65.2 Music Swap: generate even when Gemini gives no style (2026-12-26 PKT)
 Owner (21f7db2e voice): test real Fal.ai generation end to end on every platform and audio type.
 - Live (tunnel PC, CPU, real Fal.ai Stable Audio 3 + Gemini): FB video (voice over music, 63 s, pop) OK; TikTok song with
   lyrics (22 s whole song, pop) OK; IG reel (voice + music, 29 s) OK; YouTube Zack D style voiceover + bg music (27 s) OK;

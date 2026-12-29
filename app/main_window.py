@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app import APP_VERSION, ui_scale
 from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import DEMO, NAVIGATION, header_profile
@@ -380,8 +381,8 @@ class WindowShadow(QWidget):
         shape.addRoundedRect(body, WINDOW_RADIUS, WINDOW_RADIUS)
         p.save()
         p.setClipPath(shape)
-        p.fillRect(body, QColor("#F7F6F0"))
-        p.fillRect(QRectF(body.left(), body.top(), body.width(), ui_scale.px(61)), QColor("#FFFFFF"))
+        p.fillRect(body, QColor(theme.c("#F7F6F0")))
+        p.fillRect(QRectF(body.left(), body.top(), body.width(), ui_scale.px(61)), QColor(theme.c("#FFFFFF")))
         p.restore()
         # hairline edge
         p.setBrush(Qt.BrushStyle.NoBrush)

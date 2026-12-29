@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.services import download_settings as ds
 from app.services import scrape_filter as sf
 from app.widgets.common import Card
@@ -56,7 +57,7 @@ class ToggleSwitch(QAbstractButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         track = QRectF(1, 1, self.width() - 2, self.height() - 2)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(LIME if self.isChecked() else "#DCDCD4"))
+        painter.setBrush(QColor(theme.c(LIME if self.isChecked() else "#DCDCD4")))
         painter.drawRoundedRect(track, track.height() / 2, track.height() / 2)
         knob = track.height() - 6
         x = track.right() - knob - 3 if self.isChecked() else track.x() + 3

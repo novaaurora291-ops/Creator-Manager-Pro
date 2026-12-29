@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPainterPath, QPixma
 from PySide6.QtWidgets import (QDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
                                QPushButton, QToolButton, QVBoxLayout, QWidget)
 
+from app import theme
 from app.resources.icons import icon, pixmap
 
 THUMB = QSize(54, 76)
@@ -40,7 +41,7 @@ def rounded_thumb(source: QPixmap | None, size: QSize = THUMB, radius: float = 9
         y = (scaled.height() / ratio - size.height()) / 2
         painter.drawPixmap(int(-x), int(-y), scaled)
     else:
-        painter.fillPath(path, QColor("#EEEDE6"))
+        painter.fillPath(path, QColor(theme.c("#EEEDE6")))
         play = pixmap("play", "#9A9A90", 20)
         painter.drawPixmap((size.width() - 20) // 2, (size.height() - 20) // 2, play)
     painter.end()

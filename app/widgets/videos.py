@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import VIDEOS
 from app.resources.artwork import video_thumbnail
@@ -46,9 +47,9 @@ def thumb_pixmap(image: QImage | None, width: int = THUMB_W, height: int = THUMB
         x, y, w, h = cover_source_rect(image.width(), image.height(), width, height)
         painter.drawImage(rect, image, QRectF(x, y, w, h))
     else:
-        painter.fillRect(rect, QColor("#ECECE6"))
+        painter.fillRect(rect, QColor(theme.c("#ECECE6")))
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#A9A9A0"))
+        painter.setBrush(QColor(theme.c("#A9A9A0")))
         cx, cy = width / 2, height / 2
         from PySide6.QtCore import QPointF
         from PySide6.QtGui import QPolygonF

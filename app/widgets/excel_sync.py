@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources.icons import icon, pixmap
 from app.services import excel_sync as xs
 from app.widgets.common import ElidedLabel, IconLabel
@@ -109,8 +110,8 @@ class TickBox(QAbstractButton):
         box = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
         on = self.isChecked()
         enabled = self.isEnabled()
-        painter.setPen(QPen(QColor("#79B33A" if on else ("#CFCFC6" if enabled else "#E3E3DC")), 1))
-        painter.setBrush(QColor("#8BC34A" if on else ("#FFFFFF" if enabled else "#F4F4EF")))
+        painter.setPen(QPen(QColor(theme.c("#79B33A" if on else ("#CFCFC6" if enabled else "#E3E3DC"))), 1))
+        painter.setBrush(QColor(theme.c("#8BC34A" if on else ("#FFFFFF" if enabled else "#F4F4EF"))))
         painter.drawRoundedRect(box, 4, 4)
         if on:
             painter.setPen(QPen(QColor("#FFFFFF"), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
@@ -176,11 +177,11 @@ class ExcelBadge(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         w = self.width()
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#F0FFCC"))
+        painter.setBrush(QColor(theme.c("#F0FFCC")))
         painter.drawRoundedRect(QRectF(0, 0, w, w), 11, 11)
         sheet = QRectF(w * 0.36, w * 0.22, w * 0.42, w * 0.56)
-        painter.setBrush(QColor("#FFFFFF"))
-        painter.setPen(QPen(QColor("#1D6F42" if self.connected else "#9A9A90"), 1.4))
+        painter.setBrush(QColor(theme.c("#FFFFFF")))
+        painter.setPen(QPen(QColor(theme.c("#1D6F42" if self.connected else "#9A9A90")), 1.4))
         painter.drawRoundedRect(sheet, 3, 3)
         for i in range(1, 4):
             y = sheet.top() + sheet.height() * i / 4

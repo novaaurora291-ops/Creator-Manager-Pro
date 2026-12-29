@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
+
 LIME = "#D4F94E"
 LIME_DARK = "#B9DF2E"
 CHARCOAL = "#1F1F1D"
@@ -78,11 +80,11 @@ class Toggle(QAbstractButton):
         w, h = self.width(), self.height()
         track = QRectF(0.5, 0.5, w - 1, h - 1)
         on = QColor(LIME)
-        off = QColor(OFF_TRACK)
+        off = QColor(theme.c(OFF_TRACK))
         t = self._pos
         color = QColor(int(off.red() + (on.red() - off.red()) * t), int(off.green() + (on.green() - off.green()) * t),
                        int(off.blue() + (on.blue() - off.blue()) * t))
-        painter.setPen(QPen(QColor(LIME_DARK if t > 0.5 else "#D6D6CE"), 1))
+        painter.setPen(QPen(QColor(LIME_DARK if t > 0.5 else theme.c("#D6D6CE")), 1))
         painter.setBrush(color)
         painter.drawRoundedRect(track, track.height() / 2, track.height() / 2)
         margin = 3
@@ -95,7 +97,7 @@ class Toggle(QAbstractButton):
         painter.setPen(QPen(QColor(0, 0, 0, 18), 1))
         painter.drawEllipse(QRectF(x, margin, knob, knob))
         if self.hasFocus():
-            painter.setPen(QPen(QColor(CHARCOAL), 1.2))
+            painter.setPen(QPen(QColor(theme.c(CHARCOAL)), 1.2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(track, track.height() / 2, track.height() / 2)
         painter.end()
@@ -266,7 +268,7 @@ class GaugeRing(QWidget):
         side = min(self.width(), self.height())
         thick = max(8.0, side * 0.085)
         rect = QRectF(thick / 2 + 1, thick / 2 + 1, side - thick - 2, side - thick - 2)
-        pen = QPen(QColor("#EEF6D2"), thick)
+        pen = QPen(QColor(theme.c("#EEF6D2")), thick)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
         painter.drawArc(rect, 0, 360 * 16)
@@ -274,7 +276,7 @@ class GaugeRing(QWidget):
             pen.setColor(QColor(LIME_DARK))
             painter.setPen(pen)
             painter.drawArc(rect, 90 * 16, int(-360 * 16 * self.fraction))
-        painter.setPen(QColor("#171717"))
+        painter.setPen(QColor(theme.c("#171717")))
         font = QFont(self.font())
         font.setPixelSize(max(12, int(side * 0.17)))
         font.setWeight(QFont.Weight.Bold)
@@ -284,7 +286,7 @@ class GaugeRing(QWidget):
         font.setPixelSize(max(10, int(side * 0.10)))
         font.setWeight(QFont.Weight.Normal)
         painter.setFont(font)
-        painter.setPen(QColor("#55554E"))
+        painter.setPen(QColor(theme.c("#55554E")))
         painter.drawText(QRectF(side * 0.12, side * 0.54, side * 0.76, side * 0.2), Qt.AlignmentFlag.AlignCenter,
                          self.caption)
         painter.end()

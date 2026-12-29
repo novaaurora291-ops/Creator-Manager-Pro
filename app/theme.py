@@ -1,4 +1,6 @@
-"""v1.63.0 Appearance (owner 2026-12-22, mockups a1 / a2 approved): Light, Dark or System.
+"""v1.63.0 Appearance (owner 2026-12-22, mockups a1 / a2 approved): Light or Dark.
+v1.65.3 (owner 2026-12-29): System removed (an old saved "system" reads as Windows' current mode once); colours
+painted in Python go through ``c()`` at paint time, so they switch with the mode too.
 
 CMP's look lives in QSS (``app/styles/*.qss``, the light design). Dark mode is made FROM that design at run time by
 ``to_dark``: every colour in the sheet is mapped (white cards -> charcoal, off-white page -> near black, dark text ->
@@ -6,8 +8,8 @@ light text, light borders -> dark borders, pale lime tints -> dark lime tints); 
 lime stays black, and black pills / buttons become lime with black text (mockup a2). So every new QSS rule gets a dark
 version for free - keep writing the light design only.
 
-* ``mode()`` / ``set_mode()``   saved choice (QSettings key ``appearance/mode``: light | dark | system)
-* ``is_dark(mode)``             System follows Windows (``AppsUseLightTheme``)
+* ``mode()`` / ``set_mode()``   saved choice (QSettings key ``appearance/mode``: light | dark)
+* ``is_dark(mode)``             True for dark
 * ``prepare(light_qss)``        main.py: remembers the light sheet, returns the sheet for the saved mode
 * ``apply(app, mode)``          switches the running app at once (stylesheet via the ui_scale scaler + palette)
 
@@ -21,7 +23,8 @@ from __future__ import annotations
 import colorsys
 import re
 
-MODES = ("light", "dark", "system")
+MODES = ("light", "dark")
+LEGACY_SYSTEM = "system"      # v1.63.0 - v1.65.2 value, read once as Windows' mode
 SETTING_KEY = "appearance/mode"
 LIME = "#D4F94E"
 _light_qss = ""
@@ -43,6 +46,8 @@ def mode() -> str:
         value = str(_settings().value(SETTING_KEY, "light") or "light").lower()
     except Exception:  # noqa: BLE001 - a broken settings store never blocks startup
         value = "light"
+    if value == LEGACY_SYSTEM:
+        value = "dark" if windows_dark() else "light"
     return value if value in MODES else "light"
 
 
@@ -65,7 +70,7 @@ def windows_dark() -> bool:
 
 def is_dark(value: str | None = None) -> bool:
     value = value or mode()
-    return value == "dark" or (value == "system" and windows_dark())
+    return value == "dark" or (value == LEGACY_SYSTEM and windows_dark())
 
 
 # ----- colour mapping
@@ -329,6 +334,8 @@ def apply(app, value: str | None = None) -> None:
         scaler.apply(scaler.factor, force=True)
     else:
         app.setStyleSheet(sheet)
+    for widget in app.allWidgets():                    # painted colours (theme.c) are read again at once
+        widget.update()
 
 
 # ----- icons that sit on lime (primary buttons, the checked sidebar item, the logo tile) stay dark in dark mode

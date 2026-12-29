@@ -52,6 +52,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources.icons import icon, pixmap
 from app.services import video_import as vi
 from app.storage.creator_store import normalize_username
@@ -151,7 +152,7 @@ class CreatorFilterDelegate(QStyledItemDelegate):
         lit = checked and (scoped or not is_all)    # asset scope: "All linked" lights up too (mockup)
         if lit or hovered or current:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(ROW_SELECTED if lit else "#F5F5F0"))
+            painter.setBrush(QColor(theme.c(ROW_SELECTED if lit else "#F5F5F0")))
             painter.drawRoundedRect(rect, 7, 7)
         # checkbox
         box = QRectF(rect.x() + 8, rect.center().y() - 8, 16, 16)
@@ -159,11 +160,11 @@ class CreatorFilterDelegate(QStyledItemDelegate):
             painter.setPen(QPen(QColor(LIME_BORDER), 1))
             painter.setBrush(QColor(LIME))
         else:
-            painter.setPen(QPen(QColor("#C9CAC0"), 1))
+            painter.setPen(QPen(QColor(theme.c("#C9CAC0")), 1))
             painter.setBrush(QColor("#FFFFFF"))
         painter.drawRoundedRect(box, 4, 4)
         if lit:
-            painter.setPen(QPen(QColor("#1A1A17"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+            painter.setPen(QPen(QColor(theme.c("#1A1A17")), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                                 Qt.PenJoinStyle.RoundJoin))
             tick = QPainterPath(QPointF(box.x() + 4, box.y() + 8.3))
             tick.lineTo(box.x() + 7, box.y() + 11.2)
@@ -178,7 +179,7 @@ class CreatorFilterDelegate(QStyledItemDelegate):
             name_font = QFont(text_font)
             name_font.setWeight(QFont.Weight.DemiBold)
             painter.setFont(name_font)
-            painter.setPen(QColor("#1A1A17"))
+            painter.setPen(QColor(theme.c("#1A1A17")))
             painter.drawText(QRectF(serial_left, rect.y(), rect.right() - serial_left - 6, rect.height()),
                              int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), ALL_LINKED_LABEL)
             painter.restore()
@@ -187,7 +188,7 @@ class CreatorFilterDelegate(QStyledItemDelegate):
             serial_left -= 26      # no serial numbers in the asset scope (mockup)
         elif not is_all:
             painter.setFont(text_font)
-            painter.setPen(QColor("#1A1A17"))
+            painter.setPen(QColor(theme.c("#1A1A17")))
             painter.drawText(QRectF(serial_left, rect.y(), 24, rect.height()),
                              int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                              f"{index.data(SERIAL_ROLE)}.")
@@ -195,7 +196,7 @@ class CreatorFilterDelegate(QStyledItemDelegate):
         top = rect.center().y() - AVATAR_SIZE / 2
         if is_all:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#F0F0EA"))
+            painter.setBrush(QColor(theme.c("#F0F0EA")))
             painter.drawEllipse(QRectF(avatar_left, top, AVATAR_SIZE, AVATAR_SIZE))
             people = pixmap("users", "#55554F", 16)
             painter.drawPixmap(QRectF(avatar_left + 6, top + 6, 16, 16), people, QRectF(people.rect()))
@@ -218,7 +219,7 @@ class CreatorFilterDelegate(QStyledItemDelegate):
             count_font.setPixelSize(12)
             painter.setFont(count_font)
             count = str(self.button.counts.get(username, 0))
-            painter.setPen(QColor("#B9B9B1" if count == "0" else "#77776F"))   # 0 videos = muted
+            painter.setPen(QColor(theme.c("#B9B9B1" if count == "0" else "#77776F")))   # 0 videos = muted
             count_width = painter.fontMetrics().horizontalAdvance(count) + 6
             painter.drawText(QRectF(right - count_width - 4, rect.y(), count_width, rect.height()),
                              int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), count)
@@ -227,7 +228,7 @@ class CreatorFilterDelegate(QStyledItemDelegate):
         name_font.setBold(is_all)
         name_font.setWeight(QFont.Weight.DemiBold if is_all or (scoped and checked) else QFont.Weight.Medium)
         painter.setFont(name_font)
-        painter.setPen(QColor("#1A1A17"))
+        painter.setPen(QColor(theme.c("#1A1A17")))
         width = right - name_left
         text = ALL_LABEL if is_all else str(username)
         text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(width))
@@ -260,18 +261,18 @@ class CreatorFilterDelegate(QStyledItemDelegate):
             cap = int(scrape.get("cap") or 0)
             found = int(scrape.get("found") or 0)
             text = f"scraping {found}/{cap}" if cap else f"scraping {found}"
-            painter.setPen(QColor("#1A1A17"))
+            painter.setPen(QColor(theme.c("#1A1A17")))
             painter.drawText(QRectF(x + 20, middle - 15, status_rect.width() - 20, 18),
                              int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
             bar = QRectF(x, middle + 6, status_rect.width() - 8, 4)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#E6E6DF"))
+            painter.setBrush(QColor(theme.c("#E6E6DF")))
             painter.drawRoundedRect(bar, 2, 2)
             share = min(1.0, found / cap) if cap else (0.25 + 0.5 * ((found // 25) % 2))
             painter.setBrush(QColor(LIME))
             painter.drawRoundedRect(QRectF(bar.x(), bar.y(), max(4.0, bar.width() * share), bar.height()), 2, 2)
         elif state in ("scraped", "stopped"):
-            pen = QPen(QColor(SCRAPE_OK if state == "scraped" else SCRAPE_MUTED), 1.8, Qt.PenStyle.SolidLine,
+            pen = QPen(QColor(theme.c(SCRAPE_OK if state == "scraped" else SCRAPE_MUTED)), 1.8, Qt.PenStyle.SolidLine,
                        Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
             painter.setPen(pen)
             tick = QPainterPath(QPointF(x + 1, middle))
@@ -283,34 +284,34 @@ class CreatorFilterDelegate(QStyledItemDelegate):
             text = f"{count} scraped" if state == "scraped" else f"{count} kept · stopped"
             if state == "scraped" and scrape.get("complete"):
                 text += " · full"
-            painter.setPen(QColor(SCRAPE_OK if state == "scraped" else SCRAPE_MUTED))
+            painter.setPen(QColor(theme.c(SCRAPE_OK if state == "scraped" else SCRAPE_MUTED)))
             painter.drawText(QRectF(x + 20, status_rect.y(), status_rect.width() - 20, status_rect.height()),
                              int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
         elif state == "failed":
             mark = pixmap("alert-triangle", SCRAPE_FAIL, 14)
             painter.drawPixmap(QRectF(x, middle - 7, 14, 14), mark, QRectF(mark.rect()))
-            painter.setPen(QColor(SCRAPE_FAIL))
+            painter.setPen(QColor(theme.c(SCRAPE_FAIL)))
             painter.drawText(QRectF(x + 20, status_rect.y(), 48, status_rect.height()),
                              int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), "failed")
             link = QFont(font)
             link.setUnderline(True)
             painter.setFont(link)
-            painter.setPen(QColor("#1A1A17"))
+            painter.setPen(QColor(theme.c("#1A1A17")))
             painter.drawText(retry_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), "Retry")
             painter.setFont(font)
         else:
-            painter.setPen(QColor(SCRAPE_MUTED))
+            painter.setPen(QColor(theme.c(SCRAPE_MUTED)))
             painter.drawText(status_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                              "not scraped")
         # Full scrape button (outline; "Scraping…" while this creator's Full scrape runs)
         running_full = state == "scraping" and scrape.get("full")
-        painter.setPen(QPen(QColor("#CFCFC6"), 1))
-        painter.setBrush(QColor("#F3F3EE" if running_full else "#FFFFFF"))
+        painter.setPen(QPen(QColor(theme.c("#CFCFC6")), 1))
+        painter.setBrush(QColor(theme.c("#F3F3EE" if running_full else "#FFFFFF")))
         painter.drawRoundedRect(button_rect, 7, 7)
         bold = QFont(font)
         bold.setWeight(QFont.Weight.DemiBold)
         painter.setFont(bold)
-        painter.setPen(QColor("#8A8A80" if running_full else "#1A1A17"))
+        painter.setPen(QColor(theme.c("#8A8A80" if running_full else "#1A1A17")))
         painter.drawText(button_rect, int(Qt.AlignmentFlag.AlignCenter), "Scraping…" if running_full else "Full scrape")
         return status_rect.x() - 10
 
@@ -846,7 +847,7 @@ class CreatorFilterButton(QPushButton):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor("#668E39" if self.underMouse() else "#171717") if self.isEnabled() else QColor("#A3A39B")
+        color = QColor(theme.c("#668E39" if self.underMouse() else "#171717")) if self.isEnabled() else QColor(theme.c("#A3A39B"))
         stack = self.stack_options()
         if stack:   # v1.45.0: stacked avatars (white ring) left of "3 creators · Mixed"
             top = (self.height() - STACK_AVATAR) / 2

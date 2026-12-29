@@ -5,6 +5,16 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.65.3] - 2026-12-29 - Dark / Light mode done properly
+### Changed
+- Settings > General > Appearance has only Light and Dark (System removed). An old saved "System" opens in the mode
+  Windows uses now.
+- Switching mode asks once and restarts CMP, so every icon, chart and pill is built in the new mode (a live re-style
+  left sidebar / header icons and some pills in the old colours). No keeps the current mode.
+### Fixed
+- Dark mode: colours painted in code now follow the mode (Dashboard / Reports / Assets rings and their %, chart grid and
+  labels, Settings storage bar track, filter popups, date picker, checkboxes and toggles, pagination arrows, avatars).
+
 ## [1.65.2] - 2026-12-26
 ### Fixed
 - Music Swap no longer fails a video when Gemini returns no music style: it makes the new music from the video's own

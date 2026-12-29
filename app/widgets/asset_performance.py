@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources.icons import icon
 from app.services.asset_performance import (
     RANGES,
@@ -117,9 +118,9 @@ class BarChart(QWidget):
             for step in range(5):
                 value = top_value * step / 4
                 y = chart.bottom() - chart.height() * step / 4
-                p.setPen(QPen(QColor(GRID), 1))
+                p.setPen(QPen(QColor(theme.c(GRID)), 1))
                 p.drawLine(QPointF(chart.left(), y), QPointF(chart.right(), y))
-                p.setPen(QColor(AXIS_TEXT))
+                p.setPen(QColor(theme.c(AXIS_TEXT)))
                 p.drawText(QRectF(0, y - 8, left - 4, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                            format_compact(value))
         group = chart.width() / count
@@ -140,10 +141,10 @@ class BarChart(QWidget):
             p.setBrush(QColor(LIME_DARK if last and value else (LIME if value else "#ECECE5")))
             p.drawRoundedRect(QRectF(centre - bar / 2, chart.bottom() - height, bar, height), 3, 3)
             if index < len(labels) and index % every == 0:
-                p.setPen(QColor(AXIS_TEXT))
+                p.setPen(QColor(theme.c(AXIS_TEXT)))
                 p.drawText(QRectF(centre - group * every / 2, chart.bottom() + 4, group * every, metrics.height()),
                            Qt.AlignmentFlag.AlignCenter, labels[index])
-        p.setPen(QPen(QColor("#DCDCD4"), 1))
+        p.setPen(QPen(QColor(theme.c("#DCDCD4")), 1))
         p.drawLine(QPointF(chart.left(), chart.bottom()), QPointF(chart.right(), chart.bottom()))
         p.end()
 
@@ -191,9 +192,9 @@ class AreaChart(QWidget):
         chart = QRectF(left, 8, max(1, self.width() - left - 8), max(1, self.height() - 8 - metrics.height() - 8))
         for step in range(5):
             y = chart.bottom() - chart.height() * step / 4
-            p.setPen(QPen(QColor(GRID), 1))
+            p.setPen(QPen(QColor(theme.c(GRID)), 1))
             p.drawLine(QPointF(chart.left(), y), QPointF(chart.right(), y))
-            p.setPen(QColor(AXIS_TEXT))
+            p.setPen(QColor(theme.c(AXIS_TEXT)))
             p.drawText(QRectF(0, y - 8, left - 5, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                        format_compact(top_value * step / 4))
         count = len(self.values)
@@ -215,13 +216,13 @@ class AreaChart(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(gradient)
             p.drawPath(area)
-            p.setPen(QPen(QColor("#93CC22"), 2.4))
+            p.setPen(QPen(QColor(theme.c("#93CC22")), 2.4))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(line)
             if self.labels:
                 widest = max(metrics.horizontalAdvance(t) for t in self.labels) + 14
                 every = max(1, int(widest * count / max(1, chart.width())) + 1)
-                p.setPen(QColor(AXIS_TEXT))
+                p.setPen(QColor(theme.c(AXIS_TEXT)))
                 for i, text in enumerate(self.labels):
                     if i % every:
                         continue
@@ -263,7 +264,7 @@ class Sparkline(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(179, 235, 56, 60))
         p.drawPath(fill)
-        p.setPen(QPen(QColor("#93CC22"), 1.6))
+        p.setPen(QPen(QColor(theme.c("#93CC22")), 1.6))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         p.end()
@@ -587,9 +588,9 @@ class _Thumb(QWidget):
             sx, sy, sw, sh = ui_scale.cover_source_rect(self.image.width(), self.image.height(), rect.width(), rect.height())
             p.drawImage(rect, self.image, QRectF(sx, sy, sw, sh))
         else:
-            p.fillRect(rect, QColor("#EEEEE7"))
+            p.fillRect(rect, QColor(theme.c("#EEEEE7")))
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor("#B9B9AF"))
+            p.setBrush(QColor(theme.c("#B9B9AF")))
             cx, cy, r = rect.center().x(), rect.center().y(), rect.height() * .2
             p.drawPolygon([QPointF(cx - r * .8, cy - r), QPointF(cx - r * .8, cy + r), QPointF(cx + r, cy)])
         p.end()

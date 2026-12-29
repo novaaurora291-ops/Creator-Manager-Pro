@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources.icons import icon, pixmap
 
 
@@ -184,11 +185,11 @@ class ProgressRing(QWidget):
         side = min(self.width(), self.height()) - 10
         rect = self.rect().adjusted(5, 5, -5, -5)
         width = max(5, side // 10)
-        painter.setPen(QPen(QColor("#ECEDE5"), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(QColor(theme.c("#ECEDE5")), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawArc(rect, 0, 360 * 16)
         painter.setPen(QPen(QColor("#A7E526"), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawArc(rect, 90 * 16, -int(360 * 16 * self.value / 100))
-        painter.setPen(QColor("#363A29"))
+        painter.setPen(QColor(theme.c("#363A29")))
         font = self.font()
         font.setPointSizeF(max(8.0, side / 6.2))
         font.setBold(True)

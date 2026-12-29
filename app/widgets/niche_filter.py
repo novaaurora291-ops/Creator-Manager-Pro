@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.data import niche_taxonomy
 from app.data.niche_taxonomy import ALL_NICHES, group_by_label, group_for_niche, group_for_sub_niche, is_group
 from app.resources import lucide_icons
@@ -121,7 +122,7 @@ class _MenuDelegate(QStyledItemDelegate):
             painter.drawPixmap(QRectF(rect.x() + 13, top, icon_size, icon_size), art, QRectF(art.rect()))
         font.setWeight(weight)
         painter.setFont(font)
-        painter.setPen(QColor(TEXT))
+        painter.setPen(QColor(theme.c(TEXT)))
         text = index.data(Qt.ItemDataRole.DisplayRole) or ""
         right_pad = 30 if (not self.flyout and index.data(HAS_SUB_ROLE)) else 10
         width = rect.right() - text_left - right_pad
@@ -130,7 +131,7 @@ class _MenuDelegate(QStyledItemDelegate):
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
         if not self.flyout and index.data(HAS_SUB_ROLE):
             dark = row == self.popup.active_row()
-            painter.setPen(QPen(QColor("#171717" if dark else "#9A9A90"), 1.8, Qt.PenStyle.SolidLine,
+            painter.setPen(QPen(QColor(theme.c("#171717" if dark else "#9A9A90")), 1.8, Qt.PenStyle.SolidLine,
                                 Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             c = QPointF(rect.right() - 15, rect.center().y())
             painter.drawLine(c + QPointF(-2.5, -4.5), c + QPointF(2, 0))
@@ -571,7 +572,7 @@ class NicheFilterButton(QPushButton):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor("#668E39" if self.underMouse() else "#171717") if self.isEnabled() else QColor("#A3A39B")
+        color = QColor(theme.c("#668E39" if self.underMouse() else "#171717")) if self.isEnabled() else QColor(theme.c("#A3A39B"))
         painter.setPen(QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         center = QPointF(self.width() - 17, self.height() / 2)
         if self.isPopupVisible():

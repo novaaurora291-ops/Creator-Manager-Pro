@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app import ui_scale
 from app.data import niche_taxonomy
 from app.data.sample_data import (
@@ -113,7 +114,7 @@ class FilterComboBox(QComboBox):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor("#171717") if self.isEnabled() else QColor("#A3A39B")
+        color = QColor(theme.c("#171717")) if self.isEnabled() else QColor(theme.c("#A3A39B"))
         painter.setPen(QPen(color, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         center = QPointF(self.width() - ui_scale.px(16), self.height() / 2)  # v1.30.0: inside the scaled padding
         if self.view().isVisible():

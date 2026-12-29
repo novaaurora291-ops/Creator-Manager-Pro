@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app.resources.icons import icon
 from app.services import video_import as vi
 from app.widgets import popup_position
@@ -120,7 +121,7 @@ class CreatorRowDelegate(QStyledItemDelegate):
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
         if selected or hovered:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#EEF7DD" if selected else "#F5F5F0"))
+            painter.setBrush(QColor(theme.c("#EEF7DD" if selected else "#F5F5F0")))
             painter.drawRoundedRect(rect, 8, 8)
         top = rect.y() + (rect.height() - AVATAR_SIZE) / 2
         painter.drawPixmap(QRectF(rect.x() + 8, top, AVATAR_SIZE, AVATAR_SIZE), creator_avatar(creator),
@@ -132,7 +133,7 @@ class CreatorRowDelegate(QStyledItemDelegate):
         name_font.setPixelSize(13)
         name_font.setBold(True)
         painter.setFont(name_font)
-        painter.setPen(QColor("#1A1A17"))
+        painter.setPen(QColor(theme.c("#1A1A17")))
         metrics = painter.fontMetrics()
         name = metrics.elidedText(creator.label, Qt.TextElideMode.ElideRight, int(text_width))
         painter.drawText(QRectF(text_left, rect.y() + 7, text_width, 18),
@@ -141,12 +142,12 @@ class CreatorRowDelegate(QStyledItemDelegate):
         handle_font.setPixelSize(12)
         handle_font.setBold(False)
         painter.setFont(handle_font)
-        painter.setPen(QColor("#8A8A80"))
+        painter.setPen(QColor(theme.c("#8A8A80")))
         handle = painter.fontMetrics().elidedText(handle_line(creator), Qt.TextElideMode.ElideRight, int(text_width))
         painter.drawText(QRectF(text_left, rect.y() + 26, text_width, 16),
                          int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), handle)
         if chosen:
-            painter.setPen(QPen(QColor("#5A9A1E"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+            painter.setPen(QPen(QColor(theme.c("#5A9A1E")), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                                 Qt.PenJoinStyle.RoundJoin))
             center = QPointF(rect.right() - 16, rect.center().y())
             painter.drawLine(center + QPointF(-5, 0), center + QPointF(-1.5, 3.5))
@@ -446,7 +447,7 @@ class CreatorPicker(QPushButton):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor("#668E39" if self.underMouse() else "#171717") if self.isEnabled() else QColor("#A3A39B")
+        color = QColor(theme.c("#668E39" if self.underMouse() else "#171717")) if self.isEnabled() else QColor(theme.c("#A3A39B"))
         painter.setPen(QPen(color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         center = QPointF(self.width() - 17, self.height() / 2)
         if self.isPopupVisible():

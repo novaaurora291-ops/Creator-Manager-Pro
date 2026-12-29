@@ -5,6 +5,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QConicalGradient, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from app import theme
 from app.data.demo_mode import demo_data_enabled
 from app.data.sample_data import PLATFORMS, VIDEO_ACTIVITY
 from app.resources.icons import platform_color, platform_logo
@@ -153,7 +154,7 @@ class DonutChart(QWidget):
         center, outer, inner = donut_geometry(self.width(), self.height())
         painter.setPen(Qt.PenStyle.NoPen)
         if not self.slices:
-            painter.setBrush(QColor(EMPTY_RING_COLOR))
+            painter.setBrush(QColor(theme.c(EMPTY_RING_COLOR)))
             painter.drawPath(self._segment_path(center, outer, inner, 90, -360))
         angles = segment_angles(self.slices)
         for item, (start, span) in zip(self.slices, angles):
@@ -186,7 +187,7 @@ class DonutChart(QWidget):
 
         # centre text sized from the ring's inner hole, so a compact chart never overlaps the ring
         hole = max(1.0, 2 * inner)
-        painter.setPen(QColor("#171717"))
+        painter.setPen(QColor(theme.c("#171717")))
         font = QFont(self.font())
         font.setPixelSize(max(12, int(hole * 0.32)))
         font.setBold(True)
@@ -194,7 +195,7 @@ class DonutChart(QWidget):
         value_height = font.pixelSize() * 1.25
         painter.drawText(QRectF(0, center.y() - value_height * 0.78, self.width(), value_height),
                          Qt.AlignmentFlag.AlignCenter, str(self.total))
-        painter.setPen(QColor("#4F4F48"))
+        painter.setPen(QColor(theme.c("#4F4F48")))
         font.setPixelSize(max(8, min(14, int(hole * 0.14))))
         font.setBold(False)
         painter.setFont(font)
@@ -238,9 +239,9 @@ class ActivityBarChart(QWidget):
 
         for value in range(0, maximum + 1, max(1, maximum // 4)):
             y = chart.bottom() - chart.height() * value / maximum
-            painter.setPen(QPen(QColor("#EBEBE4"), 1))
+            painter.setPen(QPen(QColor(theme.c("#EBEBE4")), 1))
             painter.drawLine(int(chart.left()), int(y), int(chart.right()), int(y))
-            painter.setPen(QColor("#717168"))
+            painter.setPen(QColor(theme.c("#717168")))
             painter.drawText(QRectF(0, y - 9, left - 7, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(value))
 
         group_width = chart.width() / max(1, len(items))
@@ -251,12 +252,12 @@ class ActivityBarChart(QWidget):
             downloaded_height = chart.height() * downloaded / maximum
             uploaded_height = chart.height() * uploaded / maximum
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#B3EB38"))
+            painter.setBrush(QColor(theme.c("#B3EB38")))
             painter.drawRoundedRect(QRectF(center - bar_width - gap / 2, chart.bottom() - downloaded_height, bar_width, downloaded_height), 2, 2)
-            painter.setBrush(QColor("#20201E"))
+            painter.setBrush(QColor(theme.c("#20201E")))
             painter.drawRoundedRect(QRectF(center + gap / 2, chart.bottom() - uploaded_height, bar_width, uploaded_height), 2, 2)
-            painter.setPen(QColor("#696960"))
+            painter.setPen(QColor(theme.c("#696960")))
             painter.drawText(QRectF(center - group_width / 2, chart.bottom() + 5, group_width, 17), Qt.AlignmentFlag.AlignCenter, label)
-        painter.setPen(QPen(QColor("#A9A99D"), 1))
+        painter.setPen(QPen(QColor(theme.c("#A9A99D")), 1))
         painter.drawLine(int(chart.left()), int(chart.bottom()), int(chart.right()), int(chart.bottom()))
         painter.end()

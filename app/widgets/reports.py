@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app import ui_scale
 from app.resources.icons import _PATHS
 from app.widgets.common import Card, ElidedLabel
@@ -86,9 +87,9 @@ def platform_pixmap(platform: str, size: int = 22) -> QPixmap:
     p = QPainter(image)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#D9E8B8"))
+    p.setBrush(QColor(theme.c("#D9E8B8")))
     p.drawRoundedRect(QRectF(0.5, 0.5, size - 1, size - 1), size * .26, size * .26)
-    p.setPen(QColor("#2E3B16"))
+    p.setPen(QColor(theme.c("#2E3B16")))
     font = p.font()
     font.setPixelSize(int(size * .55))
     font.setBold(True)
@@ -551,12 +552,12 @@ class RingProgress(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         width = max(5, self.width() // 11)
         rect = QRectF(self.rect()).adjusted(width / 2 + 1, width / 2 + 1, -width / 2 - 1, -width / 2 - 1)
-        p.setPen(QPen(QColor("#E3E3DD"), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+        p.setPen(QPen(QColor(theme.c("#E3E3DD")), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
         p.drawEllipse(rect)
         if self.value:
             p.setPen(QPen(self.color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             p.drawArc(rect, 90 * 16, -int(360 * 16 * self.value / 100))
-        p.setPen(QColor("#1E1E1B"))
+        p.setPen(QColor(theme.c("#1E1E1B")))
         font = self.font()
         font.setPixelSize(max(11, self.width() // 5))
         font.setBold(True)

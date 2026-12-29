@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import theme
 from app import ui_scale
 from app.resources.icons import NEUTRAL_ICON_COLOR, icon, pixmap
 from app.services.report_export import CUSTOM_LABEL, POPOVER_PRESETS, make_period
@@ -229,7 +230,7 @@ class MiniCalendar(QWidget):
         bold.setBold(True)
         # header: < Month Year >
         previous, following = self._arrow_rects()
-        painter.setPen(QPen(QColor(TEXT), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.setPen(QPen(QColor(theme.c(TEXT)), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         for rect, sign in ((previous, -1), (following, 1)):
             c = rect.center()
             painter.drawLine(c + QPointF(2 * sign * -1, -5), c + QPointF(2 * sign, 0))
@@ -240,7 +241,7 @@ class MiniCalendar(QWidget):
                          Qt.AlignmentFlag.AlignCenter, self.title())
         painter.setFont(font)
         for column, name in enumerate(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")):
-            painter.setPen(QColor("#55554E"))
+            painter.setPen(QColor(theme.c("#55554E")))
             painter.drawText(QRectF(column * self.CELL_W, self.HEADER_H, self.CELL_W, self.WEEK_H),
                              Qt.AlignmentFlag.AlignCenter, name)
         today = date.today()
@@ -252,7 +253,7 @@ class MiniCalendar(QWidget):
             inside = self.start <= day <= self.end
             if inside and in_month:
                 band = QRectF(rect.x(), rect.y() + 2, rect.width(), rect.height() - 4)
-                painter.fillRect(band, QColor(RANGE_SOFT))
+                painter.fillRect(band, QColor(theme.c(RANGE_SOFT)))
             if in_month and day in (self.start, self.end):
                 pill = QRectF(rect.x() + 3, rect.y() + 1, rect.width() - 6, rect.height() - 2)
                 painter.setPen(QPen(QColor(ACCENT_BORDER), 1))
@@ -261,10 +262,10 @@ class MiniCalendar(QWidget):
             elif in_month and day == self.hover:
                 pill = QRectF(rect.x() + 3, rect.y() + 1, rect.width() - 6, rect.height() - 2)
                 painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor("#F4F4EE"))
+                painter.setBrush(QColor(theme.c("#F4F4EE")))
                 painter.drawRoundedRect(pill, 6, 6)
             painter.setFont(bold if day == today and in_month else font)
-            painter.setPen(QColor(TEXT if in_month else "#C8C8C0"))
+            painter.setPen(QColor(theme.c(TEXT if in_month else "#C8C8C0")))
             if in_month:
                 painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(day.day))
         painter.end()
@@ -598,7 +599,7 @@ class ReportVideoThumb(QLabel):
             painter.drawImage(QPointF(0, 0), blurred)
             painter.fillRect(QRectF(0, 0, width, height), QColor(0, 0, 0, 46))   # keeps the white mark readable
         else:
-            painter.fillRect(QRectF(0, 0, width, height), QColor("#D9D9D2"))
+            painter.fillRect(QRectF(0, 0, width, height), QColor(theme.c("#D9D9D2")))
         painter.setClipping(False)
         center = QPointF(width / 2 + 1, height / 2)
         triangle = QPolygonF([center + QPointF(-4, -6), center + QPointF(-4, 6), center + QPointF(6, 0)])
@@ -625,7 +626,7 @@ class DateTriggerButton(QPushButton):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(TEXT), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.setPen(QPen(QColor(theme.c(TEXT)), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         c = QPointF(self.width() - 22, self.height() / 2)
         painter.drawLine(c + QPointF(-4, -2), c + QPointF(0, 2))
         painter.drawLine(c + QPointF(0, 2), c + QPointF(4, -2))
