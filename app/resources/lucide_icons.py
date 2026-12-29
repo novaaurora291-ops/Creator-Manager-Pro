@@ -46,10 +46,13 @@ def screen_dpr() -> float:
     return max(1.0, screen.devicePixelRatio()) if screen else 1.0
 
 
-@lru_cache(maxsize=1024)
 def _render(name: str, color: str, size: int, dpr: float) -> QPixmap:
     from app.theme import icon_color
-    color = icon_color(color)                         # v1.63.0 dark mode: dark strokes become light
+    return _render_mapped(name, icon_color(color), size, dpr)   # v1.63.0 dark: dark strokes light; cached per colour
+
+
+@lru_cache(maxsize=2048)
+def _render_mapped(name: str, color: str, size: int, dpr: float) -> QPixmap:
     markup = svg_markup(name, color)
     if markup is None:
         return app_icons.pixmap(name, color, size)
@@ -66,14 +69,28 @@ def _render(name: str, color: str, size: int, dpr: float) -> QPixmap:
 
 def pixmap(name: str, color: str = "#171717", size: int = 18, dpr: float | None = None) -> QPixmap:
     """Lucide icon (or app icon fallback) rendered at ``dpr`` (default: the primary screen's device pixel ratio)."""
+    from app import theme
+
     ratio = round(dpr if dpr else screen_dpr(), 2)
-    return _render(name, color, int(size), max(1.0, ratio))
+    result = _render(name, color, int(size), max(1.0, ratio))
+    if dpr is None:
+        theme.remember(result, "lucide.pixmap", name, color, int(size))   # v1.65.4: rebuilt on a live mode switch
+    return result
 
 
-@lru_cache(maxsize=512)
 def icon(name: str, color: str = "#171717", size: int = 18) -> QIcon:
     """QIcon with crisp pixmaps for 100 %-300 % displays (Qt picks the one matching the screen)."""
+    from app import theme
+
+    return _icon(name, color, int(size), theme.dark_now())
+
+
+@lru_cache(maxsize=1024)
+def _icon(name: str, color: str, size: int, dark: bool) -> QIcon:
+    from app import theme
+
     result = QIcon()
     for ratio in (1.0, 1.25, 1.5, 2.0, 2.5, 3.0):
         result.addPixmap(_render(name, color, int(size), ratio))
+    theme.remember(result, "lucide.icon", name, color, size)
     return result

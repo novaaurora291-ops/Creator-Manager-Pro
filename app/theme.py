@@ -1,6 +1,10 @@
 """v1.63.0 Appearance (owner 2026-12-22, mockups a1 / a2 approved): Light or Dark.
 v1.65.3 (owner 2026-12-29): System removed (an old saved "system" reads as Windows' current mode once); colours
 painted in Python go through ``c()`` at paint time, so they switch with the mode too.
+v1.65.4 (owner 2026-12-29: "no restart, switch like a professional tool"): ``apply()`` switches the running app
+completely - app sheet + palette, every widget's own ``setStyleSheet`` (the light original is kept on the widget),
+every icon / pixmap made by ``icons`` / ``lucide_icons`` (rebuilt from its recipe), the dark icons on lime, then a
+repaint. Nothing needs a restart.
 
 CMP's look lives in QSS (``app/styles/*.qss``, the light design). Dark mode is made FROM that design at run time by
 ``to_dark``: every colour in the sheet is mapped (white cards -> charcoal, off-white page -> near black, dark text ->
@@ -13,9 +17,9 @@ version for free - keep writing the light design only.
 * ``prepare(light_qss)``        main.py: remembers the light sheet, returns the sheet for the saved mode
 * ``apply(app, mode)``          switches the running app at once (stylesheet via the ui_scale scaler + palette)
 
-Icons (``icons.render_svg`` / ``lucide_icons._render``) and inline ``setStyleSheet`` colours follow ``_dark_now``; a
-live switch shows "Restart CMP" for those. Colours painted in paintEvent (charts, a few custom widgets) are not mapped
-yet (BACKLOG).
+Icons (``icons`` / ``lucide_icons``, cached per mode) register a recipe (``remember``); the patched
+``QAbstractButton.setIcon`` / ``QAction.setIcon`` / ``QLabel.setPixmap`` keep it on the widget so ``apply`` can rebuild
+it in the new mode.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ MODES = ("light", "dark")
 LEGACY_SYSTEM = "system"      # v1.63.0 - v1.65.2 value, read once as Windows' mode
 SETTING_KEY = "appearance/mode"
 LIME = "#D4F94E"
+PILL_ACTIVE = "pill-active"     # icon colour token: the icon on a checked charcoal (light) / lime (dark) pill
 _light_qss = ""
 
 _COLOR = re.compile(r"#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b|rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(?:,\s*[\d.]+%?\s*)?\)"
@@ -210,7 +215,11 @@ def to_dark(qss: str) -> str:
 
 
 def icon_color(color: str) -> str:
-    """Icons are drawn in Python: in dark mode their dark neutral strokes become light (lime / brand colours stay)."""
+    """Icons are drawn in Python: in dark mode their dark neutral strokes become light (lime / brand colours stay).
+    ``PILL_ACTIVE`` = the icon on a checked pill: lime on the light design's charcoal pill, dark olive on the dark
+    design's lime pill (v1.65.4)."""
+    if color == PILL_ACTIVE:
+        return "#1A2306" if _dark_now else LIME
     if not _dark_now or not isinstance(color, str):
         return color
     try:
@@ -223,25 +232,105 @@ def icon_color(color: str) -> str:
 
 _dark_now = False
 _patched = False
+_RECIPES: dict[int, tuple] = {}                         # QIcon / QPixmap cacheKey -> (kind, name, color, size)
+LIGHT_SHEET = "cmpLightSheet"                         # widget property: its own sheet as written (light design)
+ICON_RECIPE = "cmpIconRecipe"                         # widget / action property: how to rebuild its icon / pixmap
+_orig: dict[str, object] = {}
+
+
+def dark_now() -> bool:
+    return _dark_now
+
+
+def remember(obj, kind: str, name: str, color: str, size) -> None:
+    """icons / lucide_icons: how to build this QIcon / QPixmap again in the other mode."""
+    try:
+        _RECIPES[int(obj.cacheKey())] = (kind, name, color, size)
+    except Exception:  # noqa: BLE001 - never block drawing an icon
+        pass
+
+
+def _recipe(obj):
+    try:
+        return _RECIPES.get(int(obj.cacheKey())) if obj is not None and not obj.isNull() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def build(recipe):
+    """The icon / pixmap a recipe names, for the current mode."""
+    kind, name, color, size = tuple(recipe)
+    if kind == "icons.icon":
+        from app.resources import icons
+        return icons.icon(name, color, int(size))
+    if kind == "icons.pixmap":
+        from app.resources import icons
+        return icons.pixmap(name, color, int(size))
+    if kind == "lucide.icon":
+        from app.resources import lucide_icons
+        return lucide_icons.icon(name, color, int(size))
+    if kind == "lucide.pixmap":
+        from app.resources import lucide_icons
+        return lucide_icons.pixmap(name, color, int(size))
+    return None
 
 
 def _patch_inline_sheets() -> None:
-    """Dark mode: widgets that set their own colours in Python (``setStyleSheet("color: #171717")``) get the dark
-    colours too. Installed once, only while dark."""
+    """Installed once at start (both modes): widgets that set their own colours in Python (``setStyleSheet``) keep
+    the light original and get the dark version while dark; icons / pixmaps keep their recipe."""
     global _patched
     if _patched:
         return
-    from PySide6.QtWidgets import QWidget
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QAbstractButton, QLabel, QWidget
 
-    original = QWidget.setStyleSheet
+    _orig["sheet"] = original = QWidget.setStyleSheet
+    _orig["icon"] = original_icon = QAbstractButton.setIcon
+    _orig["action_icon"] = original_action_icon = QAction.setIcon
+    _orig["pixmap"] = original_pixmap = QLabel.setPixmap
 
     def themed(self, sheet):
-        if _dark_now and isinstance(sheet, str) and sheet and not sheet.startswith(MARK):
-            sheet = to_dark(sheet)
+        if isinstance(sheet, str) and not sheet.startswith(MARK):
+            try:
+                self.setProperty(LIGHT_SHEET, sheet or None)
+            except RuntimeError:
+                pass
+            if _dark_now and sheet:
+                sheet = to_dark(sheet)
         return original(self, sheet)
 
+    def themed_icon(self, icon):
+        try:
+            self.setProperty(ICON_RECIPE, _recipe(icon))
+            self.setProperty("cmpDarkIcon", False)
+        except (RuntimeError, TypeError):
+            pass
+        return original_icon(self, icon)
+
+    def themed_action_icon(self, icon):
+        try:
+            self.setProperty(ICON_RECIPE, _recipe(icon))
+        except (RuntimeError, TypeError):
+            pass
+        return original_action_icon(self, icon)
+
+    def themed_pixmap(self, pixmap):
+        try:
+            self.setProperty(ICON_RECIPE, _recipe(pixmap))
+            self.setProperty("cmpDarkIcon", False)
+        except (RuntimeError, TypeError):
+            pass
+        return original_pixmap(self, pixmap)
+
     QWidget.setStyleSheet = themed
+    QAbstractButton.setIcon = themed_icon
+    QAction.setIcon = themed_action_icon
+    QLabel.setPixmap = themed_pixmap
     _patched = True
+
+
+def _raw(kind: str):
+    return _orig.get(kind)
 
 
 def sheet_for(light_qss: str, value: str | None = None) -> str:
@@ -287,8 +376,7 @@ def prepare(light_qss: str) -> str:
     _light_qss = light_qss
     _lime_names = lime_object_names(light_qss)
     _dark_now = is_dark()
-    if _dark_now:
-        _patch_inline_sheets()
+    _patch_inline_sheets()
     return sheet_for(light_qss)
 
 
@@ -313,29 +401,67 @@ def palette(dark: bool):
 
 
 def apply(app, value: str | None = None) -> None:
-    """Switch the running app to ``value`` (or the saved mode) at once."""
+    """Switch the running app to ``value`` (or the saved mode) at once - no restart (v1.65.4)."""
     from app import ui_scale
 
     global _dark_now
     dark = is_dark(value)
     _dark_now = dark
-    if dark:
-        _patch_inline_sheets()
-        install_icon_fix(app)
+    _patch_inline_sheets()
+    install_icon_fix(app)
     app.setPalette(palette(dark))
-    if not _light_qss:
-        return
-    sheet = sheet_for(_light_qss, value)
-    scaler = ui_scale._scaler
-    if scaler is not None:
-        scaler.base_qss = sheet
-        scaler._sheets.clear()
-        app.setStyleSheet(sheet)
-        scaler.apply(scaler.factor, force=True)
-    else:
-        app.setStyleSheet(sheet)
-    for widget in app.allWidgets():                    # painted colours (theme.c) are read again at once
-        widget.update()
+    if _light_qss:
+        sheet = sheet_for(_light_qss, value)
+        scaler = ui_scale._scaler
+        if scaler is not None:
+            scaler.base_qss = sheet
+            scaler._sheets.clear()
+            app.setStyleSheet(sheet)
+            scaler.apply(scaler.factor, force=True)
+        else:
+            app.setStyleSheet(sheet)
+    restyle_widgets(app)
+
+
+def restyle_widgets(app) -> None:
+    """Every live widget in the current mode: its own sheet, its icon / pixmap, the dark icon on lime, a repaint."""
+    from PySide6.QtWidgets import QAbstractButton, QLabel, QWidget
+
+    set_sheet = _raw("sheet")
+    set_icon = _raw("icon")
+    set_action_icon = _raw("action_icon")
+    set_pixmap = _raw("pixmap")
+    for widget in app.allWidgets():
+        try:
+            light = widget.property(LIGHT_SHEET)
+            if isinstance(light, str) and light and set_sheet is not None:
+                set_sheet(widget, to_dark(light) if _dark_now else light)
+            recipe = widget.property(ICON_RECIPE)
+            original = widget.property("cmpOrigIcon")
+            if isinstance(widget, QAbstractButton):
+                fresh = build(recipe) if recipe else None
+                if fresh is not None and set_icon is not None:
+                    set_icon(widget, fresh)
+                elif widget.property("cmpDarkIcon") and original is not None and set_icon is not None:
+                    set_icon(widget, original)
+                widget.setProperty("cmpDarkIcon", False)
+            elif isinstance(widget, QLabel):
+                fresh = build(recipe) if recipe else None
+                if fresh is not None and set_pixmap is not None:
+                    set_pixmap(widget, fresh)
+                elif widget.property("cmpDarkIcon") and original is not None and set_pixmap is not None:
+                    set_pixmap(widget, original)
+                widget.setProperty("cmpDarkIcon", False)
+            for action in QWidget.actions(widget):     # some widgets name an attribute "actions"
+                action_recipe = action.property(ICON_RECIPE)
+                fresh = build(action_recipe) if action_recipe else None
+                if fresh is not None and set_action_icon is not None:
+                    set_action_icon(action, fresh)
+            if _dark_now and isinstance(widget, (QAbstractButton, QLabel)) and widget.isVisible():
+                fix_lime_icons(widget)
+            widget.update()
+        except (RuntimeError, TypeError):              # a widget deleted while we walk the list
+            continue
 
 
 # ----- icons that sit on lime (primary buttons, the checked sidebar item, the logo tile) stay dark in dark mode
@@ -375,14 +501,17 @@ def fix_lime_icons(widget) -> None:
         if base.isNull():
             return
         dark = dark_pixmap(base)
+        set_icon = _raw("icon") or QAbstractButton.setIcon
         if _ON_LIME.search(widget.objectName() or "") or (widget.objectName() or "") in _lime_names:
-            widget.setIcon(QIcon(dark))
+            widget.setProperty("cmpOrigIcon", icon)
+            set_icon(widget, QIcon(dark))
         elif widget.isCheckable() and widget.objectName() == "SidebarButton":
             both = QIcon()
             both.addPixmap(base, QIcon.Mode.Normal, QIcon.State.Off)
             both.addPixmap(dark, QIcon.Mode.Normal, QIcon.State.On)
             both.addPixmap(dark, QIcon.Mode.Active, QIcon.State.On)
-            widget.setIcon(both)
+            widget.setProperty("cmpOrigIcon", icon)
+            set_icon(widget, both)
         else:
             return
         widget.setProperty("cmpDarkIcon", True)
@@ -392,14 +521,15 @@ def fix_lime_icons(widget) -> None:
                 and parent.property("onLime"):
             pixmap = widget.pixmap()
             if pixmap is not None and not pixmap.isNull():
-                widget.setPixmap(dark_pixmap(pixmap))
+                widget.setProperty("cmpOrigIcon", pixmap)
+                (_raw("pixmap") or QLabel.setPixmap)(widget, dark_pixmap(pixmap))
                 widget.setProperty("cmpDarkIcon", True)
 
 
 def install_icon_fix(app) -> None:
     """Dark mode: fix icons on lime as widgets are shown (an app-wide Show filter, installed once)."""
     global _filter
-    if _filter is not None or not _dark_now:
+    if _filter is not None:
         return
     from PySide6.QtCore import QEvent, QObject
     from PySide6.QtWidgets import QAbstractButton, QLabel

@@ -222,7 +222,7 @@ def theme_preview(kind: str, width: int = 112, height: int = 70):
 
 class AppearanceCard(SetCard):
     """v1.63.0 Settings > General > Appearance: Light / Dark tiles (v1.65.3: System removed, owner 2026-12-29).
-    A click asks "CMP restarts to switch" and, on Yes, saves the mode and restarts CMP; No keeps the current mode."""
+    v1.65.4: a click switches the running app at once, no restart."""
 
     MODES = (("light", "Light"), ("dark", "Dark"))
 
@@ -255,60 +255,18 @@ class AppearanceCard(SetCard):
             row.addWidget(tile, stretch=1)
             self.tiles[key] = tile
         self.body.addLayout(row)
-        restart_row = QHBoxLayout()
-        restart_row.setSpacing(10)
-        self.restart_hint = _label("Restart CMP to switch every icon and picture too.", "SetRowHint", True)
-        restart_row.addWidget(self.restart_hint, stretch=1)
-        self.restart_button = ghost_button("Restart CMP", "refresh-cw", "Close and open CMP again")
-        self.restart_button.clicked.connect(self.restart)
-        restart_row.addWidget(self.restart_button)
-        self.restart_box = QWidget()
-        self.restart_box.setLayout(restart_row)
-        self.restart_box.setVisible(False)
-        self.body.addWidget(self.restart_box)
-        from PySide6.QtGui import QGuiApplication
-
-        self.ask_restart = QGuiApplication.platformName() != "offscreen"   # tests never see the modal question
-
-    def restart(self) -> None:
-        import sys
-
-        from PySide6.QtCore import QProcess
-        from PySide6.QtWidgets import QApplication
-
-        if QProcess.startDetached(sys.executable, sys.argv):
-            QApplication.quit()
 
     def choose(self, value: str) -> None:
-        """v1.65.3: switching restarts CMP (after a Yes), so every icon, painted chart and inline colour is built
-        in the new mode - a live re-style left icons and some pills in the old mode (owner 2026-12-29)."""
+        """v1.65.4 (owner 2026-12-29: "no restart, switch like a professional tool"): saves the mode and switches the
+        whole running app at once (``theme.apply``: sheets, icons, painted colours)."""
         from PySide6.QtWidgets import QApplication
 
         from app import theme
 
-        current = theme.mode()
-        if value == current:
-            self.tiles[value].setChecked(True)
-            return
-        if self.ask_restart:
-            from PySide6.QtWidgets import QMessageBox
-
-            name = "Dark" if value == "dark" else "Light"
-            answer = QMessageBox.question(
-                self.window(), f"Switch to {name} mode",
-                f"CMP restarts to switch to {name} mode.\n"
-                "Unsaved changes on this page and running downloads stop.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes)
-            if answer != QMessageBox.StandardButton.Yes:
-                self.tiles[current].setChecked(True)          # nothing changes
-                return
-            theme.set_mode(value)
-            self.tiles[value].setChecked(True)
-            self.restart()
-            return
-        theme.set_mode(value)                                 # tests (offscreen): switch in place
         self.tiles[value].setChecked(True)
-        self.restart_box.setVisible(True)
+        if value == theme.mode() and theme.is_dark(value) == theme.dark_now():
+            return
+        theme.set_mode(value)
         app = QApplication.instance()
         if app is not None:
             theme.apply(app, value)

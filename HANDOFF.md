@@ -7,10 +7,26 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.65.3
+**Version:** 1.65.4
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.65.3 Dark / Light mode done properly (2026-12-29 PKT)
+## LAST CHANGE - v1.65.4 Light / Dark switch live, no restart (2026-12-29 PKT)
+Owner (a4c80b01 voice + screenshot of the v1.65.3 restart question): "why restart? switch without restart, like a
+professional tool, even if each theme needs its own code".
+- app/theme.py: _patch_inline_sheets() installed at start in both modes. Patched QWidget.setStyleSheet keeps the light
+  original on the widget (property cmpLightSheet); QAbstractButton.setIcon / QAction.setIcon / QLabel.setPixmap keep the
+  icon's recipe (cmpIconRecipe) when it came from icons / lucide_icons (theme.remember(cacheKey -> recipe)).
+  apply() = palette + app sheet + restyle_widgets(): re-maps every own sheet, rebuilds every recipe icon / pixmap,
+  restores / re-applies the dark icons on lime (cmpOrigIcon), repaints. install_icon_fix() always installed.
+- icons.py / lucide_icons.py: renders cached per mapped colour, icon() cached per mode (_icon(..., dark)).
+- theme.PILL_ACTIVE icon colour token: lime in light, dark olive in dark (Settings tab bar checked icon).
+- AppearanceCard: no dialog, no Restart button; choose() = set_mode + apply.
+- Checked: light -> dark and dark -> light -> dark live screenshots of every page match a cold start in that mode.
+  test_v182_appearance 9/9 (LiveSwitchTests).
+- Not live (rare): colours built once into module constants / cached pictures (asset avatar ring) - they switch on
+  the next start.
+
+## PREVIOUS CHANGE - v1.65.3 Dark / Light mode done properly (2026-12-29 PKT)
 Owner (b1c6a556 voice + Settings screenshot): dark mode breaks in many places after switching; do dark / light properly,
 remove System, keep only Dark and Light; test, commit, push.
 - app/theme.py: MODES = (light, dark); a saved legacy "system" reads as Windows' current mode; apply() repaints all widgets.

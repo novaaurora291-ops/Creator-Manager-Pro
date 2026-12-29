@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app import ui_scale
+from app import theme, ui_scale
 from app.resources.brand_logos import BrandLogo
 from app.resources.icons import icon
 from app.widgets.common import Card
@@ -33,7 +33,7 @@ from app.widgets.gemini_bar import GeminiBar
 from app.widgets.platform_accounts import PLATFORMS, CookieHelpDialog, PlatformAccountCard
 from app.widgets.music_swap_settings import MusicSwapPanel
 from app.widgets.settings_tabs import CreatorBrowserPanel, GeneralPanel, LocalAIPanel
-from app.widgets.settings_ui import CHARCOAL, LIME, StatusChip, ghost_button, primary_button, shadow
+from app.widgets.settings_ui import CHARCOAL, StatusChip, ghost_button, primary_button, shadow
 
 TABS = (("General", "settings"), ("Platform Accounts", "database"), ("Download", "download"),
         ("Creator Browser", "globe"), ("Local AI", "cpu"), ("Music Swap", "music"))
@@ -305,7 +305,7 @@ class SettingsPage(QWidget):
             button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             button.clicked.connect(lambda _checked=False, name=label: self.show_settings_tab(name))
             button.toggled.connect(lambda checked, b=button, n=icon_name: b.setIcon(
-                icon(n, LIME if checked else CHARCOAL, 18)))
+                icon(n, theme.PILL_ACTIVE if checked else CHARCOAL, 18)))   # v1.65.4: dark icon on the dark-mode lime pill
             button.setIcon(icon(icon_name, CHARCOAL, 18))
             button.setFixedHeight(42)
             group.addButton(button)

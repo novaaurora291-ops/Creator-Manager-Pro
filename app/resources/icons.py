@@ -147,11 +147,14 @@ def _svg(name: str, color: str) -> QByteArray:
 ICON_SCALES = (1.0, 2.0, 3.0, 4.0)   # v1.30.0: QIcon variants so 100 %-300 % displays and a scaled UI stay sharp
 
 
-@lru_cache(maxsize=1024)
 def render_svg(name: str, color: str, size: int, scale: float) -> QPixmap:
     """The SVG drawn straight at ``size * scale`` device pixels (never an upscaled bitmap)."""
     from app.theme import icon_color
-    color = icon_color(color)                         # v1.63.0 dark mode: dark strokes become light
+    return _render_svg(name, icon_color(color), size, scale)   # v1.63.0 dark: dark strokes light; cached per colour
+
+
+@lru_cache(maxsize=2048)
+def _render_svg(name: str, color: str, size: int, scale: float) -> QPixmap:
     pixels = max(1, int(round(size * scale)))
     image = QPixmap(pixels, pixels)
     image.setDevicePixelRatio(scale)
@@ -166,16 +169,28 @@ def render_svg(name: str, color: str, size: int, scale: float) -> QPixmap:
 
 def pixmap(name: str, color: str = "#171717", size: int = 20) -> QPixmap:
     """Icon pixmap of ``size`` logical px at the sharpest screen's device-pixel ratio x the UI factor (min 2x)."""
+    from app import theme
     from app.ui_scale import render_scale
 
-    return render_svg(name, color, size, render_scale())
+    result = render_svg(name, color, size, render_scale())
+    theme.remember(result, "icons.pixmap", name, color, size)   # v1.65.4: rebuilt on a live mode switch
+    return result
 
 
-@lru_cache(maxsize=256)
 def icon(name: str, color: str = "#171717", size: int = 20) -> QIcon:
+    from app import theme
+
+    return _icon(name, color, size, theme.dark_now())
+
+
+@lru_cache(maxsize=512)
+def _icon(name: str, color: str, size: int, dark: bool) -> QIcon:
+    from app import theme
+
     result = QIcon()
     for scale in ICON_SCALES:
         result.addPixmap(render_svg(name, color, size, scale))
+    theme.remember(result, "icons.icon", name, color, size)
     return result
 
 

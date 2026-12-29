@@ -654,7 +654,7 @@ shows CMP's own grid opened at the last uploaded video (`video_marks.last_upload
 
 
 ## Appearance / dark mode (v1.63.0; v1.65.3)
-`app/theme.py`: Light / Dark only (no System). Dark is generated from the light QSS (`to_dark`); write light QSS only. Python-painted colours: wrap with `QColor(theme.c(color, role))` inside paintEvent (not module constants), except colours drawn on pictures / video and white toggle knobs. Switching mode in Settings restarts CMP (`AppearanceCard.choose`).
+`app/theme.py`: Light / Dark only (no System). Dark is generated from the light QSS (`to_dark`); write light QSS only. Python-painted colours: wrap with `QColor(theme.c(color, role))` inside paintEvent (not module constants), except colours drawn on pictures / video and white toggle knobs. Switching mode is live, no restart (v1.65.4, `theme.apply` -> `restyle_widgets`): set icons with `icons.icon/pixmap` or `lucide_icons.icon/pixmap` (they register a recipe) and own colours with `setStyleSheet` (the light original is kept), and they follow the mode; never cache a themed colour in a module constant.
 
 
 ## Quick Creator Analytics (v1.64.0)

@@ -79,33 +79,68 @@ class AppearanceCardTests(unittest.TestCase):
         theme.prepare("QWidget { background: #FFFFFF; color: #171717; }")
         card = AppearanceCard()
         self.assertEqual(set(card.tiles), {"light", "dark"})
-        self.assertFalse(card.ask_restart)                                # offscreen: no modal question
+        self.assertFalse(hasattr(card, "restart_box"))                    # v1.65.4: no restart
         self.assertTrue(card.tiles["light"].isChecked())
         card.tiles["dark"].click()
         self.assertEqual(theme.mode(), "dark")
         self.assertTrue(card.tiles["dark"].isChecked())
         self.assertNotIn("#FFFFFF", self.app.styleSheet())
-        self.assertFalse(card.restart_box.isHidden())                     # Restart CMP stays on the card
         card.tiles["light"].click()
         self.assertIn("#FFFFFF", self.app.styleSheet())
-        from PySide6.QtWidgets import QMessageBox
-
-        card.ask_restart = True                                           # the real app: ask, then restart
-        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No), \
-                mock.patch.object(card, "restart") as restart:
-            card.tiles["dark"].click()
-        restart.assert_not_called()
-        self.assertEqual(theme.mode(), "light")                           # No: nothing changes
-        self.assertTrue(card.tiles["light"].isChecked())
-        with mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes), \
-                mock.patch.object(card, "restart") as restart:
-            card.tiles["dark"].click()
-        restart.assert_called_once()
-        self.assertEqual(theme.mode(), "dark")
-        theme.set_mode("light")
         panel = GeneralPanel()
         self.assertIsInstance(panel.appearance_card, AppearanceCard)
         self.app.setStyleSheet("")
+
+
+class LiveSwitchTests(unittest.TestCase):
+    """v1.65.4: switching never needs a restart - own sheets and icons follow the mode."""
+
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+
+        cls.app = QApplication.instance() or QApplication([])
+
+    def tearDown(self):
+        theme.set_mode("light")
+        theme.apply(self.app, "light")
+        self.app.setStyleSheet("")
+
+    def test_inline_sheet_and_icon_follow(self):
+        from PySide6.QtWidgets import QLabel, QPushButton
+
+        from app.resources import icons, lucide_icons
+
+        theme.set_mode("light")
+        theme.prepare("QWidget { background: #FFFFFF; }")
+        theme.apply(self.app, "light")
+        label = QLabel("x")
+        label.setStyleSheet("color: #171717;")
+        button = QPushButton()
+        button.setIcon(lucide_icons.icon("search", "#171717", 18))
+        picture = QLabel()
+        picture.setPixmap(icons.pixmap("search", "#171717", 18))
+        light_icon = button.icon().cacheKey()
+        theme.apply(self.app, "dark")
+        self.assertNotIn("#171717", label.styleSheet())                    # own sheet mapped
+        self.assertNotEqual(button.icon().cacheKey(), light_icon)          # icon rebuilt with light strokes
+        self.assertEqual(tuple(button.property(theme.ICON_RECIPE))[0], "lucide.icon")
+        dark_picture = picture.pixmap().cacheKey()
+        theme.apply(self.app, "light")
+        self.assertEqual(label.styleSheet(), "color: #171717;")            # back to the light original
+        self.assertEqual(button.icon().cacheKey(), light_icon)
+        self.assertNotEqual(picture.pixmap().cacheKey(), dark_picture)
+
+    def test_icon_cache_per_mode(self):
+        from app.resources import lucide_icons
+
+        theme._dark_now = False
+        light = lucide_icons.icon("search", "#171717", 18).cacheKey()
+        theme._dark_now = True
+        try:
+            self.assertNotEqual(lucide_icons.icon("search", "#171717", 18).cacheKey(), light)
+        finally:
+            theme._dark_now = False
 
 
 if __name__ == "__main__":

@@ -5,6 +5,14 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.65.4] - 2026-12-29 - Light / Dark switch live, no restart
+### Changed
+- Clicking Light or Dark in Settings > General > Appearance switches the whole running app at once, like a
+  professional tool: page styles, every icon (sidebar, header, buttons, row actions), charts and rings, pills and
+  inline colours. No restart and no question.
+### Fixed
+- Dark mode: the checked Settings tab shows its icon (dark on the lime pill).
+
 ## [1.65.3] - 2026-12-29 - Dark / Light mode done properly
 ### Changed
 - Settings > General > Appearance has only Light and Dark (System removed). An old saved "System" opens in the mode
