@@ -7,7 +7,7 @@ from datetime import datetime
 from math import ceil
 
 from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication
+from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -128,6 +128,23 @@ def save_view_mode(mode: str) -> None:
         settings.sync()
     except Exception:  # noqa: BLE001 - a settings write must never break the page
         pass
+
+
+def drag_picture(card) -> QPixmap | None:
+    """v1.65.5 (owner 2026-12-30: "UI hangs while dragging a video"): the drag picture is the card's already-scaled
+    thumbnail (cached), not ``card.grab()`` - a grab re-painted the whole card and froze the UI ~0.3 s at drag start."""
+    thumb = getattr(card, "thumb", None)
+    picture = None
+    try:
+        picture = thumb._picture() if thumb is not None else None
+    except Exception:  # noqa: BLE001 - never block a drag over its picture
+        picture = None
+    if picture is None or picture.isNull():
+        return None
+    ratio = max(1.0, picture.devicePixelRatio())
+    small = picture.scaledToWidth(max(1, round(110 * ratio)), Qt.TransformationMode.FastTransformation)
+    small.setDevicePixelRatio(ratio)
+    return small
 
 
 class VideosPage(QWidget):
@@ -2231,7 +2248,7 @@ class VideosPage(QWidget):
         card = self.grid.card_for(identifier)
         pixmap = None
         if card is not None:
-            pixmap = card.grab().scaledToWidth(110, Qt.TransformationMode.SmoothTransformation)
+            pixmap = drag_picture(card)
         action = self.drag_files(card or self, [f["path"] for f in files], pixmap)
         if action in (Qt.DropAction.CopyAction, Qt.DropAction.MoveAction, Qt.DropAction.LinkAction):
             ids = [f["id"] for f in files]

@@ -7,10 +7,20 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.65.4
+**Version:** 1.65.5
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.65.4 Light / Dark switch live, no restart (2026-12-29 PKT)
+## LAST CHANGE - v1.65.5 Smooth drag out of Video Manager (2026-12-30 PKT)
+Owner (7912dc04 voice): "UI lags a lot while I drag a video / drag it to upload on a platform; the whole interface
+hangs". Real-screen probe (C:\Users\Public\cmp_v149_work\draglag.py: demo CMP, SendInput-driven OLE drag, 5 ms
+QTimer gap logger): card.grab() for the drag picture took 310-780 ms on the UI thread; DoDragDrop itself, drag over
+CMP and over other windows stayed under 45 ms per tick; refresh_all after the drop 50-120 ms.
+- app/pages/videos.py drag_picture(card): the card's cached ReelThumbnail._picture() scaled to 110 px (Fast), never
+  card.grab(). After: first tick 23 ms after QDrag.exec, no gap over 50 ms during the drag.
+- tests/test_v185_drag_lag.py (grab patched to fail).
+- Not covered yet: drag from the creator page (DragGrip over WebView2) - owner asked where the hang shows.
+
+## PREVIOUS CHANGE - v1.65.4 Light / Dark switch live, no restart (2026-12-29 PKT)
 Owner (a4c80b01 voice + screenshot of the v1.65.3 restart question): "why restart? switch without restart, like a
 professional tool, even if each theme needs its own code".
 - app/theme.py: _patch_inline_sheets() installed at start in both modes. Patched QWidget.setStyleSheet keeps the light

@@ -5,6 +5,12 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.65.5] - 2026-12-30 - Smooth drag out of Video Manager
+### Fixed
+- Dragging a video out of Video Manager (to a browser upload box, a folder, a chat) no longer freezes CMP at the start
+  of the drag: the drag picture now comes from the card's ready thumbnail instead of re-drawing the whole card
+  (measured 0.3-0.8 s freeze before, about 0.02 s now).
+
 ## [1.65.4] - 2026-12-29 - Light / Dark switch live, no restart
 ### Changed
 - Clicking Light or Dark in Settings > General > Appearance switches the whole running app at once, like a
