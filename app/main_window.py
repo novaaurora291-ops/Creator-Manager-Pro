@@ -481,6 +481,7 @@ class MainWindow(QMainWindow):
                 lambda key, assets: self.videos_page.mark_uploaded_by_key(key, assets))
             self.creators_page.markOnlyRequested.connect(                                             # v1.59.2
                 lambda handle, platform, url, on: self.videos_page.mark_uploaded_online(url, handle, platform, on))
+            self.creators_page.musicFromPageRequested.connect(self.music_from_creator_page)            # v1.65.7
             queue = self.videos_page.download_queue
             queue.jobStarted.connect(lambda *_args: self.creators_page.library_changed(len(queue.jobs)))
             queue.jobFinished.connect(lambda *_args: self.creators_page.library_changed(len(queue.jobs)))
@@ -566,6 +567,18 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
         if event.isAccepted():
             self.window_shadow.close()
+
+    def music_from_creator_page(self, handle: str, platform: str, url: str, key: str, act: str) -> str:
+        """v1.65.7 creator page reel menu -> Video Manager (Music Swap queue / review / restore / play / open)."""
+        message = self.videos_page.music_from_page(url, key, act, handle, platform)
+        if act == "vm" and message == "":
+            self.navigate("videos")
+            return ""
+        marks = self.creators_page.profile_browser.marks
+        if message:
+            marks.note(message)
+        marks.invalidate_library()
+        return message
 
     def navigate(self, key: str) -> None:
         if key == "downloader":

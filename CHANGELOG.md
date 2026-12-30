@@ -5,6 +5,29 @@
 
 All notable changes. Newest first. Format: `## [version] - date - title`.
 
+## [1.65.7] - 2026-12-30 - Creator page reel menu + Music Swap on reels
+### Added
+- Creator page (in-app browser): every reel gets a three-dots button on hover, and right-click on a reel opens the
+  same CMP menu: Download / Download again, Download + swap music, Swap music, Play in CMP, Cancel music swap,
+  Review new music, Restore original music, Copy caption, Copy link, Mark as uploaded / not uploaded, Mark as not
+  new, Open in Video Manager, Open on Instagram (TikTok / YouTube / Facebook).
+- Music Swap status on the reels: "In queue #1", "Swapping" with a "Making new music 45%" bar, "New music ready"
+  with Play new / Review, "New music" after keeping it, "Music swap failed"; the legend bar shows
+  "Music: 1 running · 1 in queue". Same queue as Video Manager.
+
+## [1.65.6] - 2026-12-30 - Music Swap in Video Manager
+### Added
+- Lime music button on each downloaded card, and right-click on a card opens its menu (Play, Open folder, Swap
+  music, Swap music for N selected, Review new music, Restore original music, Cancel music swap ...).
+- Every video is its own job; the queue runs one at a time. The card shows "In queue #2 · Cancel", "Making new
+  music 62%" with Step 1-3 (Finding music / Generating / Mixing), "New music ready" with Play new / Review.
+- Music Swap tab with its count, and a "Music Swap: 1 running · 2 in queue" pill (click = the tab).
+- Review new music: Play new / Play original / Restore original / Keep new music. Restore puts the kept original
+  (Originals folder) back.
+### Changed
+- The Music Swap engine runs below normal priority and leaves two CPU cores free; progress repaints only its own
+  card (no page refresh) - CMP stays smooth while music is made. Cancel stops a running engine at once.
+
 ## [1.65.5] - 2026-12-30 - Smooth drag out of Video Manager
 ### Fixed
 - Dragging a video out of Video Manager (to a browser upload box, a folder, a chat) no longer freezes CMP at the start

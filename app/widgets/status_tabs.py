@@ -20,7 +20,7 @@ from app.resources.icons import icon
 STATUS_ICONS = {
     "All Videos": "list", "Pending Download": "clock", "Downloading": "download", "Downloaded": "check",
     "Failed": "alert-triangle", "Pending Upload": "upload", "Scheduled": "calendar", "Uploaded": "cloud-check",
-    "Favorites": "star",
+    "Favorites": "star", "Music Swap": "music",
 }
 # count pill (background, text) when the tab is not active
 PILL_COLORS = {"Failed": ("#FDE8E6", "#B23F3F"), "Downloading": ("#E3EEFC", "#2F64B3")}

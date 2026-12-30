@@ -102,6 +102,11 @@ def library_index(records) -> dict[str, dict]:
             continue
         entry = index.setdefault(key, {"downloaded": False, "uploaded": False, "downloaded_at": "", "uploaded_at": "",
                                        "downloading": False})
+        if getattr(record, "id", None) is not None and "id" not in entry:
+            entry["id"] = record.id                   # v1.65.7 the library row (Music Swap queue key)
+        music = (getattr(record, "music_status", "") or "").strip()
+        if music:
+            entry["music"] = music
         if (getattr(record, "download_status", "") or "").strip().lower() == "downloading":
             entry["downloading"] = True
         if (getattr(record, "download_status", "") or "").strip().lower() == "downloaded":
@@ -133,7 +138,7 @@ def status_for(key: str, library: dict[str, dict], new_keys) -> str:
     return ""
 
 
-def mark_for(key: str, library: dict[str, dict], new_keys) -> dict:
+def mark_for(key: str, library: dict[str, dict], new_keys, music: dict | None = None) -> dict:
     """``{"s": status, "d": "Dec 14", "b": 0|1}`` for the overlay (date = uploaded date, else downloaded date;
     ``b`` = queued / downloading in Video Manager right now)."""
     status = status_for(key, library, new_keys)
@@ -146,7 +151,31 @@ def mark_for(key: str, library: dict[str, dict], new_keys) -> dict:
     mark = {"s": status, "d": date, "b": 1 if entry.get("downloading") else 0}
     if status in (DONE, UPLOADED) and entry.get("uploaded_at"):
         mark["t"] = str(entry.get("uploaded_at"))       # v1.60.2 "Last uploaded" jump: the newest upload wins
+    if entry.get("id") is not None:
+        mark["l"] = 1                                   # v1.65.7 in the library (menu: Open in Video Manager)
+    if music:
+        mark["mu"] = music
     return mark
+
+
+def music_mark(entry: dict | None, queue_state: str = "", fraction: float = 0.0, position: int = 0,
+               has_original: bool = False) -> dict:
+    """v1.65.7 Music Swap state of one video for the page overlay: ``{"st": queued|running|ready|done|failed,
+    "p": percent, "q": queue place, "o": 1 when the original is kept}`` ({} = nothing to show)."""
+    entry = entry or {}
+    music = {}
+    if queue_state == "running":
+        music = {"st": "running", "p": int(max(0.0, min(1.0, fraction)) * 100)}
+    elif queue_state == "queued":
+        music = {"st": "queued", "q": int(position or 1)}
+    else:
+        state = {"New music": "ready", "Muted": "ready", "Music kept": "done", "Failed": "failed",
+                 "Paused": "failed"}.get(entry.get("music", ""), "")
+        if state:
+            music = {"st": state}
+    if has_original:
+        music["o"] = 1
+    return music
 
 
 def last_uploaded_key(records, creator_key: str) -> str:
@@ -244,7 +273,9 @@ def parse_collect(result) -> dict:
             "requests": download_requests(data.get("requests")), "actions": action_requests(data.get("requests"))}
 
 
-ACTIONS = ("up", "unup", "cap")
+# v1.65.7 (owner mock_creator_menu.png) the reel menu: swap music (ms), download + swap (dlms), review (rev), restore
+# the original (rest), play the new file (play), copy link (link), not new (notnew), open in Video Manager (vm)
+ACTIONS = ("up", "unup", "cap", "ms", "dlms", "msx", "rev", "rest", "play", "link", "notnew", "vm")
 
 
 def action_requests(items) -> list[dict]:
@@ -393,7 +424,17 @@ MARKS_JS = r"""
     dls: [14, '2.5', 'M12 4v11', 'm7 10 5 5 5-5', 'M5 20h14'],
     upl: [14, '2.5', 'M12 19V7', 'm7 11 5-5 5 5', 'M5 4h14'],
     cap: [15, '2.2', 'M9 4h9a2 2 0 0 1 2 2v11', 'M6 8h9a2 2 0 0 1 2 2v9a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z'],
-    move: [15, '2.4', 'M12 3v18', 'm9 6 3-3 3 3', 'm9 18 3 3 3-3', 'M3 12h18', 'm6 9-3 3 3 3', 'm18 9 3 3-3 3']
+    move: [15, '2.4', 'M12 3v18', 'm9 6 3-3 3 3', 'm9 18 3 3 3-3', 'M3 12h18', 'm6 9-3 3 3 3', 'm18 9 3 3-3 3'],
+    music: [13, '2.4', 'M9 18V5l12-2v13', '#c6-18', '#c18-16'],
+    more: [17, '2.8', 'M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+    folder: [15, '2', 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'],
+    play: [15, '2', 'm7 4 12 8-12 8Z'],
+    eye: [15, '2', 'M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z', '#c12-12'],
+    undo: [15, '2', 'M3 7v6h6', 'M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13'],
+    link: [15, '2', 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71', 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'],
+    x: [15, '2', 'M18 6 6 18', 'm6 6 12 12'],
+    grid: [15, '2', 'M3 3h7v7H3Z', 'M14 3h7v7h-7Z', 'M14 14h7v7h-7Z', 'M3 14h7v7H3Z'],
+    ext: [15, '2', 'M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6']
   };
   const QLABEL = { best: 'Best', '1080': '1080p', '720': '720p' };
   const QUALITIES = ['best', '1080', '720'];
@@ -405,8 +446,10 @@ MARKS_JS = r"""
       root.setAttribute(k, String(v));
     }
     for (const d of paths) {
-      const node = d === '#circle' ? document.createElementNS(NS, 'circle') : document.createElementNS(NS, 'path');
+      const dot = /^#c(\d+)-(\d+)$/.exec(d);
+      const node = d === '#circle' || dot ? document.createElementNS(NS, 'circle') : document.createElementNS(NS, 'path');
       if (d === '#circle') { node.setAttribute('cx', '12'); node.setAttribute('cy', '12'); node.setAttribute('r', '9.5'); }
+      else if (dot) { node.setAttribute('cx', dot[1]); node.setAttribute('cy', dot[2]); node.setAttribute('r', '3'); }
       else { node.setAttribute('d', d); }
       root.appendChild(node);
     }
@@ -492,6 +535,30 @@ MARKS_JS = r"""
   #cmp-open .cmp-menu{position:static;display:flex}
   #cmp-open .cmp-tip{position:static;display:none;flex-direction:column;align-items:flex-end}
   #cmp-open .cmp-row:hover + .cmp-tip,#cmp-open .cmp-row:hover ~ .cmp-tip{display:flex}
+  .cmp-pill.mq{background:rgba(23,23,23,.78);color:#fff;border:1px solid rgba(255,255,255,.25)}
+  .cmp-pill.mr{background:rgba(23,23,23,.85);color:#fff;border:1px solid rgba(215,255,89,.7)}
+  .cmp-pill.mready,.cmp-pill.mdone{background:rgba(215,255,89,.96);color:#171717;border:1px solid rgba(23,23,23,.15)}
+  .cmp-pill.mfail{background:rgba(254,226,226,.92);color:#B91C1C;border:1px solid rgba(239,68,68,.5)}
+  .cmp-mprog{position:absolute;left:8px;right:8px;bottom:84px;padding:7px 9px;border-radius:9px;background:rgba(17,17,15,.82);color:#fff;font:600 11px/14px "Segoe UI",system-ui,sans-serif;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .cmp-mprog .t{display:flex;justify-content:space-between;gap:6px}
+  .cmp-mprog .bar{margin-top:5px;height:4px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden}
+  .cmp-mprog .bar i{display:block;height:100%;background:#D7FF59;border-radius:2px}
+  .cmp-mready-row{position:absolute;left:8px;right:8px;bottom:84px;display:flex;gap:6px;pointer-events:auto}
+  .cmp-mready-row button{flex:1;display:inline-flex;align-items:center;justify-content:center;height:28px;border-radius:8px;background:#fff;color:#171717;font:700 12px/28px "Segoe UI",system-ui,sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+  .cmp-mready-row button.p{background:#D7FF59}
+  .cmp-morebtn{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:50%;background:#fff;align-items:center;justify-content:center;border:1px solid rgba(23,23,23,.12);box-shadow:0 3px 10px rgba(0,0,0,.25)}
+  .cmp-morebtn.left{right:48px;top:10px}
+  .cmp-morebtn:hover{background:#F4F3EE}
+  #cmp-cmenu{position:fixed;z-index:2147483002;display:none;flex-direction:column;min-width:252px;padding:6px;border-radius:12px;background:#fff;color:#171717;border:1px solid rgba(23,23,23,.1);box-shadow:0 14px 36px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.08);font:500 13px/1 "Segoe UI",system-ui,sans-serif;pointer-events:auto;user-select:none}
+  :where(#cmp-cmenu button){all:unset;box-sizing:border-box}
+  #cmp-cmenu .hd{display:flex;align-items:center;gap:8px;padding:6px 8px 8px;font-weight:700;font-size:12px;color:#55554E;border-bottom:1px solid #EFEFEA;margin-bottom:4px}
+  #cmp-cmenu .gt{padding:8px 10px 4px;font-weight:700;font-size:11px;color:#8A8A82;letter-spacing:.3px}
+  #cmp-cmenu button{cursor:pointer;display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:8px;font:500 13px/32px "Segoe UI",system-ui,sans-serif;color:#171717}
+  #cmp-cmenu button:hover{background:#EEF8C8}
+  #cmp-cmenu button[disabled]{opacity:.38;cursor:default;background:transparent}
+  #cmp-cmenu .sep{height:1px;background:#EFEFEA;margin:4px 6px}
+  #cmp-cmenu .ft{padding:8px 10px 4px;font-size:11px;color:#8A8A82;border-top:1px solid #EFEFEA;margin-top:4px}
+  #cmp-marks-bar .cmp-c.music{display:none;height:26px;padding:0 10px;border-radius:999px;border:2px solid #C8F23C;background:#FBFDF3;font-weight:600;font-size:12px}
   `;
   M.install = () => {
     if (!document.body) { return false; }
@@ -512,6 +579,7 @@ MARKS_JS = r"""
       M.bar.id = 'cmp-marks-bar';
       const chip = (cls, label) => node('span', 'cmp-c ' + cls, node('em', '', '0'), label);
       M.bar.append(chip('new', 'New'), chip('dl', 'Downloaded'), chip('up', 'Uploaded'));
+      M.bar.appendChild(node('span', 'cmp-c music', svg('music', '#171717'), node('b', '', '')));   // v1.65.7
       // v1.60.2 (owner, mock_j1): jump to the newest video marked Uploaded / Done, then scroll by hand from there
       const last = node('button', 'cmp-last', node('i', '', '\u2193'), 'Last uploaded');
       last.type = 'button';
@@ -683,8 +751,28 @@ MARKS_JS = r"""
     if (show && (status === 'dl' || status === 'done')) { badges.appendChild(node('span', 'cmp-pill dl', svg('check'), 'Downloaded')); }
     if (show && (status === 'up' || status === 'done')) { badges.appendChild(node('span', 'cmp-pill up', svg('up'), 'Uploaded')); }
     if (mark.b) { badges.appendChild(node('span', 'cmp-pill busy', node('i'), 'Downloading\u2026')); }
+    const mu = mark.mu || {};
+    if (mu.st === 'queued') { badges.appendChild(node('span', 'cmp-pill mq', svg('music', '#fff'), 'In queue #' + (mu.q || 1))); }
+    if (mu.st === 'running') { badges.appendChild(node('span', 'cmp-pill mr', svg('music', '#D7FF59'), 'Swapping')); }
+    if (mu.st === 'ready') { badges.appendChild(node('span', 'cmp-pill mready', svg('music', '#171717'), 'New music ready')); }
+    if (mu.st === 'done') { badges.appendChild(node('span', 'cmp-pill mdone', svg('music', '#171717'), 'New music')); }
+    if (mu.st === 'failed') { badges.appendChild(node('span', 'cmp-pill mfail', svg('music', '#B91C1C'), 'Music swap failed')); }
     el.appendChild(badges);
     if (show && date) { el.appendChild(node('div', 'cmp-date', date)); }
+    if (mu.st === 'running') {
+      const bar = node('div', 'cmp-mprog', node('div', 't', node('span', '', 'Making new music'), node('span', '', (mu.p || 0) + '%')),
+        node('div', 'bar', node('i')));
+      bar.querySelector('.bar i').style.width = (mu.p || 0) + '%';
+      el.appendChild(bar);
+    } else if (mu.st === 'ready') {
+      el.appendChild(node('div', 'cmp-mready-row',
+        tap(node('button', '', 'Play new'), () => act(k, 'play')), tap(node('button', 'p', 'Review'), () => act(k, 'rev'))));
+    }
+    // v1.65.7 (owner mock_creator_menu.png): the reel menu - three dots on hover, the same menu on right-click
+    const more = tap(node('button', 'cmp-hov cmp-morebtn' + ((status === 'dl' || status === 'done' || mark.b) ? '' : ' left'),
+      svg('more', '#171717')), () => { const r = more.getBoundingClientRect(); M.openMenu(k, r.right, r.bottom + 4, true); });
+    more.title = 'More: download, music swap, copy caption, mark uploaded\u2026';
+    el.appendChild(more);
     if (mark.b) { return; }
     if ((status === 'dl' || status === 'done') && !hover) {
       el.appendChild(node('span', 'cmp-hov cmp-grip', svg('move', '#171717')));   // drag still works
@@ -908,7 +996,9 @@ MARKS_JS = r"""
       }
       const mark = M.marks[k];
       let el = M.els[k];
-      const sig = [mark.s, mark.d || '', mark.b ? 1 : 0, againQ(k), M.menu === k ? 1 : 0, optSig()].join('|');
+      const mu = mark.mu || {};
+      const sig = [mark.s, mark.d || '', mark.b ? 1 : 0, againQ(k), M.menu === k ? 1 : 0, optSig(), mu.st || '', mu.p || 0,
+        mu.q || 0].join('|');
       if (!el) { el = M.els[k] = document.createElement('div'); el.className = 'cmp-mk'; M.layer.appendChild(el); }
       if (el.dataset.sig !== sig) { el.dataset.sig = sig; build(el, k, mark); el.style.setProperty('--c', C[mark.s] || '#A3A3A3'); }
       M.rects[k] = { left: r.left, right: r.right, top: Math.max(r.top, clip), bottom: r.bottom };
@@ -930,6 +1020,8 @@ MARKS_JS = r"""
     const em = M.bar.querySelectorAll('em');
     const put = (el, text) => { if (el.textContent !== String(text)) { el.textContent = String(text); } };
     put(em[0], n.new); put(em[1], n.dl); put(em[2], n.up);
+    const music = M.bar.querySelector('.cmp-c.music');
+    if (music) { music.style.display = M.opts.mq ? 'inline-flex' : 'none'; put(music.querySelector('b'), 'Music: ' + (M.opts.mq || '')); }
     const button = M.bar.querySelector('button.cmp-hide');
     button.dataset.on = M.hide ? '1' : '0';
     put(button.querySelector('i'), M.hide ? '\u2713' : '\u2014');
@@ -1033,9 +1125,84 @@ MARKS_JS = r"""
     for (const ms of [0, 400, 900, 1500, 5100]) { setTimeout(M.schedule, ms); }
     M.note(seen.length + ' new video' + (seen.length === 1 ? '' : 's') + ' highlighted');
   };
+  // ---------------------------------------------------------------- v1.65.7 reel menu (hover dots / right-click)
+  const PLAT = () => /tiktok\./.test(location.host) ? 'TikTok' : /youtube\./.test(location.host) ? 'YouTube' :
+    /facebook\./.test(location.host) ? 'Facebook' : 'Instagram';
+  M.closeMenu = () => { const m = document.getElementById('cmp-cmenu'); if (m) { m.style.display = 'none'; } M.menuKey = ''; };
+  M.openMenu = (k, x, y, alignRight) => {
+    const mark = M.marks[k] || {};
+    const mu = mark.mu || {};
+    let box = document.getElementById('cmp-cmenu');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'cmp-cmenu'; document.body.appendChild(box);
+      for (const name of ['mousedown', 'pointerdown', 'click', 'contextmenu', 'mouseup']) {
+        box.addEventListener(name, (event) => { event.stopPropagation(); if (name === 'contextmenu') { event.preventDefault(); } }, true);
+      }
+    }
+    while (box.firstChild) { box.removeChild(box.firstChild); }
+    const s = mark.s || '', down = s === 'dl' || s === 'done', busy = mu.st === 'queued' || mu.st === 'running';
+    const item = (icon, label, a, enabled) => {
+      const b = node('button', '', svg(icon, '#171717'), label);
+      b.type = 'button';
+      if (enabled === false) { b.disabled = true; b.setAttribute('disabled', ''); }
+      else { b.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); M.closeMenu(); a(); }, true); }
+      return b;
+    };
+    const group = (title) => box.appendChild(node('div', 'gt', title));
+    const href = (Object.keys(M.keyOf).find((h) => M.keyOf[h] === k)) || '';
+    const id = k.split(':').slice(1).join(':');
+    box.appendChild(node('div', 'hd', svg('music', '#55554E'), (PLAT() + ' video ' + id).slice(0, 40) + (mark.d ? ' \u00b7 ' + mark.d : '')));
+    group('DOWNLOAD');
+    box.appendChild(item('dls', down ? 'Download again' : 'Download', () => request(k, down ? againQ(k) : M.res, down), !mark.b));
+    box.appendChild(item('music', down ? 'Swap music' : 'Download + swap music', () => act(k, down ? 'ms' : 'dlms'), !mark.b && !busy));
+    if (down) { box.appendChild(item('dls', 'Download again + swap music', () => act(k, 'dlms'), !mark.b && !busy)); }
+    box.appendChild(item('play', 'Play in CMP', () => act(k, 'play'), down));
+    group('MUSIC');
+    if (busy) { box.appendChild(item('x', mu.st === 'running' ? 'Cancel music swap (' + (mu.p || 0) + '%)' : 'Cancel music swap', () => act(k, 'msx'))); }
+    box.appendChild(item('eye', 'Review new music', () => act(k, 'rev'), mu.st === 'ready' || mu.st === 'done'));
+    box.appendChild(item('undo', 'Restore original music', () => act(k, 'rest'), !!mu.o && !busy));
+    group('UPLOAD');
+    box.appendChild(item('cap', 'Copy caption', () => act(k, 'cap')));
+    box.appendChild(item('link', 'Copy link', () => act(k, 'link')));
+    const up = s === 'up' || s === 'done';
+    box.appendChild(item('upl', up ? 'Mark as not uploaded' : 'Mark as uploaded', () => act(k, up ? 'unup' : 'up')));
+    box.appendChild(item('check', 'Mark as not new', () => act(k, 'notnew'), s === 'new'));
+    group('GO TO');
+    box.appendChild(item('grid', 'Open in Video Manager', () => act(k, 'vm'), !!mark.l));
+    box.appendChild(item('ext', 'Open on ' + PLAT(), () => { if (href) { location.href = href; } }, !!href));
+    box.appendChild(node('div', 'ft', 'Right-click any reel for this menu'));
+    box.style.display = 'flex';
+    const w = box.offsetWidth, h = box.offsetHeight;
+    let left = alignRight ? x - w : x, top = y;
+    if (left + w > innerWidth - 6) { left = innerWidth - 6 - w; }
+    if (top + h > innerHeight - 6) { top = Math.max(6, innerHeight - 6 - h); }
+    box.style.left = Math.max(6, left) + 'px'; box.style.top = top + 'px';
+    M.menuKey = k;
+  };
+  M.ctx = (event) => {
+    if (M.viewing()) { return; }
+    const box = document.getElementById('cmp-cmenu');
+    if (box && box.contains(event.target)) { return; }
+    M.px = event.clientX; M.py = event.clientY;
+    const k = hit();
+    if (!k) { M.closeMenu(); return; }
+    event.preventDefault(); event.stopPropagation();
+    M.openMenu(k, event.clientX, event.clientY, false);
+  };
+  M.away = (event) => {
+    const box = document.getElementById('cmp-cmenu');
+    if (box && box.style.display !== 'none' && !box.contains(event.target)) { M.closeMenu(); }
+  };
+  M.key = (event) => { if (event.key === 'Escape') { M.closeMenu(); } };
+  addEventListener('contextmenu', M.ctx, true);
+  addEventListener('mousedown', M.away, true);
+  addEventListener('keydown', M.key, true);
   M.remove = () => {
     for (const el of document.querySelectorAll('[data-cmp-hidden="1"]')) { delete el.dataset.cmpHidden; el.style.removeProperty('display'); }
-    for (const id of ['cmp-marks-layer', 'cmp-marks-bar', 'cmp-marks-style', 'cmp-open', 'cmp-note']) { const el = document.getElementById(id); if (el) { el.remove(); } }
+    for (const id of ['cmp-marks-layer', 'cmp-marks-bar', 'cmp-marks-style', 'cmp-open', 'cmp-cmenu', 'cmp-note']) { const el = document.getElementById(id); if (el) { el.remove(); } }
+    removeEventListener('contextmenu', M.ctx, true);
+    removeEventListener('mousedown', M.away, true);
+    removeEventListener('keydown', M.key, true);
     removeEventListener('popstate', M.schedule);
     if (M.observer) { M.observer.disconnect(); }
     removeEventListener('scroll', M.schedule, true);

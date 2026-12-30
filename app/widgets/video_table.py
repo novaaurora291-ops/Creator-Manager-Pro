@@ -18,6 +18,7 @@ from app import ui_scale
 from app.data.video_data import Video, creator_for
 from app.resources.artwork import video_thumbnail
 from app.resources.icons import icon
+from app.resources.icons import icon as app_icon
 from app.widgets.avatar import Avatar
 from app.widgets.common import ElidedLabel, Pill
 from app.widgets.import_state import ImportSpinner, is_pending, state_label
@@ -88,6 +89,13 @@ class VideoTable(QTableWidget):
     deleteRequested = Signal(int)
     favoriteRequested = Signal(int)  # v1.32.0: row menu Add to / Remove from Favorites (shared with the Reels Grid)
     retryRequested = Signal(int)     # v1.36.0: failed clipboard import row -> fetch again
+    # v1.65.6 Music Swap (row / card menu): swap, swap the ticked videos, review, restore the original, cancel
+    musicSwapRequested = Signal(int)
+    musicSwapManyRequested = Signal()
+    musicReviewRequested = Signal(int)
+    musicRestoreRequested = Signal(int)
+    musicCancelRequested = Signal(int)
+    playRequestedMenu = Signal(int)
     copyCaptionRequested = Signal(int)   # v1.44.0: row / card menu "Copy caption" (final caption of the download)
     openFolderRequested = Signal(int)    # v1.44.0: row / card menu "Open folder" (the downloaded file in Explorer)
     addToLibraryRequested = Signal(int)  # v1.46.0 Online mix: card / row menu "Add to library" (no download)
@@ -468,11 +476,38 @@ class VideoTable(QTableWidget):
             menu.addAction("Open on platform", lambda: self.openRequested.emit(identifier))
             menu.addAction("Copy link", lambda: QApplication.clipboard().setText(video.url))
             return menu
+        if video is not None and video.download_status == "Downloaded" and video.local_path:
+            # v1.65.6 (mock_ms_card.png): Play / Open folder, then the Music Swap actions
+            menu.addAction(app_icon("play", "#1A1A17", 15), "Play", lambda: self.playRequestedMenu.emit(identifier))
+            menu.addAction(app_icon("folder", "#1A1A17", 15), "Open folder",
+                           lambda: self.openFolderRequested.emit(identifier))
+            menu.addSeparator()
+            status = getattr(video, "music_status", "")
+            busy = status in ("Waiting", "Checking", "Swapping") and self.music_busy(identifier)
+            if busy:
+                menu.addAction(app_icon("close", "#B5544E", 15), "Cancel music swap",
+                               lambda: self.musicCancelRequested.emit(identifier))
+            else:
+                menu.addAction(app_icon("music", "#1A1A17", 15),
+                               "Swap music again" if status in ("New music", "Muted", "Music kept") else "Swap music",
+                               lambda: self.musicSwapRequested.emit(identifier))
+            many = len(self.checked_ids | {identifier})
+            if many > 1:
+                menu.addAction(app_icon("music", "#1A1A17", 15), f"Swap music for {many} selected",
+                               lambda: self.musicSwapManyRequested.emit())
+            review = menu.addAction(app_icon("eye", "#1A1A17", 15), "Review new music",
+                                    lambda: self.musicReviewRequested.emit(identifier))
+            review.setEnabled(status in ("New music", "Muted", "Music kept"))
+            restore = menu.addAction(app_icon("refresh", "#1A1A17", 15), "Restore original music",
+                                     lambda: self.musicRestoreRequested.emit(identifier))
+            restore.setEnabled(bool(self.has_original(video)))
+            menu.addSeparator()
         menu.addAction("Mark as Uploaded", lambda: self._mark_uploaded(identifier))
         # v1.44.0 real downloads: caption + file actions (the page decides what each one does)
         menu.addAction("Copy caption", lambda: self.copyCaptionRequested.emit(identifier))
-        open_folder = menu.addAction("Open folder", lambda: self.openFolderRequested.emit(identifier))
-        open_folder.setEnabled(bool(video and video.local_path))
+        if not (video is not None and video.download_status == "Downloaded" and video.local_path):
+            open_folder = menu.addAction("Open folder", lambda: self.openFolderRequested.emit(identifier))
+            open_folder.setEnabled(bool(video and video.local_path))
         if video is not None and video.download_status == "Failed":
             menu.addAction("Retry download", lambda: self.downloadRequested.emit(identifier))
         menu.addAction("Edit Video", lambda: self.editRequested.emit(identifier))
@@ -481,6 +516,18 @@ class VideoTable(QTableWidget):
                        lambda: self.favoriteRequested.emit(identifier))
         menu.addAction("Delete Video", lambda: self.deleteRequested.emit(identifier))
         return menu
+
+    def music_busy(self, identifier: int) -> bool:
+        """True while the Music Swap queue holds this video (waiting or running)."""
+        from app.services.music_swap import music_queue
+
+        return bool(music_queue().state(identifier - _offset()))
+
+    @staticmethod
+    def has_original(video) -> bool:
+        from app.services.music_swap import original_of
+
+        return bool(original_of(video.local_path))
 
     def copy_caption(self, identifier: int) -> None:
         video = next((item for item in self.videos if item.identifier == identifier), None)
@@ -576,3 +623,9 @@ class VideoTable(QTableWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self.resize_columns()
+
+
+def _offset() -> int:
+    from app.data.video_data import SAVED_VIDEO_OFFSET
+
+    return SAVED_VIDEO_OFFSET

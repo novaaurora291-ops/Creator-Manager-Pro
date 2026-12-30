@@ -41,7 +41,7 @@ except ImportError as error:  # pragma: no cover
 requires_qt = unittest.skipIf(bool(QT_ERROR), f"Qt not available on this machine: {QT_ERROR}")
 
 LABELS = ("All Videos", "Pending Download", "Downloading", "Downloaded", "Failed", "Pending Upload", "Scheduled",
-          "Uploaded", "Favorites")
+          "Uploaded", "Favorites", "Music Swap")          # v1.65.6 Music Swap tab
 
 
 def _app():

@@ -415,6 +415,15 @@ class VideosPage(QWidget):
         clear.clicked.connect(self.clear_filters)
         self.clear_button = clear
         self.filter_layout.addWidget(clear)
+        # v1.65.6: "Music Swap: 1 running · 2 in queue" (click = Music Swap tab); hidden while the queue is empty
+        self.music_pill = QPushButton("")
+        self.music_pill.setObjectName("MusicSwapPill")
+        self.music_pill.setIcon(icon("music", size=15))
+        self.music_pill.setFixedHeight(32)
+        self.music_pill.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.music_pill.setToolTip("Music Swap queue - one video at a time. Click to see every job.")
+        self.music_pill.clicked.connect(lambda: self.set_status_tab("Music Swap"))
+        self.music_pill.hide()
         self.filter_layout.addStretch()
         self.filter_scroll.setWidget(content)
         self.outer_layout.addWidget(self.filter_scroll)
@@ -441,7 +450,8 @@ class VideosPage(QWidget):
         self.status_group = QButtonGroup(self)
         self.status_group.setExclusive(True)
         self.status_buttons = {}
-        labels = ("All Videos", "Pending Download", "Downloading", "Downloaded", "Failed", "Pending Upload", "Scheduled", "Uploaded", "Favorites")
+        labels = ("All Videos", "Pending Download", "Downloading", "Downloaded", "Failed", "Pending Upload", "Scheduled",
+                  "Uploaded", "Favorites", "Music Swap")          # v1.65.6 Music Swap tab
         for label in labels:
             button = StatusTab(label)
             button.setChecked(label == self.active_tab)
@@ -451,7 +461,16 @@ class VideosPage(QWidget):
             self.tabs_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignBottom)
         self.tabs_layout.addStretch()
         self.tabs_scroll.setWidget(content)
-        self.outer_layout.addWidget(self.tabs_scroll)
+        # v1.65.6: the Music Swap pill sits right of the (scrolling) tabs row, so it is always in view
+        row = QWidget()
+        row.setObjectName("StatusTabsBar")
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setSpacing(10)
+        row_layout.addWidget(self.tabs_scroll, stretch=1)
+        if hasattr(self, "music_pill"):
+            row_layout.addWidget(self.music_pill, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.outer_layout.addWidget(row)
 
     def _build_online_strip(self) -> None:
         """v1.46.0 Online mix info strip above the grid: spinner + "Online: 2 creators loading from profile… · 3
@@ -555,6 +574,18 @@ class VideosPage(QWidget):
         self.grid.selectToggled.connect(self.toggle_card_selected)  # v1.44.0
         self.grid.cancelRequested.connect(self.cancel_download)     # v1.48.0 ring -> Cancel download
         self.grid.uploadsRequested.connect(self.ask_asset_uploads)  # v1.60.0 "Uploaded 1/2" chip
+        # v1.65.6 Music Swap (mock_ms_card.png): card button / strip / right-click menu
+        self.grid.musicRequested.connect(self.swap_music)
+        self.grid.musicCancelRequested.connect(self.cancel_music)
+        self.grid.musicPlayRequested.connect(self.play_from_menu)
+        self.grid.musicReviewRequested.connect(self.review_music)
+        self.grid.contextRequested.connect(self.show_row_menu_at)
+        self.table.musicSwapRequested.connect(self.swap_music)
+        self.table.musicSwapManyRequested.connect(self.swap_music_selected)
+        self.table.musicReviewRequested.connect(self.review_music)
+        self.table.musicRestoreRequested.connect(self.restore_music)
+        self.table.musicCancelRequested.connect(self.cancel_music)
+        self.table.playRequestedMenu.connect(self.play_from_menu)
         self.table.download_text_for = self.download_live_text       # v1.48.0 List View: % / Queued in the column
         self.table.download_state_for = self.download_state_for     # v1.48.1 List View mock_7 (bar / chip / ring)
         self.table.cancelRequested.connect(self.cancel_download)     # v1.48.1 List View Cancel download
@@ -664,6 +695,8 @@ class VideosPage(QWidget):
                 thumbnail_url=record.thumbnail_url,
                 thumbnail_path=record.thumbnail_path,
                 niche_slug=niche_links.get(record.id) if record.niche else None,
+                music_status=getattr(record, "music_status", "") or "",
+                music_note=getattr(record, "music_note", "") or "",
             ))
         if asset_files:
             videos = [replace(video, asset_uploads=self._asset_count(asset_files.get(video.saved_id or -1, {})))
@@ -833,6 +866,8 @@ class VideosPage(QWidget):
                 continue
             if not ignore_tab:
                 if self.active_tab == "Favorites" and not video.favorite:
+                    continue
+                if self.active_tab == "Music Swap" and not self._in_music_tab(video):
                     continue
                 if self.active_tab == "Pending Download" and video.download_status != "Pending":
                     continue
@@ -1357,6 +1392,7 @@ class VideosPage(QWidget):
             "Scheduled": sum(video.upload_status == "Scheduled" for video in records),
             "Uploaded": sum(video.upload_status == "Uploaded" for video in records),
             "Favorites": sum(video.favorite for video in records),
+            "Music Swap": sum(self._in_music_tab(video) for video in records),
         }
         for label, button in self.status_buttons.items():
             button.setText(f"{label} ({counts[label]})")
@@ -1898,6 +1934,10 @@ class VideosPage(QWidget):
 
     def _decorate_cards(self) -> None:
         """Live download progress + selection badge on the cards of this page (cards are pooled)."""
+        self._decorate_cards_downloads()
+        self._decorate_music()
+
+    def _decorate_cards_downloads(self) -> None:
         queue = self.download_queue
         for card in self.grid.visible_cards():
             if card.video is None:
@@ -2126,7 +2166,13 @@ class VideosPage(QWidget):
             except Exception:  # noqa: BLE001
                 pass
             if result.ok and result.path:
-                self._queue_music_swap(video.saved_id, result.path, [path for _asset, path in (result.links or ())])
+                from app.services.video_marks import link_key
+
+                force = link_key(video.url) in getattr(self, "_swap_after_keys", set())   # v1.65.7 Download + swap
+                if force:
+                    self._swap_after_keys.discard(link_key(video.url))
+                self._queue_music_swap(video.saved_id, result.path, [path for _asset, path in (result.links or ())],
+                                       force=force)
         card = self.grid.card_for(identifier)
         if card is not None:
             card.set_progress(None)
@@ -2144,19 +2190,18 @@ class VideosPage(QWidget):
         self._schedule_refresh()
 
     # ------------------------------------------------------------------ v1.65.0 Music Swap after download
-    def _queue_music_swap(self, saved_id: int, path: str, also=()) -> None:
+    def _queue_music_swap(self, saved_id: int, path: str, also=(), force: bool = False) -> None:
         from app.services import music_swap
 
         try:
-            if os.environ.get("CMP_OFFLINE_MEDIA") == "1" or os.environ.get("CMP_NO_MUSIC_SWAP") == "1":
+            if not force and (os.environ.get("CMP_OFFLINE_MEDIA") == "1" or os.environ.get("CMP_NO_MUSIC_SWAP") == "1"):
                 return                              # tests: never start the real engine
-            if not music_swap.value("auto") or not music_swap.engine_ready():
+            if (not force and not music_swap.value("auto")) or not music_swap.engine_ready():
                 return
-            queue = music_swap.music_queue()
-            if not getattr(self, "_music_swap_hooked", False):
-                queue.jobFinished.connect(self._music_swap_finished)
-                self._music_swap_hooked = True
-            queue.enqueue(saved_id, path, also=also)
+            queue = self._music_queue()          # v1.65.6: the cards show its progress too
+            if queue.enqueue(saved_id, path, mode="replace" if force else None, also=also):
+                self._set_music_status([SAVED_VIDEO_OFFSET + int(saved_id)], "Waiting")
+                self._decorate_music()
         except Exception:  # noqa: BLE001 - Music Swap never breaks downloads
             pass
 
@@ -2173,6 +2218,255 @@ class VideosPage(QWidget):
             self.show_toast(f"Music Swap: {name} · {text}".replace(":  ·", ":"),
                             "error" if music_status in ("Failed", "Paused") else "info")
         self._schedule_refresh()
+
+    # ------------------------------------------------------------------ v1.65.6 Music Swap from the card / menu
+    def _music_queue(self):
+        from app.services import music_swap
+
+        queue = music_swap.music_queue()
+        if not getattr(self, "_music_ui_hooked", False):
+            queue.jobProgress.connect(self._music_progress)
+            queue.jobStarted.connect(lambda *_: self._music_changed())
+            queue.changed.connect(self._music_changed)
+            queue.jobFinished.connect(self._music_done)
+            self._music_ui_hooked = True
+        if not getattr(self, "_music_swap_hooked", False):
+            queue.jobFinished.connect(self._music_swap_finished)
+            self._music_swap_hooked = True
+        return queue
+
+    def _in_music_tab(self, video: Video) -> bool:
+        from app.services.music_swap import TAB_STATUSES, music_queue
+
+        if video.saved_id is None:
+            return False
+        return video.music_status in TAB_STATUSES or bool(music_queue().state(video.saved_id))
+
+    def music_state_for(self, video: Video) -> tuple:
+        """(state, percent, step, step label, queue place, note) the card strip shows for ``video``."""
+        from app.services import music_swap
+        from app.widgets.music_strip import strip_state
+
+        if video is None or video.saved_id is None:
+            return ("", 0, 1, "", 0, "")
+        queue = music_swap.music_queue()
+        live = queue.state(video.saved_id)
+        state = strip_state(live, video.music_status)
+        if state == "running":
+            fraction, text = queue.progress.get(video.saved_id, (0.0, ""))
+            step, label = music_swap.step_of(fraction, text)
+            return (state, int(fraction * 100), step, label, 0, "")
+        if state == "queued":
+            return (state, 0, 1, "", queue.position(video.saved_id), "")
+        return (state, 0, 1, "", 0, video.music_note)
+
+    def _decorate_music(self) -> None:
+        for card in self.grid.visible_cards():
+            if card.video is not None:
+                card.set_music(*self.music_state_for(card.video))
+        self._refresh_music_pill()
+
+    def _refresh_music_pill(self) -> None:
+        from app.services.music_swap import music_queue
+
+        running, waiting = music_queue().counts()
+        parts = []
+        if running:
+            parts.append(f"{running} running")
+        if waiting:
+            parts.append(f"{waiting} in queue")
+        self.music_pill.setText("  Music Swap: " + " · ".join(parts) if parts else "")
+        self.music_pill.setVisible(bool(parts))
+
+    def _music_progress(self, saved_id: int, fraction: float, text: str) -> None:
+        """Only the one card repaints (no page refresh while music is made - owner: the UI must never hang)."""
+        card = self.grid.card_for(SAVED_VIDEO_OFFSET + int(saved_id))
+        if card is not None and card.video is not None:
+            card.set_music(*self.music_state_for(card.video))
+
+    def _music_changed(self) -> None:
+        self._decorate_music()
+
+    def _set_music_status(self, identifiers, music_status: str, note: str = "") -> None:
+        wanted = set(identifiers)
+        self.videos = [replace(video, music_status=music_status, music_note=note) if video.identifier in wanted
+                       else video for video in self.videos]
+        for identifier in wanted:
+            card = self.grid.card_for(identifier)
+            if card is not None and card.video is not None:
+                card.video = replace(card.video, music_status=music_status, music_note=note)
+
+    def _music_done(self, saved_id: int, music_status: str, note: str) -> None:
+        identifier = SAVED_VIDEO_OFFSET + int(saved_id)
+        self._set_music_status([identifier], "" if music_status == "Cancelled" else music_status, note)
+        card = self.grid.card_for(identifier)
+        if card is not None and card.video is not None:
+            card.set_music(*self.music_state_for(card.video))
+        self._refresh_music_pill()
+        self.refresh_status_counts()
+        if self.active_tab == "Music Swap":
+            self._schedule_refresh()
+
+    def _music_videos(self, identifiers) -> tuple[list, list]:
+        """(videos that can be swapped, reasons for the rest)."""
+        ready, skipped = [], []
+        for identifier in identifiers:
+            video = self._video(identifier)
+            if video is None or video.saved_id is None or getattr(video, "source", "") == "online":
+                skipped.append("not in the library")
+            elif video.download_status != "Downloaded" or not video.local_path or not Path(video.local_path).is_file():
+                skipped.append("not downloaded")
+            else:
+                ready.append(video)
+        return ready, skipped
+
+    def swap_music(self, identifier: int) -> int:
+        return self.swap_music_many([identifier])
+
+    def swap_music_selected(self) -> int:
+        return self.swap_music_many(sorted(self.table.checked_ids))
+
+    def swap_music_many(self, identifiers) -> int:
+        """Card music button / menu "Swap music" / "Swap music for N selected": each video becomes its own job in the
+        one Music Swap queue (one at a time), always "Replace with new music". Returns how many were queued."""
+        from app.services import music_swap
+
+        ready, skipped = self._music_videos(identifiers)
+        if not ready:
+            self.show_toast("Download the video first - Music Swap works on the downloaded file.", "error")
+            return 0
+        if not music_swap.engine_ready():
+            self.show_toast("Music Swap engine is not installed - Settings > Music Swap > Install engine.", "error")
+            return 0
+        queue = self._music_queue()
+        queued = []
+        for video in ready:
+            links = [info.get("path") for info in self._asset_files(video).values() if info.get("path")]
+            if queue.enqueue(video.saved_id, video.local_path, mode="replace", also=links):
+                queued.append(video.identifier)
+        self._set_music_status(queued, "Waiting")
+        self._decorate_music()
+        self.refresh_status_counts()
+        if queued:
+            more = f" ({len(skipped)} skipped: not downloaded)" if skipped else ""
+            self.show_toast(f"Music Swap: {len(queued)} video{'s' if len(queued) != 1 else ''} in the queue{more}.")
+        return len(queued)
+
+    def cancel_music(self, identifier: int) -> bool:
+        video = self._video(identifier)
+        if video is None or video.saved_id is None:
+            return False
+        done = self._music_queue().cancel(video.saved_id)
+        if done:
+            self.show_toast("Music Swap cancelled.")
+        return done
+
+    def play_from_menu(self, identifier: int) -> None:
+        """Menu Play / strip "Play new": Grid View plays inside the card, List View in Video Details."""
+        if self.view_mode == "grid":
+            card = self.grid.card_for(identifier)
+            if card is not None:
+                if self.grid.inline_player.card is not card:
+                    self.grid.inline_player.toggle_card(card)
+                return
+        self.play_video(identifier)
+
+    def review_music(self, identifier: int) -> str:
+        from app.services import music_swap
+        from app.widgets.music_review import KEEP, RESTORE, MusicReviewDialog
+
+        video = self._video(identifier)
+        if video is None or not video.local_path:
+            return ""
+        dialog = MusicReviewDialog(self, video.local_path, music_swap.original_of(video.local_path), video.music_note)
+        self.last_music_review = dialog
+        choice = dialog.choice()
+        if choice == KEEP:
+            self._save_music_status(video, "Music kept", video.music_note)
+        elif choice == RESTORE:
+            self.restore_music(identifier)
+        return choice
+
+    def restore_music(self, identifier: int) -> bool:
+        from app.services import music_swap
+
+        video = self._video(identifier)
+        if video is None or not video.local_path:
+            return False
+        if self.grid.inline_player.identifier == identifier:
+            self.grid.inline_player.stop()          # the player holds the file open
+        links = [info.get("path") for info in self._asset_files(video).values() if info.get("path")]
+        if not music_swap.restore_original(video.local_path, links):
+            self.show_toast("No original copy to restore (Originals folder).", "error")
+            return False
+        self._save_music_status(video, "Restored", "")
+        self.show_toast("Original music restored.")
+        return True
+
+    def _save_music_status(self, video: Video, music_status: str, note: str) -> None:
+        if video.saved_id is not None:
+            try:
+                library_store().update_video(video.saved_id, music_status=music_status, music_note=note)
+            except Exception:  # noqa: BLE001
+                pass
+        self._set_music_status([video.identifier], music_status, note)
+        self._decorate_music()
+        self.refresh_status_counts()
+
+    def music_from_page(self, url: str, key: str, act: str, handle: str = "", platform: str = "") -> str:
+        """v1.65.7 creator page reel menu. Returns the note the page shows ("" = nothing to say / handled)."""
+        from app.services import music_swap
+        from app.services.video_marks import link_key
+
+        key = key or link_key(url)
+
+        def found() -> list:
+            return [video for video in self.videos
+                    if video.saved_id is not None and video.url and link_key(video.url) == key]
+
+        videos = found()
+        if not videos and act != "dlms":
+            self.reload_saved_videos()
+            videos = found()
+        downloaded = [video for video in videos if video.download_status == "Downloaded" and video.local_path
+                      and Path(video.local_path).is_file()]
+        video = (downloaded or videos or [None])[0]
+        if act == "dlms":
+            if not music_swap.engine_ready():
+                return "Music Swap engine is not installed - Settings > Music Swap > Install engine"
+            if not hasattr(self, "_swap_after_keys"):
+                self._swap_after_keys = set()
+            self._swap_after_keys.add(key)
+            self.download_urls(handle, platform, [url], "", force=bool(downloaded))
+            return "Downloading - new music starts right after"
+        if act == "vm":
+            if video is None or video.saved_id is None:
+                return "Not in Video Manager yet - download it first"
+            self.show_saved_video(video.saved_id, play=False)
+            return ""
+        if video is None or not downloaded:
+            return "Download the video first (menu: Download + swap music)"
+        if act == "ms":
+            if not music_swap.engine_ready():
+                return "Music Swap engine is not installed - Settings > Music Swap > Install engine"
+            return "Music Swap: in the queue" if self.swap_music(video.identifier) else "Already in the Music Swap queue"
+        if act == "msx":
+            return "Music Swap cancelled" if self.cancel_music(video.identifier) else ""
+        if act == "rev":
+            self.review_music(video.identifier)
+            return ""
+        if act == "rest":
+            return "Original music restored" if self.restore_music(video.identifier) else "No original copy to restore"
+        if act == "play":
+            QDesktopServices.openUrl(QUrl.fromLocalFile(video.local_path))
+            return "Playing in your video player"
+        return ""
+
+    def show_row_menu_at(self, identifier: int, position) -> None:
+        """v1.65.6: right-click on a card = its menu at the mouse."""
+        menu = self.table.row_menu(identifier, self, self._video(identifier))
+        self.last_row_menu = menu
+        menu.popup(position)
 
     def flush_downloads(self, ms: int = 30000) -> None:
         """Wait for the queue (tests / scripts), then deliver its signals and refresh the page."""

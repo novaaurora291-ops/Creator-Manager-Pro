@@ -410,7 +410,8 @@ class ReelsGridTests(unittest.TestCase):
         self.assertIn(STATUS_COLORS["Pending"][1], card.upload_pill.styleSheet())
         layout = card.footer.layout()
         order = [layout.itemAt(i).widget() for i in range(layout.count()) if layout.itemAt(i).widget()]
-        self.assertEqual(order, [card.download_pill, card.upload_pill, card.buttons["download"],   # v1.53.0: no Play
+        self.assertEqual(order, [card.download_pill, card.upload_pill, card.buttons["music"],      # v1.65.6 music
+                                 card.buttons["download"],   # v1.53.0: no Play
                                  card.buttons["favorite"], card.buttons["more"]])
         played, downloaded, favorited = [], [], []
         page.table.playRequested.connect(played.append)

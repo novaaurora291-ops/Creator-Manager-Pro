@@ -113,6 +113,7 @@ _ICONS = {
               '<path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'
               '<path d="m10.2 13.6 4.6 2.65-4.6 2.65Z" fill="{c}"/>'),          # clapperboard + play mark
     "play": '<path d="M6 3.8a.8.8 0 0 1 1.2-.7l12.6 8.2a.8.8 0 0 1 0 1.4L7.2 20.9a.8.8 0 0 1-1.2-.7Z"/>',
+    "music": '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     "heart": ('<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2'
               'A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>'),
     "download": ('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'
@@ -1201,8 +1202,14 @@ class ReelCard(QFrame):
     selectToggled = Signal(int)          # v1.44.0: Ctrl+click selects the card (shared with the table's ticks)
     cancelRequested = Signal(int)        # v1.48.0: ring of a queued / downloading card -> "Cancel download"
     uploadsRequested = Signal(int)       # v1.60.0: "Uploaded 1/2" chip -> asset ticks
+    # v1.65.6 Music Swap (mock_ms_card.png): footer music button / strip Retry, Cancel, Play new, Review, right-click
+    musicRequested = Signal(int)
+    musicCancelRequested = Signal(int)
+    musicPlayRequested = Signal(int)
+    musicReviewRequested = Signal(int)
+    contextRequested = Signal(int, QPoint)
 
-    ACTIONS = ("download", "favorite", "more")      # v1.53.0: "play" removed (owner)
+    ACTIONS = ("music", "download", "favorite", "more")      # v1.53.0: "play" removed (owner); v1.65.6 "music"
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -1228,7 +1235,7 @@ class ReelCard(QFrame):
         layout.addWidget(self.upload_pill)
         layout.addStretch()
         self.buttons: dict[str, QToolButton] = {}
-        tips = {"download": "Download video",
+        tips = {"music": "Swap music - make new music for this video", "download": "Download video",
                 "favorite": "Add to Favorites", "more": "More video actions"}
         for name in self.ACTIONS:
             button = QToolButton()
@@ -1242,7 +1249,14 @@ class ReelCard(QFrame):
                                  "QToolButton#ReelAction:hover { background: #F1F4E6; }")
             layout.addWidget(button)
             self.buttons[name] = button
+        music = self.buttons["music"]
+        music.setObjectName("ReelMusicAction")
+        music.setStyleSheet("QToolButton#ReelMusicAction { background: #D7FF59; border: none; border-radius: 14px; }"
+                            "QToolButton#ReelMusicAction:hover { background: #C8F23C; }")
+        music.setIconSize(QSize(16, 16))
+        music.hide()
         self._set_action_icons(False)
+        self.buttons["music"].clicked.connect(lambda: self._emit(self.musicRequested))
         self.buttons["download"].clicked.connect(lambda: self._emit(self.downloadRequested))
         self.buttons["favorite"].clicked.connect(lambda: self._emit(self.favoriteRequested))
         self.buttons["more"].clicked.connect(self._more)
@@ -1276,6 +1290,14 @@ class ReelCard(QFrame):
         self.failed_outline.setObjectName("ReelFailedOutline")
         self.failed_outline.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.failed_outline.hide()
+        from app.widgets.music_strip import MusicStrip
+
+        self.music_strip = MusicStrip(self.thumb)
+        ui_scale.set_no_scale(self.music_strip, "all")
+        self.music_strip.cancelClicked.connect(lambda: self._emit(self.musicCancelRequested))
+        self.music_strip.retryClicked.connect(lambda: self._emit(self.musicRequested))
+        self.music_strip.playClicked.connect(lambda: self._emit(self.musicPlayRequested))
+        self.music_strip.reviewClicked.connect(lambda: self._emit(self.musicReviewRequested))
 
     @property
     def import_state(self) -> str:
@@ -1295,6 +1317,7 @@ class ReelCard(QFrame):
         color = ACTION_MUTED if muted else "#1A1A17"   # v1.36.0: greyed actions on a fetching / failed card
         self.buttons["download"].setIcon(_qicon(reel_icon("download", color, 19, 1.9)))
         self.buttons["more"].setIcon(_qicon(reel_icon("more", color, 19, 2.0)))
+        self.buttons["music"].setIcon(_qicon(reel_icon("music", "#111111", 16, 2.0)))
         self._muted_icons = muted
 
     def _emit(self, signal) -> None:
@@ -1308,6 +1331,35 @@ class ReelCard(QFrame):
     def _more(self) -> None:
         if self.video is not None:
             self.menuRequested.emit(self.video.identifier, self.buttons["more"])
+
+    def contextMenuEvent(self, event):
+        """v1.65.6: right-click anywhere on the card = the card's menu (with the Music Swap actions) at the mouse."""
+        if self.video is not None and not self.pending:
+            self.contextRequested.emit(self.video.identifier, event.globalPos())
+            event.accept()
+            return
+        super().contextMenuEvent(event)
+
+    @property
+    def can_swap_music(self) -> bool:
+        video = self.video
+        return bool(video is not None and not self.pending and not self.online and video.saved_id is not None
+                    and video.download_status == "Downloaded" and video.local_path)
+
+    def set_music(self, state: str, percent: int = 0, step: int = 1, label: str = "", position: int = 0,
+                  note: str = "") -> None:
+        """v1.65.6: the Music Swap strip (queued / running / ready / done / failed ...) and the footer music button."""
+        self.music_strip.set_state(state, percent, step, label, position, note)
+        busy = state in ("queued", "running")
+        show = self.can_swap_music and not busy and state not in ("ready",)
+        button = self.buttons["music"]
+        if button.isHidden() == show:
+            button.setVisible(show)
+            self._compact = self.width() < COMPACT_FOOTER_WIDTH or not self._full_pills_fit(self.width())
+            self._update_footer()
+        button.setToolTip("Swap music again - make another new track" if state in ("done", "failed")
+                          else "Swap music - make new music for this video")
+        self._place_progress()
 
     def set_video(self, video: Video, info: CreatorInfo) -> None:
         if self.video is None or video.identifier != self.video.identifier or video.url != self.video.url or \
@@ -1461,6 +1513,15 @@ class ReelCard(QFrame):
         self.select_badge.move(max(0, width - 24 - 40), 8)
         self.progress_bar.raise_()
         self.select_badge.raise_()
+        strip = getattr(self, "music_strip", None)
+        if strip is not None and strip.state:
+            height = strip.preferred_height()
+            bottom = self.thumb.overlay.geometry().top() if self.thumb.overlay.height() > 0 else self.thumb.height()
+            chip = self.thumb.downloaded_chip
+            if not chip.isHidden():
+                bottom = min(bottom, chip.y())      # above the "Downloaded" chip, never over it
+            strip.setGeometry(10, max(4, bottom - height - 8), max(0, width - 20), height)
+            strip.raise_()
 
     def set_card_width(self, width: int) -> None:
         thumb_height = round(width * RATIO)
@@ -1476,8 +1537,9 @@ class ReelCard(QFrame):
             return True
         layout = self.footer.layout()
         margins = layout.contentsMargins()
-        buttons = sum(button.width() for button in self.buttons.values())
-        room = width - margins.left() - margins.right() - buttons - layout.spacing() * (len(self.buttons) + 1)
+        shown = [button for name, button in self.buttons.items() if name != "music" or not button.isHidden()]
+        buttons = sum(button.width() for button in shown)
+        room = width - margins.left() - margins.right() - buttons - layout.spacing() * (len(shown) + 1)
         if getattr(self.video, "source", "") == "online":
             return self.download_pill.full_width(NOT_IN_LIBRARY) <= room
         need = sum(pill.full_width(status_text(pill.kind, status))
@@ -1528,6 +1590,11 @@ class ReelsGridView(QScrollArea):
     selectToggled = Signal(int)          # v1.44.0
     cancelRequested = Signal(int)        # v1.48.0: ring -> Cancel download
     uploadsRequested = Signal(int)       # v1.60.0
+    musicRequested = Signal(int)         # v1.65.6 Music Swap
+    musicCancelRequested = Signal(int)
+    musicPlayRequested = Signal(int)
+    musicReviewRequested = Signal(int)
+    contextRequested = Signal(int, QPoint)
 
     def __init__(self, parent: QWidget | None = None, provider: ReelThumbnailProvider | None = None):
         super().__init__(parent)
@@ -1578,6 +1645,9 @@ class ReelsGridView(QScrollArea):
             card.selectToggled.connect(self.selectToggled)
             card.cancelRequested.connect(self.cancelRequested)
             card.uploadsRequested.connect(self.uploadsRequested)
+            for name in ("musicRequested", "musicCancelRequested", "musicPlayRequested", "musicReviewRequested",
+                         "contextRequested"):
+                getattr(card, name).connect(getattr(self, name))
             self.cards.append(card)
         for card, video in zip(self.cards, self.videos):
             card.set_video(video, CreatorInfo(video, index))

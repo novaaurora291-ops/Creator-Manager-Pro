@@ -458,7 +458,7 @@ class CardFooterTests(unittest.TestCase):
         from app.widgets.reels_grid import ReelCard
 
         card = ReelCard()
-        self.assertEqual(tuple(card.buttons), ("download", "favorite", "more"))
+        self.assertEqual(tuple(card.buttons), ("music", "download", "favorite", "more"))   # v1.65.6 music, no play
         self.assertNotIn("play", card.ACTIONS)
         card.deleteLater()
 

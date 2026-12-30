@@ -49,6 +49,33 @@ PRICE = {"fal_sa3": "About $0.02 per video", "fal_sa3m": "About $0.04 per video"
 STATUS_KIND = {"New music": "ok", "Muted": "muted", "Music found": "warn", "No music": "muted", "Failed": "bad",
                "Paused": "warn", "Checking": "busy", "Swapping": "busy", "Waiting": "busy"}
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+# v1.65.6 (owner: "UI must never hang while music is made"): the engine runs below normal priority and leaves two CPU
+# cores free, so CMP's own window keeps the CPU it needs while Demucs / mixing work
+BELOW_NORMAL = 0x00004000 if sys.platform == "win32" else 0
+STATUS_KIND.update({"Restored": "muted", "Cancelled": "muted"})
+ACTIVE_STATUSES = ("Waiting", "Checking", "Swapping")
+TAB_STATUSES = ("Waiting", "Checking", "Swapping", "New music", "Muted", "Music found", "Failed", "Paused")
+
+
+def engine_threads() -> int:
+    return max(1, (os.cpu_count() or 4) - 2)
+
+
+def step_of(fraction: float, text: str = "") -> tuple[int, str]:
+    """(step 1-3, label) for the card: 1 finding the music (separate voice / music, detect), 2 making the new music,
+    3 mixing the new file. From the engine's status words, else from how far it is."""
+    low = (text or "").lower()
+    if any(word in low for word in ("render", "mix", "export", "writing", "final")):
+        return 3, "Mixing"
+    if any(word in low for word in ("generat", "fal", "suno", "minimax", "lyria", "ace-step", "music gen")):
+        return 2, "Generating"
+    if any(word in low for word in ("separat", "demucs", "roformer", "analy", "detect", "gemini", "check", "loading")):
+        return 1, "Finding music"
+    if fraction >= 0.85:
+        return 3, "Mixing"
+    if fraction >= 0.5:
+        return 2, "Generating"
+    return 1, "Finding music"
 
 
 # ---------------------------------------------------------------- settings
@@ -154,6 +181,9 @@ def engine_env(folder: str | None = None) -> dict:
     if extra:
         env["PATH"] = extra + os.pathsep + env.get("PATH", "")
     env["PYTHONIOENCODING"] = "utf-8"
+    threads = str(engine_threads())
+    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+        env.setdefault(name, threads)
     return env
 
 
@@ -233,9 +263,19 @@ def run_swap(path: str, mode: str | None = None, on_progress=None, cancel: threa
     result: dict = {"music": False, "error": "engine stopped"}
     try:
         process = start(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                        errors="replace", creationflags=NO_WINDOW, cwd=engine_cwd(folder), env=engine_env(folder))
+                        errors="replace", creationflags=NO_WINDOW | BELOW_NORMAL, cwd=engine_cwd(folder), env=engine_env(folder))
     except Exception as error:  # noqa: BLE001
         return {"music": False, "error": str(error)[:300]}
+    if cancel is not None:                      # v1.65.6: Cancel stops a silent engine too (not only on its next line)
+        def watch(proc=process):
+            while proc.poll() is None:
+                if cancel.wait(0.5):
+                    try:
+                        proc.kill()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return
+        threading.Thread(target=watch, name="MusicSwapCancel", daemon=True).start()
     for line in process.stdout:
         if cancel is not None and cancel.is_set():
             process.kill()
@@ -249,6 +289,8 @@ def run_swap(path: str, mode: str | None = None, on_progress=None, cancel: threa
         elif parsed[0] == "result":
             result = parsed[1]
     process.wait()
+    if cancel is not None and cancel.is_set():
+        result = {"music": False, "error": "cancelled"}
     result["out_dir"] = out_dir
     return result
 
@@ -369,6 +411,32 @@ def apply_output(path: str, output: str, keep_original: bool = True, also=()) ->
     return backup
 
 
+def original_of(path: str) -> str:
+    """The kept original (Originals\\<name>) of a swapped video, "" when none."""
+    if not path:
+        return ""
+    backup = Path(path).parent / "Originals" / Path(path).name
+    return str(backup) if backup.is_file() else ""
+
+
+def restore_original(path: str, also=()) -> bool:
+    """Put the kept original back into the video file (and its asset copies). The backup stays in Originals."""
+    backup = original_of(path)
+    if not backup:
+        return False
+    try:
+        shutil.copyfile(backup, path)
+    except OSError:
+        return False
+    for other in also:
+        try:
+            if other and Path(other).exists() and not os.path.samefile(other, path):
+                shutil.copyfile(backup, other)
+        except OSError:
+            pass
+    return True
+
+
 def outcome(result: dict, mode: str) -> tuple[str, str]:
     """(music_status, note) for a finished run (before the file is replaced)."""
     if result.get("paused"):
@@ -390,9 +458,12 @@ def outcome(result: dict, mode: str) -> tuple[str, str]:
 
 # ---------------------------------------------------------------- queue (one video at a time)
 class MusicSwapQueue(QObject):
+    """One video at a time (the engine is heavy). v1.65.6: per-video progress / step for the cards, queue position,
+    Cancel (queued or running), and ``changed`` for the "Music Swap: 1 running · 2 in queue" pill."""
     jobStarted = Signal(int)
     jobProgress = Signal(int, float, str)
     jobFinished = Signal(int, str, str)        # video id, music status, note
+    changed = Signal()
 
     def __init__(self, store=None, runner=None, parent: QObject | None = None):
         super().__init__(parent)
@@ -400,8 +471,12 @@ class MusicSwapQueue(QObject):
         self._runner = runner or run_swap
         self._jobs: _queue.Queue = _queue.Queue()
         self.pending: dict[int, str] = {}
+        self.order: list[int] = []               # waiting ids, first = next
+        self.progress: dict[int, tuple[float, str]] = {}
         self.active: int | None = None
         self.cancel_event = threading.Event()
+        self._cancelled: set[int] = set()
+        self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
 
     def store(self):
@@ -412,17 +487,48 @@ class MusicSwapQueue(QObject):
         return self._store
 
     def counts(self) -> tuple[int, int]:
-        return (1 if self.active is not None else 0), len(self.pending) - (1 if self.active in self.pending else 0)
+        """(running, waiting)."""
+        return (1 if self.active is not None else 0), len(self.order)
+
+    def position(self, video_id: int) -> int:
+        """1-based place in the waiting line (0 = not waiting)."""
+        with self._lock:
+            return self.order.index(video_id) + 1 if video_id in self.order else 0
+
+    def state(self, video_id: int) -> str:
+        if video_id == self.active:
+            return "running"
+        return "queued" if video_id in self.order else ""
 
     def enqueue(self, video_id: int, path: str, mode: str | None = None, also=()) -> bool:
         if video_id in self.pending or not path:
             return False
-        self.pending[video_id] = path
+        with self._lock:
+            self.pending[video_id] = path
+            self.order.append(video_id)
+            self._cancelled.discard(video_id)
         self._set(video_id, "Waiting", "")
         self._jobs.put((video_id, path, mode, tuple(also)))
         if self._thread is None or not self._thread.is_alive():
             self._thread = threading.Thread(target=self._work, name="MusicSwap", daemon=True)
             self._thread.start()
+        self.changed.emit()
+        return True
+
+    def cancel(self, video_id: int) -> bool:
+        """Stop a running job (the engine process is killed) or take a waiting one out of the line."""
+        if video_id == self.active:
+            self.cancel_event.set()
+            return True
+        with self._lock:
+            if video_id not in self.order:
+                return False
+            self.order.remove(video_id)
+            self.pending.pop(video_id, None)
+            self._cancelled.add(video_id)
+        self._set(video_id, "Cancelled", "")
+        self.jobFinished.emit(video_id, "Cancelled", "")
+        self.changed.emit()
         return True
 
     def _set(self, video_id: int, music_status: str, note: str) -> None:
@@ -437,37 +543,55 @@ class MusicSwapQueue(QObject):
                 video_id, path, mode, also = self._jobs.get(timeout=2)
             except _queue.Empty:
                 return
-            self.active = video_id
+            with self._lock:
+                if video_id in self._cancelled:
+                    self._cancelled.discard(video_id)
+                    continue
+                if video_id in self.order:
+                    self.order.remove(video_id)
+                self.active = video_id
             self.cancel_event.clear()
             settings = values()
             mode = mode or settings["mode"]
+            self.progress[video_id] = (0.0, "")
             self._set(video_id, "Checking", "")
             self.jobStarted.emit(video_id)
+            self.changed.emit()
 
-            shown = [-1]
+            shown = [-1, 0]
 
             def progress(fraction, text, vid=video_id):
                 percent = int(fraction * 100)
+                step = step_of(fraction, text)[0]
+                self.progress[vid] = (fraction, text)
+                if percent == shown[0] and step == shown[1]:
+                    return                      # nothing new on the card: no signal, no repaint
                 if fraction >= 0.5 and mode != "mark" and percent >= shown[0] + 5:
-                    shown[0] = percent
                     self._set(vid, "Swapping", f"{percent}%")
+                shown[0], shown[1] = percent, step
                 self.jobProgress.emit(vid, fraction, text)
 
+            result: dict = {}
             try:
                 result = self._runner(path, mode, progress, self.cancel_event, settings=settings)
                 music_status, note = outcome(result, mode)
+                if result.get("error") == "cancelled":
+                    music_status, note = "Cancelled", ""
                 if result.get("output") and music_status in ("New music", "Muted"):
                     apply_output(path, result["output"], settings["keep_original"], also)
             except Exception as error:  # noqa: BLE001
                 result, music_status, note = {}, "Failed", str(error)[:300]
             finally:
-                out_dir = (locals().get("result") or {}).get("out_dir")
+                out_dir = (result or {}).get("out_dir")
                 if out_dir:
                     shutil.rmtree(out_dir, ignore_errors=True)
             self._set(video_id, music_status, note)
-            self.pending.pop(video_id, None)
-            self.active = None
+            with self._lock:
+                self.pending.pop(video_id, None)
+                self.progress.pop(video_id, None)
+                self.active = None
             self.jobFinished.emit(video_id, music_status, note)
+            self.changed.emit()
 
 
 _QUEUE: MusicSwapQueue | None = None

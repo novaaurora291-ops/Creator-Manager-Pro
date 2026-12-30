@@ -43,6 +43,9 @@ class Video:
     # (not in the library yet), "" = no source badge (no asset picked). A skeleton card = "online" + import_state
     # "loading".
     source: str = field(default="", compare=False)
+    # v1.65.6 Music Swap result of the downloaded file (library_store videos.music_status / music_note)
+    music_status: str = field(default="", compare=False)
+    music_note: str = field(default="", compare=False)
 
 
 SAVED_VIDEO_OFFSET = 100_000  # identifiers of saved videos = offset + library id (never clash with demo ids)

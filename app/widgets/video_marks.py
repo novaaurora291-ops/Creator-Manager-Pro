@@ -101,6 +101,9 @@ class VideoMarksController(QObject):
     # undo); captionReady (key, caption) comes back from the caption worker thread
     markOnlyRequested = Signal(str, str, bool)
     captionReady = Signal(str, str)
+    # v1.65.7 reel menu (mock_creator_menu.png): (video URL, key, act) for ms / dlms / msx / rev / rest / play / vm
+    musicActionRequested = Signal(str, str, str)
+    notNewRequested = Signal(str)            # video key: not new (its NEW tag goes away)
 
     def __init__(self, panel):
         super().__init__(panel)
@@ -238,14 +241,16 @@ class VideoMarksController(QObject):
             self.downloadRequested.emit(url, request["resolution"], request["again"])
         library = self.library()
         marks = {}
+        queue = self._music_queue()
         for key in self.page_keys | ({open_key} if open_key else set()):
-            mark = vm.mark_for(key, library, self.new_keys)
+            mark = vm.mark_for(key, library, self.new_keys, self.music_for(key, library, queue))
             if self.sent.get(key) != mark:
                 marks[key] = mark
         opened = {"k": open_key, "h": page_href if open_key else ""}
         send_open = opened != self.sent_open
         options = dict(_overlay_options())
         options["lastUp"] = self.last_uploaded()       # v1.60.3 "Last uploaded" goes to exactly this video
+        options["mq"] = self.music_queue_text(queue)    # v1.65.7 "Music: 1 running · 1 in queue" on the legend bar
         send_opts = options != self.sent_opts
         if not new_map and not marks and not send_open and not send_opts:
             return ""
@@ -344,8 +349,63 @@ class VideoMarksController(QObject):
         return path, file_problem(path, bool(entry.get("downloaded")))
 
     # ------------------------------------------------------------------ v1.59.2 mark-only / copy caption
+    # ------------------------------------------------------------------ v1.65.7 Music Swap on the creator page
+    def _music_queue(self):
+        try:
+            from app.services.music_swap import music_queue
+
+            queue = music_queue()
+        except Exception:  # noqa: BLE001
+            return None
+        if not getattr(self, "_music_hooked", False):
+            queue.jobFinished.connect(lambda *_: self.invalidate_library())
+            self._music_hooked = True
+        return queue
+
+    def music_for(self, key: str, library: dict, queue=None) -> dict:
+        entry = library.get(key) or {}
+        saved = entry.get("id")
+        if saved is None:
+            return {}
+        state, fraction, position = "", 0.0, 0
+        if queue is not None:
+            state = queue.state(saved)
+            if state == "running":
+                fraction = (queue.progress.get(saved) or (0.0, ""))[0]
+            elif state == "queued":
+                position = queue.position(saved)
+        original = False
+        if entry.get("music") or state:
+            from app.services.music_swap import original_of
+
+            original = bool(original_of(entry.get("path", "")))
+        return vm.music_mark(entry, state, fraction, position, original)
+
+    @staticmethod
+    def music_queue_text(queue) -> str:
+        if queue is None:
+            return ""
+        running, waiting = queue.counts()
+        parts = ([f"{running} running"] if running else []) + ([f"{waiting} in queue"] if waiting else [])
+        return " \u00b7 ".join(parts)
+
     def handle_action(self, key: str, act: str) -> None:
         url = self.urls.get(key, "")
+        if act in ("ms", "dlms", "msx", "rev", "rest", "play", "vm"):
+            if url:
+                self.sent.pop(key, None)
+                self.musicActionRequested.emit(url, key, act)
+            return
+        if act == "link":
+            if url:
+                self._copy(url)
+                self.note("Link copied")
+            return
+        if act == "notnew":
+            self.new_keys.discard(key)
+            self.sent.pop(key, None)
+            self.notNewRequested.emit(key)
+            return
         if act in ("up", "unup"):
             if url:
                 self.sent.pop(key, None)

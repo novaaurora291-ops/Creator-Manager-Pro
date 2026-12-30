@@ -448,13 +448,13 @@ Format: `- [ ] [P1/P2/P3] [area] description`. Tick `[x]` and move to CHANGELOG 
 - [x] v1.65.3: dark mode paint colours wrapped with `theme.c()`; System mode removed.
 - [x] v1.65.4: Light / Dark switch live without restart (sheets, icons, painted colours).
 - [x] v1.65.5: Video Manager drag-out freeze (card.grab) fixed.
-- P1 (APPROVED 2026-12-30, mock_ms_card.png): Music Swap per-card button + right-click + queue + status on cards + Music Swap tab + top pill (Video Manager).
-- P1 (mockups sent 2026-12-30, waiting yes): creator page Music Swap (mock_ms_creator.png) + full reel menu (mock_creator_menu.png: Download again, Download + swap music, Swap music, Review, Restore, Copy caption/link, Mark uploaded / not uploaded / not new, Open in Video Manager / Instagram).
+- [x] v1.65.6: Music Swap per-card button + right-click + queue + status on cards + Music Swap tab + pill (Video Manager).
+- [x] v1.65.7: creator page Music Swap (mock_ms_creator.png) + full reel menu (mock_creator_menu.png: Download again, Download + swap music, Swap music, Review, Restore, Copy caption/link, Mark uploaded / not uploaded / not new, Open in Video Manager / Instagram).
 - P3 (dark): Video Activity legend "Uploaded" swatch is lime while the bar is light grey.
 - P1 (v1.64.0 follow-up): companion Chrome extension with the same analytics card (owner asked; CMP browser first).
 - P2: Facebook analytics: audio type + country not on the page (done: reels views/likes/comments/length/date in v1.64.2).
 - P3: TikTok country only when TikTok gives the region.
-- P1 (v1.65.6): Music Swap in Video Manager: Music column chips, Music Swap tab + count, running pill, row music button (mock_m2).
-- P1 (v1.65.7): Music Swap review dialog: segment timeline edit, Original/New toggle, Regenerate, Apply & save (mock_m3).
+- [~] Music Swap list-view Music column chips (mock_m2) - grid done in v1.65.6.
+- P1 (v1.65.8): Music Swap review dialog: segment timeline edit, Original/New toggle, Regenerate, Apply & save (mock_m3).
 - P1: Music Swap detection misses quiet background music under loud sound effects (satisfying/ASMR shorts; live 2026-12-26: 0-27.8 s of a 36 s miniature-cooking short kept the original music). Try a lower threshold or a Gemini segment check.
 - P2: Music Swap uses the engine's Gemini profile; reuse CMP's Gemini login instead.

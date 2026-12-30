@@ -96,6 +96,8 @@ class CreatorsPage(QWidget):
     markAssetsUploadedRequested = Signal(str, list)   # v1.60.0 key + the assets ticked (creator in 2+ assets)
     # v1.59.2 (handle, platform label, url, on): mark Uploaded WITHOUT a download (main window -> Video Manager)
     markOnlyRequested = Signal(str, str, str, bool)
+    # v1.65.7 reel menu Music Swap / Open in Video Manager: (handle, platform label, video URL, video key, act)
+    musicFromPageRequested = Signal(str, str, str, str, str)
     quickSaved = Signal(str, str, bool, str)   # v1.64.0 analytics card saved (platform, username, ok, status text)
 
     @staticmethod
@@ -371,6 +373,8 @@ class CreatorsPage(QWidget):
         self.profile_browser.marks.downloadRequested.connect(self.download_from_page)
         self.profile_browser.marks.fileDragged.connect(self.file_dragged_from_page)          # v1.58.0
         self.profile_browser.marks.markOnlyRequested.connect(self.mark_only_from_page)        # v1.59.2
+        self.profile_browser.marks.musicActionRequested.connect(self.music_from_page)          # v1.65.7
+        self.profile_browser.marks.notNewRequested.connect(self.not_new_from_page)            # v1.65.7
         feed = self.profile_browser.feed_view                                                   # v1.61.0 CMP list
         feed.openRequested.connect(self.profile_browser.open_from_feed)
         feed.downloadRequested.connect(lambda url: (self.download_from_page(url),
@@ -759,6 +763,29 @@ class CreatorsPage(QWidget):
         self.profile_browser.marks.note("Marked Uploaded" if on else "Uploaded mark removed")
         self.refresh_details()
         return True
+
+    def music_from_page(self, url: str, key: str, act: str) -> bool:
+        """v1.65.7 reel menu (mock_creator_menu.png): Swap music / Download + swap music / Cancel / Review / Restore /
+        Play / Open in Video Manager - Video Manager does the work (same queue, same files)."""
+        creator = self._creator(self.profile_browser.username) if self.profile_browser.username else None
+        if creator is None or not url:
+            return False
+        platform = self.marks_target(creator)[2]
+        self.musicFromPageRequested.emit(creator.username, PLATFORM_LABELS.get(platform, platform.title()), url, key,
+                                         act)
+        self.profile_browser.marks.invalidate_library()
+        return True
+
+    def not_new_from_page(self, key: str) -> int:
+        """v1.65.7 reel menu "Mark as not new": only that video's NEW tag goes away."""
+        creator_key = self.profile_browser.marks.creator_key
+        try:
+            cleared = marks_store().clear_new(creator_key, [key]) if creator_key else 0
+        except Exception:  # noqa: BLE001
+            cleared = 0
+        self.profile_browser.marks.note("Not new any more")
+        self.refresh_new_videos_card()
+        return cleared
 
     @staticmethod
     def ask_assets(parent, file_name, thumb, assets, dragged, caption_copied):

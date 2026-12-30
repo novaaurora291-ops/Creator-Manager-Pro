@@ -7,10 +7,30 @@
 > Any AI agent: read `AGENTS.md` → this file → `NEXT_AGENT_PROMPT.md` → `PROJECT_GUIDE.md`.
 
 **Last updated:** 2026-12-20 PKT
-**Version:** 1.65.5
+**Version:** 1.65.7
 **Branch:** `main` — GitHub `novaaurora291-ops/Creator-Manager-Pro` (private)
 
-## LAST CHANGE - v1.65.5 Smooth drag out of Video Manager (2026-12-30 PKT)
+## LAST CHANGE - v1.65.6 + v1.65.7 Music Swap UI: Video Manager cards + creator page reel menu (2026-12-30 PKT)
+Owner approved mock_ms_card.png (8abbafd9) and mock_creator_menu.png (6bcecce2: "implement, all functional, every
+video its own status, the UI must never hang while music is made").
+- app/services/music_swap.py: queue order / position / cancel (queued or running, watcher kills the engine), progress
+  dict + step_of() (1 Finding music, 2 Generating, 3 Mixing), changed signal, BELOW_NORMAL priority + thread cap
+  (cpu-2), original_of / restore_original, ACTIVE / TAB statuses.
+- app/widgets/music_strip.py (painted strip on the card picture), app/widgets/music_review.py (CmpMessageDialog).
+- reels_grid.ReelCard: "music" footer button (only Downloaded + saved), set_music(), right-click contextRequested.
+- video_table.row_menu: Play / Open folder / Swap music / for N selected / Review / Restore / Cancel.
+- VideosPage: swap_music(_many/_selected), cancel_music, review_music, restore_music, play_from_menu, Music Swap tab,
+  music_pill (right of the tabs row), _music_progress repaints one card only, music_from_page (creator page acts),
+  Download + swap (_swap_after_keys -> forced replace after the download).
+- Video.music_status / music_note (from library rows).
+- Creator page: video_marks MARKS_JS reel menu (#cmp-cmenu, hover dots + contextmenu), music pills / progress /
+  ready row, legend chip (opts.mq); ACTIONS ms dlms msx rev rest play link notnew vm; controller music_for(),
+  musicActionRequested / notNewRequested; creators.musicFromPageRequested -> main_window.music_from_creator_page.
+- Tests: test_v186_music_swap_ui.py, test_v187_creator_reel_menu.py. Visual: offscreen grid shot + Edge headless
+  render of the overlay menu (C:\Users\Public\cmp_v149_work\menu_test.html).
+- Next: v1.65.8 review dialog with timeline (mock_m3); creator page drag lag not measured yet.
+
+## PREVIOUS CHANGE - v1.65.5 Smooth drag out of Video Manager (2026-12-30 PKT)
 Owner (7912dc04 voice): "UI lags a lot while I drag a video / drag it to upload on a platform; the whole interface
 hangs". Real-screen probe (C:\Users\Public\cmp_v149_work\draglag.py: demo CMP, SendInput-driven OLE drag, 5 ms
 QTimer gap logger): card.grab() for the drag picture took 310-780 ms on the UI thread; DoDragDrop itself, drag over
@@ -20,7 +40,7 @@ CMP and over other windows stayed under 45 ms per tick; refresh_all after the dr
 - tests/test_v185_drag_lag.py (grab patched to fail).
 - Not covered yet: drag from the creator page (DragGrip over WebView2) - owner asked where the hang shows.
 
-## PREVIOUS CHANGE - v1.65.4 Light / Dark switch live, no restart (2026-12-29 PKT)
+## OLDER CHANGE - v1.65.4 Light / Dark switch live, no restart (2026-12-29 PKT)
 Owner (a4c80b01 voice + screenshot of the v1.65.3 restart question): "why restart? switch without restart, like a
 professional tool, even if each theme needs its own code".
 - app/theme.py: _patch_inline_sheets() installed at start in both modes. Patched QWidget.setStyleSheet keeps the light

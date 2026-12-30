@@ -361,7 +361,7 @@ class GridPlayerTests(_VideoPageCase):
         """v1.53.0 (owner): the footer Play icon next to Download is gone; the big Play circle plays in the card."""
         page = self.page()
         card = self.card(page, "charlie")
-        self.assertEqual(tuple(card.buttons), ("download", "favorite", "more"))
+        self.assertEqual(tuple(card.buttons), ("music", "download", "favorite", "more"))   # v1.65.6 music, no play
         card.thumb.playClicked.emit()
         _pump()
         self.assertTrue(card.thumb.inline)

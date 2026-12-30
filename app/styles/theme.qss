@@ -641,6 +641,16 @@ QPushButton#ShuffleButton {
 }
 QPushButton#ShuffleButton:hover { background: #F4F7EA; border-color: #B6D878; }
 QPushButton#ShuffleButton:pressed { background: #D4F94E; }
+/* v1.65.6 Music Swap queue pill (Video Manager filter row) */
+QPushButton#MusicSwapPill {
+    background: #FBFDF3;
+    border: 2px solid #C8F23C;
+    border-radius: 18px;
+    padding: 0 14px;
+    color: #1F2A0E;
+    font-weight: 600;
+}
+QPushButton#MusicSwapPill:hover { background: #F1F8D8; }
 QPushButton#ShuffleButton[active="true"] { background: #F0FAD9; border-color: #B6D878; font-weight: 600; }
 
 /* Online mix (v1.46.0): Excel | Online | Both, card source badge, info strip (asset_filter.py, reels_grid.py, videos.py) */
